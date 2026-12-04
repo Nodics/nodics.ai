@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "digitalCore Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "digitalCore",
@@ -22,10 +22,10 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/010_digitalCoreParticipantTransactionGroupHeader.js": "1012ac434a09311135b08504a364e9f6c5827a9c957a1f93a817260137473359",
-        "init-v001/records/identity/digitalCoreParticipantTransactionGroupData.js": "ef170bb89ea4e8b0acd1e94302e9e8dc8a0f29d4fb390e2afb9f0c3e1a69b208",
-        "init-v001/headers/identity/020_digitalCoreParticipantTransactionRoleHeader.js": "da8187d1c9eae3d06c3c93d121c8662b7353281d2421f8d5796341e7aa9d1c7d",
-        "init-v001/records/identity/digitalCoreParticipantTransactionRoleData.js": "35ebe48b03a89bcd0f54542d6cfb4201c1fc9b06d48eaad07868deed17434e7f"
+        "init-v001/headers/identity/010_digitalCoreParticipantTransactionGroupHeader.js": "77b5b134121f4220bf833746feef8f3bacdd11e45ab2d5f381dc49b82791df1d",
+        "init-v001/records/identity/digitalCoreParticipantTransactionGroupData.js": "12b3f31d07156432f1957e22159a7ba23b4c76ba72d4b1652003ecb3e6ee5a67",
+        "init-v001/headers/identity/020_digitalCoreParticipantTransactionRoleHeader.js": "dd5c6a52852e78268991425b7d5d94800f549507b4df5ea8e6ffd6ed99f6424c",
+        "init-v001/records/identity/digitalCoreParticipantTransactionRoleData.js": "a3ff347ee0491cf544384ff172867a8a470254d21fa50e68b255b0e1d2b595b4"
       },
       "prerequisites": [
         {
@@ -38,8 +38,8 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleParticipantPermissions",
-          "version": "0.0.1",
-          "checksum": "cefeccf352ca72d3fd91b90497869e0dc76fadcb52b516dfb4e8272d22d6cea9",
+          "version": "0.0.2",
+          "checksum": "1ccefbb48722eaeb8fe25678820859e9667759591aff44a11bf4d82721aec935",
           "partition": "DEFAULT"
         }
       ]
@@ -72,7 +72,7 @@
     "bundleParticipantPermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Digital bundle participant permissions",
       "description": "Digital-owned permission required to compose, gift and publish self-owned bundles.",
       "owningDomain": "digitalCore",
@@ -89,14 +89,14 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/digitalBundleParticipantPermissionHeader.js": "ef1432d6765dcc76679299a91f417442b889a34af2190e6130a2fd6c0ca80b97",
-        "init-v001/records/identity/digitalBundleParticipantPermissionData.js": "022b3b84383c0b9330586b63611893baa4ae8fd9d7fc558687ffe2089fcdb545"
+        "init-v001/headers/identity/digitalBundleParticipantPermissionHeader.js": "c9ff05e68f63a90a2e22e863ee8472b9b9348fe06a8a381a021677dc245ddc0a",
+        "init-v001/records/identity/digitalBundleParticipantPermissionData.js": "cdf7cdfad7c15f7c024a5aa8a434c76f886ff0344b18e5bf4d1810366ff4ab36"
       }
     },
     "bundleRuntimePermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Digital bundle runtime permissions",
       "description": "Digital-owned service permission for retained bundle publication proof consumed by Product Staged.",
       "owningDomain": "digitalCore",
@@ -113,14 +113,14 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/digitalBundleRuntimePermissionHeader.js": "f1f1d4375b6c18c0fb073644dbd03f76062dfd86408d7a93a28cba4637ea5726",
-        "init-v001/records/identity/digitalBundleRuntimePermissionData.js": "dd614102da54124c3743f6819190e373ed2eb071262c6c827efe5171d9e7ef4d"
+        "init-v001/headers/identity/digitalBundleRuntimePermissionHeader.js": "2483647bdc39cbf259d61f3320c57cee16812350bb94b468c5035379056cb35c",
+        "init-v001/records/identity/digitalBundleRuntimePermissionData.js": "3727631d3dbc27f6d9f4c8efde024a6b383361d545bb0c58ec96e2ee05366e70"
       }
     },
     "participantAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Digital bundle participant access groups",
       "description": "Customer participation group for self-owned Digital bundle composition, gifting and publication.",
       "owningDomain": "digitalCore",
@@ -137,8 +137,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/digitalBundleParticipantUserGroupHeader.js": "86f1b05cc40f404b2044508891283a8c348a9295396625554a5c04658a17a888",
-        "init-v001/records/identity/digitalBundleParticipantUserGroupData.js": "0e197b9bb89bf78d2ed5a6d958dc463c20ba523a684618135ff21e5858f37759"
+        "init-v001/headers/identity/digitalBundleParticipantUserGroupHeader.js": "b8afaed9cf99b1d6f7b0a7c77deb14b123bb36273ed12416b8fcbf53f93578ce",
+        "init-v001/records/identity/digitalBundleParticipantUserGroupData.js": "3a2b0210b53b950e6c26fe04ffa08a48f86523dcd2251a0b2c87aa410aa47180"
       },
       "prerequisites": [
         {
@@ -151,8 +151,8 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleParticipantPermissions",
-          "version": "0.0.1",
-          "checksum": "cefeccf352ca72d3fd91b90497869e0dc76fadcb52b516dfb4e8272d22d6cea9",
+          "version": "0.0.2",
+          "checksum": "1ccefbb48722eaeb8fe25678820859e9667759591aff44a11bf4d82721aec935",
           "partition": "DEFAULT"
         }
       ]
@@ -270,7 +270,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "digitalCore Enterprise participant read access",
       "description": "One parent-free read group and delegable Enterprise role. Definitions only; no employee assignment, mutation, funding or provisioning.",
       "owningDomain": "digitalCore",
@@ -286,17 +286,17 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/010_digitalCoreParticipantReadGroupHeader.js": "7900fa21fb732c4fcddcda9fe5f624b44a763eee0d146b917f3dd8b3ea95ddc2",
-        "init-v001/headers/identity/020_digitalCoreParticipantReadRoleHeader.js": "666451893766d2e982ff51d22b09d0b2ae58214f7ca0f97ccf2857c6428b66d4",
-        "init-v001/records/identity/digitalCoreParticipantReadGroupData.js": "fe5a0385f4c55ec6b2588b21a5acd9b1c082fb6b0e247130837b4b3ca11f987b",
-        "init-v001/records/identity/digitalCoreParticipantReadRoleData.js": "629d923d614b44f43c3bc4444783319d6c279b456a40de9c870184fa1a6badf6"
+        "init-v001/headers/identity/010_digitalCoreParticipantReadGroupHeader.js": "c10fb78c0184109c473b143122b7241e4608c21cda79a0b6ddb0ed97285e06c9",
+        "init-v001/headers/identity/020_digitalCoreParticipantReadRoleHeader.js": "3181ea0356cfc850205d560f9f7ff20ff0a2abf404b00f5b002183966a80392d",
+        "init-v001/records/identity/digitalCoreParticipantReadGroupData.js": "03671d5f844a51b9477338779ec6e620f65c4af44613c11bad9829f3fa85b507",
+        "init-v001/records/identity/digitalCoreParticipantReadRoleData.js": "702e1a3b41425736e25a638d5f5518e5aac3d728c0c3b0b5d01c8cd229506a91"
       }
     },
     "enterpriseParticipationAccess": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "digitalCore internal enterprise capabilities",
       "description": "Parent-free internal capability groups; no new profile, employee assignment or financial records.",
       "owningDomain": "digitalCore",
@@ -312,8 +312,8 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/020_digitalEnterpriseParticipationGroupHeader.js": "4f90549ffd482c03a4ff53e1a8588a352a74276620872162392e3de50701839a",
-        "init-v001/records/identity/digitalEnterpriseParticipationGroupData.js": "4e4875fae07c527de26b6a529af8532c8b03459f525b833af1f729394734b8d5"
+        "init-v001/headers/identity/020_digitalEnterpriseParticipationGroupHeader.js": "fd65855b12bd36cb13e29c218f6a1da0b031d3dc03aa36629c9174ddc374424f",
+        "init-v001/records/identity/digitalEnterpriseParticipationGroupData.js": "c448498c7eeb4bbd327bacc546be83338f2674dc263f40fd84f3c882adbd6e3f"
       },
       "prerequisites": [
         {
@@ -326,29 +326,29 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "participantReadAccess",
-          "version": "0.0.1",
-          "checksum": "6f00e9e812fb6f2b7d8b86c14f1fa2c34907af36aa1a4d0cd76f207ded1322a8",
+          "version": "0.0.2",
+          "checksum": "91a4c01ac5ebf59199bcd2017ed40204eeb5c27efb700bd56c55afabcb220360",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "participantTransactionAccess",
-          "version": "0.0.2",
-          "checksum": "d97d7235bdd6ced642fab639d02958ffdf4d54471d84d95b03fe7f926a01db1f",
+          "version": "0.0.3",
+          "checksum": "d93d7d8cf251586e60f312c7cf5dcbfb87f6a2d8c823e4314182a82567782447",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleParticipantPermissions",
-          "version": "0.0.1",
-          "checksum": "cefeccf352ca72d3fd91b90497869e0dc76fadcb52b516dfb4e8272d22d6cea9",
+          "version": "0.0.2",
+          "checksum": "1ccefbb48722eaeb8fe25678820859e9667759591aff44a11bf4d82721aec935",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "enterpriseParticipationPermissions",
-          "version": "0.0.1",
-          "checksum": "3704d2d74cb501f847cc8eb5ed757ea235892dcc719727f238f93d8b561408f1",
+          "version": "0.0.2",
+          "checksum": "d5ab3939ee3a0ec5128a542f9839f1c87f363fc1da9035a236240079f9d36104",
           "partition": "DEFAULT"
         }
       ]
@@ -357,7 +357,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Digital enterprise settings permission vocabulary",
       "description": "Persisted settings permission vocabulary before dependent groups.",
       "owningDomain": "digitalCore",
@@ -373,8 +373,8 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/010_digitalEnterpriseParticipationPermissionHeader.js": "ec618e55fb3680c14f9b3608f8c9c33f16d372e8e143694537ebb4c7754e09e2",
-        "init-v001/records/identity/digitalEnterpriseParticipationPermissionData.js": "278a8a35c622f54d700784c7d65f09c882025926e6a271fbc99b263b2cb54ed8"
+        "init-v001/headers/identity/010_digitalEnterpriseParticipationPermissionHeader.js": "9045e06d8993082ebbae21aa54e99418c8e64180d171e3e68e117bae1ee2e19e",
+        "init-v001/records/identity/digitalEnterpriseParticipationPermissionData.js": "08cab3863240605509dfd656e2ed6925ceb4bac2e8876370b9aa6abadc65d532"
       }
     },
     "couponReminderWorkflow": {

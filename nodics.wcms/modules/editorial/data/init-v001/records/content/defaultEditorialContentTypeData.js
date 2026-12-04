@@ -9,7 +9,9 @@
 
  */
 
-/** @module editorial/data/init-v001/records/content/defaultEditorialContentTypeData @description Supplies the initial News and Blog content-type policies. @layer data @owner editorial */
+/** @module editorial/data/init-v001/records/content/defaultEditorialContentTypeData @description Supplies the initial News and Blog content-type policies. @layer data @owner editorial
+ * @override Select a separately reviewed editorial release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
     record0: { code: 'NEWS', name: 'News', description: 'Time-sensitive factual editorial content.', active: true, workflowDefinitionCode: 'editorialApproval', requiredLocaleCodes: ['en'], validationRules: { requireAuthor: true, requireSite: true }, publicationPolicy: { approvalRequired: true } },
     record1: { code: 'BLOG', name: 'Blog', description: 'Long-form editorial and thought-leadership content.', active: true, workflowDefinitionCode: 'editorialApproval', requiredLocaleCodes: ['en'], validationRules: { requireAuthor: true, requireSite: true }, publicationPolicy: { approvalRequired: true } }

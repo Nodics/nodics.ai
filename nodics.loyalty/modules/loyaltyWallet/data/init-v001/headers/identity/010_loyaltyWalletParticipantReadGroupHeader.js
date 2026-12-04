@@ -9,9 +9,14 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyWallet/data/participantReadAccess @description Inserts missing Profile definitions while preserving existing governed records. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/headers/identity/010_loyaltyWalletParticipantReadGroupHeader
+ * @description Inserts missing Profile definitions while preserving existing governed records.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   profile: {
     loyaltyWalletParticipantReadGroup: {

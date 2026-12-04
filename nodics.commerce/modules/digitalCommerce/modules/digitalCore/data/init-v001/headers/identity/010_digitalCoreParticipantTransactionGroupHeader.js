@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module digitalCore/data/participantTransactionAccess @description Inserts missing userGroup definitions through Profile; preserves existing authority. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/headers/identity/010_digitalCoreParticipantTransactionGroupHeader
+ * @description Inserts missing userGroup definitions through Profile; preserves existing authority.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "digitalCoreParticipantTransactionGroup": {

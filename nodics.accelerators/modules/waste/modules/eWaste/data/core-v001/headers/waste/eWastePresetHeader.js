@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/headers/eWastePresetHeader @description Imports eWaste seed records into nodics.waste schemas. @layer data-header @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/headers/waste/eWastePresetHeader
+ * @description Imports eWaste seed records into nodics.waste schemas.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
     query: { code: '$code' }

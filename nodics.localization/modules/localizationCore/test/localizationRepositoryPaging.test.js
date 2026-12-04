@@ -80,7 +80,13 @@ test('Core source adoption repairs the original scoped pointer and preserves ope
             : path.join(owner, 'data', name);
     }
     for (const release of manifests) for (const [name, digest] of Object.entries(release.files)) {
-        const bytes = require('node:fs').readFileSync(payloadPath(release, name));
+        const file = payloadPath(release, name);
+        const stored = require('node:fs').readFileSync(file);
+        const retained = require('../data/manifest.json').retainedRoots['core-v001'];
+        const bytes = file === path.join(owner, 'data', name)
+            ? require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService')
+                .retainedMemberBytes(stored, name, retained)
+            : stored;
         const priorBytes = release === prior ? recoverSource(bytes, digest, priorMemberReceipts[name]) : bytes;
         assert.ok(priorBytes, name);
         assert.equal(crypto.createHash('sha256').update(priorBytes).digest('hex'), digest);

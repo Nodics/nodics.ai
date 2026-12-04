@@ -5,7 +5,7 @@
     "transferFinalizationPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Carbon held-transfer finalization permission",
       "description": "Explicit coordinator permission definition; no grants or provider qualification.",
       "owningDomain": "wasteCarbon",
@@ -22,14 +22,14 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/wasteCarbonFinalizationPermissionHeader.js": "771ecaac2d2ebe8a8bbd3fd8212b2d74cfc59015ba14f648edd3da5a3195043d",
-        "init-v001/records/identity/wasteCarbonFinalizationPermissionData.js": "e76ec881f259640c1df7bd5ad57d43ae466a5bce70c2b1fb1afbf653f30d5d23"
+        "init-v001/headers/identity/wasteCarbonFinalizationPermissionHeader.js": "5fcdfacd3ed1408547e044543990c0bb6ae28063027ce1ef1d2a7046be28c055",
+        "init-v001/records/identity/wasteCarbonFinalizationPermissionData.js": "05868cf8011cc4e3c1d4d033e63986ef1a4439c84e018994d5e7c9e763ff85d0"
       }
     },
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "wasteCarbon capability permissions",
       "description": "Explicit owner permission definitions; preserve existing Profile-managed assignments.",
       "owningDomain": "wasteCarbon",
@@ -46,15 +46,15 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/wasteCarbonPermissionHeader.js": "bab69242c44415e1c8f6ff19ac00cd3d53a205088213f83a68c4043e98b4708d",
-        "init-v001/records/identity/wasteCarbonPermissionData.js": "f9a59044e462d1ea4857505d7a16be5242f7717f8a0ff38b4e9849251d936f72"
+        "init-v001/headers/identity/wasteCarbonPermissionHeader.js": "7bdeb31ec2008dba3aa50f53b270823f38e6e5bb95a499296b8eb62ed214f150",
+        "init-v001/records/identity/wasteCarbonPermissionData.js": "c29ad3d041fbba1609c86adf1e9f9020a58e2fd97a8a0668fbcd678377b8ae57"
       }
     },
     "participantAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Waste carbon participant access groups",
       "description": "Customer participation group for owned carbon holdings",
       "owningDomain": "wasteCarbon",
@@ -70,8 +70,8 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/wasteCarbonParticipantUserGroupHeader.js": "5456e1fd31e83cb05a15f505e03308f46468fcc440d43f38c7d227ccad7fe6df",
-        "init-v001/records/identity/wasteCarbonParticipantUserGroupData.js": "0940e5337d30b9c11b17aaabadaadfd3a784be918e14ed6a99815202a28f3094"
+        "init-v001/headers/identity/wasteCarbonParticipantUserGroupHeader.js": "5a321108be5235e16036c71b353388c8f445a0802715a7b9573c1d8722352b99",
+        "init-v001/records/identity/wasteCarbonParticipantUserGroupData.js": "9b5e7440fdd676b9c3f75f3992fbf87f3e8b257e8b551f4eed83bfb953f4d200"
       },
       "prerequisites": [
         {
@@ -84,8 +84,8 @@
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
-          "checksum": "6a71b997ef08f8e7626d0a32f9d7177d9ef73f51dc4e87b66758f13cc1b09ba3",
+          "version": "0.0.2",
+          "checksum": "f47973c1d784bac289d26175b60c72edcf448175a992eee3d5186de31d9a1243",
           "partition": "DEFAULT"
         }
       ]

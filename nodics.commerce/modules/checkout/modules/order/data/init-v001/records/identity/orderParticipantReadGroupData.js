@@ -9,9 +9,14 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module order/data/participantReadAccess @description Defines one explicit read permission without inherited grants. @owner order @layer data */
+/**
+ * @module order/data/init-v001/records/identity/orderParticipantReadGroupData
+ * @description Defines one explicit read permission without inherited grants.
+ * @owner order
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   commerceOwnOrderReaderUserGroup: {
     code: "commerceOwnOrderReaderUserGroup",

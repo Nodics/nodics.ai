@@ -95,7 +95,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Promotion Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "promotion",
@@ -112,7 +112,7 @@
       "installer": "PROCESS_DEFINITION",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/process/promotionPublicationWorkflowDefinitionData.js": "ad5dc795058f225d31f37cba22d63751e722d25de162ab0a629e949c3b395628"
+        "init-v001/records/process/promotionPublicationWorkflowDefinitionData.js": "a995671ecec18a65bf0dad5dba9dabfd62c459fc0b322982ddef88d8c8b22bf0"
       }
     },
     "accessGroups": {

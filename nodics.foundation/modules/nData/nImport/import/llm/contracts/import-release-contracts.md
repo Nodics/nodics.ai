@@ -137,6 +137,14 @@ evidence inside the existing manifest, never an executable release registry.
 Before discovery, `validateRetainedRoots(dataRoot, manifest)` verifies canonical
 contained roots, regular files without symlinks, exact tree membership/hashes,
 section ownership and a newer active successor under every original section code.
+A retained JavaScript member with reviewed documentation may declare
+`memberDocumentation` under its retained root. Each entry names a historical
+member and records its `documentedSha256` and exact `originalHeader`.
+nImport verifies the current file digest, substitutes that single module JSDoc
+block in memory, and checks the resulting bytes against the original manifest.
+Only a matching retained release can use those bytes for first-install recovery.
+An altered header, payload, file list or digest invalidates the evidence.
+
 CONTENT_PACK snapshots retain their native `contentPath`, `pack`, `generatedHashes`
 and `releaseChecksum`; validation reuses the content-pack checksum authority and
 requires unchanged pack identity plus a higher version and source sequence.

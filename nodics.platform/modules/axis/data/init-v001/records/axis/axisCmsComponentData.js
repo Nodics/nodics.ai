@@ -14,6 +14,7 @@
  * @description Provides client-safe content for initial Axis employee authentication and dashboard components.
  * @layer data
  * @owner axis
+ * @override Select a separately reviewed axis release to change the authored values while preserving previous installation receipts.
  */
 const AXIS_FUNCTIONAL_MODULE = 'nodics.platform';
 const withAxisOwnership = records => {

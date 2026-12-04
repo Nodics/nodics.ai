@@ -9,7 +9,11 @@
 
  */
 
-/** @module nexus.web/data/nexusComponentData @description Reusable Nexus page component content for governed WCMS Staged import. @owner nexus.web @layer data */
+/** @module nexus.web/data/nexusComponentData @description Reusable Nexus page component content for governed WCMS Staged import. @owner nexus.web @layer data
+ * @layer test
+ * @owner nexus.web
+ * @override Preserve the original Portfolio 0.0.7 member for replay when adding a successor fixture.
+ */
 module.exports = {
   "record0": {
     "authoringScope": {

@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module pricing/data/pricingPublicationWorkflowDefinitionData @description Forward release of Pricing policy approval through existing Process and nPublish owners. @layer data @owner pricing */
+/**
+ * @module pricing/data/init-v001/records/process/pricingPublicationWorkflowDefinitionData
+ * @description Forward release of Pricing policy approval through existing Process and nPublish owners.
+ * @owner pricing
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     definitions: [{ code: 'pricingPublicationApproval', name: 'Pricing Policy Publication Approval',
         category: 'commerce', ownerModule: 'pricing',

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module wasteCollection/data/core-v001/headers/location/wasteCollectionCapabilityHeader @description Imports reusable location vocabulary. @layer data-header @owner wasteCollection */
+/**
+ * @module wasteCollection/data/core-v001/headers/location/wasteCollectionCapabilityHeader
+ * @description Imports reusable location vocabulary.
+ * @owner wasteCollection
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const entry = (moduleName, schemaName, dataFilePrefix) => ({
     options: {
         enabled: true,

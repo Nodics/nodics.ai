@@ -57,7 +57,7 @@
       "kind": "DATA_RELEASE",
       "displayName": "Editorial foundations",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "description": "Editorial-owned content-type foundations",
       "owningDomain": "editorial",
       "lifecycle": "REFERENCE",
@@ -71,8 +71,8 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "init-v001/records/content/defaultEditorialContentTypeData.js": "548b22b2530fa5026a8c441945efdb2a3df9b903bf50bd38af11dd158f212b53",
-        "init-v001/headers/content/defaultEditorialContentTypeDataHeader.js": "f35ff6282a7d61e96c92f777faca5c5f2a4d5d1cd7e26cc0e7c41721f6e75281"
+        "init-v001/records/content/defaultEditorialContentTypeData.js": "622dbf47140ed91f1c252e0970bf1f76d0d9677be16f14677e7226758711e887",
+        "init-v001/headers/content/defaultEditorialContentTypeDataHeader.js": "707ca7d528ce78809df02753f9a6722e4aa7543ba28e8341674d8d4485f002b1"
       },
       "sourceRoot": "init-v001"
     }

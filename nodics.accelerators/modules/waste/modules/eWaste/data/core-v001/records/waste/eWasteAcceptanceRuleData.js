@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteAcceptanceRuleData @description Provides reusable e-waste type-level acceptance rule templates for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteAcceptanceRuleData
+ * @description Provides reusable e-waste type-level acceptance rule templates for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 const accept = (code, collectionPointType, categoryCode, options) => Object.assign({
     code,
     collectionPointType,

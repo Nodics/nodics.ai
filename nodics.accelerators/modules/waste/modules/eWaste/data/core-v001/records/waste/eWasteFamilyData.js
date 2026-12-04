@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteFamilyData @description Provides reusable e-waste family seed records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteFamilyData
+ * @description Provides reusable e-waste family seed records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'ELECTRONICS',

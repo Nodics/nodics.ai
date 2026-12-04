@@ -9,7 +9,9 @@
 
  */
 
-/** @module nexus.web/data/nexusRendererData @description Logical Nexus renderer mappings for governed WCMS Staged import. @owner nexus.web @layer data */
+/** @module nexus.web/data/nexusRendererData @description Logical Nexus renderer mappings for governed WCMS Staged import. @owner nexus.web @layer data
+ * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   record0: {
     authoringScope: {"enterpriseCode":"default","catalogCode":"nexusContentCatalog"},

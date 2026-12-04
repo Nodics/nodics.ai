@@ -29,7 +29,7 @@
     "collection-capabilities": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Collection capabilities",
       "description": "Reusable collection capabilities vocabulary for Location.",
       "owningDomain": "wasteCollection",
@@ -44,8 +44,8 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "core-v001/headers/location/wasteCollectionCapabilityHeader.js": "4969818ac5ce10f74a06292b49a5746b97bc75a54cfc639b8e4f48ab0e127659",
-        "core-v001/records/location/wasteCollectionCapabilityData.js": "7f0cf3be9481c5f91db6308879f4d0b64cbebeba66e54ffd8a5bac486a8d240b"
+        "core-v001/headers/location/wasteCollectionCapabilityHeader.js": "ff64d56760bf795b1ab1d84bb44e5df96eba716008b37f45e69523ce732cc210",
+        "core-v001/records/location/wasteCollectionCapabilityData.js": "940057805e259fc83c3e3fd17757267e29614a281fa9c021fa37bb5684289d09"
       },
       "sourceRoot": "core-v001",
       "selectionPolicy": "EXPLICIT"

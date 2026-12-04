@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "checkoutCore Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "checkoutCore",
@@ -22,16 +22,16 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/010_checkoutCoreParticipantTransactionGroupHeader.js": "9bc23d89614e5d9f81927df752eaf518476f96e8f4efeb8fe2870ce844f6d76c",
-        "init-v001/records/identity/checkoutCoreParticipantTransactionGroupData.js": "efb4051c7dfc9b7c481441e1ada8c46b204e01488b71cae0f6c6842f9abfe65a",
-        "init-v001/headers/identity/020_checkoutCoreParticipantTransactionRoleHeader.js": "d730cbae7743ba61bd7413c1d44a411a2905520b57c03d6c554e2b1be7ea293e",
-        "init-v001/records/identity/checkoutCoreParticipantTransactionRoleData.js": "4a1df061991270b91bda9d1ef1a5e75e6c7377a7fab0d3de43aafb4ad85f4b84"
+        "init-v001/headers/identity/010_checkoutCoreParticipantTransactionGroupHeader.js": "2a43f4e3ace40a523fb22b53c6680b9bb7718076f85aa796620ffc75366ed19d",
+        "init-v001/records/identity/checkoutCoreParticipantTransactionGroupData.js": "b21d15fa5d63f4b5c6d18cf01e6bf482ba59cd0e0633ac3658664cf62143e9ae",
+        "init-v001/headers/identity/020_checkoutCoreParticipantTransactionRoleHeader.js": "ca1c8c5eb3bdbb7d60df0becfcd56f1dda262174828d4d2e5c6370c25e095f7d",
+        "init-v001/records/identity/checkoutCoreParticipantTransactionRoleData.js": "5bdb0c07161ee03d614255a6facb32890cd89f29b0ea69cf594160c618f73d66"
       }
     },
     "enterpriseSpendingAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Purchase-limit access groups",
       "description": "Explicit business-area definition only. No employee assignments or runtime activation.",
       "owningDomain": "checkoutCore",
@@ -48,8 +48,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/checkoutSpendAccessGroupHeader.js": "65abaa3de0b11c43d5ad77842f14667cb7bb55c8c4ec0025257c4ffcdb398267",
-        "init-v001/records/identity/checkoutSpendAccessGroupData.js": "0702c808f689fc4d94dc8c007d9e60abcb0cdd0d6f83c320ec901e65a196b268"
+        "init-v001/headers/identity/checkoutSpendAccessGroupHeader.js": "b1565931072c00d4f99a88cdf448146d16490830f6e0a7c5237fdae112d4f58c",
+        "init-v001/records/identity/checkoutSpendAccessGroupData.js": "fbe69721673739e1adacda4b09ecf8470ac283a8895474720bb6c6a3109f4330"
       },
       "prerequisites": [
         {
@@ -62,8 +62,8 @@
         {
           "moduleName": "checkoutCore",
           "sectionCode": "enterpriseSpendingPermission",
-          "version": "0.0.2",
-          "checksum": "72fd14ff78a816913788b75bc0cfa914fe8c87c5f30919fc941bd581f6a97a4c",
+          "version": "0.0.3",
+          "checksum": "a8c08a96b8c3d510a2df21919c1731584280e80dabb7214bdd7203b288a2345e",
           "partition": "DEFAULT"
         }
       ]
@@ -71,7 +71,7 @@
     "enterpriseSpendingAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "displayName": "Purchase-limit access roles",
       "description": "Explicit business-area definition only. No employee assignments or runtime activation.",
       "owningDomain": "checkoutCore",
@@ -95,8 +95,8 @@
         {
           "moduleName": "checkoutCore",
           "sectionCode": "enterpriseSpendingAccessGroups",
-          "version": "0.0.2",
-          "checksum": "62e00eef23286153cdaf25a7ed74b9a035c3f4416d14344adc9f8d44c06ed2a9",
+          "version": "0.0.3",
+          "checksum": "a3df7dc4d2c971d68e6f37060826194bfa776766b321e441ef75caf155c3aeb5",
           "partition": "DEFAULT"
         }
       ]
@@ -160,7 +160,7 @@
     "enterpriseSpendingPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Enterprise purchase limit permission",
       "description": "Defines spending administration permission only; no employee grants or operational activation.",
       "owningDomain": "checkoutCore",
@@ -177,8 +177,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/checkoutSpendPermissionHeader.js": "0240b8debe3aa84aa17b4f8c1326e9b5156183f2fe2f991a16d305c860d9f94e",
-        "init-v001/records/identity/checkoutSpendPermissionData.js": "811ce8c2093b944093c786a3354970aedb0ad4397b86ba3e2927cb141b21fdd7"
+        "init-v001/headers/identity/checkoutSpendPermissionHeader.js": "c659377b2827736856251f159daed5a2bcf4e1566084acbe92fe137a43c14321",
+        "init-v001/records/identity/checkoutSpendPermissionData.js": "75262d948f5cf3373582efea9168563e53db235f107a01286986ffef09985cae"
       }
     },
     "permissionCatalogue": {

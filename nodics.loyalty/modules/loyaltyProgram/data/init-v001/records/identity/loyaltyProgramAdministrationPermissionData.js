@@ -9,8 +9,9 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module loyaltyProgram/data/administrationPermission @description Capability vocabulary only; no role assignment or eligibility activation. @owner loyaltyProgram @layer data */
+/** @module loyaltyProgram/data/administrationPermission @description Capability vocabulary only; no role assignment or eligibility activation. @owner loyaltyProgram @layer data
+ * @override Select a separately reviewed loyaltyProgram release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   partnerEligibility: { code: "loyalty.program.partnerEligibility.manage", name: "Administer Program partner conversion eligibility",
     ownerModule: "loyaltyProgram", active: true },

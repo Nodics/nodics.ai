@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyCore/data/sample-v001/records/profile/loyaltyEnterpriseSampleData @description Loyalty enterprise reference records contributed to Profile. @layer data @owner loyaltyCore */
+/** @module loyaltyCore/data/sample-v001/records/profile/loyaltyEnterpriseSampleData @description Loyalty enterprise reference records contributed to Profile. @layer data @owner loyaltyCore
+ * @override Select a separately reviewed loyaltyCore release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
     record0: {
         code: 'NODICS_REWARDS_MARKETPLACE_CO',

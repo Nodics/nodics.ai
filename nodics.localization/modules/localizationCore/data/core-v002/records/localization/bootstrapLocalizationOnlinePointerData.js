@@ -15,6 +15,7 @@
  * @description Activates the default Axis localization releases for the public web channel.
  * @layer data
  * @owner localizationCore
+ * @override Change the published localization baseline through a reviewed successor release owned by Localization.
  */
 module.exports = {
     record0: {

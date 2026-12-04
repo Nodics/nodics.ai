@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyRewardType/data/core-v001/records/loyaltyRewardTypeCoreData @description Provides default reward unit types for Loyalty wallets. @layer data @owner loyaltyRewardType */
+/** @module loyaltyRewardType/data/core-v001/records/loyaltyRewardTypeCoreData @description Provides default reward unit types for Loyalty wallets. @layer data @owner loyaltyRewardType
+ * @override Select a separately reviewed loyaltyRewardType release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
     record0: {
         code: 'points',

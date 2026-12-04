@@ -9,8 +9,9 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module checkoutCore/data/spendPermission @description Explicit permission definition only; no employee assignments or runtime activation. @layer data @owner checkoutCore */
+/** @module checkoutCore/data/spendPermission @description Explicit permission definition only; no employee assignments or runtime activation. @layer data @owner checkoutCore
+ * @override Select a separately reviewed checkoutCore release to change the destination or import operation.
+ */
 module.exports = { profile: { checkoutSpendPermission: { options: {
   enabled: true, schemaName: "permission", operation: "ensureReferenceAll",
   dataFilePrefix: "checkoutSpendPermissionData", userGroups: ["adminGroup"],

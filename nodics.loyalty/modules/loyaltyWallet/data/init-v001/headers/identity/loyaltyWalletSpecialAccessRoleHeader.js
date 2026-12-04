@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/data/specialAccessRoles @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/headers/identity/loyaltyWalletSpecialAccessRoleHeader
+ * @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const authorityTenant = (typeof CONFIG !== "undefined" && CONFIG.get("defaultTenant")) || "default";
 module.exports = {
   "profile": {

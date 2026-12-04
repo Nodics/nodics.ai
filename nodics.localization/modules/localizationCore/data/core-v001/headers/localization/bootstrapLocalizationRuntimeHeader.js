@@ -15,6 +15,7 @@
  * @description Imports the minimal published runtime bundle records needed by Axis after a clean bootstrap.
  * @layer data
  * @owner localizationCore
+ * @override Select a separately reviewed localizationCore release to change the destination or import operation.
  */
 module.exports = {
     localizationCore: {

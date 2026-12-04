@@ -12,7 +12,11 @@
 'use strict';
 
 /** @module nexus.web/data/nexusComponentMediaData
- * @description Nexus owns these component media bindings as independently selected, checksummed Staged records. */
+ * @description Nexus owns these component media bindings as independently selected, checksummed Staged records.
+ * @layer test
+ * @owner nexus.web
+ * @override Preserve the original Portfolio 0.0.7 member for replay when adding a successor fixture.
+ */
 module.exports = Object.freeze({
   "record0": {
     "active": true,

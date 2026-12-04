@@ -160,12 +160,15 @@ async function fixture() {
       record: async (event) => structuredClone(event),
     },
     DefaultDataInstallationService: {
-      get: async (request) => ({
-        code: "SUC_DBS_00000",
-        result: installations.has(request.query.code)
+      get: async (request) => {
+        if (!request.query.code) {
+          const rows = [...installations.values()].filter(row => row.tenant === request.tenant);
+          return { code: "SUC_FIND_00000", result: rows.map(row => structuredClone(row)), count: rows.length };
+        }
+        return { code: "SUC_DBS_00000", result: installations.has(request.query.code)
           ? [structuredClone(installations.get(request.query.code))]
-          : [],
-      }),
+          : [] };
+      },
       save: writes,
       update: writes,
       delete: writes,
@@ -262,7 +265,7 @@ async function fixture() {
 test("forward Init authority receives human/guest identities while dynamic tenants receive only service identities and groups", async () => {
   const f = await fixture();
   const manifest = require("../data/manifest.json");
-  assert.equal(manifest.sections["init-v001"].version, "0.0.10");
+  assert.equal(manifest.sections["init-v001"].version, "0.0.11");
   assert.equal(manifest.sections["init-v001"].sourceRoot, "init-v001");
   assert.equal(manifest.retainedRoots, undefined);
   releases.validateRetainedRoots(path.resolve(__dirname, "../data"), manifest);
@@ -595,7 +598,7 @@ test("startup owner admits an explicit forward Init version but still rejects ch
   assert.equal(
     f.configuration.identityGovernance.migration.assessment.bootstrapReview
       .sources[0].version,
-    "0.0.10",
+    "0.0.11",
   );
   const reviewSource =
     f.configuration.identityGovernance.migration.assessment.bootstrapReview.sources[0];

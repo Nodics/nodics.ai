@@ -12,7 +12,11 @@
 'use strict';
 
 /** @module nexus.web/data/nexusComponentMediaData
- * @description Nexus owns these component media bindings as independently selected, checksummed Staged records. */
+ * @description Nexus owns these component media bindings as independently selected, checksummed Staged records.
+ * @layer data
+ * @owner nexus.web
+ * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = Object.freeze({
   "record0": {
     "active": true,

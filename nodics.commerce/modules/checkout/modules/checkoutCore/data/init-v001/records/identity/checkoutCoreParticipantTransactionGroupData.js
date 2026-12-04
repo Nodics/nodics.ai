@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module checkoutCore/data/participantTransactionAccess @description Exact parent-free Enterprise participant definition; assigns nobody. @owner checkoutCore @layer data */
+/**
+ * @module checkoutCore/data/init-v001/records/identity/checkoutCoreParticipantTransactionGroupData
+ * @description Exact parent-free Enterprise participant definition; assigns nobody.
+ * @owner checkoutCore
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "commerceOwnCheckoutParticipantUserGroup": {
     "code": "commerceOwnCheckoutParticipantUserGroup",

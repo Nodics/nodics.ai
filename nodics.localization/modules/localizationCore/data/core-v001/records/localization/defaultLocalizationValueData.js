@@ -15,6 +15,7 @@
  * @description Provides approved default values used to build the initial Axis localization bundles.
  * @layer data
  * @owner localizationCore
+ * @override Select a separately reviewed localizationCore release to change the authored values while preserving previous installation receipts.
  */
 module.exports = {
     record0: {

@@ -9,7 +9,9 @@
 
  */
 
-/** @module profile/data/runtimeEvidencePermission @description Forward Profile permission definitions for bounded customer evidence and tenant namespace binding. @owner profile @layer data */
+/** @module profile/data/runtimeEvidencePermission @description Forward Profile permission definitions for bounded customer evidence and tenant namespace binding. @owner profile @layer data
+ * @override Select a separately reviewed profile release to change the destination or import operation.
+ */
 module.exports = { profile: { profileRuntimeEvidencePermission: { options: {
   enabled: true, schemaName: "permission", operation: "ensureReferenceAll",
   dataFilePrefix: "profileRuntimeEvidencePermissionData", userGroups: ["adminGroup"],

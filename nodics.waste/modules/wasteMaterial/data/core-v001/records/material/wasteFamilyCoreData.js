@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteMaterial/data/wasteFamilyCoreData @description Generic extensible waste taxonomy. Records do not activate collection acceptance, settlement or impact policy. @owner wasteMaterial @layer data */
+/**
+ * @module wasteMaterial/data/core-v001/records/material/wasteFamilyCoreData
+ * @description Generic extensible waste taxonomy. Records do not activate collection acceptance, settlement or impact policy.
+ * @owner wasteMaterial
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "record0": {
     "code": "ELECTRONICS",

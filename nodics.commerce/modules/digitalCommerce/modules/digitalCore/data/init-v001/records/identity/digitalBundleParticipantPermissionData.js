@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module digitalCore/data/bundleParticipantPermissions @description Owns the customer permission used to compose, gift and publish self-owned Digital bundles. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/records/identity/digitalBundleParticipantPermissionData
+ * @description Owns the customer permission used to compose, gift and publish self-owned Digital bundles.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   digitalBundleManagePermission: {
     code: "commerce.digital.bundle.manage",

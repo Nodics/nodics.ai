@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module digitalCore/data/bundleParticipantAccess @description Defines customer access to self-owned Digital bundles; Profile retains grant authority. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/headers/identity/digitalBundleParticipantUserGroupHeader
+ * @description Defines customer access to self-owned Digital bundles; Profile retains grant authority.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   profile: {
     digitalBundleParticipantUserGroup: {

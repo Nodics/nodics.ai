@@ -15,6 +15,7 @@
  * @description Provides default public localization key contracts required by a fresh Axis runtime.
  * @layer data
  * @owner localizationCore
+ * @override Change the published localization baseline through a reviewed successor release owned by Localization.
  */
 module.exports = {
     record0: {

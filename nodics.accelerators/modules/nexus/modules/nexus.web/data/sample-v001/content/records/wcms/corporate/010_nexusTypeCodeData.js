@@ -9,7 +9,9 @@
 
  */
 
-/** @module nexus.web/data/nexusTypeCodeData @description Nexus component type definitions for governed WCMS Staged import. @owner nexus.web @layer data */
+/** @module nexus.web/data/nexusTypeCodeData @description Nexus component type definitions for governed WCMS Staged import. @owner nexus.web @layer data
+ * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   "record0": {
     "authoringScope": {

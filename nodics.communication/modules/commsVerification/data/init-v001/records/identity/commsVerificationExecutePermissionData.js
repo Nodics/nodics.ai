@@ -9,7 +9,9 @@
 
  */
 
-/** @module commsVerification/data/executePermission @description Defines the private verification command permission without granting it. @owner commsVerification @layer data */
+/** @module commsVerification/data/executePermission @description Defines the private verification command permission without granting it. @owner commsVerification @layer data
+ * @override Select a separately reviewed commsVerification release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = { record0: {
   code: "communication.verification.execute", name: "communication.verification.execute",
   active: true, ownerModule: "commsVerification",

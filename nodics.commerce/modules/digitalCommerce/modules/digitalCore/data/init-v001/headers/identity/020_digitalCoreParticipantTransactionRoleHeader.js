@@ -11,7 +11,13 @@
 "use strict";
 const authorityTenant =
   (typeof CONFIG !== "undefined" && CONFIG.get("defaultTenant")) || "default";
-/** @module digitalCore/data/participantTransactionAccess @description Inserts missing enterpriseRole definitions through Profile; preserves existing authority. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/headers/identity/020_digitalCoreParticipantTransactionRoleHeader
+ * @description Inserts missing enterpriseRole definitions through Profile; preserves existing authority.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "digitalCoreParticipantTransactionRole": {

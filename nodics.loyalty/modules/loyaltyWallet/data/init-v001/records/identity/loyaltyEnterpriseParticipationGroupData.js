@@ -9,9 +9,14 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module loyaltyWallet/data/enterpriseParticipationAccess @description Owner-defined enterprise participation responsibility; installation assigns nobody. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/records/identity/loyaltyEnterpriseParticipationGroupData
+ * @description Owner-defined enterprise participation responsibility; installation assigns nobody.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "partnerConversion": {
     "code": "loyaltyEnterprisePartnerConversionUserGroup",

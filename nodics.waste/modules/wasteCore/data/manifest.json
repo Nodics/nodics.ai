@@ -29,7 +29,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "displayName": "wasteCore accessGroups",
       "description": "Explicit wasteCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wasteCore",
@@ -149,15 +149,15 @@
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
-          "checksum": "6a71b997ef08f8e7626d0a32f9d7177d9ef73f51dc4e87b66758f13cc1b09ba3",
+          "version": "0.0.2",
+          "checksum": "f47973c1d784bac289d26175b60c72edcf448175a992eee3d5186de31d9a1243",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteReward",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
-          "checksum": "7f10365d6fdc95a42c8893a9d05e885d88b4d924a2b7b12e32860b61ecfb4777",
+          "version": "0.0.2",
+          "checksum": "0f1f316377199bff7ce3cf0de4b5c2be48a42bee7227218f8dc6c6db499c8530",
           "partition": "DEFAULT"
         }
       ]
@@ -165,7 +165,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "displayName": "wasteCore enterpriseRoles",
       "description": "Explicit wasteCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wasteCore",
@@ -189,8 +189,8 @@
         {
           "moduleName": "wasteCore",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1162e4ca6dc54f5e4271a19431e37d8442f4f26a6a3dc2cb08ab267a06d8523c"
+          "version": "0.0.4",
+          "checksum": "6841a679ff37b2366f50840987838731743eb28bc39fd06b9d6ff67b1921b38a"
         }
       ]
     },

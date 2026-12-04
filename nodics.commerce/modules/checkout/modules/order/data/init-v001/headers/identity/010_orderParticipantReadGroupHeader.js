@@ -9,9 +9,14 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module order/data/participantReadAccess @description Inserts missing Profile definitions while preserving existing governed records. @owner order @layer data */
+/**
+ * @module order/data/init-v001/headers/identity/010_orderParticipantReadGroupHeader
+ * @description Inserts missing Profile definitions while preserving existing governed records.
+ * @owner order
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   profile: {
     orderParticipantReadGroup: {

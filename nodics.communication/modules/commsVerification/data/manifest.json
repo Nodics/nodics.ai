@@ -5,7 +5,7 @@
     "verificationExecutePermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Communication verification execute permission",
       "description": "Forward Communication Verification permission definition for the private command boundary; grants remain separately governed.",
       "owningDomain": "commsVerification",
@@ -22,8 +22,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/commsVerificationExecutePermissionHeader.js": "50729c0329fa503d29da5c7a09e784c7968828d27dd856cb7f349c06afeea76f",
-        "init-v001/records/identity/commsVerificationExecutePermissionData.js": "cf5cf067f68fc69b32454da51d94791fcf15af1baf850fbe01f77b94cb9cca88"
+        "init-v001/headers/identity/commsVerificationExecutePermissionHeader.js": "e57b556648a135216d1f3def7114085bf3401b657f37a726df3e743c20184deb",
+        "init-v001/records/identity/commsVerificationExecutePermissionData.js": "35d09205d54b1320b5eaf5ea17fcc48d2e9a468910df2c6b7519b4958c02d4b6"
       }
     }
   }

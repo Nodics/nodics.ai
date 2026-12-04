@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/data/permissionHeader @description Governed Profile permission contribution. @owner wasteReward @layer data */
+/**
+ * @module wasteReward/data/init-v001/headers/identity/wasteRewardPermissionHeader
+ * @description Governed Profile permission contribution.
+ * @owner wasteReward
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = { profile: { wasteRewardPermission: {
     options: { enabled: true, schemaName: 'permission', operation: 'ensureReferenceAll', dataFilePrefix: 'wasteRewardPermissionData', userGroups: ['adminGroup'],
         ...(typeof CONFIG !== 'undefined' ? { tenants: [CONFIG.get('defaultTenant')] } : {}) },

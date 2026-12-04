@@ -14,7 +14,7 @@
 /**
  * @module modules/nexus.web/data/sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader
  * @description Defines Nexus-owned import header records for this data pack.
- * @layer data-header
+ * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
  */

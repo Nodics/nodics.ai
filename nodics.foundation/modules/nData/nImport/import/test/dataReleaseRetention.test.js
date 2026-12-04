@@ -216,11 +216,35 @@ test('first-install repair trusts only the exact retained Core bytes throughout 
         section.sourceRoot = target;
         section.files = service.sourceRootFiles(f.data, target);
     }
-    f.manifest.retainedRoots = { 'core-v021': { sections: { inventory: old }, files: { ...old.files } } };
+    const member = Object.keys(old.files)[0];
+    const originalHeader = '/** @module example/data/item */';
+    const reviewedHeader = '/** @module example/data/item\n * @owner example\n */';
+    const file = path.join(f.data, member);
+    const body = fs.readFileSync(file);
+    const originalBytes = Buffer.concat([Buffer.from(originalHeader + '\n'), body]);
+    const documentedBytes = Buffer.concat([Buffer.from(reviewedHeader + '\n'), body]);
+    const hash = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+    old.files[member] = hash(originalBytes);
+    fs.writeFileSync(file, documentedBytes);
+    const evidence = { documentedSha256: hash(documentedBytes), originalHeader };
+    const history = { sections: { inventory: old }, files: { ...old.files }, memberDocumentation: { [member]: evidence } };
+    f.manifest.retainedRoots = { 'core-v021': history };
     f.write();
     const active = service.discoverReleases('core').find(row => row.sectionCode === 'inventory');
     const expected = { releaseCode: active.releaseCode, version: old.version, checksum: service.releaseFileChecksum(old.files, []) };
     const retained = service.retainedFirstInstallSource(active, expected);
+    const rawOwner = service.releaseSourceOwner(active);
+    assert.deepEqual(service.contributionSourceSnapshot(rawOwner, old.sourceRoot, [member], retained).files.get(member), originalBytes);
+    assert.deepEqual(service.contributionSourceSnapshot(rawOwner, old.sourceRoot, [member]).files.get(member), documentedBytes);
+    for (const invalid of [
+        { ...history, files: { [member]: '0'.repeat(64) } },
+        { ...history, memberDocumentation: { [member]: { ...evidence, originalHeader: '/** @module changed */' } } },
+        { ...history, memberDocumentation: { [member]: { ...evidence, documentedSha256: '0'.repeat(64) } } },
+        { ...history, memberDocumentation: { [member]: { ...evidence, originalHeader: originalHeader + '; run();' } } },
+        { ...history, memberDocumentation: { 'unknown.js': evidence } },
+    ]) {
+        assert.throws(() => service.validateRetainedRoots(f.data, { ...f.manifest, retainedRoots: { 'core-v021': invalid } }), { code: 'ERR_IMP_00003' });
+    }
     assert.deepEqual(retained.declaredFiles, Object.keys(old.files)); assert.equal(retained.checksum, expected.checksum);
     assert.throws(() => service.retainedFirstInstallSource(active, { ...expected, checksum: 'c'.repeat(64) }), /not uniquely retained/);
     assert.throws(() => service.retainedFirstInstallSource(active, { ...expected, releaseCode: 'another:section' }), /not uniquely retained/);

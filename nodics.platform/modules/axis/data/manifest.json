@@ -352,7 +352,7 @@
     "axisBaseline": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "description": "Platform-owned Axis baseline experience with the current dashboard and Assistant composition for Staged installation and controlled publication",
       "owningDomain": "axis",
       "lifecycle": "PUBLISHABLE",
@@ -489,15 +489,15 @@
         ]
       },
       "files": {
-        "init-v001/records/axis/axisCmsComponentData.js": "4801767b3f2bd06d7ecf3147bb0cd61d333e1ed7e91626f64366867ba60fd86a",
-        "init-v001/records/axis/axisCmsPageData.js": "b9ed30d84c5c6b4465c1a5fd25f14da874d31155d445bbb9c5ae488e69ce61a6",
-        "init-v001/records/axis/axisCmsRendererData.js": "1a806165aa065cc39dd175e528b22fd9509f3e3e48a5de91a9611caab4d74d67",
-        "init-v001/records/axis/axisCmsRouteData.js": "a4f6620c2b99ab935325937bfb2f7666d7c7971c38c62e652f6166745961f504",
-        "init-v001/records/axis/axisCmsSiteData.js": "1e95e9352e4fbde6a765694e6235aef644cc150e7dd22bfd57af9063fc2ebfc6",
-        "init-v001/records/axis/axisCmsSlotData.js": "e58561e5be162783afdcf90a269fa7f9078aa02d97a7db579ccfc416cdb7b5ce",
-        "init-v001/records/axis/axisCmsTemplateData.js": "4fa16809350a0c5b10a86b6abd6e60d8a7ac613574ccb8f8f3ce0f04500b7fa9",
-        "init-v001/records/axis/axisCmsTypeCodeData.js": "b1b8c2d24771f91bc1753bae34bae95a30a87db1a51f913766926e7462979cb7",
-        "init-v001/records/axis/axisContentCatalogData.js": "ad09b3030816cc6c355aeccb20f59ea643da47ce91ab7eaaaf5b2b12ca12fe90",
+        "init-v001/records/axis/axisCmsComponentData.js": "37b4296b22a39bfeca555db3dc37fed75722319f66cc5cd917a5b706e2fd8537",
+        "init-v001/records/axis/axisCmsPageData.js": "fdbbf14cafec2e3218a41f58fefd8feca578c2d658599c23d92291eb09f1affe",
+        "init-v001/records/axis/axisCmsRendererData.js": "a97a6e4d44a1958a3a0e41569fe25318e46e25f9b01d1ea4e72ace6f25a1d456",
+        "init-v001/records/axis/axisCmsRouteData.js": "d35b18ce9a023374ae0ca7b7f32ce49befdc6a032953eecd39e7408f0eb27924",
+        "init-v001/records/axis/axisCmsSiteData.js": "cd2355a5f2bd7b621d36c64caf54559fc7d41f6554700a4c2de9027c089e137b",
+        "init-v001/records/axis/axisCmsSlotData.js": "c9d95be1c02f9ffdf9e750796d286e10d961e5972a36bb09caaa0422aa489bba",
+        "init-v001/records/axis/axisCmsTemplateData.js": "efd144cb7d19c0111e477054f9eab77e29e322d463c2187cff585fd37dc3408c",
+        "init-v001/records/axis/axisCmsTypeCodeData.js": "2aad965a0d89cb6610100b0ce7bc63bf97fbea41606c2e00f4688fcf35a57cf6",
+        "init-v001/records/axis/axisContentCatalogData.js": "fc8ffc1ef66d5c7af09f9458b70c94c279d141264a72b48561b9779fbe6fb62a",
         "init-v001/headers/axis/axisContentCatalogHeader.js": "6793eb87ab4d54963a98c045e958bce598b4df05f0080bf690ed161043bae5d0"
       },
       "sourceRoot": "init-v001",

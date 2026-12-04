@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/location/eWasteDropOffCapabilityData @description Provides reusable locationCapability vocabulary. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/location/eWasteDropOffCapabilityData
+ * @description Provides reusable locationCapability vocabulary.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'E_WASTE_DROP_OFF',

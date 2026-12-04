@@ -9,7 +9,6 @@
 
  */
 
-/* Nodics. Copyright (c) 2026. Governed by the root LICENSE. */
 'use strict';
 
 /**

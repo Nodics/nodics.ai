@@ -9,7 +9,13 @@
 
  */
 
-/** @module import/data/specialAccessRoles @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner import @layer data */
+/**
+ * @module import/data/init-v001/records/identity/importSpecialAccessRoleData
+ * @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay.
+ * @owner import
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "record0": {
     "code": "IMPORT_SAMPLE_OPERATOR",

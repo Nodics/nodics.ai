@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/data/core-v001/headers/location/locationMapConfigurationHeader @description Imports Location Map provider, usage, style, and control reference metadata. @layer data-header @owner locationMap */
+/**
+ * @module locationMap/data/core-v001/headers/location/locationMapConfigurationHeader
+ * @description Imports Location Map provider, usage, style, and control reference metadata.
+ * @owner locationMap
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: {
         enabled: true,

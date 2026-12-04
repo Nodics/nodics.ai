@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteCollectionPresetData @description Provides reusable e-waste collection preset records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteCollectionPresetData
+ * @description Provides reusable e-waste collection preset records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 const preset = (code, name, collectionPointType, operatingMode, options) => Object.assign({
     code,
     name: { en: name },

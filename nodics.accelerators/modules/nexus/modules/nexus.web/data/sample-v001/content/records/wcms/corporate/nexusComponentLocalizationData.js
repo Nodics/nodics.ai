@@ -10,7 +10,9 @@
  */
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
-/** @module nexus.web/data/nexusComponentLocalizationData @description Reviewed English and Arabic reference copy. Publication still requires CMS and Process approval. @owner nexus.web @layer data */
+/** @module nexus.web/data/nexusComponentLocalizationData @description Reviewed English and Arabic reference copy. Publication still requires CMS and Process approval. @owner nexus.web @layer data
+ * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   "record0": {
     "authoringScope": {

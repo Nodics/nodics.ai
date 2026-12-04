@@ -9,5 +9,7 @@
 
  */
 
-/** @module wasteCarbon/data/finalizationPermission @description Grants no identity; defines only the coordinator finalization permission. @owner wasteCarbon @layer data */
+/** @module wasteCarbon/data/finalizationPermission @description Grants no identity; defines only the coordinator finalization permission. @owner wasteCarbon @layer data
+ * @override Select a separately reviewed wasteCarbon release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = { record0: { code: 'carbon.holdings.finalize', name: 'carbon.holdings.finalize', active: true, ownerModule: 'wasteCarbon' } };

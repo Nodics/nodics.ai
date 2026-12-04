@@ -15,6 +15,7 @@
  * @description Provides immutable published releases for the default Axis localization scope.
  * @layer data
  * @owner localizationCore
+ * @override Change the published localization baseline through a reviewed successor release owned by Localization.
  */
 module.exports = {
     record0: {

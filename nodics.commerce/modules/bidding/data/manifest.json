@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "bidding Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "bidding",
@@ -22,10 +22,10 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/010_biddingParticipantTransactionGroupHeader.js": "1adf3a47c7b7c5a4b60a0698b945503908ba984a9ee0751f880fca9564f61cfd",
-        "init-v001/records/identity/biddingParticipantTransactionGroupData.js": "68af5f50e123cae310835e5db756a215981b34a3b26cc51092173a4eff7d60b9",
-        "init-v001/headers/identity/020_biddingParticipantTransactionRoleHeader.js": "adbbfa827bd71ca321cbdb14a8d9e5bc60f0f98dea9621c0641ac3a3144f89d2",
-        "init-v001/records/identity/biddingParticipantTransactionRoleData.js": "ac2a6793c987cad9ad9dfd4e38e7d7de5d0c07d3ceb1d46036f552b24098e77b"
+        "init-v001/headers/identity/010_biddingParticipantTransactionGroupHeader.js": "55c7b02f94ad88fc89cec99fd9bf87ea334bcb0703dccafb0a59173770e6351c",
+        "init-v001/records/identity/biddingParticipantTransactionGroupData.js": "417756ef2f33d515c264e3c7f0778d2d7188d08b10e8f5013dad81cc712d56e3",
+        "init-v001/headers/identity/020_biddingParticipantTransactionRoleHeader.js": "6e7fb88083944645f94396008e5cfdf91c74827e31d83313c0c268d9a70fff1e",
+        "init-v001/records/identity/biddingParticipantTransactionRoleData.js": "e7c2a68ddb09b672992bf4fc30e8829b462ad3da0349f1d93ed93a8f16e3e4ea"
       }
     },
     "auctionCloseSchedule": {

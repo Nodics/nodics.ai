@@ -29,7 +29,7 @@
     "rulesPolicyApproval": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "displayName": "Rules Policy Approval Workflow",
       "description": "Rules-owned reusable maker-checker workflow contribution",
       "owningDomain": "rulesApi",
@@ -45,7 +45,7 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/rulesPolicyApprovalDefinitionData.js": "a9a9e1c533076a72410c2a378d95bf716889e3e5e8d095338e2d99fb1be90330"
+        "init-v001/records/process/rulesPolicyApprovalDefinitionData.js": "238dc39236e9fc2692ee861f27fe19d316e6a86e36cbb0471f73b89bacb6afe6"
       },
       "sourceRoot": "init-v001"
     },

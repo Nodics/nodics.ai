@@ -373,7 +373,7 @@ async function verifyCanonicalWcmsStartup() {
         state.installations[0].checksum = 'offline-drift';
         const beforeListeners = listeners;
         const beforeGrants = grants;
-        await assert.rejects(runtime.start({}), { code: 'ERR_IMP_00003', message: /Init release content changed without a new version/ });
+        await assert.rejects(runtime.start({}), { code: 'ERR_IMP_00003', message: /Data release content changed without a version change/ });
         assert.strictEqual(listeners, beforeListeners);
         assert.strictEqual(grants, beforeGrants);
         assert.strictEqual(serverState, 'stopped');

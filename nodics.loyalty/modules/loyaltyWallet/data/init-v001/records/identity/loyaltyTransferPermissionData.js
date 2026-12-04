@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/data/transferPermissions @description Explicit transfer permission definitions, not role grants. @layer data @owner loyaltyWallet */
+/**
+ * @module loyaltyWallet/data/init-v001/records/identity/loyaltyTransferPermissionData
+ * @description Explicit transfer permission definitions, not role grants.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   conversion: { code: "loyalty.partnerConversion.execute", name: "Convert eligible rewards through a qualified partner", active: true, ownerModule: "loyaltyWallet" },
   conversionRead: { code: "loyalty.partnerConversion.read", name: "Read and reconcile owned reward conversions", active: true, ownerModule: "loyaltyWallet" },

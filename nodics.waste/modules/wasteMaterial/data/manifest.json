@@ -6,14 +6,14 @@
       "kind": "DATA_RELEASE",
       "dataType": "core",
       "sourceRoot": "core-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "description": "Waste Material core data",
       "files": {
-        "core-v001/headers/material/wasteMaterialCoreHeader.js": "4c3f1e53a4d55e2b56561e0144d3931cac851efe5b20879f42a3a7a0ba1d6748",
-        "core-v001/records/material/wasteCategoryCoreData.js": "24274840c5398d2c75dd3bc32e5204489764968659d8dba5e6e3010c78d2b052",
-        "core-v001/records/material/wasteFamilyCoreData.js": "e75722b0c0eaefbdc8605a57e5dea62f6ba1a5d8469147ec3ead3f31eea851d4",
-        "core-v001/records/material/wasteItemTypeCoreData.js": "6e94c8be77fff399a77b9342610d210dcfd1503a49289f1acb992e031ed219d1",
-        "core-v001/records/material/wasteMaterialTypeCoreData.js": "d387c9bc6f56f6576371c9ca98f43d6e22efce5b9c4674b296422db30290ce52"
+        "core-v001/headers/material/wasteMaterialCoreHeader.js": "c1eba85c84a17efb6d16929bd5a96de7a9e31c1a2099ce2eba3e8e7581368229",
+        "core-v001/records/material/wasteCategoryCoreData.js": "acf7103a87b38f909d2b5e02a184dbfc4ac1244c46a58b184b52d2d32e867115",
+        "core-v001/records/material/wasteFamilyCoreData.js": "05dfacb66ec4ba6cee6ff22a6230ae1bfc670b4c62363b9f044be84c511472ca",
+        "core-v001/records/material/wasteItemTypeCoreData.js": "379d975be366536319994f0df716484556b9b146d71005938d56860dccd890f5",
+        "core-v001/records/material/wasteMaterialTypeCoreData.js": "908869ef6f8d035a638c2f663ae0c2b9e593f7165ae4e185720c96bbb48455fb"
       },
       "displayName": "Generic Waste Taxonomy",
       "owningDomain": "waste",

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/data/core-v001/records/location/locationMapControlPresetData @description Reusable frontend map control presets. @layer data @owner locationMap */
+/**
+ * @module locationMap/data/core-v001/records/location/locationMapControlPresetData
+ * @description Reusable frontend map control presets.
+ * @owner locationMap
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'STANDARD_INTERACTIVE',

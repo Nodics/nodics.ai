@@ -9,7 +9,9 @@
 
  */
 
-/** @module order/data/specialAccessGroups @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner order @layer data */
+/** @module order/data/specialAccessGroups @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner order @layer data
+ * @override Select a separately reviewed order release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   "record0": {
     "code": "commerceRefundExceptionReviewerUserGroup",

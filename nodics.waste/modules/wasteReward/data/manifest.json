@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "wasteReward capability permissions",
       "description": "Explicit owner permission definitions; preserve existing Profile-managed assignments.",
       "owningDomain": "wasteReward",
@@ -22,15 +22,15 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/wasteRewardPermissionHeader.js": "3572a2ece39bdeef6b1782d622fb8876a1909abe1de282368a3af7bad9086d63",
-        "init-v001/records/identity/wasteRewardPermissionData.js": "9595115503b6b02ff76c0e9e238e2547e32d85bee6f5f75777b0fc042c65476a"
+        "init-v001/headers/identity/wasteRewardPermissionHeader.js": "03101a8408ee0ee313c228fe7a28d7066e4e068ec87b14116b756e8f2fb4eb9c",
+        "init-v001/records/identity/wasteRewardPermissionData.js": "adbba6a7db8ea42eb65347c45693e49224b0be56641f7a369ad5da89d349c146"
       }
     },
     "participantAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Waste material-value participant access groups",
       "description": "Customer participation group for owned material-value entitlements",
       "owningDomain": "wasteReward",
@@ -46,8 +46,8 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/wasteMaterialValueParticipantUserGroupHeader.js": "de4068785758018a060ee89014223ce017d225903412855150960d05cbb9c23a",
-        "init-v001/records/identity/wasteMaterialValueParticipantUserGroupData.js": "c5219cd1de63602141385839fbb7338c713a35176cd4b28c975f97ae1727849c"
+        "init-v001/headers/identity/wasteMaterialValueParticipantUserGroupHeader.js": "24b2a4f9b77c89e4db7d2d653e9f14a55a735ff51bfccae6ce2d120ecd79ef7a",
+        "init-v001/records/identity/wasteMaterialValueParticipantUserGroupData.js": "577cebf5f5ca915656f2fe9765399c9d43a342a57be92f25c4ed7d2888206fa3"
       },
       "prerequisites": [
         {
@@ -60,8 +60,8 @@
         {
           "moduleName": "wasteReward",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
-          "checksum": "7f10365d6fdc95a42c8893a9d05e885d88b4d924a2b7b12e32860b61ecfb4777",
+          "version": "0.0.2",
+          "checksum": "0f1f316377199bff7ce3cf0de4b5c2be48a42bee7227218f8dc6c6db499c8530",
           "partition": "DEFAULT"
         }
       ]

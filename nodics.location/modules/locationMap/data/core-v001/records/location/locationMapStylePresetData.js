@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/data/core-v001/records/location/locationMapStylePresetData @description Reusable Location Map style presets. @layer data @owner locationMap */
+/**
+ * @module locationMap/data/core-v001/records/location/locationMapStylePresetData
+ * @description Reusable Location Map style presets.
+ * @owner locationMap
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'MAPBOX_STREETS',

@@ -9,9 +9,14 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/data/enterpriseParticipationAccess @description Create missing owner definitions only; preserve retained authority. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/headers/identity/020_digitalEnterpriseParticipationGroupHeader
+ * @description Create missing owner definitions only; preserve retained authority.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "digitalEnterpriseParticipationGroupData": {

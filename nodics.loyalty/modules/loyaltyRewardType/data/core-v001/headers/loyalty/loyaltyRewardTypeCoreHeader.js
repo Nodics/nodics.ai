@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyRewardType/data/core-v001/headers/loyaltyRewardTypeCoreHeader @description Imports reusable Loyalty reward type reference records. @layer data-header @owner loyaltyRewardType */
+/** @module loyaltyRewardType/data/core-v001/headers/loyaltyRewardTypeCoreHeader @description Imports reusable Loyalty reward type reference records. @layer data @owner loyaltyRewardType
+ * @override Select a separately reviewed loyaltyRewardType release to change the destination or import operation.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
     query: { code: '$code' }

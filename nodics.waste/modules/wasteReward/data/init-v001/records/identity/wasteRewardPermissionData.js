@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/data/permissions @description Owner permission definitions; Profile owns assignments. @owner wasteReward @layer data */
+/**
+ * @module wasteReward/data/init-v001/records/identity/wasteRewardPermissionData
+ * @description Owner permission definitions; Profile owns assignments.
+ * @owner wasteReward
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     "record0": {
         "code": "waste.materialValue.assess",

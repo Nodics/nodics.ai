@@ -14,7 +14,7 @@
 /**
  * @module modules/nexus.web/data/sample-v001/content/assets/nexus-cms-media/assetManifest
  * @description Declares project-owned Nexus media assets that must be uploaded to WCMS Staged before CMS publication.
- * @layer assets
+ * @layer data
  * @owner nexus.web
  * @override Customer projects may replace these sample assets with their own approved corporate media.
  */

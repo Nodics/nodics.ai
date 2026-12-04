@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteAssetTransferPolicyData @description Provides reusable e-waste transfer policy records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteAssetTransferPolicyData
+ * @description Provides reusable e-waste transfer policy records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'EWASTE_SALE_TRANSFER_STANDARD',

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteEvidencePolicyData @description Provides reusable e-waste evidence policy records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteEvidencePolicyData
+ * @description Provides reusable e-waste evidence policy records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'EWASTE_STANDARD_PHOTO',

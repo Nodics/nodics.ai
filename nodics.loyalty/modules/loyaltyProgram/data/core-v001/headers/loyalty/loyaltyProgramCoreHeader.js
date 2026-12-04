@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyProgram/data/core-v001/headers/loyaltyProgramCoreHeader @description Imports reusable Loyalty program reference records. @layer data-header @owner loyaltyProgram */
+/** @module loyaltyProgram/data/core-v001/headers/loyaltyProgramCoreHeader @description Imports reusable Loyalty program reference records. @layer data @owner loyaltyProgram
+ * @override Select a separately reviewed loyaltyProgram release to change the destination or import operation.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
     query: { code: '$code' }

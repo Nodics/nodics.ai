@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module digitalCore/data/participantTransactionAccess @description Exact parent-free Enterprise participant definition; assigns nobody. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/records/identity/digitalCoreParticipantTransactionGroupData
+ * @description Exact parent-free Enterprise participant definition; assigns nobody.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "commerceOwnDigitalParticipantUserGroup": {
     "code": "commerceOwnDigitalParticipantUserGroup",

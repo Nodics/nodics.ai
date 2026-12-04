@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationType/data/core-v001/headers/location/collectionCategoryHeader @description Imports reusable location vocabulary. @layer data-header @owner locationType */
+/**
+ * @module locationType/data/core-v001/headers/location/collectionCategoryHeader
+ * @description Imports reusable location vocabulary.
+ * @owner locationType
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const entry = (moduleName, schemaName, dataFilePrefix) => ({
     options: {
         enabled: true,

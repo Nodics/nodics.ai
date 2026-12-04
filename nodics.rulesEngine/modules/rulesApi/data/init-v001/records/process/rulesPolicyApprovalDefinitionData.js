@@ -9,7 +9,9 @@
 
  */
 
-/** @module rulesApi/data/init-v001/records/process/rulesPolicyApprovalDefinitionData @description Contributes the reusable Rules policy maker-checker workflow for installation into Process. @layer module-data @owner rulesApi */
+/** @module rulesApi/data/init-v001/records/process/rulesPolicyApprovalDefinitionData @description Contributes the reusable Rules policy maker-checker workflow for installation into Process. @layer data @owner rulesApi
+ * @override Select a separately reviewed rulesApi release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
     definitions: [{
         code: 'rulesPolicyApproval',

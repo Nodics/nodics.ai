@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module cart/data/participantTransactionAccess @description Inserts missing userGroup definitions through Profile; preserves existing authority. @owner cart @layer data */
+/**
+ * @module cart/data/init-v001/headers/identity/010_cartParticipantTransactionGroupHeader
+ * @description Inserts missing userGroup definitions through Profile; preserves existing authority.
+ * @owner cart
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "cartParticipantTransactionGroup": {

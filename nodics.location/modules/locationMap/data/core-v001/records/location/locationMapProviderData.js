@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/data/core-v001/records/location/locationMapProviderData @description Framework map provider metadata without customer credentials. @layer data @owner locationMap */
+/**
+ * @module locationMap/data/core-v001/records/location/locationMapProviderData
+ * @description Framework map provider metadata without customer credentials.
+ * @owner locationMap
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'MAPBOX',

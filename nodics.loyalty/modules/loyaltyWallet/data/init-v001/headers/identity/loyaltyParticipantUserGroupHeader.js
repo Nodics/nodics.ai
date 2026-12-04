@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/data/participantAccess @description Defines customer participation groups for Loyalty capabilities; Profile retains grant authority. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/headers/identity/loyaltyParticipantUserGroupHeader
+ * @description Defines customer participation groups for Loyalty capabilities; Profile retains grant authority.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   profile: {
     loyaltyParticipantUserGroup: {

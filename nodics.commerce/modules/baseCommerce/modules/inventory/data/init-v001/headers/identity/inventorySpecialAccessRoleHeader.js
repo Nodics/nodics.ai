@@ -9,7 +9,13 @@
 
  */
 
-/** @module inventory/data/specialAccessRoles @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner inventory @layer data */
+/**
+ * @module inventory/data/init-v001/headers/identity/inventorySpecialAccessRoleHeader
+ * @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay.
+ * @owner inventory
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const authorityTenant = (typeof CONFIG !== "undefined" && CONFIG.get("defaultTenant")) || "default";
 module.exports = {
   "profile": {

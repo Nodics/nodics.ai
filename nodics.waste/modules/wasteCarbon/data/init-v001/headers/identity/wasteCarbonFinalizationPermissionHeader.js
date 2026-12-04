@@ -9,7 +9,9 @@
 
  */
 
-/** @module wasteCarbon/data/finalizationPermissionHeader @description Explicit forward Profile permission contribution for held transfer completion. @owner wasteCarbon @layer data */
+/** @module wasteCarbon/data/finalizationPermissionHeader @description Explicit forward Profile permission contribution for held transfer completion. @owner wasteCarbon @layer data
+ * @override Select a separately reviewed wasteCarbon release to change the destination or import operation.
+ */
 module.exports = { profile: { wasteCarbonFinalizationPermission: {
     options: { enabled: true, schemaName: 'permission', operation: 'ensureReferenceAll', dataFilePrefix: 'wasteCarbonFinalizationPermissionData',
         userGroups: ['adminGroup'], ...(typeof CONFIG !== 'undefined' ? { tenants: [CONFIG.get('defaultTenant')] } : {}) },

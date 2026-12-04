@@ -11,7 +11,13 @@
 "use strict";
 const authorityTenant =
   (typeof CONFIG !== "undefined" && CONFIG.get("defaultTenant")) || "default";
-/** @module cart/data/participantTransactionAccess @description Inserts missing enterpriseRole definitions through Profile; preserves existing authority. @owner cart @layer data */
+/**
+ * @module cart/data/init-v001/headers/identity/020_cartParticipantTransactionRoleHeader
+ * @description Inserts missing enterpriseRole definitions through Profile; preserves existing authority.
+ * @owner cart
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "cartParticipantTransactionRole": {

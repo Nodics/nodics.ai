@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/data/participantAccess @description Owns the customer group for reward transfers and partner conversions. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/records/identity/loyaltyParticipantUserGroupData
+ * @description Owns the customer group for reward transfers and partner conversions.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   loyaltyParticipantCustomerUserGroup: {
     code: "loyaltyParticipantCustomerUserGroup",

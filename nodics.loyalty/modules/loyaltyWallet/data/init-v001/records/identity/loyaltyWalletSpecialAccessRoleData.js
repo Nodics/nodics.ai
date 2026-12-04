@@ -9,7 +9,13 @@
 
  */
 
-/** @module loyaltyWallet/data/specialAccessRoles @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/records/identity/loyaltyWalletSpecialAccessRoleData
+ * @description Defines advanced owner responsibilities; Profile retains authority and existing records on replay.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "record0": {
     "code": "LOYALTY_SAMPLE_CREDIT",

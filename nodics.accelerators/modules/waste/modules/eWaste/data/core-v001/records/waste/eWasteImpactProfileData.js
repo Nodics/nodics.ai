@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @description Immutable forward reference records. @owner eWaste @layer data */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteImpactProfileData
+ * @description Immutable forward reference records.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     "record0": {
         "code": "EWASTE_ITEM_COUNT",

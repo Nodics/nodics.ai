@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyCore/data/core-v001/headers/loyaltyOperationPolicyCoreHeader @description Imports default Loyalty operation policy records. @layer data-header @owner loyaltyCore */
+/** @module loyaltyCore/data/core-v001/headers/loyaltyOperationPolicyCoreHeader @description Imports default Loyalty operation policy records. @layer data @owner loyaltyCore
+ * @override Select a separately reviewed loyaltyCore release to change the destination or import operation.
+ */
 const entry = (schemaName, dataFilePrefix) => ({
     options: { enabled: true, schemaName, operation: 'saveAll', dataFilePrefix },
     query: { code: '$code' }

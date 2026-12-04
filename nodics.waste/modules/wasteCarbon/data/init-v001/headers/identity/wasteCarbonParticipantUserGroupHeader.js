@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/data/participantAccess @description Defines customer access to owned carbon holdings; Profile retains grant authority. @owner wasteCarbon @layer data */
+/**
+ * @module wasteCarbon/data/init-v001/headers/identity/wasteCarbonParticipantUserGroupHeader
+ * @description Defines customer access to owned carbon holdings; Profile retains grant authority.
+ * @owner wasteCarbon
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   profile: {
     wasteCarbonParticipantUserGroup: {

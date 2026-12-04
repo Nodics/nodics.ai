@@ -9,8 +9,9 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module digitalCore/data/bundleRuntimePermissions @description Defines Digital bundle service-publication authority; Profile retains grant authority. @owner digitalCore @layer data */
+/** @module digitalCore/data/bundleRuntimePermissions @description Defines Digital bundle service-publication authority; Profile retains grant authority. @owner digitalCore @layer data
+ * @override Select a separately reviewed digitalCore release to change the destination or import operation.
+ */
 const authorityTenant = (typeof CONFIG !== "undefined" && CONFIG.get("defaultTenant")) || "default";
 module.exports = { profile: { digitalBundleRuntimePermission: { options: {
   enabled: true, schemaName: "permission", operation: "ensureReferenceAll",

@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteMaterialTypeData @description Provides reusable e-waste material seed records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteMaterialTypeData
+ * @description Provides reusable e-waste material seed records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 const material = (code, familyCode, name, unitOfMeasure, hazardClass) => ({
     code,
     ...(['COPPER', 'ALUMINUM', 'CIRCUIT_BOARD'].includes(code) ? {} : { familyCode }),

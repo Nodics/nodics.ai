@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteReward/data/participantAccess @description Defines customer access to owned material-value entitlements; Profile retains grant authority. @owner wasteReward @layer data */
+/**
+ * @module wasteReward/data/init-v001/headers/identity/wasteMaterialValueParticipantUserGroupHeader
+ * @description Defines customer access to owned material-value entitlements; Profile retains grant authority.
+ * @owner wasteReward
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   profile: {
     wasteMaterialValueParticipantUserGroup: {

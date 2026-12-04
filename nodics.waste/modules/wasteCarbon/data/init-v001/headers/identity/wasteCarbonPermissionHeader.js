@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/data/permissionHeader @description Governed Profile permission contribution. @owner wasteCarbon @layer data */
+/**
+ * @module wasteCarbon/data/init-v001/headers/identity/wasteCarbonPermissionHeader
+ * @description Governed Profile permission contribution.
+ * @owner wasteCarbon
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = { profile: { wasteCarbonPermission: {
     options: { enabled: true, schemaName: 'permission', operation: 'ensureReferenceAll', dataFilePrefix: 'wasteCarbonPermissionData', userGroups: ['adminGroup'],
         ...(typeof CONFIG !== 'undefined' ? { tenants: [CONFIG.get('defaultTenant')] } : {}) },

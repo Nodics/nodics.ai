@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteCollectionPointTypeData @description Provides reusable e-waste collection point type seed records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteCollectionPointTypeData
+ * @description Provides reusable e-waste collection point type seed records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 const type = (code, name, baseLocationCategory, capabilities, options) => Object.assign({
     code,
     name: { en: name },

@@ -5,7 +5,7 @@
     "runtimeEvidencePermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Profile runtime evidence permissions",
       "description": "Forward Profile permission definitions for bounded customer evidence and tenant namespace binding; grants remain separately governed.",
       "owningDomain": "profile",
@@ -22,8 +22,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/profileRuntimeEvidencePermissionHeader.js": "e63d808c2632bab85978177d159d2b276aedf83b1c732c940d726cd1d815f2ab",
-        "init-v001/records/identity/profileRuntimeEvidencePermissionData.js": "21841a472045f9f579a10e18f2ca07d6a166339d030b42886b259842f3b3ba6d"
+        "init-v001/headers/identity/profileRuntimeEvidencePermissionHeader.js": "7d3ee0459dc04b0695e2c1f024d66fd30c72231c67b2e519f6013e656bd0ab88",
+        "init-v001/records/identity/profileRuntimeEvidencePermissionData.js": "711d78c97e4e3999ff0a04914395f3f0507a14aed3ba022b9c8bfd5ad9996c85"
       }
     },
     "transferNotificationPermission": {
@@ -456,7 +456,7 @@
     "init-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.10",
+      "version": "0.0.11",
       "description": "Profile first-install identities; preserves existing records and requires module-owned authority definitions.",
       "owningDomain": "profile",
       "lifecycle": "REFERENCE",
@@ -561,8 +561,8 @@
         {
           "moduleName": "commsVerification",
           "sectionCode": "verificationExecutePermission",
-          "version": "0.0.1",
-          "checksum": "83881e76a7af2cd366b47b2b96f3a7cded5c9b283f8374ac2b56f56c78100f2b",
+          "version": "0.0.2",
+          "checksum": "ce578132c437b057c45464dba89d3e50faaedb5036168111afbdb2f5193701ee",
           "partition": "DEFAULT"
         },
         {
@@ -644,8 +644,8 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleRuntimePermissions",
-          "version": "0.0.1",
-          "checksum": "a1f62547a0a158030aaed1356a40bd28618d3563bcc3d398a4b72e679da7883c",
+          "version": "0.0.2",
+          "checksum": "4327007c2039c4054b5fa3f2e46b10ad22ac6f659189209bd522dd40133b5aec",
           "partition": "DEFAULT"
         },
         {
@@ -770,8 +770,8 @@
         {
           "moduleName": "pricing",
           "sectionCode": "merchantEvidencePermission",
-          "version": "0.0.1",
-          "checksum": "d4ecb77128a1e56297eb992caaeb9356b9a51e0adce26191f6a9fafe34e68fcd",
+          "version": "0.0.2",
+          "checksum": "b398828b8bd6890a04adfcdb16183ae204457f0091c149f52436469d62be2397",
           "partition": "DEFAULT"
         },
         {
@@ -797,8 +797,8 @@
         {
           "moduleName": "profile",
           "sectionCode": "runtimeEvidencePermissions",
-          "version": "0.0.1",
-          "checksum": "14baeb9962719b7721398eabc659cc362193e4d975b4b3776de8edb86b5c971d",
+          "version": "0.0.2",
+          "checksum": "5bd6f1e2ffdf1ecb4bcc0847b86a69635e84305bda2e426607c20e26760a1232",
           "partition": "DEFAULT"
         },
         {
@@ -867,8 +867,8 @@
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "transferFinalizationPermission",
-          "version": "0.0.2",
-          "checksum": "86c3ad0b68a5cf3bc191ebd19328d9bd272d8f9ecaf028bb0d4d36adfc8010cd",
+          "version": "0.0.3",
+          "checksum": "22693a4221522ffe1f74d92d72fe0828e7b744f7f3db7407cdcf7d15f9fb3e76",
           "partition": "DEFAULT"
         },
         {
@@ -916,15 +916,15 @@
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
-          "checksum": "6a71b997ef08f8e7626d0a32f9d7177d9ef73f51dc4e87b66758f13cc1b09ba3",
+          "version": "0.0.2",
+          "checksum": "f47973c1d784bac289d26175b60c72edcf448175a992eee3d5186de31d9a1243",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteReward",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
-          "checksum": "7f10365d6fdc95a42c8893a9d05e885d88b4d924a2b7b12e32860b61ecfb4777",
+          "version": "0.0.2",
+          "checksum": "0f1f316377199bff7ce3cf0de4b5c2be48a42bee7227218f8dc6c6db499c8530",
           "partition": "DEFAULT"
         }
       ]

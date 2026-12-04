@@ -29,7 +29,7 @@
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Sample Import Operator Group",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "import",
@@ -46,8 +46,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/importSpecialAccessGroupHeader.js": "2e55ec22d10a27f2a1f52b14ed37a70e1f6daf7af5a82f8f37f1ed79f801cb6c",
-        "init-v001/records/identity/importSpecialAccessGroupData.js": "22b0bfc18d5962e88a508714fa4c3ddbc822681c2866bbe92726b662b3f99909"
+        "init-v001/headers/identity/importSpecialAccessGroupHeader.js": "5e4574984387f462c77e214a889c5dcbd0f941c950016dbe52eec442aac20fee",
+        "init-v001/records/identity/importSpecialAccessGroupData.js": "9ccec7f8da53b048a28a011cd3ad1bbc5846839b093e72eafa2560be5599afba"
       },
       "prerequisites": [
         {
@@ -68,7 +68,7 @@
     "specialAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "displayName": "Sample Import Operator Role",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "import",
@@ -85,15 +85,15 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/importSpecialAccessRoleHeader.js": "b4e09d912447f97fd0509edc652be6485e1c5741bf6aa896b89e6a02cbc88dfb",
-        "init-v001/records/identity/importSpecialAccessRoleData.js": "97b31a1aa3573a94bee7928bfe5337c907d7790bcf7f7aa9aa6adc3ff2eaef87"
+        "init-v001/headers/identity/importSpecialAccessRoleHeader.js": "ad5123f7175f2df6ebd0109d4706dbe2925a39c593733d1cf5d37d20ceece908",
+        "init-v001/records/identity/importSpecialAccessRoleData.js": "e8049c60d70587c1fe1f01e8295db1447d51f7ade9e10703e817faafe0d21b4a"
       },
       "prerequisites": [
         {
           "moduleName": "import",
           "sectionCode": "specialAccessGroups",
-          "version": "0.0.2",
-          "checksum": "eaf36effce30a89ec56eb46e3fcf66646b3ff37d24583fcfb4a8f1b56e8f9613"
+          "version": "0.0.3",
+          "checksum": "7da615fa72e8d797d85b85b896857bdbf8bac0fe122980d7ad91579eee3ed602"
         }
       ]
     },

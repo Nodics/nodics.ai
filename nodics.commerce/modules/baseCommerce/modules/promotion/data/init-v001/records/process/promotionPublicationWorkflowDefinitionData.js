@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module promotion/data/promotionPublicationWorkflowDefinitionData @description Forward release of Promotion policy approval through existing Process and nPublish owners. @layer data @owner promotion */
+/**
+ * @module promotion/data/init-v001/records/process/promotionPublicationWorkflowDefinitionData
+ * @description Forward release of Promotion policy approval through existing Process and nPublish owners.
+ * @owner promotion
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     definitions: [{ code: 'promotionPublicationApproval', name: 'Promotion Policy Publication Approval',
         category: 'commerce', ownerModule: 'promotion',

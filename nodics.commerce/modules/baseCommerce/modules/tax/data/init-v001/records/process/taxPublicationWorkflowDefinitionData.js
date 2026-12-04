@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module tax/data/taxPublicationWorkflowDefinitionData @description Forward release of Tax policy approval through existing Process and nPublish owners. @layer data @owner tax */
+/**
+ * @module tax/data/init-v001/records/process/taxPublicationWorkflowDefinitionData
+ * @description Forward release of Tax policy approval through existing Process and nPublish owners.
+ * @owner tax
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     definitions: [{ code: 'taxPublicationApproval', name: 'Tax Policy Publication Approval',
         category: 'commerce', ownerModule: 'tax',

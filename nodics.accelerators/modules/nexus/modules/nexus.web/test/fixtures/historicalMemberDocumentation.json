@@ -52,5 +52,26 @@
     "documentedSha256": "d95a9a1d2d03d9c59965d56e88d57d95c1ca0bf53e17d66a352fa6f1427ceef8",
     "offset": 416,
     "length": 372
+  },
+  "nexusPortfolio007/sample-v001/content/records/media/nexusComponentMediaData.js": {
+    "originalSha256": "d0706ccb278ebc42a600dec411ee4713069ab9cb7778540c793c28633a1cb8f2",
+    "documentedSha256": "611414573b188fe932a1934551c15f47b86c3395682831e34ce2d21626b51c42",
+    "offset": 366,
+    "length": 304,
+    "originalText": "/** @module nexus.web/data/nexusComponentMediaData\n * @description Nexus owns these component media bindings as independently selected, checksummed Staged records. */"
+  },
+  "nexusPortfolio007/sample-v001/content/records/wcms/corporate/nexusComponentData.js": {
+    "originalSha256": "d984587333f3a5671a5ca813408c862381239265ca721c780a4ff77409786af8",
+    "documentedSha256": "4f4b4b817c07d36f2a07561ce2de04cff817f92326da14d3d9bc22cb22fd5dd0",
+    "offset": 351,
+    "length": 299,
+    "originalText": "/** @module nexus.web/data/nexusComponentData @description Reusable Nexus page component content for governed WCMS Staged import. @owner nexus.web @layer data */"
+  },
+  "nexusPortfolio007/sample-v001/content/records/wcms/corporate/nexusComponentLocalizationData.js": {
+    "originalSha256": "63cf1e2e69200352ca1ca4c30c2b34d2d776853a9aaa038eb06d732eeb2a3944",
+    "documentedSha256": "ccb713c7bad635dbffae489e94ebae98cf32d1c2d32de291b853e7e87382db91",
+    "offset": 416,
+    "length": 337,
+    "originalText": "/** @module nexus.web/data/nexusComponentLocalizationData @description Reviewed English and Arabic reference copy. Publication still requires CMS and Process approval. @owner nexus.web @layer data */"
   }
 }

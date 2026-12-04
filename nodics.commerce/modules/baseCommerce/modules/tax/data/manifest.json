@@ -30,7 +30,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Tax Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "tax",
@@ -47,7 +47,7 @@
       "installer": "PROCESS_DEFINITION",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/process/taxPublicationWorkflowDefinitionData.js": "434d3ff97a9e68d4bd8619beba0f92c281eeea392f1715c7de7f6113b856efea"
+        "init-v001/records/process/taxPublicationWorkflowDefinitionData.js": "8216b813f9ee41497508a9ee04cd58e37b7d6cc40e4293034945da4171b0ab81"
       }
     }
   }

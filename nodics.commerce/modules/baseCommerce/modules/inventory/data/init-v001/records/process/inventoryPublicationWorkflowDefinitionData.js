@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module inventory/data/inventoryPublicationWorkflowDefinitionData @description Forward release of Inventory policy approval through existing Process and nPublish owners. @layer data @owner inventory */
+/**
+ * @module inventory/data/init-v001/records/process/inventoryPublicationWorkflowDefinitionData
+ * @description Forward release of Inventory policy approval through existing Process and nPublish owners.
+ * @owner inventory
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     definitions: [{ code: 'inventoryPublicationApproval', name: 'Inventory Policy Publication Approval',
         category: 'commerce', ownerModule: 'inventory',

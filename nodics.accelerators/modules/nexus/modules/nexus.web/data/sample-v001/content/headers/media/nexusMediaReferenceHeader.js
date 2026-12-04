@@ -14,7 +14,7 @@
 /**
  * @module modules/nexus.web/data/sample-v001/content/headers/media/nexusMediaReferenceHeader
  * @description Defines Nexus media reference import headers for corporate content media.
- * @layer data-header
+ * @layer data
  * @owner nexus.web
  * @override Customer projects may extend or replace this artifact in their own project layer.
  */

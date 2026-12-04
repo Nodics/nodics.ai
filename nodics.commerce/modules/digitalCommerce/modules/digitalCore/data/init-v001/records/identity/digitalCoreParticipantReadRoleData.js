@@ -9,9 +9,14 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
-/** @module digitalCore/data/participantReadAccess @description Defines an Enterprise-scoped reader role; installation assigns nobody. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/records/identity/digitalCoreParticipantReadRoleData
+ * @description Defines an Enterprise-scoped reader role; installation assigns nobody.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   COMMERCE_OWN_ENTITLEMENT_READER: {
     code: "COMMERCE_OWN_ENTITLEMENT_READER",

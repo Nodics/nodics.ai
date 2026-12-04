@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteAssetTypeData @description Provides reusable e-waste asset type records for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteAssetTypeData
+ * @description Provides reusable e-waste asset type records for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 const assetType = (code, name, familyCode, categoryCode, itemTypeCode, materialTypeCodes, options) => Object.assign({
     code,
     name: { en: name },

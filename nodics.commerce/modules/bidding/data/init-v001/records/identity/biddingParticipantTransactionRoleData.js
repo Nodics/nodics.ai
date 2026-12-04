@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module bidding/data/participantTransactionAccess @description Exact parent-free Enterprise participant definition; assigns nobody. @owner bidding @layer data */
+/**
+ * @module bidding/data/init-v001/records/identity/biddingParticipantTransactionRoleData
+ * @description Exact parent-free Enterprise participant definition; assigns nobody.
+ * @owner bidding
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "COMMERCE_BID_PARTICIPANT": {
     "code": "COMMERCE_BID_PARTICIPANT",

@@ -25,13 +25,15 @@ import { createHash } from 'node:crypto';
 const require = createRequire(import.meta.url);
 const recoverFixtureSource = require('../../../../../../nodics.foundation/modules/nTooling/test/helpers/readFrozenFixtureSource');
 const memberDocumentation = require('./fixtures/historicalMemberDocumentation.json');
+const documentedSuccessors = require('./fixtures/nexusDocumentedSuccessors.json');
+const dataRoot = fileURLToPath(new URL('../data/', import.meta.url));
 const fixtureRoot = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
 /** Reads the exact predecessor bytes from this owner’s archival fixture before comparing its original manifest. */
 function historicalBytes(source) {
   const file = source instanceof URL ? fileURLToPath(source) : source;
   const bytes = fs.readFileSync(file);
-  const entry = file.startsWith(fixtureRoot) && memberDocumentation[file.slice(fixtureRoot.length)];
+  const entry = file.startsWith(dataRoot) ? documentedSuccessors.members[file.slice(dataRoot.length)] : memberDocumentation[file.slice(fixtureRoot.length)];
   if (!entry) return bytes;
   const original = recoverFixtureSource(bytes, entry.originalSha256, entry);
   assert.ok(original, 'Nexus archival source no longer matches its original evidence');
@@ -325,7 +327,7 @@ test('Editorial keeps fixture ordering outside its eight business articles', () 
     assert.deepEqual(current[key], article);
   }
   const previous = require('./fixtures/nexusEditorial004/manifest.json').sections.nexusEditorialSource;
-  const active = require('../data/manifest.json').sections.nexusEditorialSource;
+  const active = documentedSuccessors.sections.nexusEditorialSource;
   assert.equal(previous.version, '0.0.4');
   assert.equal(active.version, '0.0.5');
   assert.deepEqual({ ...active, files: previous.files, version: previous.version }, previous);
@@ -333,7 +335,7 @@ test('Editorial keeps fixture ordering outside its eight business articles', () 
   for (const [file, hash] of Object.entries(previous.files)) {
     const fixed = new URL('../data/' + file, import.meta.url);
     const original = hash === active.files[file] ? fixed : new URL('./fixtures/nexusEditorial004/' + file, import.meta.url);
-    assert.equal(createHash('sha256').update(fs.readFileSync(fixed)).digest('hex'), active.files[file], file);
+    assert.equal(createHash('sha256').update(historicalBytes(fixed)).digest('hex'), active.files[file], file);
     assert.equal(createHash('sha256').update(historicalBytes(original)).digest('hex'), hash, file);
   }
 });
@@ -351,7 +353,7 @@ test('Engagement retains its exact public projections and prior release bytes', 
     const prior = new URL('./fixtures/nexusEngagement001/' + file, import.meta.url);
     const source = new URL('../data/' + file, import.meta.url);
     assert.equal(createHash('sha256').update(historicalBytes(prior)).digest('hex'), previousHash);
-    assert.equal(createHash('sha256').update(historicalBytes(source)).digest('hex'), current.files[file]);
+    assert.equal(createHash('sha256').update(fs.readFileSync(source)).digest('hex'), current.files[file]);
     const before = require(fileURLToPath(prior));
     const after = require(fileURLToPath(source));
     if (!file.endsWith('nexusTestimonialProjectionData.js')) {
@@ -409,7 +411,7 @@ test('Media reference corrections preserve identities and only bind evidenced bu
 });
 
 test('the corporate and Media releases retain the exact versions before testimonial source cleanup', () => {
-  const current = require('../data/manifest.json').sections;
+  const current = documentedSuccessors.sections;
   for (const [version, sections, reader] of [['0.0.6', portfolio006, portfolio006Member], ['0.0.7', portfolio007, portfolio007Member], ['0.0.8', current, file => new URL('../data/' + file, import.meta.url)]]) {
     for (const code of Object.keys(portfolio006)) {
       const section = sections[code], previous = portfolio006[code];
@@ -432,6 +434,20 @@ test('the public CMS source contains only testimonial section presentation and n
     assert.equal(row.properties.items, undefined);
   }
   assert.ok(records('media/nexusComponentMediaData').every(row => row.componentCode !== 'nexusHomeTestimonials'));
+});
+
+test('documented releases preserve their predecessor inputs and verify every current source hash', () => {
+  const current = require('../data/manifest.json').sections;
+  for (const [code, predecessor] of Object.entries(documentedSuccessors.sections)) {
+    const release = current[code];
+    assert.deepEqual({ ...release, version: predecessor.version, files: predecessor.files }, predecessor);
+    assert.deepEqual(Object.keys(release.files), Object.keys(predecessor.files));
+    for (const [name, digest] of Object.entries(release.files)) {
+      const source = new URL('../data/' + name, import.meta.url);
+      assert.equal(createHash('sha256').update(fs.readFileSync(source)).digest('hex'), digest, name);
+      assert.equal(createHash('sha256').update(historicalBytes(source)).digest('hex'), predecessor.files[name], name);
+    }
+  }
 });
 
 test('all documented Nexus fixture members reproduce their independently recorded original bytes', () => {

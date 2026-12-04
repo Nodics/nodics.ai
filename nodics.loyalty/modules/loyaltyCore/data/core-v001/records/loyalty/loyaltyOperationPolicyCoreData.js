@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyCore/data/core-v001/records/loyaltyOperationPolicyCoreData @description Provides default operation policies for points wallet movement. @layer data @owner loyaltyCore */
+/** @module loyaltyCore/data/core-v001/records/loyaltyOperationPolicyCoreData @description Provides default operation policies for points wallet movement. @layer data @owner loyaltyCore
+ * @override Select a separately reviewed loyaltyCore release to change the authored values while preserving previous installation receipts.
+ */
 const policy = operationType => ({
     code: ['default', 'points', operationType].join(':'),
     programCode: 'default',

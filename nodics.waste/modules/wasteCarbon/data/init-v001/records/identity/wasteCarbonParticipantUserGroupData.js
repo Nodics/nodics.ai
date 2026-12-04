@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/data/participantAccess @description Owns the customer group for reading self-owned carbon holdings. @owner wasteCarbon @layer data */
+/**
+ * @module wasteCarbon/data/init-v001/records/identity/wasteCarbonParticipantUserGroupData
+ * @description Owns the customer group for reading self-owned carbon holdings.
+ * @owner wasteCarbon
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   wasteCarbonCustomerUserGroup: {
     code: "wasteCarbonCustomerUserGroup",

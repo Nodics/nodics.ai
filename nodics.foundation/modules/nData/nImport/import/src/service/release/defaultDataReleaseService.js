@@ -1212,7 +1212,7 @@ module.exports = {
   },
 
   /** Captures only selected declared bytes and their identity manifest without following symlinks. */
-  contributionSourceSnapshot: function (owner, sourceRoot, declaredFiles) {
+  contributionSourceSnapshot: function (owner, sourceRoot, declaredFiles, recoveryRelease) {
     const fail = () =>
       this.error(
         "ERR_IMP_00003",
@@ -1294,6 +1294,14 @@ module.exports = {
       }
     };
     const manifest = read(path.join(dataRoot, "manifest.json"));
+    let retained;
+    if (retainedFirstInstallSources.has(recoveryRelease)) {
+      retained = JSON.parse(manifest).retainedRoots?.[sourceRoot];
+      const section = retained?.sections?.[recoveryRelease.sectionCode];
+      if (!section?.files || section.version !== recoveryRelease.version ||
+          this.releaseFileChecksum(section.files, this.validatePrerequisites(section.prerequisites)) !== recoveryRelease.checksum)
+        throw fail();
+    }
     const files = new Map();
     for (const name of declaredFiles) {
       if (
@@ -1313,7 +1321,7 @@ module.exports = {
         directory = path.join(directory, segment);
         checked(directory, true);
       }
-      files.set(name, read(path.join(dataRoot, name)));
+      files.set(name, this.retainedMemberBytes(read(path.join(dataRoot, name)), name, retained));
     }
     return { manifest, files };
   },
@@ -3037,7 +3045,8 @@ module.exports = {
         section.files && this.releaseFileChecksum(section.files, this.validatePrerequisites(section.prerequisites)) === pin.checksum);
     if (current.releaseCode !== pin.releaseCode || candidates.length !== 1)
       throw this.error("ERR_IMP_00003", "The original release is not uniquely retained by the active module");
-    const release = this.inspectManifest(owner, "core", file, candidates[0], current.sectionCode, true);
+    const release = this.inspectManifest(owner, "core", file, candidates[0], current.sectionCode, true,
+      undefined, undefined, manifest.retainedRoots[candidates[0].sourceRoot]);
     if (release.invalidManifest || release.version !== pin.version || release.checksum !== pin.checksum)
       throw this.error("ERR_IMP_00003", "The retained original release does not match its recorded source bytes");
     retainedFirstInstallSources.add(release);
@@ -4450,8 +4459,25 @@ module.exports = {
     return manifest;
   },
 
+  /** Restores only a reviewed module JSDoc block, verifying the documented and original file digests. */
+  retainedMemberBytes: function (bytes, file, retained) {
+    if (!retained?.memberDocumentation || !Object.hasOwn(retained.memberDocumentation, file)) return bytes;
+    const record = retained.memberDocumentation[file];
+    const fail = () => this.error("ERR_IMP_00003", "Retained release documentation checksum or header differs: " + file);
+    const digest = value => crypto.createHash("sha256").update(value).digest("hex");
+    if (!file.endsWith(".js") || !record || typeof record.originalHeader !== "string" ||
+        !/^\/\*\*(?:(?!\*\/)[\s\S])*\*\/$/.test(record.originalHeader) || !record.originalHeader.includes("@module ") ||
+        !/^[a-f0-9]{64}$/.test(retained.files?.[file]) || digest(bytes) !== record.documentedSha256) throw fail();
+    const start = bytes.indexOf("/**");
+    const end = bytes.indexOf("*/", start + 3);
+    if (start < 0 || end < 0 || !bytes.subarray(start, end + 2).includes("@module ")) throw fail();
+    const original = Buffer.concat([bytes.subarray(0, start), Buffer.from(record.originalHeader), bytes.subarray(end + 2)]);
+    if (digest(original) !== retained.files[file]) throw fail();
+    return original;
+  },
+
   /** Hashes a complete contained source tree, including metadata, without executing payloads. */
-  sourceRootFiles: function (dataRoot, sourceRoot) {
+  sourceRootFiles: function (dataRoot, sourceRoot, retained) {
     if (
       typeof sourceRoot !== "string" ||
       !/^(?:(?:init|core|sample)(?:-v\d{3})?|docs-v\d{3})$/.test(sourceRoot)
@@ -4483,7 +4509,7 @@ module.exports = {
           sourceRoot + "/" + relative,
           crypto
             .createHash("sha256")
-            .update(fs.readFileSync(file))
+            .update(this.retainedMemberBytes(fs.readFileSync(file), sourceRoot + "/" + relative, retained))
             .digest("hex"),
         ];
       }),
@@ -4510,7 +4536,10 @@ module.exports = {
         (retained.scope !== undefined && retained.scope !== "SECTIONS")
       )
         fail("root metadata is invalid: " + root);
-      const actual = this.sourceRootFiles(dataRoot, root);
+      if (retained.memberDocumentation !== undefined && (!isMap(retained.memberDocumentation) ||
+          Object.keys(retained.memberDocumentation).some(file => !file.endsWith(".js") || !Object.hasOwn(retained.files, file))))
+        fail("documentation must refer to a declared historical JavaScript member");
+      const actual = this.sourceRootFiles(dataRoot, root, retained);
       if (
         !Object.keys(retained.files).length ||
         (retained.scope !== "SECTIONS" &&
@@ -4726,6 +4755,7 @@ module.exports = {
     lifecycleRequired,
     retainedSource,
     aggregateSections,
+    historicalSource,
   ) {
     let releaseRoot = path.dirname(manifestPath);
     let manifest;
@@ -4819,6 +4849,7 @@ module.exports = {
       isAggregate,
       [...excludedFiles],
       siblings.length > 0,
+      historicalSource,
     );
     let descriptor = this.releaseDescriptor(
       releaseRoot,
@@ -4889,6 +4920,7 @@ module.exports = {
     isAggregate,
     excludedFiles = [],
     sharedSource = false,
+    historicalSource,
   ) {
     let sourceFolder = isAggregate
       ? path.resolve(releaseRoot, sourceRoot)
@@ -4917,7 +4949,7 @@ module.exports = {
           : relativeFile;
         result[releaseFile] = crypto
           .createHash("sha256")
-          .update(fs.readFileSync(path.resolve(releaseRoot, releaseFile)))
+          .update(this.retainedMemberBytes(fs.readFileSync(path.resolve(releaseRoot, releaseFile)), releaseFile, historicalSource))
           .digest("hex");
         return result;
       }, {});

@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module order/data/participantTransactionAccess @description Exact parent-free Enterprise participant definition; assigns nobody. @owner order @layer data */
+/**
+ * @module order/data/init-v001/records/identity/orderParticipantTransactionRoleData
+ * @description Exact parent-free Enterprise participant definition; assigns nobody.
+ * @owner order
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "COMMERCE_OWN_LIFECYCLE_PARTICIPANT": {
     "code": "COMMERCE_OWN_LIFECYCLE_PARTICIPANT",

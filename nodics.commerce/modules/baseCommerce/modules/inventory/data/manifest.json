@@ -30,7 +30,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Inventory Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "inventory",
@@ -47,13 +47,13 @@
       "installer": "PROCESS_DEFINITION",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/process/inventoryPublicationWorkflowDefinitionData.js": "eb8ba0c8e59a3610ac392c1d3f948df6fab6d51e1480787b7361a5b0da83a3d3"
+        "init-v001/records/process/inventoryPublicationWorkflowDefinitionData.js": "de8e03370c13cc75c82193e1def3972b6170ce7e966be797158b7a91736255b6"
       }
     },
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "displayName": "Opening Inventory Group",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "inventory",
@@ -70,8 +70,8 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/inventorySpecialAccessGroupHeader.js": "57e789f747cad25c0c8cd83cb934b4e6cf21212ba2f7258e6c3dc4c742f0261b",
-        "init-v001/records/identity/inventorySpecialAccessGroupData.js": "5892a88bca32e6d8a15fb50b0518d8c58dd6829358c22b54de262fd1c6246ec4"
+        "init-v001/headers/identity/inventorySpecialAccessGroupHeader.js": "8683314654669c3574ab5ecf2235fcf38b45c937752427b8611f0ceba124001b",
+        "init-v001/records/identity/inventorySpecialAccessGroupData.js": "3f965cb6068526799d4c7b7c8639116d368820f25f510bd4ba8a0235a230479a"
       },
       "prerequisites": [
         {
@@ -92,7 +92,7 @@
     "specialAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "displayName": "Opening Inventory Role",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "inventory",
@@ -109,15 +109,15 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/headers/identity/inventorySpecialAccessRoleHeader.js": "62e6280d3eb973315d5f56a6a89e3df2a60b7788880a11581a2e7085b87d45cb",
-        "init-v001/records/identity/inventorySpecialAccessRoleData.js": "373d9f14bdb79195dd8a107da3fd07489eaaf3ca6b9614e1f52efb6b5f969af2"
+        "init-v001/headers/identity/inventorySpecialAccessRoleHeader.js": "185bef4f1655beda918e043342c19d1b2894aab9a22eaa0def0b966fad7ab933",
+        "init-v001/records/identity/inventorySpecialAccessRoleData.js": "b1582b22cdd7116407e210ef8769828ed8448c4d25b6d2463ac62e1ce65e187e"
       },
       "prerequisites": [
         {
           "moduleName": "inventory",
           "sectionCode": "specialAccessGroups",
-          "version": "0.0.2",
-          "checksum": "e008e48771ebded0d9dbb11f34ec6a8ebdf6fd14cd968110ce45336b4fce5679"
+          "version": "0.0.3",
+          "checksum": "8bd7c1d813d4d54139b762e4be728d7209f69a8ebda464aad299fb35da7f33a6"
         }
       ]
     },

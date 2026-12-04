@@ -9,7 +9,13 @@
 
  */
 
-/** @module wasteCarbon/data/permissions @description Owner permission definitions; Profile owns assignments. @owner wasteCarbon @layer data */
+/**
+ * @module wasteCarbon/data/init-v001/records/identity/wasteCarbonPermissionData
+ * @description Owner permission definitions; Profile owns assignments.
+ * @owner wasteCarbon
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     "record0": {
         "code": "carbon.holdings.read",

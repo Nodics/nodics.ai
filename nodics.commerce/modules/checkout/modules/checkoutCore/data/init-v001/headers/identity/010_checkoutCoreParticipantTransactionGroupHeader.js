@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module checkoutCore/data/participantTransactionAccess @description Inserts missing userGroup definitions through Profile; preserves existing authority. @owner checkoutCore @layer data */
+/**
+ * @module checkoutCore/data/init-v001/headers/identity/010_checkoutCoreParticipantTransactionGroupHeader
+ * @description Inserts missing userGroup definitions through Profile; preserves existing authority.
+ * @owner checkoutCore
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "checkoutCoreParticipantTransactionGroup": {

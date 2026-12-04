@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module cart/data/participantTransactionAccess @description Exact parent-free Enterprise participant definition; assigns nobody. @owner cart @layer data */
+/**
+ * @module cart/data/init-v001/records/identity/cartParticipantTransactionRoleData
+ * @description Exact parent-free Enterprise participant definition; assigns nobody.
+ * @owner cart
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "COMMERCE_OWN_CART_PARTICIPANT": {
     "code": "COMMERCE_OWN_CART_PARTICIPANT",

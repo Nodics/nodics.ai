@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/data/core-v001/records/backoffice/locationMapBackofficeCapabilityData @description Location Map Axis capability and navigation metadata linked through active module registration. @layer data @owner locationMap */
+/**
+ * @module locationMap/data/core-v001/records/backoffice/locationMapBackofficeCapabilityData
+ * @description Location Map Axis capability and navigation metadata linked through active module registration.
+ * @owner locationMap
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     capability: {
         capabilityId: 'location-map',

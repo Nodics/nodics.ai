@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module bidding/data/participantTransactionAccess @description Inserts missing userGroup definitions through Profile; preserves existing authority. @owner bidding @layer data */
+/**
+ * @module bidding/data/init-v001/headers/identity/010_biddingParticipantTransactionGroupHeader
+ * @description Inserts missing userGroup definitions through Profile; preserves existing authority.
+ * @owner bidding
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 module.exports = {
   "profile": {
     "biddingParticipantTransactionGroup": {

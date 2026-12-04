@@ -12,8 +12,9 @@
 /**
  * @module cms/data/init-v001/process/cmsPublicationApprovalDefinitionData
  * @description Contributes the mandatory reusable CMS publication approval workflow and secure policy defaults for installation into Process.
- * @layer module-data
+ * @layer data
  * @owner cms
+ * @override Select a separately reviewed cms release to change the authored values while preserving previous installation receipts.
  */
 module.exports = {
     definitions: [{

@@ -29,7 +29,7 @@
     "core-map-reference": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Location Map Reference Data",
       "description": "Reusable map provider, usage, style, and control reference records owned by Location Map.",
       "owningDomain": "location",
@@ -44,12 +44,12 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "core-v001/headers/location/locationMapConfigurationHeader.js": "9fa5aa610c79c41a41a746582d64dbbb25b58a51e458b57831379e87d1699ad6",
-        "core-v001/records/backoffice/locationMapBackofficeCapabilityData.js": "ced3d4c7431d7720760569c70be703bc655072a10a241251f349edcd7dabf1df",
-        "core-v001/records/location/locationMapProviderData.js": "e12babf84a1a28bb89a33b26651c8b4f2e2c1e84adab1c555db8d931f215673b",
-        "core-v001/records/location/locationMapUsageData.js": "ef9344832b65d1af7debc51f2ce9b0c56a0a53aeb087220a4ffcb6e78e22b75c",
-        "core-v001/records/location/locationMapStylePresetData.js": "717444afd6124447d8f33c4d4de051768db1d3e0dc900788214a9eec960617f2",
-        "core-v001/records/location/locationMapControlPresetData.js": "9aefb9385a04972127388d2c4a45dc2cb457be58e24d41d28b78100634bacd9c"
+        "core-v001/headers/location/locationMapConfigurationHeader.js": "6b0a01578f534c2248965eafe939f79b8cae1858ac97992d0554875036bf12fc",
+        "core-v001/records/backoffice/locationMapBackofficeCapabilityData.js": "fc0004142c8ac4acf4902467e0aa4066b3b9109ecdc97eae92923f07f1f01eb6",
+        "core-v001/records/location/locationMapProviderData.js": "4367a154bab8adef7ca136f4b2c4c3e8ca41ba647a50915d62976c547bb4ea01",
+        "core-v001/records/location/locationMapUsageData.js": "a820d6d62c11771febbe951319527366725a4b4ee65dba669054e3dbac6b6d44",
+        "core-v001/records/location/locationMapStylePresetData.js": "fc76a975a6ad93d7242308c159bc5662095dd4c3f94364cd93be67eac6636399",
+        "core-v001/records/location/locationMapControlPresetData.js": "a109045f4b859fdee08a62a1bb3221d2ec7705c27fdbf5aacb2b33c384fcd273"
       },
       "sourceRoot": "core-v001"
     },

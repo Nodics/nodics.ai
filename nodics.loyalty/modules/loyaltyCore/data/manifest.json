@@ -5,7 +5,7 @@
     "core-reference": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Loyalty Operation Policy Reference",
       "description": "Default policy records for points earn, reserve, capture, release, and reverse operations.",
       "owningDomain": "loyalty",
@@ -20,15 +20,15 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "core-v001/records/loyalty/loyaltyOperationPolicyCoreData.js": "d507c655a6064d9081c5dbfff49c86a6d430a9d7f7b9de108df4c65054a2881c",
-        "core-v001/headers/loyalty/loyaltyOperationPolicyCoreHeader.js": "21555856f2a357e13f6d6bae5b4ac07c19b56fde2a90c69352eac2d907fba00a"
+        "core-v001/records/loyalty/loyaltyOperationPolicyCoreData.js": "445671d0474d3d9963c947eb45c0081b7f594e5e0ec77ee96958213d7c3ba09f",
+        "core-v001/headers/loyalty/loyaltyOperationPolicyCoreHeader.js": "30b51b6753ef1c0e0daf6e039eb33ae00681617d459d226a4da8311bc9761f17"
       },
       "sourceRoot": "core-v001"
     },
     "sample-enterprises": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Loyalty sample enterprises",
       "description": "Loyalty marketplace enterprise records contributed to the Profile enterprise authority.",
       "owningDomain": "loyalty",
@@ -45,8 +45,8 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "sample-v001/headers/profile/loyaltyEnterpriseSampleHeader.js": "649e2ab4027f2685dc7c68b3283cec35cd9a24d0f06de818d905d4e0a1e855e1",
-        "sample-v001/records/profile/loyaltyEnterpriseSampleData.js": "4fda79e181eb3ba069336ac260cb3c33c92bf5ad08c369015f5de5c632daefbd"
+        "sample-v001/headers/profile/loyaltyEnterpriseSampleHeader.js": "715f2c51cc6ee209019c8be4e39610026fd05309c2692ff8eecde4e59f783eb3",
+        "sample-v001/records/profile/loyaltyEnterpriseSampleData.js": "efc77e42068cb58c20b30dc6fe86a6b445b3537e2effd906d23ae2a517ed150c"
       },
       "sourceRoot": "sample-v001",
       "selectionPolicy": "EXPLICIT"

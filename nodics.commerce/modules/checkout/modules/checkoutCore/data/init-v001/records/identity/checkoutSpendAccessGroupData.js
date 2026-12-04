@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module checkoutCore/data/spendAccessGroup @description Explicit purchase-limit business access mapping, never an assignment. @layer data @owner checkoutCore */
+/** @module checkoutCore/data/spendAccessGroup @description Explicit purchase-limit business access mapping, never an assignment. @layer data @owner checkoutCore
+ * @override Select a separately reviewed checkoutCore release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   "record0": {
     "code": "checkoutSpendManagerUserGroup",

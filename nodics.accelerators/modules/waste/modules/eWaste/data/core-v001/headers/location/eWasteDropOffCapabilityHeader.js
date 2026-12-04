@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/headers/location/eWasteDropOffCapabilityHeader @description Imports reusable location vocabulary. @layer data-header @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/headers/location/eWasteDropOffCapabilityHeader
+ * @description Imports reusable location vocabulary.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed import header may vary these bindings under the owning release and its original destination.
+ */
 const entry = (moduleName, schemaName, dataFilePrefix) => ({
     options: {
         enabled: true,

@@ -9,7 +9,9 @@
 
  */
 
-/** @module pricing/data/merchantEvidencePermission @description Forward Pricing permission definition for bounded merchant price evidence. @owner pricing @layer data */
+/** @module pricing/data/merchantEvidencePermission @description Forward Pricing permission definition for bounded merchant price evidence. @owner pricing @layer data
+ * @override Select a separately reviewed pricing release to change the destination or import operation.
+ */
 module.exports = { profile: { pricingMerchantEvidencePermission: { options: {
   enabled: true, schemaName: "permission", operation: "ensureReferenceAll",
   dataFilePrefix: "pricingMerchantEvidencePermissionData", userGroups: ["adminGroup"],

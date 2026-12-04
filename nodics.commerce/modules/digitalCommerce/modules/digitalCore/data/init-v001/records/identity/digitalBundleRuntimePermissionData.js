@@ -9,8 +9,9 @@
 
  */
 
-/* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
-/** @module digitalCore/data/bundleRuntimePermissions @description Owns the service permission used by Product Staged to read retained Digital bundle publication proof. @owner digitalCore @layer data */
+/** @module digitalCore/data/bundleRuntimePermissions @description Owns the service permission used by Product Staged to read retained Digital bundle publication proof. @owner digitalCore @layer data
+ * @override Select a separately reviewed digitalCore release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = { digitalBundlePublishPermission: {
   code: "commerce.digital.bundle.publish",
   name: "commerce.digital.bundle.publish",

@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyProgram/data/core-v001/records/loyaltyProgramCoreData @description Provides the default Loyalty program reference record. @layer data @owner loyaltyProgram */
+/** @module loyaltyProgram/data/core-v001/records/loyaltyProgramCoreData @description Provides the default Loyalty program reference record. @layer data @owner loyaltyProgram
+ * @override Select a separately reviewed loyaltyProgram release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
     record0: {
         code: 'default',

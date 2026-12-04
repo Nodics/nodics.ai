@@ -12,7 +12,11 @@
 'use strict';
 
 /** @module nexus.web/data/nexusEditorialArticleLocalizationData
- * @description Nexus owns these Editorial localizations as independently selected, checksummed Staged records. */
+ * @description Nexus owns these Editorial localizations as independently selected, checksummed Staged records.
+ * @layer data
+ * @owner nexus.web
+ * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
+ */
 module.exports = {
   "record0": {
     "code": "nexus-news-public-experience-en",

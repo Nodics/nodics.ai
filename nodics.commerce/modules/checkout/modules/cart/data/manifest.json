@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "cart Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "cart",
@@ -22,10 +22,10 @@
       "removalPolicy": "RETAIN",
       "selectionPolicy": "EXPLICIT",
       "files": {
-        "init-v001/headers/identity/010_cartParticipantTransactionGroupHeader.js": "461f681b554f6e1beeba4140ef75da2a9a8573df1dccbfe25735bdf58b4ababc",
-        "init-v001/records/identity/cartParticipantTransactionGroupData.js": "e7774efdd0b24fd31aeeac180a21037765afa22c5f52c6d1533db12b975c7897",
-        "init-v001/headers/identity/020_cartParticipantTransactionRoleHeader.js": "6c2aa79ae9dc79085b71e0e8f13935eca107e24e138c1394a701b6bcbfb908a5",
-        "init-v001/records/identity/cartParticipantTransactionRoleData.js": "08a08dfc7a6a8af775f26fd5096f21771079db3948904db209c4bf9e44a14a08"
+        "init-v001/headers/identity/010_cartParticipantTransactionGroupHeader.js": "da2da8176ef67244031032202e59d9676f0789492d8cb9422d30d03c277e3651",
+        "init-v001/records/identity/cartParticipantTransactionGroupData.js": "18566ad041822eb46274d57d1e740155e3b14bae877c54f089462b5b55af43a0",
+        "init-v001/headers/identity/020_cartParticipantTransactionRoleHeader.js": "2dd085f536fb457923a8ac9cb640ddd42cd514d6e6f87afd29c96a6e9f6b43a1",
+        "init-v001/records/identity/cartParticipantTransactionRoleData.js": "4d1a4d9f5e3607b0465b46adc43133a0853d8787dfd472260f5c4ed491e1fcbc"
       }
     },
     "permissionCatalogue": {

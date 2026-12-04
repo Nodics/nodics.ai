@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module eWaste/data/core-v001/records/eWasteCarbonSettlementPolicyData @description Provides reusable e-waste carbon settlement policy references for nodics.waste. @layer data @owner eWaste */
+/**
+ * @module eWaste/data/core-v001/records/waste/eWasteCarbonSettlementPolicyData
+ * @description Provides reusable e-waste carbon settlement policy references for nodics.waste.
+ * @owner eWaste
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'EWASTE_APPROVAL_CARBON_STANDARD',

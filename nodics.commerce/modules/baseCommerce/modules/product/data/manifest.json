@@ -68,7 +68,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "displayName": "Product Publication Approval",
       "description": "Exact catalogue review through Process and nPublish.",
       "owningDomain": "product",
@@ -85,7 +85,7 @@
       "installer": "PROCESS_DEFINITION",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/process/productPublicationWorkflowDefinitionData.js": "6a26294847c76f86717860ce45865b6711d8d9f0b1c08db68d83248807b5f343"
+        "init-v001/records/process/productPublicationWorkflowDefinitionData.js": "19389f9626afa9d3ba8299308eee3bc8dce82dd4d163d14d767e4e640c93ec74"
       }
     },
     "sample-v001": {

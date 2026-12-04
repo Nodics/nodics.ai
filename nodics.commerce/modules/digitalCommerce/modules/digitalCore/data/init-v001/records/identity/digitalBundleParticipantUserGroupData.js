@@ -8,7 +8,13 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module digitalCore/data/bundleParticipantAccess @description Owns the customer group for composing, gifting and publishing self-owned Digital bundles. @owner digitalCore @layer data */
+/**
+ * @module digitalCore/data/init-v001/records/identity/digitalBundleParticipantUserGroupData
+ * @description Owns the customer group for composing, gifting and publishing self-owned Digital bundles.
+ * @owner digitalCore
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   digitalBundleCustomerUserGroup: {
     code: "digitalBundleCustomerUserGroup",

@@ -494,7 +494,7 @@ module.exports = {
     if (typeof provider?.proveFailedBootstrapNoWrite !== "function")
       throw this.fail("The target owner supplies no operation-specific proof of zero writes");
     const originalOwner = owner.releaseSourceOwner(release);
-    const sourceSnapshot = owner.contributionSourceSnapshot(originalOwner, release.sourceRoot, release.declaredFiles);
+    const sourceSnapshot = owner.contributionSourceSnapshot(originalOwner, release.sourceRoot, release.declaredFiles, release);
     const members = Object.fromEntries([...sourceSnapshot.files].map(([member, bytes]) =>
       [member, crypto.createHash("sha256").update(bytes).digest("hex")]));
     if (Object.keys(members).length !== release.declaredFiles.length ||

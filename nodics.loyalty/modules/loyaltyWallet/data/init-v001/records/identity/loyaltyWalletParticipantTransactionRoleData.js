@@ -9,7 +9,13 @@
 
  */
 "use strict";
-/** @module loyaltyWallet/data/participantTransactionAccess @description Exact parent-free Enterprise participant definition; assigns nobody. @owner loyaltyWallet @layer data */
+/**
+ * @module loyaltyWallet/data/init-v001/records/identity/loyaltyWalletParticipantTransactionRoleData
+ * @description Exact parent-free Enterprise participant definition; assigns nobody.
+ * @owner loyaltyWallet
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
   "LOYALTY_REWARD_TRANSFER_PARTICIPANT": {
     "code": "LOYALTY_REWARD_TRANSFER_PARTICIPANT",

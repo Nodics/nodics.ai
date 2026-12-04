@@ -11,7 +11,13 @@
 
 'use strict';
 
-/** @module locationMap/data/core-v001/records/location/locationMapUsageData @description Reusable Location Map usage codes for backend-driven map consumers. @layer data @owner locationMap */
+/**
+ * @module locationMap/data/core-v001/records/location/locationMapUsageData
+ * @description Reusable Location Map usage codes for backend-driven map consumers.
+ * @owner locationMap
+ * @layer data
+ * @override A separately reviewed owner release can supply replacement records for this selection and its original destination.
+ */
 module.exports = {
     record0: {
         code: 'COLLECTION_CENTRE_MAP',

@@ -11,7 +11,9 @@
 
 'use strict';
 
-/** @module loyaltyCore/data/sample-v001/headers/profile/loyaltyEnterpriseSampleHeader @description Imports Loyalty enterprise reference records into the Profile enterprise authority. @layer data-header @owner loyaltyCore */
+/** @module loyaltyCore/data/sample-v001/headers/profile/loyaltyEnterpriseSampleHeader @description Imports Loyalty enterprise reference records into the Profile enterprise authority. @layer data @owner loyaltyCore
+ * @override Select a separately reviewed loyaltyCore release to change the destination or import operation.
+ */
 module.exports = {
     profile: {
         loyaltyEnterpriseSampleData: {
