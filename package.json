@@ -442,7 +442,7 @@
   },
   "devDependencies": {
     "acorn": "^8.18.0",
-    "mocha": "^11.7.6"
+    "mocha": "^12.0.3"
   },
   "optionalDependencies": {
     "@elastic/elasticsearch": "^8.19.2",
@@ -489,6 +489,10 @@
     "xml-js": "^1.6.11"
   },
   "overrides": {
+    "mocha": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    },
     "diff": "^8.0.3",
     "serialize-javascript": "^7.0.7",
     "js-yaml": "^4.2.0",

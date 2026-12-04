@@ -13,7 +13,7 @@
  * @module cms/utils/publicationBaselineOperator
  * @description Verifies and retains a request-local employee proof for CMS initiation and approval recovery.
  * @owner cms
- * @layer utils
+ * @layer module
  * @override Preserve independent runtime and employee checks and exact authenticated Enterprise and tenant.
  */
 'use strict';

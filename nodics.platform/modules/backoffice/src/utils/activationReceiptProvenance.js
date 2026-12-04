@@ -12,7 +12,7 @@
 /**
  * @module backoffice/utils/activationReceiptProvenance
  * @description Projects a stored activation receipt against the exact nImport run in its original receiver and tenant.
- * @layer utility
+ * @layer module
  * @owner backoffice
  * @override Preserve immutable history, original actor read admission and the cutoff at the recorded activation.
  */
