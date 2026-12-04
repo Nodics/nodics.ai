@@ -123,4 +123,5 @@ test('current framework shipping manifests use the unreleased owner baseline', (
     const frameworkRoot = path.resolve(__dirname, '../../../..');
     const result = service.validateUnreleasedBaseline({ projectRoot: frameworkRoot });
     assert.ok(result.sections.length > 0);
+    for (const section of result.sections) assert.equal(section.version, '0.0.0', section.module + ':' + section.section);
 });

@@ -704,7 +704,6 @@ module.exports = {
     validateUpdatePolicy: function (context, release, installedRelease) {
         if (!installedRelease) return;
         let policy = context.pack.updatePolicy || {};
-        if (this.isDevelopmentRelease(release.version)) return;
         let versionComparison = this.compareVersions(release.version, installedRelease.contentPackVersion);
         if (versionComparison < 0 && policy.allowDowngrade !== true) {
             throw this.createError('ERR_IMP_00003', 'Content-pack downgrade is not allowed');
@@ -715,11 +714,6 @@ module.exports = {
             policy.sameVersionContentChange !== 'ALLOW') {
             throw this.createError('ERR_IMP_00003', 'Content-pack release changed without a version change');
         }
-    },
-
-    /** Returns whether a content-pack release is the mutable pre-release development baseline. */
-    isDevelopmentRelease: function (version) {
-        return String(version || '') === '0.0.0';
     },
 
     /** Compares dotted numeric release versions. */
@@ -745,7 +739,6 @@ module.exports = {
             state = installedRelease.contentPackVersion === availableRelease.version &&
                 installedRelease.contentPackChecksum === availableRelease.checksum ?
                 'CURRENT' : versionComparison === 0 &&
-                    !this.isDevelopmentRelease(availableRelease.version) &&
                     installedRelease.contentPackChecksum &&
                     installedRelease.contentPackChecksum !== availableRelease.checksum ?
                     'INVALID_RELEASE' : 'UPDATE_AVAILABLE';

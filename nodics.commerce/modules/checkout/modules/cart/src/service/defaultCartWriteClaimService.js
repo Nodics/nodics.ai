@@ -15,33 +15,7 @@ const { isDeepStrictEqual } = require('node:util');
 const {
     isConfirmedGeneratedRevisionUpdate
 } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
-const hash = (fields) =>
-    createHash('sha256')
-        .update(
-            JSON.stringify(fields, (_, value) =>
-                value && typeof value === 'object' && !Array.isArray(value)
-                    ? Object.fromEntries(
-                          Object.keys(value)
-                              .sort()
-                              .map((key) => [key, value[key]])
-                      )
-                    : value
-            )
-        )
-        .digest('hex');
-const conflict = () => new CLASSES.NodicsError('ERR_CART_WRITE_CONFLICT');
-const clean = (obj) => JSON.parse(JSON.stringify(obj));
-/** Retains numeric and decimal-string basket revisions as used by Native JSON clients. */
-const suppliedRevision = (value) => {
-    if (value === undefined) return undefined;
-    const revision = typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value) ? Number(value) : value;
-    if (!Number.isSafeInteger(revision) || revision < 0) throw conflict();
-    return revision;
-};
-const next = (value) => {
-    if (!Number.isSafeInteger(value) || value < 0 || !Number.isSafeInteger(value + 1)) throw conflict();
-    return value + 1;
-};
+
 /**
  * @module cart/service/DefaultCartWriteClaimService
  * @description Serializes scoped basket edits and Checkout closure across Native processes and restarts.
@@ -50,6 +24,43 @@ const next = (value) => {
  * @override Preserve insert-only identity and the original Cart, entry, command and revision fences.
  */
 module.exports = {
+    /** Hashes the canonical basket claim fields for stable intent comparison. */
+    hashClaimFields: function (fields) {
+        return createHash('sha256')
+            .update(
+                JSON.stringify(fields, (_, value) =>
+                    value && typeof value === 'object' && !Array.isArray(value)
+                        ? Object.fromEntries(
+                              Object.keys(value)
+                                  .sort()
+                                  .map((key) => [key, value[key]])
+                          )
+                        : value
+                )
+            )
+            .digest('hex');
+    },
+    /** Returns the Cart conflict reported for stale or competing basket writes. */
+    writeConflict: function () {
+        return new CLASSES.NodicsError('ERR_CART_WRITE_CONFLICT');
+    },
+    /** Copies the JSON data stored in a durable claim. */
+    copyClaimData: function (obj) {
+        return JSON.parse(JSON.stringify(obj));
+    },
+    /** Retains numeric and decimal-string basket revisions as used by Native JSON clients. */
+    suppliedRevision: function (value) {
+        if (value === undefined) return undefined;
+        const revision = typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value) ? Number(value) : value;
+        if (!Number.isSafeInteger(revision) || revision < 0) throw this.writeConflict();
+        return revision;
+    },
+    /** Advances a verified basket revision within the safe integer range. */
+    nextRevision: function (value) {
+        if (!Number.isSafeInteger(value) || value < 0 || !Number.isSafeInteger(value + 1)) throw this.writeConflict();
+        return value + 1;
+    },
+
     /**
      * Qualifies installed code uniqueness and native single-row revision predicates before first use.
      * @param {string} tenant Effective Cart persistence tenant.
@@ -69,7 +80,7 @@ module.exports = {
                 SERVICE.DefaultModelConcurrencyService.getField(model.rawSchema) ||
                 model.dataBase?.getOptions?.()?.modelUpdateOptions?.upsert === true
             )
-                throw conflict();
+                throw this.writeConflict();
             const evidence = await SERVICE.DefaultDatabaseModelHandlerService.inspectIndexes(model);
             if (
                 evidence?.versioned !== false ||
@@ -83,7 +94,7 @@ module.exports = {
                         Object.keys(index.key).every((key) => ['code', 'tenant'].includes(key))
                 )
             )
-                throw conflict();
+                throw this.writeConflict();
         }
     },
     /**
@@ -96,7 +107,7 @@ module.exports = {
     one: async function (service, context, query) {
         const rows = await UTILS.readScopedGeneratedRows(service, { ...context, query }, 2, 1);
         if (rows.length > 1 || rows.some((row) => !row || Object.entries(query).some(([k, v]) => row[k] !== v)))
-            throw conflict();
+            throw this.writeConflict();
         return rows[0];
     },
     /**
@@ -137,7 +148,7 @@ module.exports = {
             throw error;
         }
         const retained = await this.one(service, context, query);
-        if (!retained) throw conflict();
+        if (!retained) throw this.writeConflict();
         return retained;
     },
     /**
@@ -154,10 +165,10 @@ module.exports = {
             !request.ownerId ||
             (request.cartCode && request.payload?.cartCode && request.cartCode !== request.payload.cartCode)
         )
-            throw conflict();
+            throw this.writeConflict();
         const ops = SERVICE.DefaultCartOperationService;
         const cart = await ops.loadCart({ ...request, cartCode });
-        const scope = clean({
+        const scope = this.copyClaimData({
             tenant: request.tenant,
             enterpriseCode: cart.enterpriseCode,
             ownerId: cart.ownerId,
@@ -165,7 +176,7 @@ module.exports = {
             cartCode: cart.code
         });
         const context = { tenant: request.tenant, authData: ops.serviceAuthData(request) };
-        const key = { tenant: request.tenant, code: 'cartLock_' + hash([scope.tenant, scope.cartCode]) };
+        const key = { tenant: request.tenant, code: 'cartLock_' + this.hashClaimFields([scope.tenant, scope.cartCode]) };
         const journal = SERVICE.DefaultCartWriteClaimRecordService;
         if (initialize) await this.qualify(request.tenant);
         let lock = await this.one(journal, context, key);
@@ -174,7 +185,7 @@ module.exports = {
             if (cart.active !== true || cart.status !== 'ACTIVE') throw new CLASSES.NodicsError('ERR_CART_CLOSED');
             lock = await this.insert(journal, context, key, { ...key, scope, state: 'FREE', revision: 0 });
         }
-        if (!isDeepStrictEqual(lock.scope, scope)) throw conflict();
+        if (!isDeepStrictEqual(lock.scope, scope)) throw this.writeConflict();
         return { cart, scope, key, context, journal, lock };
     },
     /**
@@ -185,13 +196,13 @@ module.exports = {
      * @returns {Promise<*>} Confirmed new coordinator generation.
      */
     replace: async function (s, prior, patch) {
-        const revision = next(prior.revision);
+        const revision = this.nextRevision(prior.revision);
         const expected = { ...patch, revision };
         const query = { ...s.key, revision: prior.revision, state: prior.state };
         await this.cas(s.journal, s.context, query, expected);
         const current = await this.one(s.journal, s.context, s.key);
         if (!current || !Object.entries(expected).every(([key, value]) => isDeepStrictEqual(current[key], value)))
-            throw conflict();
+            throw this.writeConflict();
         return current;
     },
     /**
@@ -209,8 +220,8 @@ module.exports = {
             typeof request.idempotencyKey !== 'string' ||
             !request.idempotencyKey
         )
-            throw conflict();
-        return hash([
+            throw this.writeConflict();
+        return this.hashClaimFields([
             s.scope,
             'CHECKOUT',
             request.ownerRef,
@@ -246,7 +257,7 @@ module.exports = {
                     !Number.isSafeInteger(row.revision) ||
                     row.revision < 0
                 )
-                    throw conflict();
+                    throw this.writeConflict();
                 codes.add(row.code);
                 return { code: row.code, revision: row.revision };
             })
@@ -281,26 +292,26 @@ module.exports = {
             typeof request.idempotencyKey !== 'string' ||
             !request.idempotencyKey
         )
-            throw conflict();
+            throw this.writeConflict();
         const s = await this.scope(request),
             lock = s.lock;
         const commandDigest = this.checkoutDigest(s, request, orderCode);
         if (await this.one(s.journal, s.context, { tenant: s.scope.tenant, code: 'cartCompensated_' + commandDigest }))
-            throw conflict();
-        const envelopeRevision = suppliedRevision(request.expectedCartRevision);
-        const bodyRevision = suppliedRevision(request.payload?.expectedCartRevision);
+            throw this.writeConflict();
+        const envelopeRevision = this.suppliedRevision(request.expectedCartRevision);
+        const bodyRevision = this.suppliedRevision(request.payload?.expectedCartRevision);
         if (envelopeRevision !== undefined && bodyRevision !== undefined && bodyRevision !== envelopeRevision)
-            throw conflict();
+            throw this.writeConflict();
         const expected = envelopeRevision ?? bodyRevision;
         if (
             ['PREPARED', 'EXECUTING', 'CLOSING', 'CLOSED'].includes(lock.state) &&
             lock.commandDigest === commandDigest
         ) {
-            if (expected !== undefined && expected !== lock.intent.cartRevision) throw conflict();
+            if (expected !== undefined && expected !== lock.intent.cartRevision) throw this.writeConflict();
             return this.checkoutHandle(s, lock);
         }
         if (s.cart.status !== 'ACTIVE' || s.cart.active !== true) throw new CLASSES.NodicsError('ERR_CART_CLOSED');
-        if (lock.state !== 'FREE') throw conflict();
+        if (lock.state !== 'FREE') throw this.writeConflict();
         const cart = await SERVICE.DefaultCartOperationService.loadCart({ ...request, cartCode: s.scope.cartCode });
         if (
             cart.status !== 'ACTIVE' ||
@@ -308,12 +319,12 @@ module.exports = {
             !Number.isSafeInteger(cart.revision) ||
             (expected !== undefined && expected !== cart.revision)
         )
-            throw conflict();
+            throw this.writeConflict();
         const entries = await this.entries(s, request);
         if (!entries.length) throw new CLASSES.NodicsError('ERR_CART_VALIDATION_FAILED');
         const claim = await this.replace(s, lock, {
             state: 'PREPARED',
-            epoch: next(lock.revision),
+            epoch: this.nextRevision(lock.revision),
             commandDigest,
             intent: { orderCode, cartRevision: cart.revision, entries }
         });
@@ -326,7 +337,7 @@ module.exports = {
      * @returns {Promise<*>} Matching retained handle or undefined.
      */
     retainedCheckout: async function (request, orderCode) {
-        if (!orderCode || !request.idempotencyKey) throw conflict();
+        if (!orderCode || !request.idempotencyKey) throw this.writeConflict();
         const s = await this.scope(request, false),
             lock = s.lock;
         if (
@@ -345,7 +356,7 @@ module.exports = {
      * @returns {Promise<*>} Verified close-only handle.
      */
     adoptClosure: async function (request, orderCode, expectedEntryCodes) {
-        if (!orderCode || !request.idempotencyKey) throw conflict();
+        if (!orderCode || !request.idempotencyKey) throw this.writeConflict();
         const s = await this.scope(request),
             lock = s.lock;
         const commandDigest = this.checkoutDigest(s, request, orderCode);
@@ -355,7 +366,7 @@ module.exports = {
             expectedEntryCodes.some((code) => typeof code !== 'string' || !code) ||
             (await this.one(s.journal, s.context, { tenant: s.scope.tenant, code: 'cartCompensated_' + commandDigest }))
         )
-            throw conflict();
+            throw this.writeConflict();
         const expected = [...expectedEntryCodes].sort();
         if (['EXECUTING', 'CLOSING', 'CLOSED'].includes(lock.state) && lock.commandDigest === commandDigest) {
             if (
@@ -364,16 +375,16 @@ module.exports = {
                     lock.intent.entries.map((entry) => entry.code)
                 )
             )
-                throw conflict();
+                throw this.writeConflict();
             return this.checkoutHandle(s, lock);
         }
-        if (lock.state !== 'FREE' || s.cart.status !== 'ACTIVE' || s.cart.active !== true) throw conflict();
+        if (lock.state !== 'FREE' || s.cart.status !== 'ACTIVE' || s.cart.active !== true) throw this.writeConflict();
         const cart = await SERVICE.DefaultCartOperationService.loadCart({ ...request, cartCode: s.scope.cartCode });
-        if (cart.status !== 'ACTIVE' || cart.active !== true || !Number.isSafeInteger(cart.revision)) throw conflict();
+        if (cart.status !== 'ACTIVE' || cart.active !== true || !Number.isSafeInteger(cart.revision)) throw this.writeConflict();
         const active = await this.entries(s, request);
         const known = new Map(active.map((entry) => [entry.code, entry]));
         if (new Set(expected).size !== expected.length || active.some((entry) => !expected.includes(entry.code)))
-            throw conflict();
+            throw this.writeConflict();
         const entries = [];
         for (const code of expected) {
             if (known.has(code)) {
@@ -383,7 +394,7 @@ module.exports = {
             const retired = await this.one(
                 SERVICE.DefaultCartEntryService,
                 s.context,
-                clean({
+                this.copyClaimData({
                     tenant: s.scope.tenant,
                     enterpriseCode: s.scope.enterpriseCode,
                     ownerId: s.scope.ownerId,
@@ -398,12 +409,12 @@ module.exports = {
                 !Number.isSafeInteger(retired.revision) ||
                 retired.revision < 1
             )
-                throw conflict();
+                throw this.writeConflict();
             entries.push({ code, revision: retired.revision - 1 });
         }
         const held = await this.replace(s, lock, {
             state: 'CLOSING',
-            epoch: next(lock.revision),
+            epoch: this.nextRevision(lock.revision),
             commandDigest,
             intent: { orderCode, cartRevision: cart.revision, entries }
         });
@@ -428,7 +439,7 @@ module.exports = {
             claim.orderCode !== s.lock.intent.orderCode ||
             this.checkoutDigest(s, request, claim.orderCode) !== claim.commandDigest
         )
-            throw conflict();
+            throw this.writeConflict();
         return s;
     },
     /**
@@ -439,7 +450,7 @@ module.exports = {
      */
     startEffects: async function (request, claim) {
         const s = await this.matchCheckout(request, claim);
-        if (s.lock.state !== 'PREPARED') throw conflict();
+        if (s.lock.state !== 'PREPARED') throw this.writeConflict();
         const changed = await this.cas(
             s.journal,
             s.context,
@@ -450,11 +461,11 @@ module.exports = {
                 epoch: claim.epoch,
                 commandDigest: claim.commandDigest
             },
-            { state: 'EXECUTING', revision: next(s.lock.revision) }
+            { state: 'EXECUTING', revision: this.nextRevision(s.lock.revision) }
         );
-        if (!changed) throw conflict();
+        if (!changed) throw this.writeConflict();
         const confirmed = await this.matchCheckout(request, claim);
-        if (confirmed.lock.state !== 'EXECUTING') throw conflict();
+        if (confirmed.lock.state !== 'EXECUTING') throw this.writeConflict();
         return this.checkoutHandle(confirmed, confirmed.lock);
     },
     /**
@@ -464,13 +475,13 @@ module.exports = {
      * @returns {Promise<*>} Whether the exact terminal operation released its fence.
      */
     releaseCompensated: async function (request, orderCode) {
-        if (!orderCode || !request.idempotencyKey) throw conflict();
+        if (!orderCode || !request.idempotencyKey) throw this.writeConflict();
         const s = await this.scope(request, false);
         const commandDigest = this.checkoutDigest(s, request, orderCode);
         if (!s.lock || !['EXECUTING', 'COMPENSATING'].includes(s.lock.state) || s.lock.commandDigest !== commandDigest)
             return false;
         if (s.cart.status !== 'ACTIVE' || s.cart.active !== true || s.cart.revision !== s.lock.intent.cartRevision)
-            throw conflict();
+            throw this.writeConflict();
         const held =
             s.lock.state === 'COMPENSATING' ? s.lock : await this.replace(s, s.lock, { state: 'COMPENSATING' });
         const receiptKey = { tenant: s.scope.tenant, code: 'cartCompensated_' + commandDigest };
@@ -488,7 +499,7 @@ module.exports = {
             receipt.epoch !== held.epoch ||
             receipt.intent.orderCode !== orderCode
         )
-            throw conflict();
+            throw this.writeConflict();
         await this.replace(s, held, { state: 'FREE' });
         return true;
     },
@@ -506,7 +517,7 @@ module.exports = {
             s.cart.active !== true ||
             s.cart.revision !== claim.cartRevision
         )
-            throw conflict();
+            throw this.writeConflict();
         await this.replace(s, s.lock, { state: 'FREE' });
     },
     /**
@@ -519,8 +530,8 @@ module.exports = {
      * @returns {Promise<*>} Resolves after exact successor readback.
      */
     apply: async function (service, context, query, previousRevision, patch) {
-        const revision = previousRevision === -1 ? 0 : next(previousRevision);
-        const successor = clean({ ...patch, revision });
+        const revision = previousRevision === -1 ? 0 : this.nextRevision(previousRevision);
+        const successor = this.copyClaimData({ ...patch, revision });
         let saved;
         if (previousRevision === -1) {
             saved = await this.insert(service, context, query, { ...query, ...successor });
@@ -528,7 +539,7 @@ module.exports = {
             await this.cas(service, context, { ...query, revision: previousRevision }, successor);
             saved = await this.one(service, context, query);
         }
-        if (!saved || !Object.entries(successor).every(([k, v]) => isDeepStrictEqual(saved[k], v))) throw conflict();
+        if (!saved || !Object.entries(successor).every(([k, v]) => isDeepStrictEqual(saved[k], v))) throw this.writeConflict();
     },
     /**
      * Retires exact original active lines and basket, leaving the closed claim as evidence for the original command.
@@ -539,20 +550,20 @@ module.exports = {
     finishCheckout: async function (request, claim) {
         const s = await this.matchCheckout(request, claim);
         if (s.lock.state === 'CLOSED') {
-            if (s.cart.status !== 'PLACED' || s.cart.active !== false || s.cart.revision !== next(claim.cartRevision))
-                throw conflict();
+            if (s.cart.status !== 'PLACED' || s.cart.active !== false || s.cart.revision !== this.nextRevision(claim.cartRevision))
+                throw this.writeConflict();
             return { cartCode: s.cart.code, cartClosed: true, orderedEntryCount: s.lock.intent.entries.length };
         }
         let closing = s.lock;
-        if (!['CLOSING', 'EXECUTING'].includes(closing.state)) throw conflict();
+        if (!['CLOSING', 'EXECUTING'].includes(closing.state)) throw this.writeConflict();
         const expected = closing.intent.entries;
-        if (!Array.isArray(expected)) throw conflict();
+        if (!Array.isArray(expected)) throw this.writeConflict();
         if (closing.state === 'EXECUTING') closing = await this.replace(s, closing, { state: 'CLOSING' });
         const active = await this.entries(s, request);
         const pinned = new Map(expected.map((entry) => [entry.code, entry.revision]));
         if (pinned.size !== expected.length || active.some((entry) => pinned.get(entry.code) !== entry.revision))
-            throw conflict();
-        const identity = clean({
+            throw this.writeConflict();
+        const identity = this.copyClaimData({
             tenant: s.cart.tenant,
             enterpriseCode: s.cart.enterpriseCode,
             ownerId: s.cart.ownerId
@@ -566,12 +577,12 @@ module.exports = {
                     (retained.revision === entry.revision &&
                         retained.status === 'ACTIVE' &&
                         retained.active === true) ||
-                    (retained.revision === next(entry.revision) &&
+                    (retained.revision === this.nextRevision(entry.revision) &&
                         retained.status === 'REMOVED' &&
                         retained.active === false)
                 )
             )
-                throw conflict();
+                throw this.writeConflict();
         }
         for (const entry of active) {
             await this.apply(
@@ -582,7 +593,7 @@ module.exports = {
                 { status: 'REMOVED', active: false }
             );
         }
-        if ((await this.entries(s, request)).length) throw conflict();
+        if ((await this.entries(s, request)).length) throw this.writeConflict();
         await this.apply(
             SERVICE.DefaultCartService,
             s.context,
@@ -602,7 +613,7 @@ module.exports = {
      * @returns {Promise<*>} Frozen generated row predicate and desired successor.
      */
     planEntry: async function (s, kind, entryCode, model) {
-        const query = clean({
+        const query = this.copyClaimData({
             tenant: s.cart.tenant,
             enterpriseCode: s.cart.enterpriseCode,
             ownerId: s.cart.ownerId,
@@ -610,21 +621,21 @@ module.exports = {
             code: entryCode
         });
         const before = await this.one(SERVICE.DefaultCartEntryService, s.context, query);
-        if (kind !== 'ADD' && (!before || before.status !== 'ACTIVE' || before.active !== true)) throw conflict();
-        if (before && (before.active !== true || !['ACTIVE', 'REMOVED'].includes(before.status))) throw conflict();
+        if (kind !== 'ADD' && (!before || before.status !== 'ACTIVE' || before.active !== true)) throw this.writeConflict();
+        if (before && (before.active !== true || !['ACTIVE', 'REMOVED'].includes(before.status))) throw this.writeConflict();
         // A caller-provided entry code cannot be rebound to a different product, SKU or participant.
         if (
             kind === 'ADD' &&
             before &&
             ['productCode', 'sku', 'variantCode', 'ownerRef'].some((key) => !isDeepStrictEqual(before[key], model[key]))
         )
-            throw conflict();
+            throw this.writeConflict();
         const patch =
             kind === 'ADD'
                 ? Object.fromEntries(Object.entries(model).filter(([k]) => !['revision', 'correlationId'].includes(k)))
                 : model;
         if (kind === 'ADD' && !before) patch.correlationId = model.correlationId;
-        return { query, previous: before ? before.revision : -1, patch: clean(patch) };
+        return { query, previous: before ? before.revision : -1, patch: this.copyClaimData(patch) };
     },
     /**
      * Admits one exact customer edit, persists its old entry revision and recovers the same write before releasing the Cart.
@@ -638,20 +649,20 @@ module.exports = {
         const s = await this.scope(request);
         const actor =
             request.actorRef?.code || request.authData?.principalId || request.authData?.loginId || request.ownerId;
-        const fields = clean(model);
+        const fields = this.copyClaimData(model);
         delete fields.correlationId;
         delete fields.revision;
-        const expectedRevision = suppliedRevision(request.payload?.expectedRevision);
-        const intentDigest = hash([kind, entryCode, fields, actor, expectedRevision]);
+        const expectedRevision = this.suppliedRevision(request.payload?.expectedRevision);
+        const intentDigest = this.hashClaimFields([kind, entryCode, fields, actor, expectedRevision]);
         const stableKey =
             request.idempotencyKey ||
             request.httpRequest?.headers?.['idempotency-key'] ||
             request.payload?.idempotencyKey;
         if (stableKey !== undefined && (typeof stableKey !== 'string' || !stableKey.trim() || stableKey.length > 256))
-            throw conflict();
+            throw this.writeConflict();
         const lock = s.lock;
         const commandDigest = stableKey
-            ? hash([s.scope, actor, stableKey])
+            ? this.hashClaimFields([s.scope, actor, stableKey])
             : lock.state === 'EDIT' && lock.intent.digest === intentDigest && lock.intent.implicit
               ? lock.commandDigest
               : randomUUID();
@@ -663,7 +674,7 @@ module.exports = {
                 prior.intent.digest !== intentDigest ||
                 prior.state !== 'DONE'
             )
-                throw conflict();
+                throw this.writeConflict();
             if (lock.state === 'EDIT' && lock.commandDigest === commandDigest && lock.epoch === prior.epoch)
                 await this.replace(s, lock, { state: 'FREE' });
             return;
@@ -672,31 +683,31 @@ module.exports = {
         if (lock.state === 'FREE') {
             const cart = await SERVICE.DefaultCartOperationService.loadCart({ ...request, cartCode: s.cart.code });
             if (cart.status !== 'ACTIVE' || cart.active !== true) throw new CLASSES.NodicsError('ERR_CART_CLOSED');
-            if (expectedRevision !== undefined && expectedRevision !== cart.revision) throw conflict();
+            if (expectedRevision !== undefined && expectedRevision !== cart.revision) throw this.writeConflict();
             s.cart = cart;
             const plan =
                 kind === 'REPLACE'
                     ? {
-                          patch: clean(model),
+                          patch: this.copyClaimData(model),
                           changed: Object.entries(model).some(([key, value]) => !isDeepStrictEqual(cart[key], value))
                       }
                     : await this.planEntry(s, kind, entryCode, model);
             if (kind === 'REPLACE' && !plan.changed && !stableKey) return;
             // Recheck finished stable keys after reading the FREE generation. CAS prevents ABA while planning.
-            if (stableKey && (await this.one(s.journal, s.context, receiptKey))) throw conflict();
+            if (stableKey && (await this.one(s.journal, s.context, receiptKey))) throw this.writeConflict();
             held = await this.replace(s, lock, {
                 state: 'EDIT',
-                epoch: next(lock.revision),
+                epoch: this.nextRevision(lock.revision),
                 commandDigest,
                 intent: { digest: intentDigest, implicit: !stableKey, cartRevision: cart.revision, kind, plan }
             });
         }
         if (held.state !== 'EDIT' || held.commandDigest !== commandDigest || held.intent.digest !== intentDigest)
-            throw conflict();
+            throw this.writeConflict();
         const { plan, cartRevision } = held.intent;
         if (kind !== 'REPLACE')
             await this.apply(SERVICE.DefaultCartEntryService, s.context, plan.query, plan.previous, plan.patch);
-        const cartQuery = clean({
+        const cartQuery = this.copyClaimData({
             tenant: s.cart.tenant,
             enterpriseCode: s.cart.enterpriseCode,
             ownerId: s.cart.ownerId,
@@ -728,7 +739,7 @@ module.exports = {
             receipt.intent.digest !== intentDigest ||
             !isDeepStrictEqual(receipt.scope, s.scope)
         )
-            throw conflict();
+            throw this.writeConflict();
         await this.replace(s, held, { state: 'FREE' });
     }
 };

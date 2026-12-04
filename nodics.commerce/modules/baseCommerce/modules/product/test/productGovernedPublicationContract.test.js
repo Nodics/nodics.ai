@@ -306,7 +306,7 @@ test('governed source routes require receiver admission and providers follow exp
     const release = require('../data/manifest.json').sections.productPublicationWorkflow;
     assert.equal(release.selectionPolicy, 'EXPLICIT');
     assert.equal(release.sourceRoot, 'init-v001');
-    assert.equal(release.version, '0.0.1');
+    assert.equal(release.version, '0.0.0');
     const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
     for (const [file, checksum] of Object.entries(release.files)) {
         assert.ok(file.startsWith('init-v001/'));

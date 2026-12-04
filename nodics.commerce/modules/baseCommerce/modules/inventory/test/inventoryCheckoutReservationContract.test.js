@@ -30,7 +30,7 @@ test('Checkout atomically reduces available stock and records a hold/movement; r
     assert.equal(f.rows().inventoryMovement.length,1);
     assert.deepEqual(await f.ports.reserveInventory({...f.request,correlationId:'retry-trace'},f.calculation),first);
     assert.equal(f.rows().inventoryBalance[0].available,'1');
-    SERVICE.DefaultCheckoutCheckpointService={save:async r=>({result:r.model})};
+    SERVICE.DefaultCheckoutCheckpointService={save:async r=>({code:'SUC_SAVE_00000',result:r.model})};
     const checkpoint={...f.request,results:{reservation:first},completed:['RESERVED']};
     const compensated=await f.ports.compensate(checkpoint,new Error('Payment declined'),f.request);
     assert.equal(compensated.status,'COMPENSATED');

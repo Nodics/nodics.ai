@@ -24,6 +24,11 @@ const catalogue = require('../applicationBuilder/defaultApplicationBuilderCatalo
 const releasePolicy = require('../../../../nData/nImport/import/src/service/release/defaultDataReleaseService');
 
 module.exports = {
+    /** Identifies the editable source baseline used by data authors before the first production release. */
+    isUnreleasedBaseline: function (version) {
+        return version === '0.0.0';
+    },
+
     /** Selects shipping package owners through the existing module catalogue. Historical fixtures are independent inputs. */
     shippingPackages: function (root) {
         return catalogue.collectPackages(root, root, []).filter(item =>
@@ -449,7 +454,7 @@ module.exports = {
                         .update(fs.readFileSync(file))
                         .digest('hex');
                     if (actual === expected) continue;
-                    if (!releasePolicy.isDevelopmentRelease(section.version))
+                    if (!module.exports.isUnreleasedBaseline(section.version))
                         throw new Error(
                             'Immutable release content changed: ' +
                                 owner.name +

@@ -38,7 +38,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "promotion permissionCatalogue",
       "description": "Explicit promotion identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "promotion",
@@ -62,7 +62,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "promotion enterpriseRoles",
       "description": "Explicit promotion identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "promotion",
@@ -86,8 +86,8 @@
         {
           "moduleName": "promotion",
           "sectionCode": "accessGroups",
-          "version": "0.0.4",
-          "checksum": "642958f362319e7b5457ac5270630f19c6b30800e1e3df1e584ed7c7677ed245"
+          "version": "0.0.0",
+          "checksum": "9e922aaf2aec4ad2fadea36a850fe6df2ce10080d2afca2ba8ef95a0e385a975"
         }
       ]
     },
@@ -95,7 +95,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Promotion Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "promotion",
@@ -118,7 +118,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "promotion accessGroups",
       "description": "Explicit promotion identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "promotion",
@@ -142,41 +142,41 @@
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "import",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "promotion",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
           "partition": "DEFAULT"
         }
@@ -185,7 +185,7 @@
     "businessAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Promotions business access groups",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "promotion",
@@ -209,20 +209,20 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "promotion",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
           "partition": "DEFAULT"
         }
@@ -231,7 +231,7 @@
     "businessAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Promotions business access roles",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "promotion",
@@ -255,8 +255,8 @@
         {
           "moduleName": "promotion",
           "sectionCode": "businessAccessGroups",
-          "version": "0.0.2",
-          "checksum": "070c871c1a5ede568ab3665b258b7104cdc3b0f42acb0644b7ef0355aa4c1d64"
+          "version": "0.0.0",
+          "checksum": "0036fb4bf6f983f38c47010f1dfb2fa3b2b155eb30af2cd0edee1f32b9ba9546"
         }
       ]
     },

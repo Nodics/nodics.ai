@@ -1,0 +1,134 @@
+{
+  "contractVersion": 2,
+  "module": "localizationCore",
+  "sections": {
+    "localizationSource": {
+      "kind": "SOURCE_CONTRIBUTION",
+      "version": "0.0.1",
+      "description": "Canonical common localization source contribution.",
+      "files": {
+        "core-v002/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+      },
+      "sourceRoot": "core-v002"
+    },
+    "core-v001": {
+      "kind": "DATA_RELEASE",
+      "dataType": "core",
+      "version": "0.0.4",
+      "description": "Activate the shipped English and Arabic bundles for Axis.",
+      "owningDomain": "localization",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "core-v002/records/localization/bootstrapLocalizationOnlinePointerData.js": "70a84bc5f7b46158327b8ae0fae30ea43dbc47a64539ee4c225f440c5d48dc32",
+        "core-v002/headers/localization/bootstrapLocalizationOnlineHeader.js": "c72abaaa80421eba2f77a399aa1cbb09fdc8628f9a9beb9d5cca08b54e706d06"
+      },
+      "sourceRoot": "core-v002",
+      "displayName": "Axis language setup",
+      "prerequisites": [
+        {
+          "moduleName": "localizationCore",
+          "sectionCode": "bootstrapRuntimeBundles",
+          "version": "0.0.2",
+          "checksum": "e4f82ab02bc94bed2fd5a9b7e549968d75163442fb311341b51f3c705f5eb942"
+        }
+      ]
+    },
+    "bootstrapRuntimeBundles": {
+      "kind": "DATA_RELEASE",
+      "dataType": "core",
+      "version": "0.0.2",
+      "description": "Immutable Axis localization bundles and their authoring defaults.",
+      "owningDomain": "localization",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "files": {
+        "core-v002/records/localization/defaultLocalizationKeyData.js": "fad091145270a56ed60a3516e67fd7d46d1c25ebc8c85c90400faf5d3d986c3f",
+        "core-v002/records/localization/bootstrapLocalizationReleaseData.js": "22c656eb32b3042f67b19c091fb1915f3aad6c827f82db1da71545f9e564ae10",
+        "core-v002/records/localization/defaultLocalizationValueData.js": "39d1b9188251e3ba5baea4f70e72a3f3333c55f198c449576f3e121a677cda73",
+        "core-v002/headers/localization/bootstrapLocalizationBundleHeader.js": "cd948bae3542904e602e681a05bb44b009199c0f97df63d3974b988159f363df"
+      },
+      "sourceRoot": "core-v002",
+      "displayName": "Axis translation bundles",
+      "selectionPolicy": "EXPLICIT"
+    }
+  },
+  "retainedRoots": {
+    "core-v001": {
+      "files": {
+        "core-v001/records/localization/defaultLocalizationKeyData.js": "d7b974f063b851f5e529b9eec830fdae89c8437fe64388ca8722c5a48d5afbad",
+        "core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js": "74e32b6718a75b8558749e3f1f2283b07db0418152f68031ebbf7773a9acaf64",
+        "core-v001/records/localization/bootstrapLocalizationReleaseData.js": "fa83ea203c3400a9ef7e9ccac09512da16a77c901d7c072d5b38ae6b7aba5fde",
+        "core-v001/records/localization/defaultLocalizationValueData.js": "f4f530e3da11c6740488699b4332d7bf7f3b9c46e0f17cd444654da3162b10d2",
+        "core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js": "e98e89255bd43953e6c2f8359bda5a5c14e39ada377b924e90120a969b0fe03f",
+        "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+      },
+      "sections": {
+        "core-v001": {
+          "kind": "DATA_RELEASE",
+          "dataType": "core",
+          "version": "0.0.2",
+          "description": "Localization Core core data",
+          "owningDomain": "localization",
+          "lifecycle": "OPERATIONAL_VERSIONED",
+          "destinationRole": "PLATFORM",
+          "environmentScope": [
+            "ALL"
+          ],
+          "sensitivity": "INTERNAL",
+          "versioningPolicy": "IMMUTABLE",
+          "publicationPolicy": "NONE",
+          "initialPublicationPolicy": "NONE",
+          "removalPolicy": "RETAIN",
+          "files": {
+            "core-v001/records/localization/defaultLocalizationKeyData.js": "d7b974f063b851f5e529b9eec830fdae89c8437fe64388ca8722c5a48d5afbad",
+            "core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js": "74e32b6718a75b8558749e3f1f2283b07db0418152f68031ebbf7773a9acaf64",
+            "core-v001/records/localization/bootstrapLocalizationReleaseData.js": "fa83ea203c3400a9ef7e9ccac09512da16a77c901d7c072d5b38ae6b7aba5fde",
+            "core-v001/records/localization/defaultLocalizationValueData.js": "f4f530e3da11c6740488699b4332d7bf7f3b9c46e0f17cd444654da3162b10d2",
+            "core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js": "e98e89255bd43953e6c2f8359bda5a5c14e39ada377b924e90120a969b0fe03f",
+            "core-v001/source/localization/common.json": "bd9257463ae63823234d54a43f78d741724109cfb8a031ad06b5b9d59a5852c9"
+          },
+          "sourceRoot": "core-v001"
+        }
+      },
+      "memberDocumentation": {
+        "core-v001/records/localization/defaultLocalizationKeyData.js": {
+          "documentedSha256": "cfc558a1bc65a105b9e70857e620bc06c9ca0e2b95f0ca4bb69dbc99a3e02356",
+          "originalHeader": "/**\n * @module localizationCore/data/core-v001/records/localization/defaultLocalizationKeyData\n * @description Provides default public localization key contracts required by a fresh Axis runtime.\n * @layer data\n * @owner localizationCore\n */"
+        },
+        "core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js": {
+          "documentedSha256": "8c47025a95a42f3742014f003a7ce7c38091dd5b9b040dd966afbff57ca751d5",
+          "originalHeader": "/**\n * @module localizationCore/data/core-v001/records/localization/bootstrapLocalizationOnlinePointerData\n * @description Activates the default Axis localization releases for the public web channel.\n * @layer data\n * @owner localizationCore\n */"
+        },
+        "core-v001/records/localization/bootstrapLocalizationReleaseData.js": {
+          "documentedSha256": "f105f01179aabf716783b6785c08cb2f52c33bf24c5c029da62c606280a5130a",
+          "originalHeader": "/**\n * @module localizationCore/data/core-v001/records/localization/bootstrapLocalizationReleaseData\n * @description Provides immutable published releases for the default Axis localization scope.\n * @layer data\n * @owner localizationCore\n */"
+        },
+        "core-v001/records/localization/defaultLocalizationValueData.js": {
+          "documentedSha256": "1d6845c2072f0937d6970d04e0c28438c09b679fae13b10fa82c85338cb3870b",
+          "originalHeader": "/**\n * @module localizationCore/data/core-v001/records/localization/defaultLocalizationValueData\n * @description Provides approved default values used to build the initial Axis localization bundles.\n * @layer data\n * @owner localizationCore\n */"
+        },
+        "core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js": {
+          "documentedSha256": "2b8c3caff58adff8cdb06d2028d3db3af8cedce5270facf46d5c5251e6e99067",
+          "originalHeader": "/**\n * @module localizationCore/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader\n * @description Imports the minimal published runtime bundle records needed by Axis after a clean bootstrap.\n * @layer data\n * @owner localizationCore\n */"
+        }
+      }
+    }
+  }
+}

@@ -150,7 +150,11 @@ async function run() {
     }
     delete values.identityGovernance;
     let principal = Object.assign({ code: 'service-a', loginId: 'service-a', active: true, principalType: 'service', apiKeyScopes: ['runtime.config.preview'] }, credential);
-    employeeService.get = request => Promise.resolve({ result: request.query.apiKeyHash === principal.apiKeyHash ? [principal] : [] });
+    employeeService.get = async request => {
+        const result = request.query.active === true && principal.active === true &&
+            request.query.apiKeyHash === principal.apiKeyHash ? [principal] : [];
+        return { code: 'SUC_FIND_00000', result, count: result.length };
+    };
     assert.strictEqual((await employeeService.findByAPIKey({ tenant: configuration.tenant, apiKey: apiKey })).loginId, 'service-a');
     principal.apiKeyStatus = 'revoked';
     await assert.rejects(employeeService.findByAPIKey({ tenant: configuration.tenant, apiKey: apiKey }), /inactive, expired, or outside policy/);

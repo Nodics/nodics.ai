@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "wasteReward capability permissions",
       "description": "Explicit owner permission definitions; preserve existing Profile-managed assignments.",
       "owningDomain": "wasteReward",
@@ -30,7 +30,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Waste material-value participant access groups",
       "description": "Customer participation group for owned material-value entitlements",
       "owningDomain": "wasteReward",
@@ -53,14 +53,14 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7",
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteReward",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "0f1f316377199bff7ce3cf0de4b5c2be48a42bee7227218f8dc6c6db499c8530",
           "partition": "DEFAULT"
         }

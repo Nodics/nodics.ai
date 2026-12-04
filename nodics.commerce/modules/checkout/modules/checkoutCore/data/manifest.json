@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "checkoutCore Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "checkoutCore",
@@ -31,7 +31,7 @@
     "enterpriseSpendingAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Purchase-limit access groups",
       "description": "Explicit business-area definition only. No employee assignments or runtime activation.",
       "owningDomain": "checkoutCore",
@@ -55,14 +55,14 @@
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "checkoutCore",
           "sectionCode": "enterpriseSpendingPermission",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "a8c08a96b8c3d510a2df21919c1731584280e80dabb7214bdd7203b288a2345e",
           "partition": "DEFAULT"
         }
@@ -71,7 +71,7 @@
     "enterpriseSpendingAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Purchase-limit access roles",
       "description": "Explicit business-area definition only. No employee assignments or runtime activation.",
       "owningDomain": "checkoutCore",
@@ -95,8 +95,8 @@
         {
           "moduleName": "checkoutCore",
           "sectionCode": "enterpriseSpendingAccessGroups",
-          "version": "0.0.3",
-          "checksum": "a3df7dc4d2c971d68e6f37060826194bfa776766b321e441ef75caf155c3aeb5",
+          "version": "0.0.0",
+          "checksum": "807d7e6e13fa8bc2310878bdb62e5e7789e95ef2dceb8fd96e23040d62e70969",
           "partition": "DEFAULT"
         }
       ]
@@ -160,7 +160,7 @@
     "enterpriseSpendingPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Enterprise purchase limit permission",
       "description": "Defines spending administration permission only; no employee grants or operational activation.",
       "owningDomain": "checkoutCore",
@@ -184,7 +184,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "checkoutCore permissionCatalogue",
       "description": "Explicit checkoutCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "checkoutCore",

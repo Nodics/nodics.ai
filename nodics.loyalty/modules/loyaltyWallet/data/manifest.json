@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "loyaltyWallet Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "loyaltyWallet",
@@ -31,14 +31,14 @@
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "838336cb02e48538bb992bd7d2140b0b784b8ffa582451a18bef88399ed1499f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "transferPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "36ea1f90066abfb222bc78d56f041d5a1d59aad1c0dfcec0cba495234e22f92e",
           "partition": "DEFAULT"
         }
@@ -127,7 +127,7 @@
     "transferPermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Loyalty participant transfer permissions",
       "description": "Explicit permission definitions without role or employee assignments.",
       "owningDomain": "loyaltyWallet",
@@ -151,7 +151,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "loyaltyWallet permissionCatalogue",
       "description": "Explicit loyaltyWallet identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "loyaltyWallet",
@@ -199,7 +199,7 @@
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Reviewed Sample Credit Group",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "loyaltyWallet",
@@ -223,13 +223,13 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "838336cb02e48538bb992bd7d2140b0b784b8ffa582451a18bef88399ed1499f",
           "partition": "DEFAULT"
         }
@@ -238,7 +238,7 @@
     "specialAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "Reviewed Sample Credit Role",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "loyaltyWallet",
@@ -262,8 +262,8 @@
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "specialAccessGroups",
-          "version": "0.0.3",
-          "checksum": "300a02e94f40026067348c5b8ada56be6cc2a185a15a445bfa83472b0fae2367"
+          "version": "0.0.0",
+          "checksum": "07ffca720e7aa2804a2f05b7ad275bd00a3a7a00a265b473868be1294d8e038e"
         }
       ]
     },
@@ -271,7 +271,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Loyalty participant access groups",
       "description": "Customer participation groups for transfer and partner-conversion capabilities",
       "owningDomain": "loyaltyWallet",
@@ -294,14 +294,14 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7",
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "transferPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "36ea1f90066abfb222bc78d56f041d5a1d59aad1c0dfcec0cba495234e22f92e",
           "partition": "DEFAULT"
         }
@@ -311,7 +311,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "loyaltyWallet Enterprise participant read access",
       "description": "One parent-free read group and delegable Enterprise role. Definitions only; no employee assignment, mutation, funding or provisioning.",
       "owningDomain": "loyaltyWallet",
@@ -337,7 +337,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "loyaltyWallet internal enterprise capabilities",
       "description": "Parent-free internal capability groups; no new profile, employee assignment or financial records.",
       "owningDomain": "loyaltyWallet",
@@ -360,28 +360,28 @@
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "838336cb02e48538bb992bd7d2140b0b784b8ffa582451a18bef88399ed1499f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "participantReadAccess",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "a1407063289ad0fc1b5dc66f9aeaf95e72d85a48daf25b9ae682cc90bbc91af2",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "participantTransactionAccess",
-          "version": "0.0.3",
-          "checksum": "76b65be7ef021643b43761a0684265fc24fb2e507c5d68b4d041d09fdc60a720",
+          "version": "0.0.0",
+          "checksum": "49bd979ae54920d0989b2804dea23b5ee6913dd75ee489ec057401bd85cb963d",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "transferPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "36ea1f90066abfb222bc78d56f041d5a1d59aad1c0dfcec0cba495234e22f92e",
           "partition": "DEFAULT"
         }

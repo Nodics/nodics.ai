@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "product permissionCatalogue",
       "description": "Explicit product identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "product",
@@ -29,7 +29,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.5",
+      "version": "0.0.0",
       "displayName": "product enterpriseRoles",
       "description": "Explicit product identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "product",
@@ -53,14 +53,14 @@
         {
           "moduleName": "product",
           "sectionCode": "accessGroups",
-          "version": "0.0.4",
-          "checksum": "7709ab168d1333f6c14e81882071cb576cbbbe0c2e46795de1bbf3ac6675c9fb"
+          "version": "0.0.0",
+          "checksum": "d73162afb541f5b2957bc94442880bb93b223bc36851e548e25d7296a69d21a1"
         },
         {
           "moduleName": "publish",
           "sectionCode": "accessGroups",
-          "version": "0.0.4",
-          "checksum": "0a05769f4a5822e7cd8a0abc3b1601a4e3ed6e3c1777704f1bac621730876c9b"
+          "version": "0.0.0",
+          "checksum": "d4a0cc94f754c1be8b7e7dcd4855cfbc10f3d36329669935c171c3c8b058ba40"
         }
       ]
     },
@@ -68,7 +68,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Product Publication Approval",
       "description": "Exact catalogue review through Process and nPublish.",
       "owningDomain": "product",
@@ -121,7 +121,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "product accessGroups",
       "description": "Explicit product identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "product",
@@ -145,48 +145,48 @@
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "product",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "9445bba8f5f3bb3a2d068efeeeb09b7e554ff88216377e81e75a56a522fa2af9",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "promotion",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
           "partition": "DEFAULT"
         }
@@ -195,7 +195,7 @@
     "businessAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Products business access groups",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "product",
@@ -219,20 +219,20 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "product",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "9445bba8f5f3bb3a2d068efeeeb09b7e554ff88216377e81e75a56a522fa2af9",
           "partition": "DEFAULT"
         }
@@ -241,7 +241,7 @@
     "businessAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Products business access roles",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "product",
@@ -265,8 +265,8 @@
         {
           "moduleName": "product",
           "sectionCode": "businessAccessGroups",
-          "version": "0.0.2",
-          "checksum": "0342c825765613bd85e227191f60bb411306f5eb000b68ef2c52a546cb256823"
+          "version": "0.0.0",
+          "checksum": "557dfe9e83a9dac66e04558f3e61841ac1dbf9029fa98e1547e90a9dcf36e47f"
         }
       ]
     },

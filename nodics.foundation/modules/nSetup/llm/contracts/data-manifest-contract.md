@@ -96,42 +96,9 @@ must not be absolute, traverse with `..`, or resolve through symbolic links.
 
 ## Unreleased Owner Baseline
 
-Before the first production release, maintain Release 0 with the latest
-authored shipping payload for each Framework, accelerator and customer owner.
-Keep Init, Core, Sample and CMS data in the owner's applicable `init-v001`,
-`core-v001`, `sample-v001` and `docs-v001` folders. When an owner ships
-multiple releases of the same dataset, fold the latest reviewed payload into
-one Release 0 section with manifest version `0.0.0`. Identify the dataset from
-its owner, records, and actual selection and execution contract. Keep independent
-data sections and distinct approved scopes separately selectable. Keep
-superseded payloads and retained-root snapshots in test evidence outside
-shipping data.
+See the [current data-authoring guideline](../../../../../.github/CONTRIBUTING.md#authoring-data-before-the-first-production-release) for the pre-production source layout. A release declares its source root, files and exact prerequisites. Import resolves that declaration and verifies the selected version and checksums. An existing receipt continues to identify the bytes used for that execution.
 
-Current exact prerequisites, signed setup plans and installed receipts retain
-their reviewed versions and checksums until their owners approve and verify a
-coordinated replacement. nImport requires a stable version and checksum for a
-prerequisite. Validate all dependencies, consumer pins and digests together
-before switching them.
-Source consolidation preserves business-record revisions, package versions,
-signed scopes and installation history.
-
-Production releases and deliberately versioned test fixtures use their
-existing immutable release, upgrade and downgrade contracts. Keep test-only
-releases in disposable test roots. Execute data through the canonical owner
-and loader.
-
-`DefaultProjectDataManifestService.validateUnreleasedBaseline` accepts an explicit
-`projectRoot` and optional `dependencyRoots` for prerequisite resolution. It is a
-read-only source regression, not an importer or deployment qualification. It uses
-existing package discovery and release/documentation validators, excludes test
-fixtures, and rejects non-v001 sources, retained roots, missing files, hash drift
-and stale prerequisite pins. Customer tests invoke this framework owner rather
-than copying traversal or validation logic.
-
-Consolidation never rewrites installed receipts or future frozen releases.
-Existing local installations need separately approved owner-governed recovery;
-never enable downgrade, bypass checksums or replay Init to disguise the rebase.
-Earlier runtime qualification remains evidence only for its recorded identities.
+## Runtime placement
 
 Every runtime-executable section must additionally declare its data lifecycle
 and permitted placement through governed contract fields:
@@ -315,11 +282,6 @@ The generator is responsible for:
 - One manifest must never hash or version another module's files.
 - Generated sections must be updated by the owning generator; generated
   manifests must not be hand-edited.
-- Before the first production release, shipping framework and reference data
-  must remain in owner-specific `v001`; follow the unreleased owner baseline above.
-- At the first production release, accepted `v001` folders become immutable.
-  Any later production data change must create the next release folder, such as
-  `core-v002` or `sample-v002`.
 - A changed immutable section requires an intentional new release folder.
 - The aggregate file may contain several sections; changing one section must
   preserve unrelated sections.

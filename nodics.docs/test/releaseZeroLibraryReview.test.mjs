@@ -69,7 +69,22 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     assert.equal(oldLibrary.releaseComposition.checksum, shipping.beforeInlineDocumentationChecksum);
     assert.deepEqual(ids(next), ids(oldLibrary));
     const live = contract.validateDataRelease(path.join(framework, 'nodics.docs'));
-    assert.equal(live.releaseComposition.checksum, next.releaseComposition.checksum);
+    const inventory = require('./fixtures/releaseZeroLibraryReview/circaInventoryBeforeConsolidation/selection.json');
+    assert.equal(live.releaseComposition.checksum, inventory.currentLibraryChecksum);
+    assert.deepEqual(ids(live), ids(next));
+    for (const doc of live.documents) {
+        const previous = next.documents.find(item => item.id === doc.id);
+        if (doc.id !== inventory.documentId) {
+            assert.equal(hashBody(doc), hashBody(previous), doc.id);
+            continue;
+        }
+        const blocks = structuredClone(previous.blocks);
+        const table = blocks.find(block => block.kind === 'table' && block.headers[0] === 'Section');
+        const changed = table.rows.filter(row => row[2] !== '0.0.0');
+        assert.equal(changed.length, inventory.changedRows);
+        changed.forEach(row => { row[2] = '0.0.0'; });
+        assert.deepEqual(doc.blocks, blocks, doc.id);
+    }
     for (const file of shipping.separateOwners) {
         const owner = path.dirname(path.dirname(file));
         const archived = readHistoricalManifest(path.join(framework, owner)).sections;

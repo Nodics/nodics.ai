@@ -124,7 +124,7 @@ test("prerequisite graph is acyclic and every reference pins the exact owner byt
   };
   for (const code of sections.keys()) visit(code);
   const init = JSON.parse(fs.readFileSync(path.join(modules.get("profile").path, "data/manifest.json"))).sections["init-v001"];
-  assert.equal(init.version, "0.0.10", "changed bootstrap payload and dependency scope require a forward source version");
+  assert.equal(init.version, "0.0.0", "current bootstrap data belongs to Release 0");
   const startupDefinitions = [...sections.keys()].filter(code =>
     code === "config:accessGroups" || code === "profile:accessGroups" ||
     (code !== "commercialAgreement:permissionCatalogue" && /permission/i.test(code.split(":")[1])));

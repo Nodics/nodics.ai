@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "backoffice permissionCatalogue",
       "description": "Explicit backoffice identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "backoffice",

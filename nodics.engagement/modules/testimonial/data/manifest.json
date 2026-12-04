@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "testimonial permissionCatalogue",
       "description": "Explicit testimonial identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "testimonial",

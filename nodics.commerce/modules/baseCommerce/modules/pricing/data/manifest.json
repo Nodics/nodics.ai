@@ -53,7 +53,7 @@
     "merchantEvidencePermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Pricing merchant evidence permission",
       "description": "Forward Pricing permission definition for bounded merchant price evidence; grants remain separately governed.",
       "owningDomain": "pricing",
@@ -77,7 +77,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "pricing permissionCatalogue",
       "description": "Explicit pricing identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "pricing",
@@ -102,7 +102,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Pricing Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "pricing",

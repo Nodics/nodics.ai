@@ -21,24 +21,28 @@ const crypto = require('crypto');
 const runtimeSettings = require('../../utils/cmsRuntimeSettings');
 const { confirmedModuleResult } = require('../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 
-/** Consumes only the receiver's own registered bearer for an initialized tenant. Local schema access follows CMS target admission. */
-async function reconcileStartupTenant(outbox, tenant) {
-    const token = NODICS.getInternalAuthToken(tenant);
-    if (typeof token !== 'string' || !token) throw new CLASSES.NodicsError('ERR_AUTH_00003');
-    const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: token });
-    const credential = confirmedModuleResult(verified, 'SUC_SYS_00000');
-    const tokens = SERVICE.DefaultServiceTokenService;
-    const actor = tokens.requireRuntimePrincipal({ tenant, authData: credential }, 'cms');
-    const identity = CONFIG.get('runtimeIdentity', tenant);
-    if (actor.principalType !== 'service' || actor.isSystem || !identity ||
-        !['projectCode', 'environmentCode', 'serverCode', 'instanceCode'].every(key => actor.runtimeScope[key] === identity[key]) ||
-        actor.runtimeScope.assignmentCode !== tokens.runtimeDeploymentGrantCode(identity.environmentCode, identity.serverCode))
-        throw new CLASSES.NodicsError('ERR_AUTH_00003');
-    const localRequest = { tenant, authData: { ...actor, ...SERVICE.DefaultIdentityGovernanceService.getSystemAuthData() } };
-    return outbox.reconcile(localRequest, actor);
-}
+const outboxStartupAccess = Symbol('outboxStartupAccess');
+
 
 module.exports = {
+    /** Consumes only the receiver's own registered bearer for an initialized tenant. Local schema access follows CMS target admission. */
+    reconcileStartupTenant: async function (access, outbox, tenant) {
+        if (access !== outboxStartupAccess) throw new CLASSES.NodicsError('ERR_AUTH_00003');
+        const token = NODICS.getInternalAuthToken(tenant);
+        if (typeof token !== 'string' || !token) throw new CLASSES.NodicsError('ERR_AUTH_00003');
+        const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: token });
+        const credential = confirmedModuleResult(verified, 'SUC_SYS_00000');
+        const tokens = SERVICE.DefaultServiceTokenService;
+        const actor = tokens.requireRuntimePrincipal({ tenant, authData: credential }, 'cms');
+        const identity = CONFIG.get('runtimeIdentity', tenant);
+        if (actor.principalType !== 'service' || actor.isSystem || !identity ||
+            !['projectCode', 'environmentCode', 'serverCode', 'instanceCode'].every(key => actor.runtimeScope[key] === identity[key]) ||
+            actor.runtimeScope.assignmentCode !== tokens.runtimeDeploymentGrantCode(identity.environmentCode, identity.serverCode))
+            throw new CLASSES.NodicsError('ERR_AUTH_00003');
+        const localRequest = { tenant, authData: { ...actor, ...SERVICE.DefaultIdentityGovernanceService.getSystemAuthData() } };
+        return outbox.reconcile(localRequest, actor);
+    },
+
     /** Defers startup recovery until generated models and runtime services are ready. */
     init: function () { return Promise.resolve(true); },
     /** Registers bounded Online recovery after tenant models, runtime credentials and listeners are ready. */
@@ -49,7 +53,7 @@ module.exports = {
                 ready: async () => {
                     for (const tenant of NODICS.getActiveTenants()) {
                         try {
-                            const result = await reconcileStartupTenant(this, tenant);
+                            const result = await this.reconcileStartupTenant(outboxStartupAccess, this, tenant);
                             if (result.failed) this.LOG?.error('CMS publication outbox has unresolved events', tenant, result.failed);
                         } catch (error) {
                             this.LOG?.error('CMS publication outbox startup reconciliation held', tenant, error?.code || 'UNCONFIRMED');

@@ -10,7 +10,7 @@
  */
 
 /**
- * @module auth/tooling/receiverApprovalPreview
+ * @module auth/utils/receiverApprovalPreview
  * @description Prepares a receiver-policy draft from business Enterprise choices and Profile’s administrative projection.
  * @layer module
  * @owner auth
@@ -20,12 +20,14 @@
 const fs = require('node:fs');
 const probe = require('../../../nConfig/src/service/defaultDeploymentConfigurationProjectionService');
 
-/** Identifiers crossing the Profile and nAuth contracts must have an exact positive selection. */
-const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
-
 module.exports = {
+    /** Identifiers crossing the Profile and nAuth contracts must have an exact positive selection. */
+    isIdentifier: function (value) {
+        return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+    },
+
     /** Resolves one visible, active Enterprise through the authenticated human's fixed read-only Profile route. */
-    async readPlacement(origin, enterpriseCode, authorization) {
+    readPlacement: async function (origin, enterpriseCode, authorization) {
         const url = new URL(origin);
         url.search = new URLSearchParams({ code: enterpriseCode, active: 'true', limit: '2' }).toString();
         const response = await fetch(url, { headers: { Accept: 'application/json', Authorization: authorization },
@@ -34,17 +36,17 @@ module.exports = {
         const body = await response.json(), rows = body?.data?.items;
         if (body?.code !== 'SUC_PRFL_00000' || body.success === false || body.error ||
             !Array.isArray(rows) || rows.length !== 1 || rows[0].code !== enterpriseCode ||
-            rows[0].active !== true || !identifier(rows[0].tenantCode))
+            rows[0].active !== true || !this.isIdentifier(rows[0].tenantCode))
             throw new Error('Profile could not confirm the exact active Enterprise and its placement');
         return rows[0].tenantCode;
     },
 
     /** Builds the unchanged technical wire entries and checksum. The signed receiver does the adoption. */
-    async prepare(selection, placement) {
+    prepare: async function (selection, placement) {
         const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
         const { moduleName, scopeCode, entries } = selection;
         if (Object.keys(selection).sort().join(',') !== 'entries,moduleName,scopeCode' ||
-            !identifier(moduleName) || !identifier(scopeCode) || !approvals.validEntries(entries) || !entries.length ||
+            !this.isIdentifier(moduleName) || !this.isIdentifier(scopeCode) || !approvals.validEntries(entries) || !entries.length ||
             SERVICE.DefaultModuleService.isLocalModuleActive(moduleName) !== true)
             throw new Error('Select an active receiver owner, an exact scope and bounded business entries');
         const schema = NODICS.getModule(moduleName)?.rawSchema?.[moduleName + 'RuntimeReceiverApproval'];
@@ -53,8 +55,8 @@ module.exports = {
             throw new Error('No first-use owner validator is registered for this receiver selection');
         const enterpriseCodes = new Set();
         for (const entry of entries) {
-            if (!entry || Array.isArray(entry) || Object.hasOwn(entry,'tenant') || !identifier(entry.enterpriseCode) ||
-                Object.hasOwn(entry,'principalEnterpriseCode') && !identifier(entry.principalEnterpriseCode))
+            if (!entry || Array.isArray(entry) || Object.hasOwn(entry,'tenant') || !this.isIdentifier(entry.enterpriseCode) ||
+                Object.hasOwn(entry,'principalEnterpriseCode') && !this.isIdentifier(entry.principalEnterpriseCode))
                 throw new Error('Supply business Enterprise codes without a tenant selector');
             enterpriseCodes.add(entry.enterpriseCode);
             if (entry.principalEnterpriseCode) enterpriseCodes.add(entry.principalEnterpriseCode);
@@ -62,7 +64,7 @@ module.exports = {
         const partitions = new Set();
         for (const enterprise of enterpriseCodes) partitions.add(await placement(enterprise));
         const [tenant] = partitions;
-        if (partitions.size !== 1 || !identifier(tenant)) throw new Error('Enterprises must resolve to one exact receiver partition');
+        if (partitions.size !== 1 || !this.isIdentifier(tenant)) throw new Error('Enterprises must resolve to one exact receiver partition');
         const technical = entries.map(entry => ({ ...entry, tenant }));
         await approvals.validateNewApproval({tenant, receiver: {moduleName}, scopeCode},technical);
         const receiver = { project: NODICS.getEnvironmentName(), environment: NODICS.getSelectedEnvironmentName(), server: NODICS.getServerName() };
@@ -71,7 +73,7 @@ module.exports = {
     },
 
     /** Runs from the customer project and emits an exclusive local draft. The Profile access token is read from stdin. */
-    async run(args) {
+    run: async function (args) {
         if (args.length !== 4) throw new Error('Usage: auth:preview-receiver-approval <environment> <receiver> <selection.json> <new-draft.json> (Profile access token on stdin)');
         const [environment,server,input,output] = args;
         if (!fs.statSync(input).isFile() || fs.statSync(input).size > 262144) throw new Error('Selection file exceeds the receiver policy bound');

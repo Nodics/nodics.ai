@@ -28,15 +28,17 @@ const routes = require('../src/router/routers').cms;
 // The new reviewer contract applies to new immutable definitions. Retained tasks replay their original bytes.
 {
     const manifest = require('../data/manifest.json');
-    const predecessor = manifest.retainedRoots['init-v001'].sections.cmsPublicationApproval;
+    const archive = require('./evidence/release-replay/data/manifest.json');
+    const predecessor = archive.retainedRoots['init-v001'].sections.cmsPublicationApproval;
     const successor = manifest.sections.cmsPublicationApproval;
     const path = require('node:path');
     const dataRoot = path.resolve(__dirname, '../data');
     const releaseOwner = require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
-    releaseOwner.validateRetainedRoots(dataRoot, manifest);
+    const archiveRoot = path.join(__dirname, 'evidence/release-replay/data');
+    releaseOwner.validateRetainedRoots(archiveRoot, archive);
     const [originalPath] = Object.keys(predecessor.files);
     const [successorPath] = Object.keys(successor.files);
-    const original = require(path.join(dataRoot, originalPath)).definitions[0];
+    const original = require(path.join(archiveRoot, originalPath)).definitions[0];
     const current = require(path.join(dataRoot, successorPath)).definitions[0];
     assert.strictEqual(predecessor.version, '0.0.1');
     assert.strictEqual(predecessor.files[originalPath], '79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e');

@@ -406,7 +406,7 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/eWasteDocumentationComponentData.js",
-    "sourceChecksum": "f3f1ce664d9bfed717b0c45ebb75a069b6af699d59ea49f369bfdb24045b8272",
+    "sourceChecksum": "4de6879e15b41a720e37eb1bec34e0fd93a6463449dbcc2149318ecdbfc47acb",
     "sourceWordCount": 5192,
     "audience": [
       "business",

@@ -11,11 +11,11 @@
 'use strict';
 
 /**
- * @module localizationCore/data/core-v001/records/localization/bootstrapLocalizationReleaseData
+ * @module localizationCore/data/core-v002/records/localization/bootstrapLocalizationReleaseData
  * @description Provides immutable published releases for the default Axis localization scope.
  * @layer data
  * @owner localizationCore
- * @override Select a separately reviewed localizationCore release to change the authored values while preserving previous installation receipts.
+ * @override Change the published localization baseline through a reviewed successor release owned by Localization.
  */
 module.exports = {
     record0: {

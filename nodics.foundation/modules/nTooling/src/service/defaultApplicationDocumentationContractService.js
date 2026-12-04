@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath, pathToFileURL } = require('url');
+const manifestAuthoring = require('./project/defaultProjectDataManifestService');
 const releasePolicy = require('../../../nData/nImport/import/src/service/release/defaultDataReleaseService');
 const contentPack = require('../../../nData/nImport/import/src/service/contentPack/defaultContentPackService');
 
@@ -733,7 +734,7 @@ module.exports = {
         if (previous.pack !== next.pack || previous.owningDomain !== next.owningDomain) {
             this.fail('ERR_TOOL_DOC_00007', 'Documentation owner changes require an explicit migration');
         }
-        if (releasePolicy.isDevelopmentRelease(previous.version)) return next;
+        if (manifestAuthoring.isUnreleasedBaseline(previous.version)) return next;
         if (!SEMVER.test(previous.version) || !SEMVER.test(next.version) ||
             releasePolicy.compareVersions(next.version, previous.version) < 0) {
             this.fail('ERR_TOOL_DOC_00006', 'Documentation release versions must not move backwards');

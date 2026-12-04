@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "digitalCore Enterprise participant transactions",
       "description": "Exact parent-free participant group and Enterprise role; definitions only, no assignment or financial qualification.",
       "owningDomain": "digitalCore",
@@ -31,14 +31,14 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleParticipantPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "1ccefbb48722eaeb8fe25678820859e9667759591aff44a11bf4d82721aec935",
           "partition": "DEFAULT"
         }
@@ -72,7 +72,7 @@
     "bundleParticipantPermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Digital bundle participant permissions",
       "description": "Digital-owned permission required to compose, gift and publish self-owned bundles.",
       "owningDomain": "digitalCore",
@@ -96,7 +96,7 @@
     "bundleRuntimePermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Digital bundle runtime permissions",
       "description": "Digital-owned service permission for retained bundle publication proof consumed by Product Staged.",
       "owningDomain": "digitalCore",
@@ -120,7 +120,7 @@
     "participantAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Digital bundle participant access groups",
       "description": "Customer participation group for self-owned Digital bundle composition, gifting and publication.",
       "owningDomain": "digitalCore",
@@ -144,14 +144,14 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7",
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleParticipantPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "1ccefbb48722eaeb8fe25678820859e9667759591aff44a11bf4d82721aec935",
           "partition": "DEFAULT"
         }
@@ -160,7 +160,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "digitalCore permissionCatalogue",
       "description": "Explicit digitalCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "digitalCore",
@@ -184,7 +184,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "digitalCore accessGroups",
       "description": "Explicit digitalCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "digitalCore",
@@ -208,27 +208,27 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
           "partition": "DEFAULT"
         }
@@ -237,7 +237,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "digitalCore enterpriseRoles",
       "description": "Explicit digitalCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "digitalCore",
@@ -261,8 +261,8 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "3f83909885dfa658d2f50405849a24b87ef3e4f1ee7ddef9d6269c831357050c"
+          "version": "0.0.0",
+          "checksum": "243ef34f117681f4312669ba89f3f69cc9e7b8ccbe4a36fe82fb041bac412da4"
         }
       ]
     },
@@ -270,7 +270,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "digitalCore Enterprise participant read access",
       "description": "One parent-free read group and delegable Enterprise role. Definitions only; no employee assignment, mutation, funding or provisioning.",
       "owningDomain": "digitalCore",
@@ -296,7 +296,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "digitalCore internal enterprise capabilities",
       "description": "Parent-free internal capability groups; no new profile, employee assignment or financial records.",
       "owningDomain": "digitalCore",
@@ -319,35 +319,35 @@
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "participantReadAccess",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "91a4c01ac5ebf59199bcd2017ed40204eeb5c27efb700bd56c55afabcb220360",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "participantTransactionAccess",
-          "version": "0.0.3",
-          "checksum": "d93d7d8cf251586e60f312c7cf5dcbfb87f6a2d8c823e4314182a82567782447",
+          "version": "0.0.0",
+          "checksum": "f10a093165d9ffe275c2327d34d76014be6ac6f97d2ff26b8a7eb5e03ee0a763",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleParticipantPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "1ccefbb48722eaeb8fe25678820859e9667759591aff44a11bf4d82721aec935",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "enterpriseParticipationPermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "d5ab3939ee3a0ec5128a542f9839f1c87f363fc1da9035a236240079f9d36104",
           "partition": "DEFAULT"
         }
@@ -357,7 +357,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Digital enterprise settings permission vocabulary",
       "description": "Persisted settings permission vocabulary before dependent groups.",
       "owningDomain": "digitalCore",

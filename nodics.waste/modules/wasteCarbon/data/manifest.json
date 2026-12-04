@@ -5,7 +5,7 @@
     "transferFinalizationPermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Carbon held-transfer finalization permission",
       "description": "Explicit coordinator permission definition; no grants or provider qualification.",
       "owningDomain": "wasteCarbon",
@@ -29,7 +29,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "wasteCarbon capability permissions",
       "description": "Explicit owner permission definitions; preserve existing Profile-managed assignments.",
       "owningDomain": "wasteCarbon",
@@ -54,7 +54,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Waste carbon participant access groups",
       "description": "Customer participation group for owned carbon holdings",
       "owningDomain": "wasteCarbon",
@@ -77,14 +77,14 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7",
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "f47973c1d784bac289d26175b60c72edcf448175a992eee3d5186de31d9a1243",
           "partition": "DEFAULT"
         }

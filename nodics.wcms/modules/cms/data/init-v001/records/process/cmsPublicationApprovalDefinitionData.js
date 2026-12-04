@@ -10,11 +10,11 @@
  */
 
 /**
- * @module cms/data/init-v001/process/cmsPublicationApprovalDefinitionData
+ * @module cms/data/init-v002/process/cmsPublicationApprovalDefinitionData
  * @description Contributes the mandatory reusable CMS publication approval workflow and secure policy defaults for installation into Process.
  * @layer data
  * @owner cms
- * @override Select a separately reviewed cms release to change the authored values while preserving previous installation receipts.
+ * @override Publish a reviewed successor through the CMS contribution and Process definition lifecycle.
  */
 module.exports = {
     definitions: [{
@@ -25,6 +25,11 @@ module.exports = {
         ownerModule: 'cms',
         policy: {
             taskPermission: 'cms.publication.approve',
+            actorPolicy: {
+                permission: 'cms.publication.approve',
+                enterpriseContextField: 'enterpriseCode',
+                requesterContextField: 'requestedBy'
+            },
             assignmentPolicy: 'QUEUE',
             escalationPolicy: {
                 level1Assignee: 'cmsPublicationSeniorApprovalQueue',

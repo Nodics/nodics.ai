@@ -1,0 +1,68 @@
+{
+  "contractVersion": 2,
+  "module": "cms",
+  "sections": {
+    "cmsPublicationApproval": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.3",
+      "displayName": "CMS Publication Approval Workflow",
+      "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
+      "owningDomain": "cms",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "files": {
+        "init-v002/records/process/cmsPublicationApprovalDefinitionData.js": "5f2404d47317eae48c4fa29752365835aae727444b090596cbd22af7d10d10c2"
+      },
+      "sourceRoot": "init-v002"
+    }
+  },
+  "retainedRoots": {
+    "init-v001": {
+      "scope": "SECTIONS",
+      "files": {
+        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
+      },
+      "sections": {
+        "cmsPublicationApproval": {
+          "kind": "DATA_RELEASE",
+          "dataType": "init",
+          "version": "0.0.1",
+          "displayName": "CMS Publication Approval Workflow",
+          "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
+          "owningDomain": "cms",
+          "lifecycle": "OPERATIONAL_VERSIONED",
+          "destinationRole": "PROCESS",
+          "environmentScope": [
+            "ALL"
+          ],
+          "sensitivity": "INTERNAL",
+          "versioningPolicy": "IMMUTABLE",
+          "publicationPolicy": "NONE",
+          "initialPublicationPolicy": "NONE",
+          "removalPolicy": "RETAIN",
+          "installer": "PROCESS_DEFINITION",
+          "files": {
+            "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
+          },
+          "sourceRoot": "init-v001"
+        }
+      },
+      "memberDocumentation": {
+        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": {
+          "documentedSha256": "7164d3be0d5270227ff88166e82d8f607213766503e900d18487be7d83acc3ee",
+          "originalHeader": "/**\n * @module cms/data/init-v001/process/cmsPublicationApprovalDefinitionData\n * @description Contributes the mandatory reusable CMS publication approval workflow and secure policy defaults for installation into Process.\n * @layer module-data\n * @owner cms\n */"
+        }
+      }
+    }
+  }
+}

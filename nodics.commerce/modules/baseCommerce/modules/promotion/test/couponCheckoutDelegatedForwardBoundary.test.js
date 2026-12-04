@@ -120,7 +120,14 @@ test('delegated LIMITED original paid forward recovery completes through actual 
         DefaultCheckoutMerchantScopeService: require('../../../../checkout/modules/checkoutCore/src/service/defaultCheckoutMerchantScopeService'),
         DefaultOrderPlacementService: require('../../../../checkout/modules/checkoutCore/src/service/defaultOrderPlacementService'),
         DefaultPaymentExecutionService: { execute: async () => assert.fail('No payment redispatch') },
-        DefaultCartOperationService: { cartSnapshot: async () => assert.fail('No repricing') },
+        DefaultCartOperationService: {
+            ...require('../../../../checkout/modules/checkoutCore/test/basketClaimFixture').cartPort(f.r, async () => {
+                Object.assign(f.db.DefaultCartService[0], { active: false, status: 'PLACED' });
+                Object.assign(f.entry, { active: false, status: 'REMOVED' });
+                return { cartCode: f.r.payload.cartCode, cartClosed: true, orderedEntryCount: 1 };
+            }),
+            cartSnapshot: async () => assert.fail('No repricing'),
+        },
     });
     SERVICE.DefaultLoggerService.assertSensitiveRequest = () => {};
     FACADE.DefaultCheckoutCustomerFacade = require('../../../../checkout/modules/checkoutCore/src/facade/defaultCheckoutCustomerFacade');
@@ -139,6 +146,9 @@ test('delegated LIMITED original paid forward recovery completes through actual 
             return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: row ? 1 : 0, modifiedCount: row ? 1 : 0 } };
         };
     }
+    const [line] = f.db.DefaultCommerceOrderEntryService;
+    Object.assign(line, { cartCode: f.entry.cartCode, sku: f.entry.sku, status: 'PLACED',
+        idempotencyKey: f.r.idempotencyKey + ':order-entry:' + f.entry.code });
     const order = f.db.DefaultCommerceOrderService[0];
     order.idempotencyKey = f.r.idempotencyKey;
     Object.assign(order.evidence, { actorRef: f.r.actorRef, merchantScope: f.r.merchantScope, reservationCodes: [] });

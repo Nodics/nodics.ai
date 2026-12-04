@@ -66,8 +66,11 @@ module.exports = {
         for (const [schema, filename] of members) {
             const relative = 'core-v001/records/localization/' + filename + '.js';
             const pinned = sourceSnapshot.files.get(relative);
-            const file = path.join(__dirname, '../../data', relative);
-            if (!Buffer.isBuffer(pinned) || !fs.readFileSync(file).equals(pinned)) reject();
+            const archive = path.join(__dirname, '../../test/evidence/release-replay/data');
+            const file = path.join(archive, relative);
+            const retained = require(path.join(archive, 'manifest.json')).retainedRoots[release.sourceRoot];
+            const original = SERVICE.DefaultDataReleaseService.retainedMemberBytes(fs.readFileSync(file), relative, retained);
+            if (!Buffer.isBuffer(pinned) || !original.equals(pinned)) reject();
             source.set(schema, Object.values(require(file)));
         }
         const pointers = source.get('OnlinePointer');

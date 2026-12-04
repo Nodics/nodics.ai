@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Platform administrator Copilot budget",
       "description": "Insert the default Enterprise token pool and the existing Platform administrator's allocation.",
       "owningDomain": "copilotProvider",
@@ -29,8 +29,8 @@
         {
           "moduleName": "profile",
           "sectionCode": "init-v001",
-          "version": "0.0.11",
-          "checksum": "af043c2c7e2d504d67ada5e0e011726a7e05df548ca00d1d7ef0e4acd1187e39"
+          "version": "0.0.0",
+          "checksum": "77e68f48e3bfa8e2e8047838b33a6a51eecb5bccee58994f39c01ec5b23d960a"
         }
       ]
     },

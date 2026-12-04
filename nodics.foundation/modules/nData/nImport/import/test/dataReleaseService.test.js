@@ -530,7 +530,7 @@ const routers = require('../src/router/routers');
         tenant: 'default',
         releaseRequest: { dataType: 'core', modules: ['testModule'], expectedReleases: { testModule: '1.1.0' } }
     }), /content changed without a version change/);
-    // Refreshing an existing development baseline must never turn a versioned receipt into a first install.
+    // A source edit at zero is subject to the same completed receipt and downgrade checks.
     const installedRelease = installations.find(item => item.releaseCode === 'testModule:core-v001');
     const installedSnapshot = structuredClone(installedRelease);
     const releaseManifestPath = path.join(root, 'data', 'manifest.json');
@@ -546,8 +546,8 @@ const routers = require('../src/router/routers');
     await assert.rejects(() => service.execute(baselineRequest), /downgrade is not allowed/);
     assert.deepEqual(installedRelease, installedSnapshot);
     const developmentReceipt = { ...installedSnapshot, version: baseline.version };
-    assert.equal(service.toCatalogueItem(baseline, developmentReceipt, false).status, 'UPDATE_AVAILABLE');
-    assert.equal(service.validateUpgradePolicy(baseline, developmentReceipt), true);
+    assert.equal(service.toCatalogueItem(baseline, developmentReceipt, false).status, 'INVALID_RELEASE');
+    assert.throws(() => service.validateUpgradePolicy(baseline, developmentReceipt), /without a version change/);
     assert.equal(service.toCatalogueItem(baseline, { ...developmentReceipt, checksum: baseline.checksum }, false).status, 'CURRENT');
     assert.equal(service.validateUpgradePolicy(baseline, undefined), true);
     // A failed first import has attempted-source pins, with no completed version to compare.

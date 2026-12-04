@@ -34,5 +34,12 @@ module.exports = function exactMember(file, checksum) {
     if (!checksum) return source;
     const key = path.relative(ownerRoot, file).split(path.sep).join('/');
     const current = path.relative(path.dirname(ownerRoot), file).split(path.sep).join('/');
-    return recover(source, checksum, evidence[key] || currentMembers[current]);
+    const documentationEdit = evidence[key] || currentMembers[current];
+    const member = recover(source, checksum, documentationEdit);
+    if (member) return member;
+    const reference = require('./circaInventoryBeforeConsolidation/selection.json').members[current];
+    if (!reference || !recover(source, reference.currentSha256)) return undefined;
+    const prior = require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname, 'circaInventoryBeforeConsolidation', reference.archive)));
+    if (!recover(prior, reference.originalSha256)) return undefined;
+    return recover(prior, checksum, documentationEdit);
 };

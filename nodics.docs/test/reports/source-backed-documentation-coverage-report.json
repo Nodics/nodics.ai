@@ -1562,7 +1562,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.foundation",
       "packageJsonPath": "nodics.ai/nodics.foundation/package.json",
-      "priorityScore": 3791,
+      "priorityScore": 3795,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -1582,7 +1582,7 @@
         "dataHeaders": 33,
         "dataRecords": 117,
         "assets": 0,
-        "tests": 694,
+        "tests": 696,
         "frontends": 0
       },
       "examples": {
@@ -1638,7 +1638,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.commerce",
       "packageJsonPath": "nodics.ai/nodics.commerce/package.json",
-      "priorityScore": 2612,
+      "priorityScore": 2632,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -1652,13 +1652,13 @@
       ],
       "counts": {
         "schemas": 16,
-        "services": 193,
+        "services": 195,
         "controllers": 44,
         "routers": 32,
         "dataHeaders": 86,
         "dataRecords": 195,
         "assets": 0,
-        "tests": 387,
+        "tests": 394,
         "frontends": 0
       },
       "examples": {
@@ -1870,7 +1870,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.wcms",
       "packageJsonPath": "nodics.ai/nodics.wcms/package.json",
-      "priorityScore": 1176,
+      "priorityScore": 1195,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -1884,13 +1884,13 @@
       ],
       "counts": {
         "schemas": 6,
-        "services": 99,
+        "services": 100,
         "controllers": 19,
         "routers": 10,
         "dataHeaders": 35,
-        "dataRecords": 68,
+        "dataRecords": 70,
         "assets": 0,
-        "tests": 206,
+        "tests": 211,
         "frontends": 0
       },
       "examples": {
@@ -2027,7 +2027,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.accelerators",
       "packageJsonPath": "nodics.ai/nodics.accelerators/package.json",
-      "priorityScore": 932,
+      "priorityScore": 938,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2047,7 +2047,7 @@
         "dataHeaders": 14,
         "dataRecords": 99,
         "assets": 52,
-        "tests": 158,
+        "tests": 161,
         "frontends": 0
       },
       "examples": {
@@ -2243,7 +2243,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.foundation/modules/nData",
       "packageJsonPath": "nodics.ai/nodics.foundation/modules/nData/package.json",
-      "priorityScore": 616,
+      "priorityScore": 620,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2263,7 +2263,7 @@
         "dataHeaders": 8,
         "dataRecords": 14,
         "assets": 0,
-        "tests": 115,
+        "tests": 117,
         "frontends": 0
       },
       "examples": {
@@ -2471,7 +2471,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.commerce/modules/checkout",
       "packageJsonPath": "nodics.ai/nodics.commerce/modules/checkout/package.json",
-      "priorityScore": 509,
+      "priorityScore": 524,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2485,13 +2485,13 @@
       ],
       "counts": {
         "schemas": 3,
-        "services": 36,
+        "services": 37,
         "controllers": 8,
         "routers": 6,
         "dataHeaders": 25,
         "dataRecords": 47,
         "assets": 0,
-        "tests": 54,
+        "tests": 60,
         "frontends": 0
       },
       "examples": {
@@ -2535,7 +2535,7 @@
           "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/cartActivatedPolicyPorts.test.js",
           "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/cartCustomerApiContract.test.js",
           "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/cartParticipantScope.test.js",
-          "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/participantTransactionAccess.test.js"
+          "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/helpers/cartWriteClaimFixture.js"
         ],
         "frontends": []
       }
@@ -2622,7 +2622,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.process",
       "packageJsonPath": "nodics.ai/nodics.process/package.json",
-      "priorityScore": 479,
+      "priorityScore": 483,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2642,7 +2642,7 @@
         "dataHeaders": 6,
         "dataRecords": 19,
         "assets": 7,
-        "tests": 109,
+        "tests": 111,
         "frontends": 0
       },
       "examples": {
@@ -2701,7 +2701,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.foundation/modules/nData/nImport",
       "packageJsonPath": "nodics.ai/nodics.foundation/modules/nData/nImport/package.json",
-      "priorityScore": 478,
+      "priorityScore": 482,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2721,7 +2721,7 @@
         "dataHeaders": 7,
         "dataRecords": 13,
         "assets": 0,
-        "tests": 111,
+        "tests": 113,
         "frontends": 0
       },
       "examples": {
@@ -2848,7 +2848,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.wcms/modules/cms",
       "packageJsonPath": "nodics.ai/nodics.wcms/modules/cms/package.json",
-      "priorityScore": 444,
+      "priorityScore": 456,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2866,9 +2866,9 @@
         "controllers": 8,
         "routers": 2,
         "dataHeaders": 22,
-        "dataRecords": 32,
+        "dataRecords": 34,
         "assets": 0,
-        "tests": 74,
+        "tests": 77,
         "frontends": 0
       },
       "examples": {
@@ -3278,7 +3278,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.foundation/modules/nData/nImport/import",
       "packageJsonPath": "nodics.ai/nodics.foundation/modules/nData/nImport/import/package.json",
-      "priorityScore": 387,
+      "priorityScore": 391,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -3298,7 +3298,7 @@
         "dataHeaders": 7,
         "dataRecords": 13,
         "assets": 0,
-        "tests": 109,
+        "tests": 111,
         "frontends": 0
       },
       "examples": {
@@ -3539,6 +3539,77 @@
       }
     },
     {
+      "name": "media",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.wcms/modules/media",
+      "packageJsonPath": "nodics.ai/nodics.wcms/modules/media/package.json",
+      "priorityScore": 314,
+      "classification": "covered",
+      "coverageBasis": "mention-based-triage",
+      "sourceCoverage": [],
+      "matchedDocuments": [
+        "accelerators.agora-industry-templates",
+        "commerce.base-foundations",
+        "commerce.data-authoring-fulfillment",
+        "docs.gateway",
+        "framework.what-is-nodics",
+        "framework.why-nodics-exists"
+      ],
+      "counts": {
+        "schemas": 1,
+        "services": 34,
+        "controllers": 4,
+        "routers": 2,
+        "dataHeaders": 4,
+        "dataRecords": 11,
+        "assets": 0,
+        "tests": 68,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.wcms/modules/media/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.wcms/modules/media/src/service/defaultMediaBackofficeCapabilityService.js",
+          "nodics.ai/nodics.wcms/modules/media/src/service/defaultMediaLibraryService.js",
+          "nodics.ai/nodics.wcms/modules/media/src/service/defaultMediaReadinessService.js",
+          "nodics.ai/nodics.wcms/modules/media/src/service/defaultSampleService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.wcms/modules/media/src/controller/defaultMediaLibraryController.js",
+          "nodics.ai/nodics.wcms/modules/media/src/controller/reference/defaultMediaReferenceLookupController.js",
+          "nodics.ai/nodics.wcms/modules/media/src/controller/storage/defaultCustomerMediaController.js",
+          "nodics.ai/nodics.wcms/modules/media/src/controller/storage/defaultMediaStorageController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.wcms/modules/media/src/router/appConfig.js",
+          "nodics.ai/nodics.wcms/modules/media/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/headers/100_mediaDocumentationRelease005ContentPackHeader.js",
+          "nodics.ai/nodics.wcms/modules/media/data/init-v001/headers/identity/mediaPermissionHeader.js",
+          "nodics.ai/nodics.wcms/modules/media/data/init-v001/headers/jobs/mediaCleanupRetentionJobHeader.js",
+          "nodics.ai/nodics.wcms/modules/media/data/init-v001/headers/jobs/mediaReplicationRetryJobHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationPageData.js",
+          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease004NodeData.js",
+          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease004RouteData.js",
+          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.wcms/modules/media/test/fixtures/compatibility/mediaPublicationBeforeApproval.js",
+          "nodics.ai/nodics.wcms/modules/media/test/fixtures/documentationCleanupBefore003/docs-v001/headers/100_mediaDocumentationRelease002ContentPackHeader.js",
+          "nodics.ai/nodics.wcms/modules/media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationNodeData.js",
+          "nodics.ai/nodics.wcms/modules/media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationPageData.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
       "name": "promotion",
       "kind": "capability",
       "runtimeModule": true,
@@ -3605,77 +3676,6 @@
           "nodics.ai/nodics.commerce/modules/baseCommerce/modules/promotion/test/couponAcquisitionRefresh.test.js",
           "nodics.ai/nodics.commerce/modules/baseCommerce/modules/promotion/test/couponAcquisitionReportQuery.test.js",
           "nodics.ai/nodics.commerce/modules/baseCommerce/modules/promotion/test/couponAcquisitionReportScope.test.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "media",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.wcms/modules/media",
-      "packageJsonPath": "nodics.ai/nodics.wcms/modules/media/package.json",
-      "priorityScore": 307,
-      "classification": "covered",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "accelerators.agora-industry-templates",
-        "commerce.base-foundations",
-        "commerce.data-authoring-fulfillment",
-        "docs.gateway",
-        "framework.what-is-nodics",
-        "framework.why-nodics-exists"
-      ],
-      "counts": {
-        "schemas": 1,
-        "services": 33,
-        "controllers": 4,
-        "routers": 2,
-        "dataHeaders": 4,
-        "dataRecords": 11,
-        "assets": 0,
-        "tests": 66,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.wcms/modules/media/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.wcms/modules/media/src/service/defaultMediaBackofficeCapabilityService.js",
-          "nodics.ai/nodics.wcms/modules/media/src/service/defaultMediaLibraryService.js",
-          "nodics.ai/nodics.wcms/modules/media/src/service/defaultMediaReadinessService.js",
-          "nodics.ai/nodics.wcms/modules/media/src/service/defaultSampleService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.wcms/modules/media/src/controller/defaultMediaLibraryController.js",
-          "nodics.ai/nodics.wcms/modules/media/src/controller/reference/defaultMediaReferenceLookupController.js",
-          "nodics.ai/nodics.wcms/modules/media/src/controller/storage/defaultCustomerMediaController.js",
-          "nodics.ai/nodics.wcms/modules/media/src/controller/storage/defaultMediaStorageController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.wcms/modules/media/src/router/appConfig.js",
-          "nodics.ai/nodics.wcms/modules/media/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/headers/100_mediaDocumentationRelease005ContentPackHeader.js",
-          "nodics.ai/nodics.wcms/modules/media/data/init-v001/headers/identity/mediaPermissionHeader.js",
-          "nodics.ai/nodics.wcms/modules/media/data/init-v001/headers/jobs/mediaCleanupRetentionJobHeader.js",
-          "nodics.ai/nodics.wcms/modules/media/data/init-v001/headers/jobs/mediaReplicationRetryJobHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationPageData.js",
-          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease004NodeData.js",
-          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease004RouteData.js",
-          "nodics.ai/nodics.wcms/modules/media/data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.wcms/modules/media/test/fixtures/compatibility/mediaPublicationBeforeApproval.js",
-          "nodics.ai/nodics.wcms/modules/media/test/fixtures/documentationCleanupBefore003/docs-v001/headers/100_mediaDocumentationRelease002ContentPackHeader.js",
-          "nodics.ai/nodics.wcms/modules/media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationNodeData.js",
-          "nodics.ai/nodics.wcms/modules/media/test/fixtures/documentationCleanupBefore003/docs-v001/records/documentation/mediaDocumentationPageData.js"
         ],
         "frontends": []
       }
@@ -4246,7 +4246,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.accelerators/modules/nexus",
       "packageJsonPath": "nodics.ai/nodics.accelerators/modules/nexus/package.json",
-      "priorityScore": 235,
+      "priorityScore": 241,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -4266,7 +4266,7 @@
         "dataHeaders": 5,
         "dataRecords": 30,
         "assets": 32,
-        "tests": 33,
+        "tests": 36,
         "frontends": 0
       },
       "examples": {
@@ -4307,7 +4307,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web",
       "packageJsonPath": "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web/package.json",
-      "priorityScore": 233,
+      "priorityScore": 239,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -4327,7 +4327,7 @@
         "dataHeaders": 5,
         "dataRecords": 30,
         "assets": 32,
-        "tests": 32,
+        "tests": 35,
         "frontends": 0
       },
       "examples": {
@@ -4358,6 +4358,77 @@
           "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web/test/fixtures/nexusCorporateSite005/sample-v001/content/headers/wcms/nexusCorporateContentHeader.js",
           "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web/test/fixtures/nexusCorporateSite005/sample-v001/content/records/wcms/corporate/nexusCatalogData.js",
           "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web/test/fixtures/nexusCorporateSite005/sample-v001/content/records/wcms/corporate/nexusComponentTypeGroupData.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
+      "name": "nodics.localization",
+      "kind": "group",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.localization",
+      "packageJsonPath": "nodics.ai/nodics.localization/package.json",
+      "priorityScore": 239,
+      "classification": "covered",
+      "coverageBasis": "mention-based-triage",
+      "sourceCoverage": [],
+      "matchedDocuments": [
+        "accelerators.agora-industry-templates",
+        "commerce.data-authoring-fulfillment",
+        "framework.how-nodics-works",
+        "docs.documentation-principles",
+        "framework.capability-documentation-maturity-pattern",
+        "reference.source-map-glossary"
+      ],
+      "counts": {
+        "schemas": 2,
+        "services": 20,
+        "controllers": 1,
+        "routers": 4,
+        "dataHeaders": 6,
+        "dataRecords": 19,
+        "assets": 0,
+        "tests": 35,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.localization/modules/localizationApi/src/schemas/schemas.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.localization/modules/localizationApi/src/service/defaultLocalizationBundleService.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationConfiguredContributionService.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationContributionService.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationCoreBackofficeCapabilityService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.localization/modules/localizationApi/src/controller/defaultLocalizationApiController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.localization/modules/localizationApi/src/router/appConfig.js",
+          "nodics.ai/nodics.localization/modules/localizationApi/src/router/routers.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/router/appConfig.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/headers/localization/bootstrapLocalizationBundleHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/headers/localization/bootstrapLocalizationOnlineHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/docs-v001/headers/100_localizationCoreDocumentationRelease002ContentPackHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationReleaseData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationKeyData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationValueData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.localization/modules/localizationApi/test/localizationManagementApiContract.test.js",
+          "nodics.ai/nodics.localization/modules/localizationApi/test/localizationQualificationContract.test.js",
+          "nodics.ai/nodics.localization/modules/localizationApi/test/localizationRuntimeBundleContract.test.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js"
         ],
         "frontends": []
       }
@@ -4444,7 +4515,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore",
       "packageJsonPath": "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/package.json",
-      "priorityScore": 208,
+      "priorityScore": 218,
       "classification": "covered",
       "coverageBasis": "validated-source-sections",
       "sourceCoverage": [
@@ -4480,7 +4551,7 @@
         "dataHeaders": 8,
         "dataRecords": 18,
         "assets": 0,
-        "tests": 35,
+        "tests": 40,
         "frontends": 0
       },
       "examples": {
@@ -4516,10 +4587,10 @@
         ],
         "assets": [],
         "tests": [
+          "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/basketClaimFixture.js",
+          "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/basketPlacementFence.test.js",
           "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutAuctionContract.test.js",
-          "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutAuctionRoutePermission.test.js",
-          "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutBundleForwardRecovery.test.js",
-          "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutCanonicalCustomerIdentity.test.js"
+          "nodics.ai/nodics.commerce/modules/checkout/modules/checkoutCore/test/checkoutAuctionRoutePermission.test.js"
         ],
         "frontends": []
       }
@@ -4659,6 +4730,70 @@
       }
     },
     {
+      "name": "localizationCore",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.localization/modules/localizationCore",
+      "packageJsonPath": "nodics.ai/nodics.localization/modules/localizationCore/package.json",
+      "priorityScore": 199,
+      "classification": "covered",
+      "coverageBasis": "mention-based-triage",
+      "sourceCoverage": [],
+      "matchedDocuments": [
+        "reference.source-backed-documentation-coverage-audit",
+        "reference.documentation-gap-backlog",
+        "localization.internationalization",
+        "localization.runtime-authoring"
+      ],
+      "counts": {
+        "schemas": 1,
+        "services": 19,
+        "controllers": 0,
+        "routers": 2,
+        "dataHeaders": 6,
+        "dataRecords": 19,
+        "assets": 0,
+        "tests": 26,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.localization/modules/localizationCore/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationConfiguredContributionService.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationContributionService.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationCoreBackofficeCapabilityService.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationCoreLocalizationContributionService.js"
+        ],
+        "controllers": [],
+        "routers": [
+          "nodics.ai/nodics.localization/modules/localizationCore/src/router/appConfig.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/headers/localization/bootstrapLocalizationBundleHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/headers/localization/bootstrapLocalizationOnlineHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/docs-v001/headers/100_localizationCoreDocumentationRelease002ContentPackHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationReleaseData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationKeyData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationValueData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/records/localization/bootstrapLocalizationReleaseData.js",
+          "nodics.ai/nodics.localization/modules/localizationCore/test/evidence/release-replay/data/core-v001/records/localization/defaultLocalizationKeyData.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
       "name": "wcmsExperience",
       "kind": "capability",
       "runtimeModule": true,
@@ -4748,75 +4883,6 @@
           "nodics.ai/nodics.wcms/modules/wcmsExperience/test/fixtures/documentationReaderCorrections/data/docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsComponentData.js",
           "nodics.ai/nodics.wcms/modules/wcmsExperience/test/fixtures/documentationReaderCorrections/data/docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsPageMetadataData.js",
           "nodics.ai/nodics.wcms/modules/wcmsExperience/test/fixtures/documentationReaderCorrections/data/docs-v001/records/documentation/wcmsExperienceDocumentationRelease003ReaderCorrectionsPublicationStateData.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "nodics.localization",
-      "kind": "group",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.localization",
-      "packageJsonPath": "nodics.ai/nodics.localization/package.json",
-      "priorityScore": 181,
-      "classification": "covered",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "accelerators.agora-industry-templates",
-        "commerce.data-authoring-fulfillment",
-        "framework.how-nodics-works",
-        "docs.documentation-principles",
-        "framework.capability-documentation-maturity-pattern",
-        "reference.source-map-glossary"
-      ],
-      "counts": {
-        "schemas": 2,
-        "services": 20,
-        "controllers": 1,
-        "routers": 4,
-        "dataHeaders": 2,
-        "dataRecords": 11,
-        "assets": 0,
-        "tests": 24,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.localization/modules/localizationApi/src/schemas/schemas.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.localization/modules/localizationApi/src/service/defaultLocalizationBundleService.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationConfiguredContributionService.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationContributionService.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationCoreBackofficeCapabilityService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.localization/modules/localizationApi/src/controller/defaultLocalizationApiController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.localization/modules/localizationApi/src/router/appConfig.js",
-          "nodics.ai/nodics.localization/modules/localizationApi/src/router/routers.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/router/appConfig.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/docs-v001/headers/100_localizationCoreDocumentationRelease002ContentPackHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationReleaseData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationKeyData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationValueData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.localization/modules/localizationApi/test/localizationManagementApiContract.test.js",
-          "nodics.ai/nodics.localization/modules/localizationApi/test/localizationQualificationContract.test.js",
-          "nodics.ai/nodics.localization/modules/localizationApi/test/localizationRuntimeBundleContract.test.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/test/fixtures/localizationCoreSeed001/core-v001/headers/localization/defaultLocalizationRuntimeHeader.js"
         ],
         "frontends": []
       }
@@ -4952,6 +5018,73 @@
       }
     },
     {
+      "name": "workflow",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.process/modules/workflow",
+      "packageJsonPath": "nodics.ai/nodics.process/modules/workflow/package.json",
+      "priorityScore": 173,
+      "classification": "covered",
+      "coverageBasis": "mention-based-triage",
+      "sourceCoverage": [],
+      "matchedDocuments": [
+        "commerce.overview",
+        "commerce.base-foundations",
+        "commerce.data-authoring-fulfillment",
+        "framework.what-is-nodics",
+        "framework.why-nodics-exists",
+        "framework.how-nodics-works"
+      ],
+      "counts": {
+        "schemas": 1,
+        "services": 18,
+        "controllers": 2,
+        "routers": 2,
+        "dataHeaders": 2,
+        "dataRecords": 8,
+        "assets": 0,
+        "tests": 33,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.process/modules/workflow/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.process/modules/workflow/src/service/defaultProcessLocalizationContributionService.js",
+          "nodics.ai/nodics.process/modules/workflow/src/service/defaultWorkflowBackofficeCapabilityService.js",
+          "nodics.ai/nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionCommandReceiptService.js",
+          "nodics.ai/nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionContributionService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.process/modules/workflow/src/controller/defaultProcessDefinitionController.js",
+          "nodics.ai/nodics.process/modules/workflow/src/controller/defaultProcessOperationsController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.process/modules/workflow/src/router/appConfig.js",
+          "nodics.ai/nodics.process/modules/workflow/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/headers/102_workflowDocumentationRelease003ContentPackHeader.js",
+          "nodics.ai/nodics.process/modules/workflow/data/init-v001/headers/identity/workflowPermissionHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationNodeData.js",
+          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationPageData.js",
+          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationRelease002ComponentData.js",
+          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationRelease002PageMetadataData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/headers/100_workflowDocumentationContentPackHeader.js",
+          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationComponentData.js",
+          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationPageMetadataData.js",
+          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationPublicationStateData.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
       "name": "config",
       "kind": "capability",
       "runtimeModule": true,
@@ -5010,73 +5143,6 @@
           "nodics.ai/nodics.foundation/modules/nConfig/test/artifactOverrideTraceability.test.js",
           "nodics.ai/nodics.foundation/modules/nConfig/test/bootstrapCompositionDefaultOwnership.test.js",
           "nodics.ai/nodics.foundation/modules/nConfig/test/configurationBindingContract.test.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "workflow",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.process/modules/workflow",
-      "packageJsonPath": "nodics.ai/nodics.process/modules/workflow/package.json",
-      "priorityScore": 169,
-      "classification": "covered",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "commerce.overview",
-        "commerce.base-foundations",
-        "commerce.data-authoring-fulfillment",
-        "framework.what-is-nodics",
-        "framework.why-nodics-exists",
-        "framework.how-nodics-works"
-      ],
-      "counts": {
-        "schemas": 1,
-        "services": 18,
-        "controllers": 2,
-        "routers": 2,
-        "dataHeaders": 2,
-        "dataRecords": 8,
-        "assets": 0,
-        "tests": 31,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.process/modules/workflow/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.process/modules/workflow/src/service/defaultProcessLocalizationContributionService.js",
-          "nodics.ai/nodics.process/modules/workflow/src/service/defaultWorkflowBackofficeCapabilityService.js",
-          "nodics.ai/nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionCommandReceiptService.js",
-          "nodics.ai/nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionContributionService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.process/modules/workflow/src/controller/defaultProcessDefinitionController.js",
-          "nodics.ai/nodics.process/modules/workflow/src/controller/defaultProcessOperationsController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.process/modules/workflow/src/router/appConfig.js",
-          "nodics.ai/nodics.process/modules/workflow/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/headers/102_workflowDocumentationRelease003ContentPackHeader.js",
-          "nodics.ai/nodics.process/modules/workflow/data/init-v001/headers/identity/workflowPermissionHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationNodeData.js",
-          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationPageData.js",
-          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationRelease002ComponentData.js",
-          "nodics.ai/nodics.process/modules/workflow/data/docs-v001/records/documentation/workflowDocumentationRelease002PageMetadataData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/headers/100_workflowDocumentationContentPackHeader.js",
-          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationComponentData.js",
-          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationPageMetadataData.js",
-          "nodics.ai/nodics.process/modules/workflow/test/fixtures/release001/docs-v001/records/documentation/workflowDocumentationPublicationStateData.js"
         ],
         "frontends": []
       }
@@ -5757,68 +5823,6 @@
       }
     },
     {
-      "name": "localizationCore",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.localization/modules/localizationCore",
-      "packageJsonPath": "nodics.ai/nodics.localization/modules/localizationCore/package.json",
-      "priorityScore": 141,
-      "classification": "covered",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "reference.source-backed-documentation-coverage-audit",
-        "reference.documentation-gap-backlog",
-        "localization.internationalization",
-        "localization.runtime-authoring"
-      ],
-      "counts": {
-        "schemas": 1,
-        "services": 19,
-        "controllers": 0,
-        "routers": 2,
-        "dataHeaders": 2,
-        "dataRecords": 11,
-        "assets": 0,
-        "tests": 15,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.localization/modules/localizationCore/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationConfiguredContributionService.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationContributionService.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationCoreBackofficeCapabilityService.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/service/defaultLocalizationCoreLocalizationContributionService.js"
-        ],
-        "controllers": [],
-        "routers": [
-          "nodics.ai/nodics.localization/modules/localizationCore/src/router/appConfig.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/headers/localization/bootstrapLocalizationRuntimeHeader.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/docs-v001/headers/100_localizationCoreDocumentationRelease002ContentPackHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationOnlinePointerData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/bootstrapLocalizationReleaseData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationKeyData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/data/core-v001/records/localization/defaultLocalizationValueData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.localization/modules/localizationCore/test/fixtures/localizationCoreSeed001/core-v001/headers/localization/defaultLocalizationRuntimeHeader.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/test/fixtures/localizationCoreSeed001/core-v001/records/localization/defaultLocalizationOnlinePointerData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/test/fixtures/localizationCoreSeed001/core-v001/records/localization/defaultLocalizationReleaseData.js",
-          "nodics.ai/nodics.localization/modules/localizationCore/test/fixtures/localizationRuntimeAuthoring001/docs-v001/headers/100_localizationCoreDocumentationContentPackHeader.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
       "name": "wasteCore",
       "kind": "capability",
       "runtimeModule": true,
@@ -6012,7 +6016,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.commerce/modules/fulfillment",
       "packageJsonPath": "nodics.ai/nodics.commerce/modules/fulfillment/package.json",
-      "priorityScore": 127,
+      "priorityScore": 132,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -6026,13 +6030,13 @@
       ],
       "counts": {
         "schemas": 1,
-        "services": 10,
+        "services": 11,
         "controllers": 2,
         "routers": 2,
         "dataHeaders": 2,
         "dataRecords": 8,
         "assets": 0,
-        "tests": 22,
+        "tests": 23,
         "frontends": 0
       },
       "examples": {
@@ -6042,8 +6046,8 @@
         "services": [
           "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultCarrierExecutionService.js",
           "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultCarrierSandboxAdapterService.js",
-          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCoreBackofficeCapabilityService.js",
-          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService.js"
+          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCheckoutDeliveryService.js",
+          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCoreBackofficeCapabilityService.js"
         ],
         "controllers": [
           "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/controller/defaultFulfillmentCustomerController.js",
@@ -6079,7 +6083,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore",
       "packageJsonPath": "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/package.json",
-      "priorityScore": 127,
+      "priorityScore": 132,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -6093,13 +6097,13 @@
       ],
       "counts": {
         "schemas": 1,
-        "services": 10,
+        "services": 11,
         "controllers": 2,
         "routers": 2,
         "dataHeaders": 2,
         "dataRecords": 8,
         "assets": 0,
-        "tests": 22,
+        "tests": 23,
         "frontends": 0
       },
       "examples": {
@@ -6109,8 +6113,8 @@
         "services": [
           "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultCarrierExecutionService.js",
           "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultCarrierSandboxAdapterService.js",
-          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCoreBackofficeCapabilityService.js",
-          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService.js"
+          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCheckoutDeliveryService.js",
+          "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentCoreBackofficeCapabilityService.js"
         ],
         "controllers": [
           "nodics.ai/nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/controller/defaultFulfillmentCustomerController.js",
@@ -7043,7 +7047,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.commerce/modules/checkout/modules/cart",
       "packageJsonPath": "nodics.ai/nodics.commerce/modules/checkout/modules/cart/package.json",
-      "priorityScore": 93,
+      "priorityScore": 98,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -7057,13 +7061,13 @@
       ],
       "counts": {
         "schemas": 1,
-        "services": 8,
+        "services": 9,
         "controllers": 1,
         "routers": 2,
         "dataHeaders": 4,
         "dataRecords": 10,
         "assets": 0,
-        "tests": 4,
+        "tests": 5,
         "frontends": 0
       },
       "examples": {
@@ -7100,7 +7104,7 @@
           "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/cartActivatedPolicyPorts.test.js",
           "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/cartCustomerApiContract.test.js",
           "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/cartParticipantScope.test.js",
-          "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/participantTransactionAccess.test.js"
+          "nodics.ai/nodics.commerce/modules/checkout/modules/cart/test/helpers/cartWriteClaimFixture.js"
         ],
         "frontends": []
       }

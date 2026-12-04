@@ -5,7 +5,7 @@
     "verificationExecutePermission": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Communication verification execute permission",
       "description": "Forward Communication Verification permission definition for the private command boundary; grants remain separately governed.",
       "owningDomain": "commsVerification",

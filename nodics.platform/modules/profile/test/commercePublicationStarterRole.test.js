@@ -119,10 +119,10 @@ test("canonical publisher stays pinned and existing release receipts are not sil
     assert.equal(createHash("sha256").update(fs.readFileSync(path.join(publisher.data, file))).digest("hex"), checksum);
   for (const [file, checksum] of Object.entries(manifest.sections["init-v001"].files)) assert.equal(hash(file), checksum);
   const release = require("../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService");
-  assert.equal(release.isDevelopmentRelease("0.0.0"), true);
-  assert.equal(release.isDevelopmentRelease("0.0.1"), false);
-  assert.throws(() => release.validateUpgradePolicy({ version: "0.0.1", checksum: "new" },
-    { version: "0.0.1", checksum: "installed" }), /without a version change/);
+  for (const version of ["0.0.0", "0.0.1"]) {
+    assert.throws(() => release.validateUpgradePolicy({ version, checksum: "new" },
+      { version, checksum: "installed" }), /without a version change/);
+  }
   const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
   const registration = properties.enterpriseManagement.registration;
   const gates = bindings.resolve({

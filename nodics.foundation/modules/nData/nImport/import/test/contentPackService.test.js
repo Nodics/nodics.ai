@@ -272,6 +272,18 @@ function createHarness(fixture, enabled) {
         assert.strictEqual(current.data.state, 'CURRENT');
         assert.deepStrictEqual(current.data.allowedOperations, []);
 
+        const context = harness.service.resolvePackContext('nodicsDocumentation');
+        for (const version of ['0.0.0', '1.0.0']) {
+            const available = { available: true, version, checksum: 'a'.repeat(64) };
+            const completed = { contentPackVersion: version, contentPackChecksum: 'b'.repeat(64) };
+            const status = harness.service.buildStatusData(context, available, completed);
+            assert.equal(status.state, 'INVALID_RELEASE');
+            assert.deepEqual(status.allowedOperations, []);
+            assert.throws(() => harness.service.validateUpdatePolicy(context, available, completed),
+                /changed without a version change/);
+            assert.doesNotThrow(() => harness.service.validateUpdatePolicy(context, available, undefined));
+        }
+
         harness.records.unshift({
             code: 'prior-completed-import', tenant: 'tenant-a',
             contentPackCode: 'nodicsDocumentation',

@@ -302,8 +302,7 @@ receipt journal. An aggregate DATA_RELEASE section may declare `prerequisites`:
 ```
 
 Each edge has these four required fields and optionally `partition: "DEFAULT"`.
-No arbitrary partition identifier is accepted. Stable versions (not `0.0.0`) and exact
-checksums are mandatory. Missing owners/sections, malformed references, duplicate
+Each prerequisite requires an exact numeric version and SHA-256. The same checks apply to version zero and later versions. Only the declared partition is eligible. Missing owners/sections, malformed references, duplicate
 edges, conflicting pins, cycles, changed sources, incompatible destinations and
 graphs exceeding `maximumModulesPerRun` reject before any receipt or row write.
 Dependencies must have the same data type as the parent. Thus Init can never
@@ -383,6 +382,10 @@ owner with a changed parent or unmet dependency fails closed for operator-select
 migration. It does not rewrite old receipts, infer that deleted authority needs
 repair, or recreate missing assignments. A CURRENT graph skips execution. A new
 parent does not force replay of CURRENT dependencies, even with `forceCurrent`.
+For every manifest version, a completed receipt pins the source checksum. An
+ordinary import rejects different bytes at that version. The existing explicit
+recovery path checks its owner evidence, tenant, source and receipt revision
+before claiming an unchanged release for replay.
 
 A destination-admitted custom installer may expose `startupTenant()` for a
 single-tenant Init root. It resolves applicability and the exact owner tenant

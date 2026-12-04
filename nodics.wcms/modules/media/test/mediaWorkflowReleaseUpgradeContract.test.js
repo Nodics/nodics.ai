@@ -45,7 +45,7 @@ test('consolidated workflow uses explicit release selection without replaying in
     f.publication = 'OPERATIONAL';
     global.SERVICE.DefaultProcessDefinitionContributionService = installer;
     const release = manifest.sections.mediaPublicationWorkflow;
-    assert.equal(release.sourceRoot, 'init-v001'); assert.equal(release.version, '0.0.1');
+    assert.equal(release.sourceRoot, 'init-v001'); assert.equal(release.version, '0.0.0');
     assert.deepEqual(Object.keys(release.files), [currentFile.slice('../data/'.length)]);
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.resolve(__dirname, historicalFile))).digest('hex'),
         '44355063df521b219094703cee293b65df954352e5ced7b77b8b6153acbb5fe9');

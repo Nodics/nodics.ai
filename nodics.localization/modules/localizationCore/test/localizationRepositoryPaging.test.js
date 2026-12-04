@@ -69,7 +69,7 @@ test('Core source adoption repairs the original scoped pointer and preserves ope
     const owner = path.resolve(__dirname, '..');
     const manifests = [
         require('./fixtures/localizationCoreSeed001/manifest.json').sections['core-v001'],
-        require('../data/manifest.json').retainedRoots['core-v001'].sections['core-v001']
+        require('./evidence/release-replay/data/manifest.json').retainedRoots['core-v001'].sections['core-v001']
     ];
     const [prior, next] = manifests;
     assert.equal(prior.version, '0.0.1');
@@ -77,13 +77,13 @@ test('Core source adoption repairs the original scoped pointer and preserves ope
     function payloadPath(release, name) {
         return release === prior && !Object.hasOwn(next.files, name)
             ? path.join(__dirname, 'fixtures/localizationCoreSeed001', name)
-            : path.join(owner, 'data', name);
+            : path.join(owner, 'test/evidence/release-replay/data', name);
     }
     for (const release of manifests) for (const [name, digest] of Object.entries(release.files)) {
         const file = payloadPath(release, name);
         const stored = require('node:fs').readFileSync(file);
-        const retained = require('../data/manifest.json').retainedRoots['core-v001'];
-        const bytes = file === path.join(owner, 'data', name)
+        const retained = require('./evidence/release-replay/data/manifest.json').retainedRoots['core-v001'];
+        const bytes = file === path.join(owner, 'test/evidence/release-replay/data', name)
             ? require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService')
                 .retainedMemberBytes(stored, name, retained)
             : stored;
@@ -327,7 +327,7 @@ test('the real Core import plan dispatches and receipts the immutable bundles be
             const prefix = path.basename(file,'.js');
             const header = definitions.find(item => item.options.dataFilePrefix === prefix);
             assert.equal(header.options.operation, 'ensureBootstrapAll');
-            assert.deepEqual(require(file), require(file.replace('/core-v002/', '/core-v001/')), 'successor payload preserves the reviewed records');
+            assert.deepEqual(require(file), require(path.join(__dirname, 'evidence/release-replay/data', path.relative(path.join(root, 'data'), file))), 'successor payload preserves the reviewed records');
             for (const record of Object.values(require(file))) {
                 if (header.options.schemaName === 'localizationRelease') currentBundles.set(record.version, record);
                 if (header.options.schemaName === 'localizationOnlinePointer') {
@@ -348,9 +348,21 @@ test('the real Core import plan dispatches and receipts the immutable bundles be
         Object.assign(request.importRun, {status: 'COMPLETED', summary: { recordsSucceeded: 1, recordsFailed: 0 }});
         return result;
     };
-    const historical = manifest.retainedRoots['core-v001'];
-    assert.deepEqual([...service.validateRetainedRoots(path.join(root, 'data'), manifest)], ['core-v001']);
+    const evidence = require('./evidence/release-replay/data/manifest.json');
+    const historical = evidence.retainedRoots['core-v001'];
+    assert.deepEqual([...service.validateRetainedRoots(path.join(__dirname, 'evidence/release-replay/data'), evidence)], ['core-v001']);
     assert.equal(service.releaseFileChecksum(historical.files, []), '3c48100fe3d340fd978ef82291cf9793d7053f111dfed3fe71aaea40a8f52894');
+    const shipping = service.discoverReleases('core').find(row => row.sectionCode === 'core-v001');
+    const receipt = { releaseCode: shipping.releaseCode, version: '0.0.2', checksum: service.releaseFileChecksum(historical.files, []) };
+    const previousRelease = service.retainedFirstInstallSource(shipping, receipt);
+    assert.equal(shipping.version, '0.0.0');
+    assert.equal(service.releaseSourceOwner(previousRelease).path, path.join(__dirname, 'evidence/release-replay'));
+    const snapshot = service.contributionSourceSnapshot(service.releaseSourceOwner(previousRelease), previousRelease.sourceRoot,
+        previousRelease.declaredFiles, previousRelease);
+    const members = Object.fromEntries([...snapshot.files].map(([name, bytes]) =>
+        [name, require('node:crypto').createHash('sha256').update(bytes).digest('hex')]));
+    assert.equal(service.releaseFileChecksum(members, previousRelease.prerequisites), receipt.checksum);
+    assert.throws(() => service.retainedFirstInstallSource(shipping, { ...receipt, checksum: '0'.repeat(64) }), /not uniquely retained/);
     const request = { tenant:'default', releaseRequest: {dataType:'core',releaseCodes:['localizationCore:core-v001']} };
     const checked = await service.preflight(request);
     assert.equal(checked.data.selection.prerequisites.length, 1);
@@ -377,7 +389,7 @@ test('original failed pointers require separate pre-write histories, unchanged p
     const baseHash = 'dbc227319aa20954e847f34941e0a0c862b60b7f54952f5df56f20d5d115bf11';
     const files = new Map();
     const store = {};
-    const services = { DefaultLocalizationRepositoryService: { ...repository, assertBootstrapPointerTarget: async (row, scope) => {
+    const services = { DefaultDataReleaseService: require('../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService'), DefaultLocalizationRepositoryService: { ...repository, assertBootstrapPointerTarget: async (row, scope) => {
         assert.equal(scope.tenant, 'example');
         assert.ok(store.Release.some(release => release.version === row.releaseVersion && release.locale === row.locale));
     } } };
@@ -389,8 +401,9 @@ test('original failed pointers require separate pre-write histories, unchanged p
     for (const [schema, dataset] of Object.entries({ Key: 'defaultLocalizationKeyData', Value: 'defaultLocalizationValueData',
         Release: 'bootstrapLocalizationReleaseData', OnlinePointer: 'bootstrapLocalizationOnlinePointerData' })) {
         const relative = 'core-v001/records/localization/' + dataset + '.js';
-        const file = path.join(__dirname, '../data', relative);
-        files.set(relative, fs.readFileSync(file));
+        const file = path.join(__dirname, 'evidence/release-replay/data', relative);
+        const history = require('./evidence/release-replay/data/manifest.json').retainedRoots['core-v001'];
+        files.set(relative, services.DefaultDataReleaseService.retainedMemberBytes(fs.readFileSync(file), relative, history));
         const rows = Object.values(require(file));
         if (schema === 'OnlinePointer') pointers = rows;
         store[schema] = schema === 'OnlinePointer' ? [] : rows.map(row => ({ ...structuredClone(row), tenant: 'example' }));

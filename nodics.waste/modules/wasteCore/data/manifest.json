@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "wasteCore permissionCatalogue",
       "description": "Explicit wasteCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wasteCore",
@@ -29,7 +29,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "wasteCore accessGroups",
       "description": "Explicit wasteCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wasteCore",
@@ -53,110 +53,110 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "media",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "10b6487eedd8bc49a00db63d16c3ab0f2901c4aeb223558b2652f679c85b47ef",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "order",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "7b8cfbcac58a8f106aa3e066bd200a0ea32e3b23fc22619602ea85a5e241c421",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "product",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "9445bba8f5f3bb3a2d068efeeeb09b7e554ff88216377e81e75a56a522fa2af9",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "promotion",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCollection",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "5921d07d1a077f2a960398ac337eef23c9f3f0a149458d078fb090c96e110939",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "d4233f3cbf14b39e3d302127e985874f92894d05a4076e17f3724d268bfe2fc4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteImpact",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "104c8c6884265790252eece90ec5ebca4472bb0583a7f8ffca55d49a7a3ce9a5",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteSubmission",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "63cc2e525754b34523b39ff3af722db0ede1c13b57c0a484bb7975aec09a1b63",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteVerification",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "1c10620eebfc5c713eebc6332e49b1f50c80c6c011d191a39e5f817e39d707cc",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "f47973c1d784bac289d26175b60c72edcf448175a992eee3d5186de31d9a1243",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteReward",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "0f1f316377199bff7ce3cf0de4b5c2be48a42bee7227218f8dc6c6db499c8530",
           "partition": "DEFAULT"
         }
@@ -165,7 +165,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "wasteCore enterpriseRoles",
       "description": "Explicit wasteCore identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wasteCore",
@@ -189,8 +189,8 @@
         {
           "moduleName": "wasteCore",
           "sectionCode": "accessGroups",
-          "version": "0.0.4",
-          "checksum": "6841a679ff37b2366f50840987838731743eb28bc39fd06b9d6ff67b1921b38a"
+          "version": "0.0.0",
+          "checksum": "4ecadc6bb7f4154b6e0945c445e00cc7585b2ada88c81380a45e2345f11105cb"
         }
       ]
     },
@@ -206,7 +206,7 @@
     "businessAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Waste business access groups",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "wasteCore",
@@ -230,20 +230,20 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "d4233f3cbf14b39e3d302127e985874f92894d05a4076e17f3724d268bfe2fc4",
           "partition": "DEFAULT"
         }
@@ -252,7 +252,7 @@
     "businessAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Waste business access roles",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "wasteCore",
@@ -276,8 +276,8 @@
         {
           "moduleName": "wasteCore",
           "sectionCode": "businessAccessGroups",
-          "version": "0.0.2",
-          "checksum": "c53ae66a8315b9c61968900076445522c0a1d633908a967587b57909f574c2a2"
+          "version": "0.0.0",
+          "checksum": "8468dcd88cde883062095d7484413871e7559238cfaa3b82f047dbb9d5232e97"
         }
       ]
     }

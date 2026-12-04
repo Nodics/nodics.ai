@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "wasteCollection permissionCatalogue",
       "description": "Explicit wasteCollection identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wasteCollection",
@@ -29,7 +29,7 @@
     "collection-capabilities": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Collection capabilities",
       "description": "Reusable collection capabilities vocabulary for Location.",
       "owningDomain": "wasteCollection",

@@ -20,7 +20,7 @@
 module.exports = {
   tooling: { commands: {
     "auth:preview-receiver-approval": {
-      projectHome: true, handler: "@nTooling/node-script", script: "src/tooling/previewReceiverApproval.js",
+      projectHome: true, handler: "@nTooling/node-script", script: "src/utils/previewReceiverApproval.js",
     },
   } },
   data: { dataReleases: { installers: {

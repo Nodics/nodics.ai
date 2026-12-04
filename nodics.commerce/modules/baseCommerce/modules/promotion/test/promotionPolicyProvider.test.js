@@ -559,7 +559,7 @@ test('fixed callback delegates Process authority and null registrations stay dis
     const manifest = require('../data/manifest.json');
     const release = manifest.sections.promotionPublicationWorkflow;
     assert.equal(release.sourceRoot, 'init-v001');
-    assert.equal(release.version, '0.0.1');
+    assert.equal(release.version, '0.0.0');
     const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
     for (const [file, expected] of Object.entries(release.files)) {
         assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../data', file))).digest('hex'), expected);

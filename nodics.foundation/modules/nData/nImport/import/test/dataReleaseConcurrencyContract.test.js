@@ -128,11 +128,12 @@ test('zero-work imports fail their claimed receipt instead of becoming current',
         assert.equal(owner.activeExecutions.size, 0);
     }
 });
-test('explicit Local zero-work recovery preserves source and uses the normal fenced installation', async () => {
+for (const version of ['0.0.0', '1.0.0']) test('Local zero-work recovery requires owner evidence at ' + version, async () => {
     const originalConfig = CONFIG;
     try {
         CONFIG = { get: key => key === 'environment' ? { class: 'LOCAL' } : {} };
         const f = fixture(), owner = f.executor();
+        f.release.version = version;
         const code = owner.installationCode(f.plan.tenant, f.release);
         f.records.set(code, { ...f.release, code, tenant: f.plan.tenant, status: 'CURRENT', revision: 2, runId: 'zero-run' });
         const run = { runId: 'zero-run', tenant: f.plan.tenant, dataType: f.plan.dataType, status: 'NO_DATA',
@@ -141,6 +142,7 @@ test('explicit Local zero-work recovery preserves source and uses the normal fen
         SERVICE.DefaultImportRunService = { get: async () => ({ code: 'SUC_FIND_00000', result: [structuredClone(run)] }) };
         let imports = 0;
         owner.invokeImport = async request => { imports++; request.importRun = { runId: 'recovery-run', status: 'COMPLETED', summary: { recordsSucceeded: 1 } }; };
+        assert.equal(owner.executablePlan(f.plan, [{ ...f.release, status: 'CURRENT' }], true).releases.length, 0);
         await assert.rejects(owner.executePreparedPlan({}, f.plan), /already current/);
         await owner.executePreparedPlan({ releaseRequest: { forceCurrent: true } }, f.plan);
         assert.equal(imports, 1);

@@ -64,11 +64,17 @@ function assertHistoricalRelease(code, section) {
   const assert = require("node:assert/strict");
   const original = require("../fixtures/compatibility/identityReleaseReceipts.json")[code];
   const release = require("../../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService");
-  const service = { ...release, configuration: () => require("../../../../../nodics.foundation/modules/nData/nImport/import/config/properties").data.dataReleases };
+  const service = {
+    ...release,
+    configuration: () => require("../../../../../nodics.foundation/modules/nData/nImport/import/config/properties").data.dataReleases,
+    error: (code, message) => Object.assign(new Error(message), { code }),
+  };
   const checksum = service.releaseFileChecksum(section.files, service.validatePrerequisites(section.prerequisites));
   assert.equal(original.version, "0.0.1");
-  assert.ok(service.compareVersions(section.version, original.version) >= 0, code);
-  assert.equal(service.validateUpgradePolicy({ version: section.version, checksum }, original), true);
+  assert.equal(section.version, "0.0.0", code);
+  const selected = { version: section.version, checksum };
+  assert.equal(service.validateUpgradePolicy(selected, undefined), true);
+  assert.throws(() => service.validateUpgradePolicy(selected, original), /downgrade is not allowed/, code);
   return { version: section.version, checksum };
 }
 module.exports = { roles, properties, catalogue, records, assertHistoricalRelease };

@@ -241,7 +241,7 @@ test('receiver adoption keeps its signed human admissions independent of broader
 });
 
 test('receiver approval preview derives a single business partition and preserves the canonical owner digest', async t => {
-    const preview = require('../src/tooling/previewReceiverApproval');
+    const preview = require('../src/utils/previewReceiverApproval');
     const previous = { SERVICE: global.SERVICE, NODICS: global.NODICS };
     t.after(() => Object.assign(global, previous));
     const receiver = { project: 'project', environment: 'env', server: 'ownerServer' };

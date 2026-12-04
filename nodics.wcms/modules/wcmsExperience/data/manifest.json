@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "wcmsExperience permissionCatalogue",
       "description": "Explicit wcmsExperience identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "wcmsExperience",
@@ -29,7 +29,7 @@
     "authoringPermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Experience authoring permissions",
       "description": "Registers the split Experience owner permission vocabulary.",
       "owningDomain": "wcmsExperience",
@@ -53,7 +53,7 @@
     "previewAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Experience preview access groups",
       "description": "Defines enterprise access to Experience preview and index status.",
       "owningDomain": "wcmsExperience",
@@ -77,27 +77,27 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wcmsExperience",
           "sectionCode": "authoringPermissions",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "4c5eb104ec71f45e71f7df0bcdd16cabc3c1704a524c66864c0ece3f61f44a63",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "media",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "10b6487eedd8bc49a00db63d16c3ab0f2901c4aeb223558b2652f679c85b47ef",
           "partition": "DEFAULT"
         }
@@ -106,7 +106,7 @@
     "previewAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Experience preview enterprise role",
       "description": "Makes read-only Experience preview access assignable to enterprise employees.",
       "owningDomain": "wcmsExperience",
@@ -130,8 +130,8 @@
         {
           "moduleName": "wcmsExperience",
           "sectionCode": "previewAccessGroups",
-          "version": "0.0.2",
-          "checksum": "74b1bdda11578c5192e02a3a808a18c2cb6b35a08312c8871722462e94ac4359"
+          "version": "0.0.0",
+          "checksum": "343a10855988c1720d127e821875616246263669459d4ee7bf8ad87c1c9a1a03"
         }
       ]
     },

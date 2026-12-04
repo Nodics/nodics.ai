@@ -5,7 +5,7 @@
     "runtimeEvidencePermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Profile runtime evidence permissions",
       "description": "Forward Profile permission definitions for bounded customer evidence and tenant namespace binding; grants remain separately governed.",
       "owningDomain": "profile",
@@ -53,7 +53,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "profile permissionCatalogue",
       "description": "Explicit profile identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "profile",
@@ -77,7 +77,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "profile accessGroups",
       "description": "Explicit profile identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "profile",
@@ -101,308 +101,308 @@
         {
           "moduleName": "auth",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "06ad5ee344b908ee4749d2126146813c9ebfe0a906b20d20590624d279923a68",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "bidding",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "51aaaa1db53964a57a5d8e9f47d903743eae12c0c2cc2ffa25c17e5a90248fc8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cart",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "22e57e29550e28cfe59b12556a8c015c74b99e2ebe8a0f3cfef1172630a7ff10",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "catalog",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "85aa1657fb6ce92d185d96053cdbd8a012a2f7f3a8d2381b85457b0809cea5f1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "checkoutCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "cbde0dbbc1d48eb02f78e504ca89c2615f09d0207a67be9bfecd2913cbf77b49",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "commerceSearchCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "20944c16c4d799ddec4050c66fc104fc6e3ba40a1606fc390ada240335bfea99",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "commsCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "3381a705a2b839eb13a371a7e43a5832d0b7aaffd15c95607a2cebf238e61b9b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotCapability",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "64f1dac8c318dd919ffe04a72cde3511d316d163fd21b4b687c9b3514bfcbd3d",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotConversation",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "ad9f0b084372c0952e69859cc493422e49cd6b9fe09fd7960c3bc876be2cd25f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotKnowledge",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "dd36db1ba809193dae71ea5d51dfc3d2897fdf8ab80d0b67bd39300bfd4446b4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "customerFeedback",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b860bb789c2a345f54f15ccef0095b315dc658371647f1236adc1034e3500528",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "customerReview",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "0bf2379f6155c80c050753e4c0f5ad72128bd355327a40b47f9906d080fdfa77",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "discoveryConfig",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "2b8b05f5ca1c5dc1e38df3319261db2e7ab613d84e5349053a36bd82eafa0038",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "editorial",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b96be3694de6ed7b00209597ac395f01676a6a37c8b842f8b969c61fe005edff",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "engagementCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "1c4a300c72d8a2c6194d7fa8ac111671f7a4c718421aaada74cb05bf3ff8dc3c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "fulfillmentCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "d43b69913c35c3d2fafe0f4f34a6df6f8c5aada28883cf634bfb27705704c39b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "import",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "inventory",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "39a027106d9be809e1a809c0290808dc283faac29f6f7dbcb316ef2092a16baf",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "locationCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "faed9d5f2d98d45899bd30cbbbe6fb66c4bf0973a92fcb132b8353a9f39b0c77",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyLedger",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "92693c21835259c9176252b6e69e0337ea6651f46190f3296e72c756b0a6ca93",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyReservation",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "be1d1ffe0e01f410a82687f64839f0a53e329aa2ba3b151bd312ec456cdeb2a8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "838336cb02e48538bb992bd7d2140b0b784b8ffa582451a18bef88399ed1499f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "media",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "10b6487eedd8bc49a00db63d16c3ab0f2901c4aeb223558b2652f679c85b47ef",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "order",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "7b8cfbcac58a8f106aa3e066bd200a0ea32e3b23fc22619602ea85a5e241c421",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "paymentCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "dfd04d385707064e2593fc6bb275bc9d1a87c11d389d6e7ab401cc7c2aef659f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "pricing",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "66a39f80bced4791582594168c4b9097455bd1d37481e0491665bc095a4fd721",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "product",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "9445bba8f5f3bb3a2d068efeeeb09b7e554ff88216377e81e75a56a522fa2af9",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "promotion",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "shoppingList",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "15e3d0d0541dab1e8c850ca7650c8127d0cef53df891931bcb5f76b5f6dccd1b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "system",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "4a763a22b9a3282bb86673b57e2dc05eda58ad8b867363a0fb159344fb338730",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "tax",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "076049ab3ff8f4854907d197ca630e89afcb32f25b2fcb8901529e9538bbeb8a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "testimonial",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "4c966fc3028bdc9c9899afcf01df11647e9c45e995ea410407395c464ed008a8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCollection",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "5921d07d1a077f2a960398ac337eef23c9f3f0a149458d078fb090c96e110939",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "d4233f3cbf14b39e3d302127e985874f92894d05a4076e17f3724d268bfe2fc4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteImpact",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "104c8c6884265790252eece90ec5ebca4472bb0583a7f8ffca55d49a7a3ce9a5",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteSubmission",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "63cc2e525754b34523b39ff3af722db0ede1c13b57c0a484bb7975aec09a1b63",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteVerification",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "1c10620eebfc5c713eebc6332e49b1f50c80c6c011d191a39e5f817e39d707cc",
           "partition": "DEFAULT"
         }
@@ -411,7 +411,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "profile enterpriseRoles",
       "description": "Explicit profile identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "profile",
@@ -435,19 +435,19 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         }
@@ -456,7 +456,7 @@
     "init-v001": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.11",
+      "version": "0.0.0",
       "description": "Profile first-install identities; preserves existing records and requires module-owned authority definitions.",
       "owningDomain": "profile",
       "lifecycle": "REFERENCE",
@@ -484,446 +484,446 @@
         {
           "moduleName": "auth",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "06ad5ee344b908ee4749d2126146813c9ebfe0a906b20d20590624d279923a68",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "bidding",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "51aaaa1db53964a57a5d8e9f47d903743eae12c0c2cc2ffa25c17e5a90248fc8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cache",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "8b8d77f652bee079c130885ce21b648dc86bee9ffb75ca65d714f452c1465e82",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cart",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "22e57e29550e28cfe59b12556a8c015c74b99e2ebe8a0f3cfef1172630a7ff10",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "catalog",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "85aa1657fb6ce92d185d96053cdbd8a012a2f7f3a8d2381b85457b0809cea5f1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "checkoutCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "cbde0dbbc1d48eb02f78e504ca89c2615f09d0207a67be9bfecd2913cbf77b49",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "commerceSearchCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "20944c16c4d799ddec4050c66fc104fc6e3ba40a1606fc390ada240335bfea99",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "commsCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "3381a705a2b839eb13a371a7e43a5832d0b7aaffd15c95607a2cebf238e61b9b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "commsVerification",
           "sectionCode": "verificationExecutePermission",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "ce578132c437b057c45464dba89d3e50faaedb5036168111afbdb2f5193701ee",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "config",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "93f8971273a009cc9433863ed32bc22b05b77d0f9d2522c5dd12770e66fb298c"
+          "version": "0.0.0",
+          "checksum": "1482543a917ff4963c3af4035bc80b12cc61f33602bb91455b5e8193419d2413"
         },
         {
           "moduleName": "config",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "0848e22b77a57d81d5896b33a1e9933e53c82ca9c146c18ac5ef4e31ba12affe",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "contactSubmission",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "f84fb798ac0708ca44767fc454361bfd9b8fb84bc0fa2c14f3543c9acf96e09d",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotCapability",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "64f1dac8c318dd919ffe04a72cde3511d316d163fd21b4b687c9b3514bfcbd3d",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotConversation",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "ad9f0b084372c0952e69859cc493422e49cd6b9fe09fd7960c3bc876be2cd25f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "c4d459186950e05493a5348233674a61f4c5cddf5b444a61eaabdb6b3dd40ed1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotKnowledge",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "dd36db1ba809193dae71ea5d51dfc3d2897fdf8ab80d0b67bd39300bfd4446b4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cronjob",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "4a02154fa5d564a54613fa70aa4105a227e2d96d29f493281c3208add16d30e7",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "customerFeedback",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b860bb789c2a345f54f15ccef0095b315dc658371647f1236adc1034e3500528",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "customerReview",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "0bf2379f6155c80c050753e4c0f5ad72128bd355327a40b47f9906d080fdfa77",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "bundleRuntimePermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "4327007c2039c4054b5fa3f2e46b10ad22ac6f659189209bd522dd40133b5aec",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "discoveryConfig",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "2b8b05f5ca1c5dc1e38df3319261db2e7ab613d84e5349053a36bd82eafa0038",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "dynamo",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a3edaee6d4ecb18f8c303b17e2cc7d82b8edd8992289dbbfecb356c11465aad9",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "editorial",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b96be3694de6ed7b00209597ac395f01676a6a37c8b842f8b969c61fe005edff",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "engagementCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "1c4a300c72d8a2c6194d7fa8ac111671f7a4c718421aaada74cb05bf3ff8dc3c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "eWaste",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "0925394823ef40d6d1ed6968e448e86beb87214735c04756e0586c3c0c294485",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "export",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a9e32731b17797817e5bb11ec4b3862671fd8940ff5022590d6087082ace9074",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "fulfillmentCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "d43b69913c35c3d2fafe0f4f34a6df6f8c5aada28883cf634bfb27705704c39b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "import",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "inventory",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "39a027106d9be809e1a809c0290808dc283faac29f6f7dbcb316ef2092a16baf",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "locationCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "faed9d5f2d98d45899bd30cbbbe6fb66c4bf0973a92fcb132b8353a9f39b0c77",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyLedger",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "92693c21835259c9176252b6e69e0337ea6651f46190f3296e72c756b0a6ca93",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyReservation",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "be1d1ffe0e01f410a82687f64839f0a53e329aa2ba3b151bd312ec456cdeb2a8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "loyaltyWallet",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "838336cb02e48538bb992bd7d2140b0b784b8ffa582451a18bef88399ed1499f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "media",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "10b6487eedd8bc49a00db63d16c3ab0f2901c4aeb223558b2652f679c85b47ef",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "order",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "7b8cfbcac58a8f106aa3e066bd200a0ea32e3b23fc22619602ea85a5e241c421",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "paymentCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "dfd04d385707064e2593fc6bb275bc9d1a87c11d389d6e7ab401cc7c2aef659f",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "pricing",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "66a39f80bced4791582594168c4b9097455bd1d37481e0491665bc095a4fd721",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "pricing",
           "sectionCode": "merchantEvidencePermission",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "b398828b8bd6890a04adfcdb16183ae204457f0091c149f52436469d62be2397",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "product",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "9445bba8f5f3bb3a2d068efeeeb09b7e554ff88216377e81e75a56a522fa2af9",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "runtimeEvidencePermissions",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "5bd6f1e2ffdf1ecb4bcc0847b86a69635e84305bda2e426607c20e26760a1232",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "promotion",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "402b7ebffc05ac529f465c228700437b830cfb0f873a15ac92d5b7b5b9a3a9c8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "rulesApi",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "625207a9f8fa737db46265bc2f622b3b317299b597eb0f985460608af623e945",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "shoppingList",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "15e3d0d0541dab1e8c850ca7650c8127d0cef53df891931bcb5f76b5f6dccd1b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "system",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "4a763a22b9a3282bb86673b57e2dc05eda58ad8b867363a0fb159344fb338730",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "tax",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "076049ab3ff8f4854907d197ca630e89afcb32f25b2fcb8901529e9538bbeb8a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "testimonial",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "4c966fc3028bdc9c9899afcf01df11647e9c45e995ea410407395c464ed008a8",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCollection",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "5921d07d1a077f2a960398ac337eef23c9f3f0a149458d078fb090c96e110939",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "transferFinalizationPermission",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "22693a4221522ffe1f74d92d72fe0828e7b744f7f3db7407cdcf7d15f9fb3e76",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCore",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "d4233f3cbf14b39e3d302127e985874f92894d05a4076e17f3724d268bfe2fc4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteImpact",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "104c8c6884265790252eece90ec5ebca4472bb0583a7f8ffca55d49a7a3ce9a5",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteSubmission",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "63cc2e525754b34523b39ff3af722db0ede1c13b57c0a484bb7975aec09a1b63",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteVerification",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "1c10620eebfc5c713eebc6332e49b1f50c80c6c011d191a39e5f817e39d707cc",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wcmsExperience",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "aa47c1a6b1d1031406ddb62a8bea39d94e55c7ad89499eda8b4e7b9fc27c320a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "workflow",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteCarbon",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "f47973c1d784bac289d26175b60c72edcf448175a992eee3d5186de31d9a1243",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "wasteReward",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "0f1f316377199bff7ce3cf0de4b5c2be48a42bee7227218f8dc6c6db499c8530",
           "partition": "DEFAULT"
         }

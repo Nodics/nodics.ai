@@ -33,19 +33,9 @@ Validate/install the foundation through Data Exchange before dependent authoring
 Missing or inactive saved policy blocks validation and review rather than trusting
 a browser-provided policy.
 
-This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
-A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+The [reset inventory](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md) requires explicit server selection. nRouter governs [route exposure](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults) and enforces route authorization.
 
-nRouter supplies the shared category `moduleInternal`.
-This module also contributes category policy through its own `config/properties.js`.
-Deployment overrides belong at the layer that needs different behavior.
-Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
-
-Remote workflow callbacks accept only scoped Workflow runtime credentials and opaque execution handles. Claim the current action from Process before using its context; never accept caller-supplied decisions. Editorial enforces exact revision/instance correlation, optimistic decision mutation and publication through nPublish. Human authoring permissions stay on the existing authoring APIs. See `llm/contracts/README.md`.
-
-After the Process claim succeeds and its source context is valid, the callback uses nAuth's existing internal system auth data for the bounded domain persistence request. Preserve the original principal metadata and keep this request local; never grant those groups to the incoming runtime token or acquire persistence authority before a successful claim. The existing schema policy, exact revision/instance checks and nPublish owner still apply.
-
-The existing Online publication target likewise requires a scoped Editorial runtime principal and the Online role before using internal auth data for its target-local persistence. Incoming runtime claims remain unchanged.
+[Workflow callbacks](llm/contracts/README.md#remote-workflow-callbacks) verify Process’s action claim and the Editorial revision before using internal persistence authority. Online publication also requires the Online role and a scoped Editorial principal. Human authoring retains its own permissions.
 
 The [Editorial authoring labels](data/backoffice/editorialAuthoringPresentation.json) support sparse tenant overrides and per-key English fallback. `maximumDraftBytes` bounds canonical draft commands.
 

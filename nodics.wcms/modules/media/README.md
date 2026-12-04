@@ -105,19 +105,9 @@ npm --prefix nodics.docs test
 npm run quality:docs
 ```
 
-This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
-A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+The [reset inventory](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md) requires explicit server selection. nRouter governs [route exposure](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults) and enforces route authorization.
 
-nRouter supplies the shared category `moduleInternal`.
-This module also contributes category policy through its own `config/properties.js`.
-Deployment overrides belong at the layer that needs different behavior.
-Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
-
-Customer photo operations resolve the signed-in customer through Profile’s
-`GET /customer/identity` route over verified HTTPS with redirects disabled.
-Media forwards the customer bearer and checks the signed tenant, Enterprise
-and login against the response and the original request before storing bytes.
-An absent, changed or unsuccessful identity response holds the operation.
+Before storing customer photos, Media verifies the bearer, tenant, Enterprise and login with [Profile](llm/contracts/media-lifecycle-contracts.md) over HTTPS. Redirects and identity mismatches fail verification.
 
 Process prerequisite diagnostics consume nService’s preserved response-owned code and HTTP status. A confirmed missing Media definition names its explicit workflow release; transport or authorization uncertainty stays blocked.
 

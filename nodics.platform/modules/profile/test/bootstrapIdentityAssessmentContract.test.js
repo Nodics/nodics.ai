@@ -265,7 +265,7 @@ async function fixture() {
 test("forward Init authority receives human/guest identities while dynamic tenants receive only service identities and groups", async () => {
   const f = await fixture();
   const manifest = require("../data/manifest.json");
-  assert.equal(manifest.sections["init-v001"].version, "0.0.11");
+  assert.equal(manifest.sections["init-v001"].version, "0.0.0");
   assert.equal(manifest.sections["init-v001"].sourceRoot, "init-v001");
   assert.equal(manifest.retainedRoots, undefined);
   releases.validateRetainedRoots(path.resolve(__dirname, "../data"), manifest);
@@ -563,9 +563,10 @@ test("project logical init-v001 contributions still merge with forward framework
 
 test("startup owner admits an explicit forward Init version but still rejects changed checksum at the same installed version", async () => {
   const f = await fixture();
-  const release = SERVICE.DefaultDataReleaseService.discoverReleases(
+  const shipping = SERVICE.DefaultDataReleaseService.discoverReleases(
     "init",
   ).find((r) => r.releaseCode === "profile:init-v001");
+  const release = { ...shipping, version: "0.0.1" };
   let executions = 0;
   const state = {
     ...release,
@@ -598,12 +599,12 @@ test("startup owner admits an explicit forward Init version but still rejects ch
   assert.equal(
     f.configuration.identityGovernance.migration.assessment.bootstrapReview
       .sources[0].version,
-    "0.0.11",
+    "0.0.0",
   );
   const reviewSource =
     f.configuration.identityGovernance.migration.assessment.bootstrapReview.sources[0];
   assert.equal(reviewSource.releaseCode, release.releaseCode);
-  assert.equal(reviewSource.version, release.version);
+  assert.equal(reviewSource.version, shipping.version);
   const guide = readFileSync(
     path.resolve(__dirname, "../llm/contracts/identity-assessment.md"),
     "utf8",

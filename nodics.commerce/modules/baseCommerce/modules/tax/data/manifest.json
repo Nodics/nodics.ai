@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "tax permissionCatalogue",
       "description": "Explicit tax identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "tax",
@@ -30,7 +30,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Tax Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "tax",

@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "import permissionCatalogue",
       "description": "Explicit import identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "import",
@@ -29,7 +29,7 @@
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Sample Import Operator Group",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "import",
@@ -53,13 +53,13 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "import",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
           "partition": "DEFAULT"
         }
@@ -68,7 +68,7 @@
     "specialAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "Sample Import Operator Role",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "import",
@@ -92,8 +92,8 @@
         {
           "moduleName": "import",
           "sectionCode": "specialAccessGroups",
-          "version": "0.0.3",
-          "checksum": "7da615fa72e8d797d85b85b896857bdbf8bac0fe122980d7ad91579eee3ed602"
+          "version": "0.0.0",
+          "checksum": "4ad7fcddc1a3738de069f1958e3fe7332e0260f1580e690c5fd542a8bbc827a9"
         }
       ]
     },

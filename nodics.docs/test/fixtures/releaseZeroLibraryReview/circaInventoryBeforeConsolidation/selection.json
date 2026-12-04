@@ -1,0 +1,31 @@
+{
+  "manifest": "nodics.accelerators/modules/waste/modules/eWaste/data/manifest.json",
+  "section": "documentation",
+  "documentId": "accelerators.circa-source-inventory",
+  "changedRows": 94,
+  "previousSectionChecksum": "ce58ea0e4e653df87bc0b6097475f58c28f08cc63bbed79feeab84e7dc427857",
+  "currentSectionChecksum": "a292feae7d9092cbb56dbb696ac51f2e486080ecbc17355a74d8738eceb9aa37",
+  "currentLibraryChecksum": "91e41c7baa02d6054dbecce987c9d91d20d4a1db39457fa1677c08fcd74bf59a",
+  "members": {
+    "nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationPageMetadataData.js": {
+      "originalSha256": "a51faf875458b0474305ee61e86a9c621f6bffd37b34112e8873e91a096e3189",
+      "currentSha256": "4225e0eb8a8df3c511dd1e11648e7415d6461c03ad13f9d00d38e7b4eaa4f5e5",
+      "archive": "eWasteDocumentationPageMetadataData.js.gz"
+    },
+    "nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationRelease008SearchMetadataData.js": {
+      "originalSha256": "7da66ddaf61437f912fd55506156cc796e086b69a57c4fcee5b321e4009df84f",
+      "currentSha256": "366d0d51dcf891e1d2fadfbeeef3b0ccdbf8dc2f9aff422cb60d64cb9b0c04c2",
+      "archive": "eWasteDocumentationRelease008SearchMetadataData.js.gz"
+    },
+    "nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationComponentData.js": {
+      "originalSha256": "89e47b54c5d22be13b0368c9bf495c12a143762968bc78a398c9daad80e8a445",
+      "currentSha256": "86dae74d25a9ee4cc50ae9867782f8a2e861a921207bbed1e72a0654e0376dbd",
+      "archive": "eWasteDocumentationComponentData.js.gz"
+    },
+    "nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/records/documentation/eWasteDocumentationPublicationStateData.js": {
+      "originalSha256": "c7c35c1efa85f4a91388cf4d71ae4b565747e7c16ddf6e828e1a20df03aea5cc",
+      "currentSha256": "4d7383096366c49f63ffe0355f3d9346565bde1eb9bb43bc01eefc3656504b6a",
+      "archive": "eWasteDocumentationPublicationStateData.js.gz"
+    }
+  }
+}

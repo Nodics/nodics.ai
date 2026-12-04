@@ -14,14 +14,8 @@
 const { isDeepStrictEqual } = require("node:util");
 const privateDestinations = new WeakMap();
 
-/** Reattaches the submitted address only to the fixed private Fulfillment invocation. */
-function deliveryRequest(request) {
-  const destination = privateDestinations.get(request.httpRequest || request);
-  if (!destination) return request;
-  if (Object.hasOwn(request.payload, "shippingAddress") && !isDeepStrictEqual(destination, request.payload.shippingAddress))
-    throw new Error("Conflicting original delivery destination");
-  return { ...request, payload: { ...request.payload, shippingAddress: destination } };
-}
+const checkoutDeliveryAccess = Symbol('checkoutDeliveryAccess');
+
 
 const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 /**
@@ -41,6 +35,16 @@ const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGenerat
  * authority.
  */
 module.exports = {
+  /** Reattaches the submitted address only to the fixed private Fulfillment invocation. */
+  deliveryRequest: function (access, request) {
+    if (access !== checkoutDeliveryAccess) throw new Error('Operation requires its verified owner call');
+    const destination = privateDestinations.get(request.httpRequest || request);
+    if (!destination) return request;
+    if (Object.hasOwn(request.payload, "shippingAddress") && !isDeepStrictEqual(destination, request.payload.shippingAddress))
+      throw new Error("Conflicting original delivery destination");
+    return { ...request, payload: { ...request.payload, shippingAddress: destination } };
+  },
+
   /**
    * Checks priced coupon payment against the retained offer before authorizing funds. Only a complete zero-total certificate basket omits Payment.
    * @param {Object} request Original owner request with tenant, authData and operation selectors;
@@ -660,7 +664,7 @@ module.exports = {
     const selected = this.deliverySelection(order);
     if (!selected) return undefined;
     const scope = { orderCode: order.code, cartCode: order.cartCode, storeCode: order.evidence?.storeCode };
-    const confirmed = await SERVICE.DefaultFulfillmentCheckoutDeliveryService.retained(deliveryRequest(request), scope, selected);
+    const confirmed = await SERVICE.DefaultFulfillmentCheckoutDeliveryService.retained(this.deliveryRequest(checkoutDeliveryAccess, request), scope, selected);
     if (!require("node:util").isDeepStrictEqual(confirmed, selected)) throw new Error("Original physical delivery changed");
     return selected;
   },
@@ -671,7 +675,7 @@ module.exports = {
     const cart = await this.deliveryCart(request);
     const original = await this.retainedOrder(request, cart.storeCode);
     if (original) return this.verifyDelivery(request, original);
-    const selected = await SERVICE.DefaultFulfillmentCheckoutDeliveryService.select(deliveryRequest(request), cart);
+    const selected = await SERVICE.DefaultFulfillmentCheckoutDeliveryService.select(this.deliveryRequest(checkoutDeliveryAccess, request), cart);
     const safe = this.deliverySelection(selected);
     if (!safe || !require("node:util").isDeepStrictEqual(safe, selected)) throw new Error("Fulfillment did not confirm the original delivery");
     return safe;

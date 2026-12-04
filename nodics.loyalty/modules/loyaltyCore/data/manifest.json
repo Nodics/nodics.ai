@@ -5,7 +5,7 @@
     "core-reference": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Loyalty Operation Policy Reference",
       "description": "Default policy records for points earn, reserve, capture, release, and reverse operations.",
       "owningDomain": "loyalty",
@@ -28,7 +28,7 @@
     "sample-enterprises": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Loyalty sample enterprises",
       "description": "Loyalty marketplace enterprise records contributed to the Profile enterprise authority.",
       "owningDomain": "loyalty",

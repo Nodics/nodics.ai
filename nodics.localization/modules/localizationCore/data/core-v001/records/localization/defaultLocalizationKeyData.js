@@ -11,11 +11,11 @@
 'use strict';
 
 /**
- * @module localizationCore/data/core-v001/records/localization/defaultLocalizationKeyData
+ * @module localizationCore/data/core-v002/records/localization/defaultLocalizationKeyData
  * @description Provides default public localization key contracts required by a fresh Axis runtime.
  * @layer data
  * @owner localizationCore
- * @override Select a separately reviewed localizationCore release to change the authored values while preserving previous installation receipts.
+ * @override Change the published localization baseline through a reviewed successor release owned by Localization.
  */
 module.exports = {
     record0: {

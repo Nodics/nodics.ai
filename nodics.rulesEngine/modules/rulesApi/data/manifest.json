@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "rulesApi permissionCatalogue",
       "description": "Explicit rulesApi identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "rulesApi",
@@ -29,7 +29,7 @@
     "rulesPolicyApproval": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "Rules Policy Approval Workflow",
       "description": "Rules-owned reusable maker-checker workflow contribution",
       "owningDomain": "rulesApi",

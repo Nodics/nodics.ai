@@ -46,10 +46,7 @@ dependencyRoots })`. This opt-in read-only repository assertion uses canonical
 package discovery, nImport source/metadata/checksum and prerequisite validation,
 and documentation content-pack validation. It excludes test fixtures and rejects
 non-v001 shipping roots, retained-root snapshots and unselected payloads remaining
-inside v001. Before the first production release, the latest reviewed payload
-for a dataset ships as `0.0.0`. Independent scopes remain separately selectable.
-Retain exact prerequisites, installed receipts and signed plans until their
-owners approve and verify a coordinated replacement.
+inside v001.
 Dependency roots resolve exact prerequisites, not additional selected baseline scopes.
 Customer adoption tests call this owner instead of copying traversal logic.
 This method is not called by normal manifest generation, release discovery,

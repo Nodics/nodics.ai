@@ -64,6 +64,18 @@ export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = 
         const envelope = shippingOnly ? current : readHistoricalManifest(owner);
         const sections = Object.fromEntries(Object.entries(envelope.sections)
             .filter(([, section]) => section.kind === 'CONTENT_PACK'));
+        const inventory = require('./circaInventoryBeforeConsolidation/selection.json');
+        if (shippingOnly && manifest === inventory.manifest) {
+            const selected = sections[inventory.section];
+            assert.equal(selected.releaseChecksum, inventory.currentSectionChecksum);
+            for (const [file, receipt] of Object.entries(inventory.members)) {
+                const relative = path.relative(containing, file);
+                assert.equal(selected.generatedHashes[relative], receipt.currentSha256);
+                selected.generatedHashes[relative] = receipt.originalSha256;
+            }
+            selected.releaseChecksum = contract.releaseChecksum(selected.generatedHashes);
+            assert.equal(selected.releaseChecksum, inventory.previousSectionChecksum);
+        }
         if (!shippingOnly) {
             if (current.sections.referenceDocumentation) sections.referenceDocumentation = current.sections.referenceDocumentation;
             for (const entry of reviewSections) {

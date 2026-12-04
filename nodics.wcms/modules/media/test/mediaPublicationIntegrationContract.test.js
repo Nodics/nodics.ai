@@ -189,7 +189,7 @@ test('same-code forward Media release uses existing installer upgrade and preser
     const oldPath = path.join(__dirname, 'fixtures/compatibility/mediaPublicationBeforeApproval.js');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(oldPath)).digest('hex'), '44355063df521b219094703cee293b65df954352e5ced7b77b8b6153acbb5fe9');
     const release = require('../data/manifest.json').sections.mediaPublicationWorkflow;
-    assert.equal(release.version, '0.0.1');
+    assert.equal(release.version, '0.0.0');
     const definition = require('../data/' + Object.keys(release.files)[0]).definitions[0];
     const existing = { ...require(oldPath).definitions[0], status: 'PUBLISHED', currentVersion: 1,
         contributionOwner: 'media', contributionCode: 'media:mediaPublicationWorkflow',

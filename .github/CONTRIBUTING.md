@@ -43,3 +43,11 @@ context with `npm run llm:generate` when contracts or module metadata changed,
 then run the configured validation gates such as syntax, copyright,
 documentation governance, ownership governance, AI validation, and runtime
 acceptance checks.
+
+## Authoring data before the first production release
+
+Keep the latest reviewed Init, Core and Sample data for each dataset in its owning module's existing `init-v001`, `core-v001` or `sample-v001` folder. Set the active section's manifest version to `0.0.0`. The folder is the source location and the manifest identifies the release. Apply the same convention to current documentation in `docs-v001`. Independent datasets, destinations and approval scopes keep their own sections.
+
+Update exact prerequisite versions and checksums together with the consumers that select them. Preserve historical receipts, reviewed setup revisions and the sources required to reproduce them outside the shipping data. Source consolidation does not change business record versions or grant authority to reimport, downgrade or publish.
+
+This is a temporary convention for authors of Framework, accelerator and customer data. After Nodics first ships to partners or the community, freeze the released data and author subsequent changes in sequential releases. Importers and exporters continue to follow the selected owner definitions.

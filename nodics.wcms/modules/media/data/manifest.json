@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "media permissionCatalogue",
       "description": "Explicit media identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "media",
@@ -30,7 +30,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "Media Publication Approval",
       "description": "Media-owned exact retained-content approval through Process and nPublish.",
       "owningDomain": "media",

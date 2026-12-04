@@ -5,7 +5,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "inventory permissionCatalogue",
       "description": "Explicit inventory identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "inventory",
@@ -30,7 +30,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Inventory Policy Publication Approval",
       "description": "Forward Process approval contribution for exact retained policy.",
       "owningDomain": "inventory",
@@ -53,7 +53,7 @@
     "specialAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Opening Inventory Group",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "inventory",
@@ -77,13 +77,13 @@
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "inventory",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "39a027106d9be809e1a809c0290808dc283faac29f6f7dbcb316ef2092a16baf",
           "partition": "DEFAULT"
         }
@@ -92,7 +92,7 @@
     "specialAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "Opening Inventory Role",
       "description": "Explicit advanced owner definitions; never grants business approval or installs assignments.",
       "owningDomain": "inventory",
@@ -116,8 +116,8 @@
         {
           "moduleName": "inventory",
           "sectionCode": "specialAccessGroups",
-          "version": "0.0.3",
-          "checksum": "8bd7c1d813d4d54139b762e4be728d7209f69a8ebda464aad299fb35da7f33a6"
+          "version": "0.0.0",
+          "checksum": "80f077d9dec773327421d81e88d88ce9d92597dab9c56b3882ccc6359845ae4c"
         }
       ]
     },

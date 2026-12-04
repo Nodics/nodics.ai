@@ -562,14 +562,7 @@ do not turn every helper or route into another approval request. Pause only for
 an unresolved material decision or action whose authorization is actually absent.
 
 
-For unreleased framework changes, keep authored shipping data in each owner's
-v001 baseline as specified by
-[unreleased owner data](data-manifest-contract.md#unreleased-owner-baseline).
-Consolidate the latest reviewed shipping payload for the same dataset at
-`0.0.0`. Keep independently selectable datasets distinct. Verify a replacement
-before changing a pinned plan or installed dependency. Retain previous payloads
-in the existing evidence scope and preserve generic versioned runtime behavior.
-Deliberate versioning fixtures remain isolated under test ownership.
+For current source data, see the [data-authoring guideline](../../../../../.github/CONTRIBUTING.md#authoring-data-before-the-first-production-release).
 For unreleased framework changes, migrate current in-repository consumers and
 remove superseded routes/adapters in the same batch. Do not create compatibility
 aliases based on assumed external users. A real released contract or an explicit

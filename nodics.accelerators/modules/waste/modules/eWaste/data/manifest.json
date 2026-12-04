@@ -60,7 +60,7 @@
     "core-reference": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "E-Waste Preset Reference",
       "description": "Reusable electronic-waste taxonomy, policy, collection, and impact presets for nodics.waste.",
       "owningDomain": "waste",
@@ -111,7 +111,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "eWaste permissionCatalogue",
       "description": "Explicit eWaste listing authority vocabulary; create missing records and preserve installed Axis decisions.",
       "owningDomain": "eWaste",
@@ -135,7 +135,7 @@
     "drop-off-location": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Drop off location",
       "description": "Reusable drop off location vocabulary for Location.",
       "owningDomain": "eWaste",
@@ -183,7 +183,7 @@
       "pages": 12,
       "components": 12,
       "routes": 12,
-      "releaseChecksum": "ce58ea0e4e653df87bc0b6097475f58c28f08cc63bbed79feeab84e7dc427857",
+      "releaseChecksum": "a292feae7d9092cbb56dbb696ac51f2e486080ecbc17355a74d8738eceb9aa37",
       "generatedHashes": {
         "docs-v001/records/documentation/eWasteDocumentationMediaData.js": "63c58ccac0adbcf9a4252cfb12a43fc4f33c95fa9418063e499386c473d8f6d8",
         "docs-v001/assets/documentation/files/images/circa-architecture.png": "8a863434057ea442ca58bae03f235c9fe72f022fe8ba5d2abd07f903ba68f67b",
@@ -207,12 +207,12 @@
         "docs-v001/assets/documentation/files/images/circa-submission.svg": "a460135ceba159518a6325d129b4774ea33ce9fab32b611e4f1c572aee1298cd",
         "docs-v001/assets/documentation/eWasteDocumentationAssetManifest.js": "30da7f022c6176330fa2f631ed43dfb480c78a0af786cda41f316b1e058e4124",
         "docs-v001/records/documentation/eWasteDocumentationRelease008NodeData.js": "62942aa52e3182b7d59560ae5f98c2da3b1246103b20e64acfef7d5ecc52e23b",
-        "docs-v001/records/documentation/eWasteDocumentationPageMetadataData.js": "a51faf875458b0474305ee61e86a9c621f6bffd37b34112e8873e91a096e3189",
-        "docs-v001/records/documentation/eWasteDocumentationRelease008SearchMetadataData.js": "7da66ddaf61437f912fd55506156cc796e086b69a57c4fcee5b321e4009df84f",
-        "docs-v001/records/documentation/eWasteDocumentationComponentData.js": "89e47b54c5d22be13b0368c9bf495c12a143762968bc78a398c9daad80e8a445",
+        "docs-v001/records/documentation/eWasteDocumentationPageMetadataData.js": "4225e0eb8a8df3c511dd1e11648e7415d6461c03ad13f9d00d38e7b4eaa4f5e5",
+        "docs-v001/records/documentation/eWasteDocumentationRelease008SearchMetadataData.js": "366d0d51dcf891e1d2fadfbeeef3b0ccdbf8dc2f9aff422cb60d64cb9b0c04c2",
+        "docs-v001/records/documentation/eWasteDocumentationComponentData.js": "86dae74d25a9ee4cc50ae9867782f8a2e861a921207bbed1e72a0654e0376dbd",
         "docs-v001/records/documentation/eWasteDocumentationRelease008PageData.js": "907aa0fe376ca515e5e3bc9e5ab45db5904967f5bf52502fb6543033885e44ca",
         "docs-v001/records/documentation/eWasteDocumentationRelease008RouteData.js": "79a401455b83333756e9e51a72234d9d78c9b232742fc69d43ec30d1f893e371",
-        "docs-v001/records/documentation/eWasteDocumentationPublicationStateData.js": "c7c35c1efa85f4a91388cf4d71ae4b565747e7c16ddf6e828e1a20df03aea5cc",
+        "docs-v001/records/documentation/eWasteDocumentationPublicationStateData.js": "4d7383096366c49f63ffe0355f3d9346565bde1eb9bb43bc01eefc3656504b6a",
         "docs-v001/headers/103_eWasteDocumentationContentPackHeader.js": "86dfca07e700dcdfdb6e8cc7986d950444e93a316f7240b9c9a9db739553a46d"
       },
       "includes": [

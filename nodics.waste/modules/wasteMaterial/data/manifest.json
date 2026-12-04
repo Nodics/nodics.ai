@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "core",
       "sourceRoot": "core-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "description": "Waste Material core data",
       "files": {
         "core-v001/headers/material/wasteMaterialCoreHeader.js": "c1eba85c84a17efb6d16929bd5a96de7a9e31c1a2099ce2eba3e8e7581368229",

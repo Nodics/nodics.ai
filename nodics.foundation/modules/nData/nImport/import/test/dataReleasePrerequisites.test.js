@@ -133,7 +133,7 @@ test('54 inactive permission owners are selected exactly and awaited before grou
 
 test('operation selection identifies canonical roots and prerequisites even when a dependency is already current', async t => {
     const f = fixture(t);
-    const dependency = f.add('authority', 'baseGroups');
+    const dependency = f.add('authority', 'baseGroups', { version: '0.0.0' });
     f.add('authority', 'bootstrap', { prerequisites: [dependency] });
     await f.service.execute({ tenant: 'default', releaseRequest: { dataType: 'init', releaseCodes: ['authority:baseGroups'] } });
     f.request.releaseRequest.selection = { contractVersion: 1, requestedReleaseCodes: ['foreign:root'], prerequisites: [] };
@@ -143,6 +143,14 @@ test('operation selection identifies canonical roots and prerequisites even when
         version: dependency.version, checksum: dependency.checksum,
     }] };
     assert.deepEqual(validated.data.selection, expected);
+    const applied = f.installations.find(item => item.releaseCode === 'authority:baseGroups');
+    const digest = applied.checksum;
+    const verifiedPlan = await f.service.preparePlan(f.request);
+    applied.checksum = '0'.repeat(64);
+    await assert.rejects(f.service.preparePlan(f.request), /without a version change/);
+    await assert.rejects(f.service.assertPrerequisiteReceipts(verifiedPlan,
+        { prerequisites: [dependency] }), /prerequisite is not current/);
+    applied.checksum = digest;
     assert.equal(Object.isFrozen(validated.data.selection), true);
     assert.equal(Object.isFrozen(validated.data.selection.prerequisites), true);
     assert.equal(validated.data.releases.length, 2);
@@ -310,7 +318,7 @@ test('malformed and duplicate references are rejected rather than ignored', asyn
     const f = fixture(t); f.chain();
     const ref = f.reference('optionalOwner', 'permissions');
     for (const value of [null, {}, [ref, ref], [{ ...ref, path: '/untrusted' }], [{ ...ref, partition: 'otherTenant' }],
-        [{ ...ref, partition: null }], [{ ...ref, version: '0.0.0' }], [{ ...ref, checksum: '*' }], [{ ...ref, moduleName: '../owner' }]]) {
+        [{ ...ref, partition: null }], [{ ...ref, version: '*' }], [{ ...ref, checksum: '*' }], [{ ...ref, moduleName: '../owner' }]]) {
         f.manifests.authority.sections.bootstrap.prerequisites = value; f.write('authority');
         await assert.rejects(f.service.preparePlan(f.request), /manifest is invalid/);
     }

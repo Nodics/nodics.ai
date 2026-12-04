@@ -1,0 +1,662 @@
+{
+  "reviewType": "BOUNDED_SOURCE_EDITORIAL_REVALIDATION",
+  "date": "2026-12-04",
+  "priorAggregate": "7900315fff8a1fb0b4d60acb8f51737aad91d2586fd0d2c852cca48d56d79d8e",
+  "scope": "Current owner implementation and previously reviewed article sections for the twelve items with changed source bytes. Scoped source review only.",
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "requestedAction": "Document status states, setup blockers, retry actions, technical evidence, and user-safe message rules.",
+      "assessment": "The selected profile still determines which preparation stages run. BackOffice checks the original actor and selected stage, and nPublish reads a plan bound to its module, digest and deployment. An aggregate observation provides status evidence. It does not initiate a stage or establish business approval.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "21af2ec1f35db81c8dccf574429f818be5e0069d54dd2803bc2f058b7eb6415e",
+          "reviewedSha256": "876a132df9c70ae3f91629d92395839b94a58204dfeef891eefc21e2015741b5"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js",
+          "previousSha256": "f4bb6d783c93b9970b113106aef9d6a736d2df137029dbed6e959d42b0a887c2",
+          "reviewedSha256": "c650951795bf8b63fd93e3c27bfe894ae79bb92fa05c399e7ce3429f29f9b1af"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md",
+          "previousSha256": "59d9cc573c4cef05ef95fb57e3ed1845731588477ac57b8bc9da38bffe583d9f",
+          "reviewedSha256": "04a78daf7d8996754b3cb700b6e1d1964db4ed167caaf58a95cb9a67e00c1e36"
+        },
+        {
+          "file": "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md",
+          "previousSha256": "5e298754aba30060e7179c217cc25c883f4d49f4b9a3b0bf18c14f7e87e48d4f",
+          "reviewedSha256": "ee598d26e7bf7580b08933edb96aad192e518317f9e6e331dea0c8ae0769a7dc"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "applications.axis-setup-error-contracts",
+          "articleBlocksSha256": "cbb0f59332912348b6dc6e65bd711a5a2c277c3065349a9f48214b0971b4d04c",
+          "anchors": [
+            "applicationsAxisSetupErrorContracts-1-source-map",
+            "applicationsAxisSetupErrorContracts-2-state-model",
+            "applicationsAxisSetupErrorContracts-3-error-contract",
+            "applicationsAxisSetupErrorContracts-4-setup-flow",
+            "applicationsAxisSetupErrorContracts-5-customization-and-extension-guidance",
+            "applicationsAxisSetupErrorContracts-6-common-mistakes",
+            "applicationsAxisSetupErrorContracts-7-verification",
+            "axis-setup-publication-phases",
+            "axis-deferred-setup-recovery",
+            "axis-setup-phase-customization",
+            "axis-signed-operator-selection",
+            "axis-selection-and-authority-pending",
+            "axis-aggregate-read-observation",
+            "axis-selected-stage-verification"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "CMS exact source map",
+      "requestedAction": "Split authoring, delivery, publication manifest, migration, cache, and documentation governance coverage.",
+      "assessment": "The CMS route table assigns separate operations and permissions to draft composition, validation, documentation governance and publication handoff. The publication contract retains an exact source revision and binds its review to the owner decision. The authoring and delivery paths described in the guide remain distinct.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/cms/src/router/routers.js",
+          "previousSha256": "75f2f450f6b41d882a90c191bcdd56f7f70cfa48537f44925d4f138d134b979c",
+          "reviewedSha256": "75ea1a541263bcb8f6d6e80ba7e03079060bb3945e1c64a05a877d07af3f77c8"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/llm/contracts/publication-manifest-contract.md",
+          "previousSha256": "ab72dcfb4142acf29e4682a5e27d33ee56829e3408b286ac20ce8c9440926184",
+          "reviewedSha256": "f3c1fb2ad0a976f838aaf230748b02aa4d54e7a77f1ae6123e10e55befd78ded"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "wcms.cms-source-map-authoring-contract",
+          "articleBlocksSha256": "77a5c937991d719405138c0a10ecf7535f02d0f8a9fd04dafd7bdc3f4379217b",
+          "anchors": [
+            "wcmsCmsSourceMapAuthoringContract-1-source-map",
+            "wcmsCmsSourceMapAuthoringContract-2-content-model",
+            "wcmsCmsSourceMapAuthoringContract-3-authoring-contract",
+            "wcmsCmsSourceMapAuthoringContract-4-publication-and-delivery",
+            "wcmsCmsSourceMapAuthoringContract-5-customization-and-extension-guidance",
+            "wcmsCmsSourceMapAuthoringContract-6-operational-checks",
+            "wcmsCmsSourceMapAuthoringContract-7-common-mistakes",
+            "wcmsCmsSourceMapAuthoringContract-8-verification"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Import/export provider guides",
+      "requestedAction": "Document JavaScript, JSON, CSV, Excel, generated exports, parser behavior, safety, masking, and customization.",
+      "assessment": "The JSON reader streams a top-level array into the header handler and reports decoder failures separately from filesystem or handler failures. The JS reader accepts keyed exports. The guide describes both shapes and treats generated export provenance as informational. Neither provider selects a release number.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js",
+          "previousSha256": "727bcba30f2f6996253a9071e9c09ee360bfcbd8a3eab7e8a9ae18a90e3e84fd",
+          "reviewedSha256": "e1289112e490e5754767e431445125d3b214a699696986ca5eeae620e73beef9"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "data.import-export-provider-guides",
+          "articleBlocksSha256": "5b40b922567e06b60e49903fa864b556ee9394c8218af95893121b6504cac529",
+          "anchors": [
+            "dataImportExportProviderGuides-2-provider-model",
+            "dataImportExportProviderGuides-3-javascript-release-data",
+            "dataImportExportProviderGuides-4-json-csv-and-excel",
+            "dataImportExportProviderGuides-5-export-contract",
+            "dataImportExportProviderGuides-6-customization-and-extension-guidance"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "requestedAction": "Document data dependencies, creation lanes, publication, search projection, fulfillment evidence, and browser proof.",
+      "assessment": "Promotion still separates preview from operational coupon issuance. Its commit path requires the applicable purchase evidence and retains idempotency and issuer controls. The instructions for authoring Product, Pricing, Inventory and Fulfillment data continue to distinguish publication from stock receipt, payment and coupon issuance.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js",
+          "previousSha256": "e1047c19f73aa09aab2f2c74cd1f5bce43acb61bf5e2dda23887953e78b3308d",
+          "reviewedSha256": "95d1c488e89a93ac5be49db42a83d77965afe112b5c009921203fa16d665a0a9"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "commerce.data-authoring-fulfillment",
+          "articleBlocksSha256": "8ec3483ca29f64fdc79db00cfa4e971b3ee203f7c1196eb252d8724d067c4ac7",
+          "anchors": [
+            "commerceDataAuthoringFulfillment-1-source-map",
+            "commerceDataAuthoringFulfillment-2-data-bundle",
+            "commerceDataAuthoringFulfillment-3-authoring-sequence",
+            "commerceDataAuthoringFulfillment-4-header-and-record-contract",
+            "commerceDataAuthoringFulfillment-5-fulfillment-flow",
+            "commerceDataAuthoringFulfillment-6-customization-and-extension-guidance",
+            "commerceDataAuthoringFulfillment-7-common-mistakes",
+            "commerceDataAuthoringFulfillment-8-verification",
+            "commerce-stock-lane-boundaries"
+          ]
+        },
+        {
+          "documentId": "promotion.campaigns-coupon-issuance",
+          "articleBlocksSha256": "fb57a044839dfe953fd389e7f723dc15c6e504110f2e34dbfb1297a617be64df",
+          "anchors": [
+            "promotion-issuer-merchant-scope",
+            "promotion-coupon-bound-benefit-accounting",
+            "promotion-local-item-simulation",
+            "promotion-used-benefit-inverses-disabled"
+          ]
+        },
+        {
+          "documentId": "digital.purchase-delivery-reveal",
+          "articleBlocksSha256": "b6a2d86f92de4590714fe93b600c763fdd75677d6d6b9f29682e23468309a6b1",
+          "anchors": [
+            "digital-issuer-merchant-confirmation",
+            "digital-original-sale-ownership-refund",
+            "digital-local-item-simulation",
+            "digital-simulation-recovery"
+          ]
+        },
+        {
+          "documentId": "fulfillment.shipping-management",
+          "articleBlocksSha256": "ad1a4b8c54ea918c4859ea83a4548a66a5c7f740b67dde4587fe576cd49b7821",
+          "anchors": [
+            "physical-cancellation-return-owner-bridge",
+            "physical-return-receipt-inspection",
+            "fulfillment-item-delivery-boundary",
+            "fulfillment-local-item-simulation",
+            "fulfillment-sim-receipt-boundary",
+            "fulfillment-simulation-recovery"
+          ]
+        },
+        {
+          "documentId": "commerce.fulfillment-core-source-map",
+          "articleBlocksSha256": "c3b98334c84fb8e0568f847ddf6983b2a8044c0cef2bd60cd5a9e3b783156687",
+          "anchors": [
+            "commerceFulfillmentCoreSourceMap-2-source-map",
+            "commerceFulfillmentCoreSourceMap-6-operating-rules"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "requestedAction": "Document canonical CMS data, optional CONTENT_PACK selection, Staged import, review, Online publication, rollback, and rendering.",
+      "assessment": "CMS resolves the exact content-pack or Sample descriptor before publication. Its Media readiness checks distinguish stored source metadata from verified asset bytes and refuse changed activation evidence. BackOffice preparation and nPublish observation retain separate states. The runbook's Staged review and Online activation steps remain necessary. The manifest authoring service permits pre-production edits before installation. The installed content-pack reader checks the owning update policy, version and checksum for every version. The default rejects different content at the same version. The Staged source projection and publication decision remain independent.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService.js",
+          "previousSha256": "3642e7e8c157ff3eb4a9ee8265dd8fe65553fc54225239a551f33fd48b536d43",
+          "reviewedSha256": "6747b78ca87250073547d5e9eaaf40704197b25177f82c40688695f9d3659132"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "21af2ec1f35db81c8dccf574429f818be5e0069d54dd2803bc2f058b7eb6415e",
+          "reviewedSha256": "876a132df9c70ae3f91629d92395839b94a58204dfeef891eefc21e2015741b5"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/test/cmsMediaDependencyReadinessContract.test.js",
+          "previousSha256": "a61296f0ebdc090c92c09ae6df687ed8a8cbcf8be893f7b929c9bb51b82b8537",
+          "reviewedSha256": "073570d0dd35630d3c4d883a1d1a4e75882764a57dccad4cebe2d218e81dbc46"
+        },
+        {
+          "file": "nodics.wcms/modules/media/test/mediaPublicationIntegrationContract.test.js",
+          "previousSha256": "de8948da7ea8f6694b1f59ee3cb39835df565f733a75e2b0c31c410f00e152c8",
+          "reviewedSha256": "c71d7dd97da9b569eaf54926d6f92e114a00b4151a738b173da6b454789836dd"
+        },
+        {
+          "file": "nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService.js",
+          "previousSha256": "325bf4e72c59fe7b17707ecd5e12b0ff1f2ba00b35a3e4374c59965e98287e4b",
+          "reviewedSha256": "ed5de7113015e70f2f33a30a88a74c1e48ab68e84146bbbc74b4e70cb3f56b58"
+        },
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService.js",
+          "previousSha256": "25eed6998e3673a49321473f53ebbe28dbebac3bbc8028fbc07619df05f21b70",
+          "reviewedSha256": "239d74e23b805e7fc785d7d0992e154328df62c4ff553c3125aa19319925c3bf"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "docs.documentation-publishing-runbook",
+          "articleBlocksSha256": "0557a7b9a9f84e44c39cc964dc4f1b9a28fde8bc20d89b6132e8f2f12a4f863b",
+          "anchors": [
+            "docsDocumentationPublishingRunbook-1-source-map",
+            "docsDocumentationPublishingRunbook-2-publishing-model",
+            "docsDocumentationPublishingRunbook-3-authoring-steps",
+            "docsDocumentationPublishingRunbook-4-generated-data-contract",
+            "docsDocumentationPublishingRunbook-5-review-and-online-activation",
+            "docsDocumentationPublishingRunbook-6-customization-and-extension-guidance",
+            "docsDocumentationPublishingRunbook-7-common-mistakes",
+            "docsDocumentationPublishingRunbook-8-verification",
+            "docs-publishing-module-ownership-composition",
+            "docs-publishing-references-pictures-checks",
+            "docsPublishingRunbook-functional-visibility-and-record-ownership"
+          ]
+        },
+        {
+          "documentId": "wcms.publishing-lifecycle",
+          "articleBlocksSha256": "bba5ba479bf791c3c5edbff291d17a4ab2681aba604c46a036e970acfe0fa59b",
+          "anchors": [
+            "wcmsPublishingLifecycle-3-running-example"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Module Registry journey",
+      "requestedAction": "Document registration, activation, dependencies, required capability checks, status projection, and Axis visibility.",
+      "assessment": "The functional catalogue reads scoped runtime registrations and activation receipts. The registry projects availability using the observations it has for each placement. The documented distinction between a runtime advertising a module, an administrator activating it and its data becoming ready still applies.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/registry/defaultFunctionalModuleCatalogueService.js",
+          "previousSha256": "214121665a83d7dd2db69a74850dc7fa595e9258084f83705557ff61eab40562",
+          "reviewedSha256": "4e8a80e9d0f33c89ea976423b39e0e1fddc223430cfa9d009d0533fa1b85ed7e"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js",
+          "previousSha256": "f4bb6d783c93b9970b113106aef9d6a736d2df137029dbed6e959d42b0a887c2",
+          "reviewedSha256": "c650951795bf8b63fd93e3c27bfe894ae79bb92fa05c399e7ce3429f29f9b1af"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "platform.module-registry-journey",
+          "articleBlocksSha256": "4b0598b81d9960520cdfb60ac3edcbab7da008bad578746cda814aa596029245",
+          "anchors": [
+            "platformModuleRegistryJourney-3-registry-contract",
+            "platformModuleRegistryJourney-4-dependency-and-activation-rules",
+            "platformModuleRegistryJourney-6-read-the-registry-without-confusing-its-states",
+            "platformModuleRegistryJourney-7-axis-administrator-walkthrough",
+            "platformModuleRegistryJourney-8-example-unavailable-target-independent-action",
+            "platformModuleRegistryJourney-12-non-customizable-security-and-ownership",
+            "platformModuleRegistryJourney-13-troubleshooting-and-recovery",
+            "platformModuleRegistryJourney-15-revision-conflict-during-activation"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Commerce Search guide",
+      "requestedAction": "Document ranking rules, projections, publishing, index ownership, and storefront impact.",
+      "assessment": "Product discovery filters projection reads by the captured publication selection and tenant. Pricing and availability summaries enrich eligible results separately. Search projection and enrichment preserve the distinction the guide makes between a discoverable Product and an available offer.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductDiscoveryService.js",
+          "previousSha256": "f5ddf9b4a1bdbc43bef759a5741f4bdac2d0f9d7a34383b6fcfe1b1a2e000f1f",
+          "reviewedSha256": "22c857be43b30e4be0dbc34a6346bc9980a609cb58d3724d2629fbc473557546"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "commerce.search-guide",
+          "articleBlocksSha256": "3170738781a7af9ebb579988b5549536dca85c53435130dc98872ac457ec3df6",
+          "anchors": [
+            "commerceSearchGuide-1-source-map",
+            "commerceSearchGuide-2-projection-flow",
+            "commerceSearchGuide-3-ranking-and-rules",
+            "commerceSearchGuide-4-customization-and-extension-guidance",
+            "commerceSearchGuide-5-implementation-handoff",
+            "commerceSearchGuide-6-evidence-checklist",
+            "commerceSearchGuide-7-common-mistakes",
+            "commerceSearchGuide-8-verification",
+            "commerce-search-guide-source-depth-1",
+            "commerce-search-guide-source-depth-2",
+            "commerce-search-guide-source-depth-3",
+            "commerce-search-guide-source-depth-4",
+            "commerce-search-guide-complete-set-timing",
+            "commerce-search-guide-agreement-benefits"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Payment Core and provider split",
+      "requestedAction": "Document payment decisions, method/provider separation, reconciliation, and safe customer payloads.",
+      "assessment": "New payment attempts select a method binding from commerce.payment.providerSelection and the installed provider confirms admission. Capture and refund use the original provider and operation evidence. The Stripe sandbox checks the recorded offline mode and exact capture receipt. The guide distinguishes new-payment selection from historical settlement.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentCore/src/service/defaultPaymentExecutionService.js",
+          "previousSha256": "d82c2bc42ba393d01339138e7852f482f681a21a7e4d4fd852285ec17d970b2e",
+          "reviewedSha256": "6599660ba4abdfd6f697ac898970266f2466e76609f16923695d5ef23fb87708"
+        },
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService.js",
+          "previousSha256": "1625e7149946c92dfb9be3bf3bf8f10e1220b4b40a0d4be3e7a571d81e4fa205",
+          "reviewedSha256": "e551058e16bd8e82572354306db19d60e6d75dfb17ee86f52058413273755960"
+        },
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentCore/llm/contracts/README.md",
+          "previousSha256": "e760fef5660bf55a50d2266210a29c3c1067e4222f6c5704182f72e4ef986d25",
+          "reviewedSha256": "b19c5090e262f08a784c63a10469c5dd407c875ce89f201f3b8adaa848266485"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "commerce.payment-provider-boundaries",
+          "articleBlocksSha256": "67c7fc5849380564673f2b1dd080f57acb8e91fcdbeb51a036afa1e3cb7d0af8",
+          "anchors": [
+            "commercePaymentProviderBoundaries-1-source-map",
+            "commercePaymentProviderBoundaries-2-boundary-model",
+            "commercePaymentProviderBoundaries-3-safe-payload-contract",
+            "commercePaymentProviderBoundaries-4-customization-and-extension-guidance",
+            "commercePaymentProviderBoundaries-5-implementation-handoff",
+            "commercePaymentProviderBoundaries-6-evidence-checklist",
+            "commercePaymentProviderBoundaries-7-common-mistakes",
+            "commercePaymentProviderBoundaries-8-verification",
+            "commerce-payment-provider-boundaries-original-capture-contract"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Communication providers",
+      "requestedAction": "Document SMTP/SMS providers, templates, retry, failed delivery evidence, and extension rules.",
+      "assessment": "The Communication owner binds delivery claims and transport selection to the intent. Employee email uses its designated sender and credential reference. Telegram resolves its approved delivery slot. The provider runbook keeps template selection, transport configuration and confirmed delivery distinct.",
+      "sourceFiles": [
+        {
+          "file": "nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService.js",
+          "previousSha256": "7fbab92a44d34c1fe2c7ebf1413adb8e7f89305c0dcb4f67439501577b26cd27",
+          "reviewedSha256": "e66e2da42a7eddf009686f80b35aaadb0cef7640c04d30c5d10ffb7c6f85cffb"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "communication.provider-runbooks",
+          "articleBlocksSha256": "11167c640804d5e6ee7d0039724d06d9740418244d9be20de1eaec0e702c0262",
+          "anchors": [
+            "communicationProviderRunbooks-1-implemented-modes-and-limits",
+            "communicationProviderRunbooks-3-delivery-sequence",
+            "communicationProviderRunbooks-5-email-controlled-smtp-configuration",
+            "communicationProviderRunbooks-9-email-injected-sandbox-mode",
+            "communicationProviderRunbooks-10-sms-injected-sandbox-configuration",
+            "communicationProviderRunbooks-11-sms-safety-and-limits",
+            "communicationProviderRunbooks-12-customize-and-extend-safely",
+            "communicationProviderRunbooks-13-outcomes-and-recovery",
+            "communicationProviderRunbooks-14-operations-and-troubleshooting",
+            "communicationProviderRunbooks-16-verification-and-joint-acceptance"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "requestedAction": "Document workflow definitions, transitions, tasks, callbacks, history, and operator visibility.",
+      "assessment": "Process definition publication freezes a specific version. Task decisions use the published actor policy. The publication callback resolves the CMS Staged target and forwards the original authorized context. CMS owns the publication request and the review subject. The source map assigns these responsibilities to the matching owners.",
+      "sourceFiles": [
+        {
+          "file": "nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionLifecycleService.js",
+          "previousSha256": "80249be8c308313eaacd627f6ebdf73e39ca0adb9cc74f15f0b75eb2ab624283",
+          "reviewedSha256": "472625aeba1c20de89e711086554dd9e548b0ac7fc723188782a9faee11a4d09"
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js",
+          "previousSha256": "1cca8f3487f2b495903ddd6cf2af1d14ff893562ff04d97638e0c046d6b156e3",
+          "reviewedSha256": "2987614c6ab99792055deec8a0c844b5ea22c5fb837a415def4a1713ec40805d"
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js",
+          "previousSha256": "661318effd4ffa3ec5fddd3ab8614292023b1be0f474bfe8c68b21ff8d8c04ac",
+          "reviewedSha256": "124f8a62e781e42042c3d3b49e9420b6486242cbea6e60ed1c7f8b8711e1a610"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationWorkflowService.js",
+          "previousSha256": "58e6910bf9c389040ee5db7ec87dd83f57b2b65bb932c2416e388eb82385e08e",
+          "reviewedSha256": "517117d09b08896a6f90e00fc3882adafc5a47681bdd51aaeb8073cd3c3ae36e"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "process.workflow-bpm-source-map",
+          "articleBlocksSha256": "6970ce36bbf244ff2d48b6e3a7dae6e40d54b4abe2bdb0c426c5c2921393d909",
+          "anchors": [
+            "processWorkflowBpmSourceMap-1-source-map",
+            "processWorkflowBpmSourceMap-2-workflow-model",
+            "processWorkflowBpmSourceMap-3-contract",
+            "processWorkflowBpmSourceMap-5-implementation-handoff",
+            "processWorkflowBpmSourceMap-6-evidence-checklist"
+          ]
+        },
+        {
+          "documentId": "process.runtime-lifecycle",
+          "articleBlocksSha256": "12a962f27dd555f7ac17bd4f7be7c3c49978b1f8ba2646a8392cbb4b54ef4f48",
+          "anchors": [
+            "processRuntimeLifecycle-2-definition-lifecycle",
+            "processRuntimeLifecycle-3-starting-an-instance",
+            "processRuntimeLifecycle-4-task-lifecycle",
+            "processRuntimeLifecycle-5-instance-detail-and-audit",
+            "processRuntimeLifecycle-6-scheduled-triggers"
+          ]
+        },
+        {
+          "documentId": "process.action-adapters",
+          "articleBlocksSha256": "684331782340723c2aceb84492be9459448c12693b0c4c1eb7a87a416cc630c3",
+          "anchors": [
+            "processActionAdapters-1-safe-default",
+            "processActionAdapters-2-what-is-not-allowed",
+            "processActionAdapters-5-adapter-operating-contract"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "requestedAction": "Document version freeze, upgrade path, rollback, checksum drift, generated manifest policy, and customer extension compatibility.",
+      "assessment": "Prerequisite planning accepts an exact numeric version, including zero, and verifies its checksum and current receipt. The first-install recovery reader also validates the original owner manifest and source bytes. Updating a shipping manifest does not edit a receipt. The separately documented explicit forceCurrent behavior and upgrade checks still apply. A completed receipt fixes its checksum at every manifest version, including zero. Planning and the conditional write both enforce that rule. A forced retry requires the existing verified zero-write recovery record, the original tenant, exact source, and current receipt revision. A fresh target still accepts an exact Release 0 manifest and later releases.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+          "previousSha256": "28a14fa172133fee9451da6da03eeabd8a9ba3a8cf2d23715baa78c25e695ec1",
+          "reviewedSha256": "ff38fe5c836a5e41feb46557c91bae901f4178c872cc4089fc798bdafc63455f"
+        },
+        {
+          "file": "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js",
+          "previousSha256": "d601ab4e8acbb75d758ca1b1a13c864e3417de611841b763f65a5efd4224f19c",
+          "reviewedSha256": "9396fff0ec28ddd7dc6c334900adefa83c561d513c1fe14089ad0a2edb822043"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "framework.release-upgrade-compatibility",
+          "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+          "anchors": [
+            "frameworkReleaseUpgradeCompatibility-2-folder-contract",
+            "frameworkReleaseUpgradeCompatibility-3-compatibility-rules",
+            "frameworkReleaseUpgradeCompatibility-4-configuration-behavior",
+            "frameworkReleaseUpgradeCompatibility-5-upgrade-flow",
+            "frameworkReleaseUpgradeCompatibility-10-code-and-contract-compatibility",
+            "frameworkReleaseUpgradeCompatibility-11-security-boundaries-under-customization",
+            "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    },
+    {
+      "item": "Internal-only classification register",
+      "requestedAction": "Decide which technical modules remain internal and which broader page owns their explanation.",
+      "assessment": "Communication verification uses bounded attempts, expiry and a scoped challenge revision. The offline Stripe adapter requires a matching payment operation and receipt. Neither is a substitute for a signed user identity or proof of an external provider operation. The source classification and its listed access boundaries remain applicable.",
+      "sourceFiles": [
+        {
+          "file": "nodics.communication/modules/commsVerification/src/service/defaultCommunicationVerificationService.js",
+          "previousSha256": "fc9aa4996b54b5033887f82f163a054478172154bdfa8e670b356158183da54d",
+          "reviewedSha256": "361204b29ec4c18ee7f36eec88e5e1a2401968fff07aff5bab9a7c08477f95c7"
+        },
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService.js",
+          "previousSha256": "1625e7149946c92dfb9be3bf3bf8f10e1220b4b40a0d4be3e7a571d81e4fa205",
+          "reviewedSha256": "e551058e16bd8e82572354306db19d60e6d75dfb17ee86f52058413273755960"
+        },
+        {
+          "file": "nodics.foundation/modules/nSetup/AGENTS.md",
+          "previousSha256": "63553b033eba35403630c619c9149ea27f942b6fa2f03d818755c52311b3c64b",
+          "reviewedSha256": "6ef607335901666509f20621bb8e7e1f597df41e7166212080718da5baea8427"
+        }
+      ],
+      "canonicalDocuments": [
+        {
+          "documentId": "reference.internal-source-boundary-register",
+          "articleBlocksSha256": "9f16a0f3292b572f7a9fbda4bd5c8c3134d0aee30ffc1d9859b486157566f7b8",
+          "anchors": [
+            "referenceInternalSourceBoundaryRegister-1-business-problem",
+            "referenceInternalSourceBoundaryRegister-2-classification-flow",
+            "referenceInternalSourceBoundaryRegister-3-register",
+            "referenceInternalSourceBoundaryRegister-4-classification-contract",
+            "referenceInternalSourceBoundaryRegister-5-customization-and-extension-guidance",
+            "referenceInternalSourceBoundaryRegister-6-promotion-rules",
+            "referenceInternalSourceBoundaryRegister-7-common-mistakes",
+            "referenceInternalSourceBoundaryRegister-8-verification"
+          ]
+        },
+        {
+          "documentId": "discovery.search-indexing",
+          "articleBlocksSha256": "27c8f5e8a0b3f591b2f5aa83276449923fde2b3155108f78c048e74006eb6ff7",
+          "anchors": [
+            "discoverySearchIndexing-8-current-implementation-coverage"
+          ]
+        },
+        {
+          "documentId": "accelerators.circa-operations-rewards",
+          "articleBlocksSha256": "1bba40b7ca9186cd83e5489ae4e563ee683ba77012833b26d8161faa8c51c392",
+          "anchors": [
+            "acceleratorsCircaOperationsRewards-1-staff-roles-and-resource-boundaries",
+            "acceleratorsCircaOperationsRewards-5-rewards-and-settlement",
+            "circa-downstream-waste-owner-boundaries",
+            "acceleratorsCircaOperationsRewards-3-assets-receipt-and-ownership"
+          ]
+        },
+        {
+          "documentId": "loyalty.wallets-rewards-ledger",
+          "articleBlocksSha256": "c1225f824ecd9c235f81c5815d7fbca3bba88686add878528ba548bb7ccdb59f",
+          "anchors": [
+            "loyaltyWalletsRewardsLedger-3-source-map",
+            "loyaltyWalletsRewardsLedger-9-capture",
+            "loyaltyWalletsRewardsLedger-8-reserve",
+            "loyaltyWalletsRewardsLedger-4-owner-model",
+            "loyaltyWalletsRewardsLedger-12-reward-payment-provider-checkout-pattern"
+          ]
+        },
+        {
+          "documentId": "rules.deterministic-evaluation",
+          "articleBlocksSha256": "1d820e8005b4d5ee6e42bf86db05d8977adab2c6c3ba462e7539673dba65c444",
+          "anchors": [
+            "rules-evaluation-customize-and-extend-safely"
+          ]
+        },
+        {
+          "documentId": "wcms.publishing-lifecycle",
+          "articleBlocksSha256": "bba5ba479bf791c3c5edbff291d17a4ab2681aba604c46a036e970acfe0fa59b",
+          "anchors": [
+            "wcmsPublishingLifecycle-1-why-separate-staged-and-online"
+          ]
+        },
+        {
+          "documentId": "communication.overview",
+          "articleBlocksSha256": "9e5d3025d880f365c336604ca709e749fd92549bd69bd3e69b5cbeb13f811e88",
+          "anchors": [
+            "communicationOverview-6-verification-journey",
+            "communicationOverview-8-engagement-integration"
+          ]
+        },
+        {
+          "documentId": "communication.provider-runbooks",
+          "articleBlocksSha256": "11167c640804d5e6ee7d0039724d06d9740418244d9be20de1eaec0e702c0262",
+          "anchors": [
+            "communicationProviderRunbooks-10-sms-injected-sandbox-configuration",
+            "communicationProviderRunbooks-5-email-controlled-smtp-configuration",
+            "communicationProviderRunbooks-1-implemented-modes-and-limits"
+          ]
+        },
+        {
+          "documentId": "copilot.provider-usage-budgets",
+          "articleBlocksSha256": "5e369735b4b46600038d083d978a8c822bc647d135eee3f0877386dc3abf86c9",
+          "anchors": [
+            "copilot-provider-adapter-contracts",
+            "copilotProviderUsageBudgets-4-verification-and-failure-recovery"
+          ]
+        },
+        {
+          "documentId": "commerce.payment-provider-boundaries",
+          "articleBlocksSha256": "67c7fc5849380564673f2b1dd080f57acb8e91fcdbeb51a036afa1e3cb7d0af8",
+          "anchors": [
+            "commercePaymentProviderBoundaries-2-boundary-model",
+            "commercePaymentProviderBoundaries-3-safe-payload-contract",
+            "commercePaymentProviderBoundaries-5-implementation-handoff"
+          ]
+        },
+        {
+          "documentId": "applications.nexus-data-content-guide",
+          "articleBlocksSha256": "e7d19cc6321bb2de3fde6dc536be651055263d55cb76d4f891784991ddea7ef6",
+          "anchors": [
+            "applicationsNexusDataContentGuide-2-release-layout"
+          ]
+        },
+        {
+          "documentId": "foundation.overview",
+          "articleBlocksSha256": "2075439784ccd8c3c65ebdfa3a8a9dfd6837e23a55dc328d3640f50ba9bdf22c",
+          "anchors": [
+            "foundationOverview-5-request-processing-model",
+            "foundationOverview-8-developer-workflow"
+          ]
+        },
+        {
+          "documentId": "reference.source-backed-documentation-coverage-audit",
+          "articleBlocksSha256": "a76df9c5d80325cf992f6ee8f35064c7ec486fce46d08844cbc7a7f4508e7ae7",
+          "anchors": [
+            "referenceSourceBackedDocumentationCoverageAudit-1-audit-method"
+          ]
+        },
+        {
+          "documentId": "reference.documentation-gap-backlog",
+          "articleBlocksSha256": "95dbacd49cd18542f029e0978657f349dc75a5435408772b4ee1ee96dd913f83",
+          "anchors": [
+            "referenceDocumentationGapBacklog-2-classification-policy"
+          ]
+        },
+        {
+          "documentId": "framework.local-quick-start",
+          "articleBlocksSha256": "cc7f8047c910b55d77d5b43ac1d9f3d523442525bfa5369926683b7a321c943a",
+          "anchors": [
+            "frameworkLocalQuickStart-1-quick-path"
+          ]
+        }
+      ],
+      "verification": [
+        "Rechecked the current owner sources, article provenance, section anchors and content digest. Runtime and browser acceptance are outside this review."
+      ]
+    }
+  ],
+  "remaining": []
+}

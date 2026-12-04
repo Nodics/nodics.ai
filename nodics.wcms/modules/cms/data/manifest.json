@@ -22,7 +22,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "cms permissionCatalogue",
       "description": "Explicit cms identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "cms",
@@ -46,7 +46,7 @@
     "accessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.4",
+      "version": "0.0.0",
       "displayName": "cms accessGroups",
       "description": "Explicit cms identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "cms",
@@ -70,33 +70,33 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "editorial",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "b96be3694de6ed7b00209597ac395f01676a6a37c8b842f8b969c61fe005edff",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "1b0ca2b9d8970005795d1da4e6dc20d225f30fac4f470608803a82ddb9889dc7"
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
         },
         {
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
           "partition": "DEFAULT"
         }
@@ -105,7 +105,7 @@
     "enterpriseRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "cms enterpriseRoles",
       "description": "Explicit cms identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "cms",
@@ -129,8 +129,8 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         }
       ]
     },
@@ -163,7 +163,7 @@
         {
           "moduleName": "catalog",
           "sectionCode": "init-v001",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "f10ed7a81c3d0ae017448b2e7cadee2d035f78bb436735954d2e82bcf140cadb"
         }
       ]
@@ -171,7 +171,7 @@
     "cmsPublicationApproval": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "CMS Publication Approval Workflow",
       "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
       "owningDomain": "cms",
@@ -187,9 +187,9 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v002/records/process/cmsPublicationApprovalDefinitionData.js": "5f2404d47317eae48c4fa29752365835aae727444b090596cbd22af7d10d10c2"
+        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "5f2404d47317eae48c4fa29752365835aae727444b090596cbd22af7d10d10c2"
       },
-      "sourceRoot": "init-v002"
+      "sourceRoot": "init-v001"
     },
     "sample-v001": {
       "kind": "DATA_RELEASE",
@@ -237,7 +237,7 @@
     "businessAccessGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Content business access groups",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "cms",
@@ -261,20 +261,20 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.2",
+          "version": "0.0.0",
           "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
           "partition": "DEFAULT"
         }
@@ -283,7 +283,7 @@
     "businessAccessRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.3",
+      "version": "0.0.0",
       "displayName": "Content business access roles",
       "description": "Explicit standard View, Edit and Full control definitions; governed imports preserve installed decisions.",
       "owningDomain": "cms",
@@ -307,15 +307,15 @@
         {
           "moduleName": "cms",
           "sectionCode": "businessAccessGroups",
-          "version": "0.0.3",
-          "checksum": "27da70956d363dd1c46bd3c31615f688040847949f1ff381b61631233d6a3ff7"
+          "version": "0.0.0",
+          "checksum": "7ada0d4297c9c1df82cf5b4847e16e173e2a7ac788b342aa6ee9f5aed975aad1"
         }
       ]
     },
     "publicationReviewPermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "CMS publication review permissions",
       "description": "Registers the CMS approval permission required by its Process review task.",
       "owningDomain": "cms",
@@ -339,7 +339,7 @@
     "publicationReviewGroups": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "CMS publication review access groups",
       "description": "Defines access to claim and decide a CMS publication review task.",
       "owningDomain": "cms",
@@ -363,27 +363,27 @@
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
-          "version": "0.0.3",
-          "checksum": "5c9b06168b5e571dc6bfc2c6160e2aba6ff1f2448c433bedb0ce4d2670ac5cbc"
+          "version": "0.0.0",
+          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.3",
+          "version": "0.0.0",
           "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cms",
           "sectionCode": "publicationReviewPermissions",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "490cb70584fe6620ee2f9c8796fb9b4341c98a2a6c986138e7b14e2a79e0e023",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "workflow",
           "sectionCode": "permissionCatalogue",
-          "version": "0.0.1",
+          "version": "0.0.0",
           "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
           "partition": "DEFAULT"
         }
@@ -392,7 +392,7 @@
     "publicationReviewRoles": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "CMS publication review enterprise role",
       "description": "Makes CMS publication review assignable independently of publish and rollback authority.",
       "owningDomain": "cms",
@@ -416,8 +416,8 @@
         {
           "moduleName": "cms",
           "sectionCode": "publicationReviewGroups",
-          "version": "0.0.2",
-          "checksum": "1d187ebb5c6529beffa16a5a35f116483e485b7291242a389d4e83545138c38f"
+          "version": "0.0.0",
+          "checksum": "b9be8baf2eaa2d2b8d808cb3ee7ea18643ad84994413fb7c9b5938cd9fd786ae"
         }
       ]
     },
@@ -469,45 +469,6 @@
           }
         }
       ]
-    }
-  },
-  "retainedRoots": {
-    "init-v001": {
-      "scope": "SECTIONS",
-      "files": {
-        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
-      },
-      "sections": {
-        "cmsPublicationApproval": {
-          "kind": "DATA_RELEASE",
-          "dataType": "init",
-          "version": "0.0.1",
-          "displayName": "CMS Publication Approval Workflow",
-          "description": "WCMS-owned mandatory CMS publication approval workflow contribution",
-          "owningDomain": "cms",
-          "lifecycle": "OPERATIONAL_VERSIONED",
-          "destinationRole": "PROCESS",
-          "environmentScope": [
-            "ALL"
-          ],
-          "sensitivity": "INTERNAL",
-          "versioningPolicy": "IMMUTABLE",
-          "publicationPolicy": "NONE",
-          "initialPublicationPolicy": "NONE",
-          "removalPolicy": "RETAIN",
-          "installer": "PROCESS_DEFINITION",
-          "files": {
-            "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e"
-          },
-          "sourceRoot": "init-v001"
-        }
-      },
-      "memberDocumentation": {
-        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": {
-          "documentedSha256": "7164d3be0d5270227ff88166e82d8f607213766503e900d18487be7d83acc3ee",
-          "originalHeader": "/**\n * @module cms/data/init-v001/process/cmsPublicationApprovalDefinitionData\n * @description Contributes the mandatory reusable CMS publication approval workflow and secure policy defaults for installation into Process.\n * @layer module-data\n * @owner cms\n */"
-        }
-      }
     }
   }
 }

@@ -391,6 +391,7 @@ test(
       response = {},
       originalAuth = f.request.authData;
     global.CONTROLLER = { DefaultStorePlacementController: controller };
+    SERVICE.DefaultCacheService = { put: () => assert.fail("Store placement must never write private evidence to API cache") };
     let successes = 0,
       errors = 0;
     await new Promise((resolve, reject) =>
@@ -429,7 +430,8 @@ test(
         },
       },
     });
-    assert.equal(f.request.cachePolicyDecision.cacheable, false);
+    assert.equal(route.cache.enabled, false);
+    assert.equal(f.request.cachePolicyDecision, undefined, "disabled routes skip the cache pipeline");
     assert.equal(f.finds, 2);
   },
 );

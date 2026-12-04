@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "dataType": "init",
       "sourceRoot": "init-v001",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Program partner eligibility administration permission",
       "description": "Program-owned permission vocabulary only; no assignments, program selections or financial records.",
       "owningDomain": "loyaltyProgram",
@@ -29,7 +29,7 @@
     "core-reference": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Loyalty Program Reference",
       "description": "Default Loyalty program record for operational wallet flows.",
       "owningDomain": "loyalty",

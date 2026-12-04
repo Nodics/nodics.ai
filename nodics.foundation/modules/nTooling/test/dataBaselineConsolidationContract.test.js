@@ -139,7 +139,7 @@ test('production release folders match declared manifest versions and every file
                 assert.match(section.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, file + ': numeric semantic release version');
                 for (const prerequisite of section.prerequisites || []) {
                     assert.match(prerequisite.checksum, /^[a-f0-9]{64}$/, file + ': prerequisites require exact receipts');
-                    assert.notEqual(prerequisite.version, '0.0.0', file + ': exact prerequisites require a stable version');
+                    assert.match(prerequisite.version, /^\d+\.\d+\.\d+$/, file + ': exact prerequisites require a numeric version');
                 }
             }
             for (const [relative, checksum] of Object.entries(section.files || section.generatedHashes || {})) {

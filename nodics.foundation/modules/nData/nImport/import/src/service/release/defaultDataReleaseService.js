@@ -30,7 +30,7 @@ const placementRequests = new WeakMap();
 const placementRuns = new WeakMap();
 const zeroWorkRecoveryPlans = new WeakMap();
 const failedFirstInstallPlans = new WeakMap();
-const retainedFirstInstallSources = new WeakSet();
+const retainedFirstInstallSources = new WeakMap();
 const stagedSourceReleases = new WeakSet();
 const releaseSourceOwners = new WeakMap();
 const governedProcessSelections = new WeakSet();
@@ -1683,9 +1683,7 @@ module.exports = {
         /^[a-f0-9]{64}$/.test(installed.checksum || "");
       const drift =
         proven &&
-        (installed.version !== release.version ||
-          (installed.checksum !== release.checksum &&
-            !this.isDevelopmentRelease(release.version)));
+        (installed.version !== release.version || installed.checksum !== release.checksum);
       observed.push({ release, installed, proven });
       if (drift) {
         reviews.push({
@@ -2279,7 +2277,6 @@ module.exports = {
         !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(reference.moduleName || "") ||
         !/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(reference.sectionCode || "") ||
         !/^\d+\.\d+\.\d+$/.test(reference.version || "") ||
-        reference.version === "0.0.0" ||
         !/^[a-f0-9]{64}$/.test(reference.checksum || "")
       )
         fail();
@@ -2391,6 +2388,12 @@ module.exports = {
           "ERR_IMP_00004",
           "Data release source owner is unavailable: " + release.moduleName,
         );
+      if (retainedFirstInstallSources.get(release)) {
+        const archive = path.join(owner.path, "test", "evidence", "release-replay");
+        if (!isUnlinkedOwnedPath(owner.path, path.join(archive, "data", "manifest.json")))
+          throw this.error("ERR_IMP_00003", "The retained source must remain inside its original owner");
+        return { ...owner, path: archive };
+      }
       return owner;
     }
     if (
@@ -2434,7 +2437,7 @@ module.exports = {
         const scoped = { ...release, tenant };
         if (releaseSourceOwners.has(release))
           releaseSourceOwners.set(scoped, releaseSourceOwners.get(release));
-        if (retainedFirstInstallSources.has(release)) retainedFirstInstallSources.add(scoped);
+        if (retainedFirstInstallSources.has(release)) retainedFirstInstallSources.set(scoped, retainedFirstInstallSources.get(release));
         if (governedProcessSelections.has(release)) governedProcessSelections.add(scoped);
         if (deployedProcessSelections.has(release))
           deployedProcessSelections.set(scoped, deployedProcessSelections.get(release));
@@ -3037,19 +3040,32 @@ module.exports = {
 
   /** Re-inspects original active-owner bytes retained by the aggregate manifest for one explicitly pinned execution. */
   retainedFirstInstallSource: function (current, pin) {
-    const owner = this.releaseSourceOwner(current), file = path.join(owner.path, "data", "manifest.json");
-    const manifest = this.readAggregateManifest(owner, file);
-    const candidates = Object.values(manifest.retainedRoots || {}).map(root => root.sections?.[current.sectionCode])
-      .filter(section => section?.kind === "DATA_RELEASE" && section.dataType === "core" &&
-        section.versioningPolicy === "IMMUTABLE" && section.version === pin.version &&
-        section.files && this.releaseFileChecksum(section.files, this.validatePrerequisites(section.prerequisites)) === pin.checksum);
-    if (current.releaseCode !== pin.releaseCode || candidates.length !== 1)
+    const owner = NODICS.getRawModule(current.moduleName);
+    if (!owner?.path || current.releaseCode !== pin.releaseCode)
       throw this.error("ERR_IMP_00003", "The original release is not uniquely retained by the active module");
-    const release = this.inspectManifest(owner, "core", file, candidates[0], current.sectionCode, true,
-      undefined, undefined, manifest.retainedRoots[candidates[0].sourceRoot]);
+    const archive = path.join(owner.path, "test", "evidence", "release-replay");
+    const matches = [];
+    for (const source of [owner.path, archive]) {
+      const file = path.join(source, "data", "manifest.json");
+      if (!isUnlinkedOwnedPath(owner.path, file))
+        throw this.error("ERR_IMP_00003", "The retained source must remain inside its original owner");
+      const manifest = this.readAggregateManifest(owner, file);
+      for (const retained of Object.values(manifest?.retainedRoots || {})) {
+        const section = retained.sections?.[current.sectionCode];
+        if (section?.kind === "DATA_RELEASE" && section.dataType === "core" &&
+            section.versioningPolicy === "IMMUTABLE" && section.version === pin.version && section.files &&
+            this.releaseFileChecksum(section.files, this.validatePrerequisites(section.prerequisites)) === pin.checksum)
+          matches.push({ source, file, section, retained });
+      }
+    }
+    if (matches.length !== 1)
+      throw this.error("ERR_IMP_00003", "The original release is not uniquely retained by the active module");
+    const { source, file, section, retained } = matches[0];
+    const release = this.inspectManifest(owner, "core", file, section, current.sectionCode, true,
+      undefined, undefined, retained);
     if (release.invalidManifest || release.version !== pin.version || release.checksum !== pin.checksum)
       throw this.error("ERR_IMP_00003", "The retained original release does not match its recorded source bytes");
-    retainedFirstInstallSources.add(release);
+    retainedFirstInstallSources.set(release, source === archive);
     return release;
   },
 
@@ -3349,8 +3365,7 @@ module.exports = {
                   release.releaseCode,
               ) &&
               release.status === "CURRENT" &&
-              (this.isDevelopmentRelease(release.version) ||
-                zeroWorkCodes.has(release.releaseCode))),
+              zeroWorkCodes.has(release.releaseCode)),
         )
         .map((release) => release.releaseCode),
     );
@@ -3371,8 +3386,7 @@ module.exports = {
         plan.releases.some(
           (source) =>
             source.releaseCode === release.releaseCode && !source.installer,
-        ) &&
-        !this.isDevelopmentRelease(release.version),
+        ),
     );
     if (!candidates.length) return qualified;
     const installations = await this.getInstallations(plan.tenant),
@@ -5498,6 +5512,8 @@ module.exports = {
         });
         if (releaseSourceOwners.has(release))
           releaseSourceOwners.set(selected, releaseSourceOwners.get(release));
+        if (retainedFirstInstallSources.has(release))
+          retainedFirstInstallSources.set(selected, retainedFirstInstallSources.get(release));
         return selected;
       }),
     });
@@ -5857,8 +5873,7 @@ module.exports = {
         !(
           state === "CURRENT" &&
           plan.forceCurrent &&
-          (this.isDevelopmentRelease(release.version) ||
-            this.isZeroWorkRecovery(plan, release, existing))
+          this.isZeroWorkRecovery(plan, release, existing)
         )
       ) {
         throw this.error(
@@ -5955,17 +5970,9 @@ module.exports = {
     let status = "NOT_INSTALLED";
     if (installed) {
       let comparison = this.compareVersions(release.version, installed.version);
-      const developmentBaseline = this.isDevelopmentRefresh(release, installed);
-      status =
-        developmentBaseline && release.checksum !== installed.checksum
-          ? "UPDATE_AVAILABLE"
-          : comparison > 0
-            ? "UPDATE_AVAILABLE"
-            : comparison < 0
-              ? "DOWNGRADE_AVAILABLE"
-              : release.checksum === installed.checksum
-                ? "CURRENT"
-                : "INVALID_RELEASE";
+      if (comparison > 0) status = "UPDATE_AVAILABLE";
+      else if (comparison < 0) status = "DOWNGRADE_AVAILABLE";
+      else status = release.checksum === installed.checksum ? "CURRENT" : "INVALID_RELEASE";
       if (installed.status === "FAILED") status = "FAILED";
     }
     if (running || (installed && installed.status === "RUNNING"))
@@ -6232,11 +6239,6 @@ module.exports = {
     return repair ? Object.assign({}, repair, { owner: owner }) : undefined;
   },
 
-  /** Only an existing mutable baseline can be refreshed in place. */
-  isDevelopmentRefresh: function (release, installed) {
-    return this.isDevelopmentRelease(release.version) && this.isDevelopmentRelease(installed.version);
-  },
-
   /** Enforces downgrade and same-version checksum policy. */
   validateUpgradePolicy: function (release, installed) {
     if (!installed) return true;
@@ -6254,11 +6256,7 @@ module.exports = {
         "Data release downgrade is not allowed",
       );
     }
-    if (
-      comparison === 0 &&
-      release.checksum !== installed.checksum &&
-      !this.isDevelopmentRefresh(release, installed)
-    ) {
+    if (comparison === 0 && release.checksum !== installed.checksum) {
       throw this.error(
         "ERR_IMP_00003",
         "Data release content changed without a version change",
@@ -6356,11 +6354,6 @@ module.exports = {
   resolveTenant: function (request) {
     const target = this.tenantAccessTarget(request);
     return resolveImportTenant(target === undefined ? request : { tenant: target }, () => CONFIG.get("defaultTenant"));
-  },
-
-  /** Returns whether a release is the mutable pre-release development baseline. */
-  isDevelopmentRelease: function (version) {
-    return String(version || "") === "0.0.0";
   },
 
   /** Compares strict three-part numeric release versions. */

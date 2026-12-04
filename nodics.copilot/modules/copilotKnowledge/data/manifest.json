@@ -6,7 +6,7 @@
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "description": "Independently reviewed Knowledge-owned Process refresh definition",
       "owningDomain": "copilotKnowledge",
       "lifecycle": "OPERATIONAL_VERSIONED",
@@ -28,7 +28,7 @@
     "permissionCatalogue": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
-      "version": "0.0.1",
+      "version": "0.0.0",
       "displayName": "copilotKnowledge permissionCatalogue",
       "description": "Explicit copilotKnowledge identity definitions; create missing records and preserve existing Axis-managed authority.",
       "owningDomain": "copilotKnowledge",

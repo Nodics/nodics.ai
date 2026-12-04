@@ -5,7 +5,7 @@
     "collection-categories": {
       "kind": "DATA_RELEASE",
       "dataType": "core",
-      "version": "0.0.2",
+      "version": "0.0.0",
       "displayName": "Collection categories",
       "description": "Reusable collection categories vocabulary for Location.",
       "owningDomain": "locationType",
