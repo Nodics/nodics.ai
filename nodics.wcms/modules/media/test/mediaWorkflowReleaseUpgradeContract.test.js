@@ -61,7 +61,13 @@ test('consolidated workflow uses explicit release selection without replaying in
         f.installations.push({ code: 'installed-' + name, releaseCode: 'media:' + name, version: installedVersion, status: 'INSTALLED' });
     }
     const before = structuredClone(f.installations);
-    await assert.rejects(f.service.preparePlan({ releaseRequest: { dataType: 'init', modules: ['media'] } }), /explicit releaseCode/);
+    // Explicit Init sections cannot be selected by module, including the two inactive Cron jobs.
+    assert.deepEqual(Object.values(manifest.sections).filter(section =>
+        section.dataType === 'init' && section.selectionPolicy !== 'EXPLICIT'), []);
+    await assert.rejects(f.service.preparePlan({ releaseRequest: { dataType: 'init', modules: ['media'] } }),
+        { code: 'ERR_IMP_00004', message: 'Requested data release is unavailable' });
+    assert.deepEqual(f.installations, before);
+    assert.equal(f.imports.length, 0);
     const explicit = await f.service.preparePlan({ releaseRequest: { dataType: 'init', releaseCodes: ['media:mediaPublicationWorkflow'] } });
     assert.deepEqual(explicit.releases.map(item => item.releaseCode), ['media:mediaPublicationWorkflow']);
     assert.deepEqual(explicit.releases[0].declaredFiles, Object.keys(release.files));
