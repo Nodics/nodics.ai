@@ -35,7 +35,12 @@ const instance = {
 };
 let created;
 SERVICE.DefaultProcessTaskService = {
-    get: async () => ({ result: [] })
+    get: async input => {
+        assert.strictEqual(input.tenant, 'default');
+        assert.deepStrictEqual(input.query, { instanceCode: instance.code });
+        assert.strictEqual(input.options.skipItemCache, true);
+        return { code: 'SUC_FIND_00000', count: 0, result: [] };
+    }
 };
 SERVICE.DefaultProcessRuntimeLifecycleService = {
     requireVersion: async () => ({ status: 'PUBLISHED', graph: { nodes: [{ code: 'approval', type: 'TASK' }] } }),
@@ -52,11 +57,22 @@ SERVICE.DefaultProcessRuntimeLifecycleService = {
     assert.strictEqual(task.status, 'OPEN');
     assert.strictEqual(created.body.taskCode, 'cmsPublicationApproval-test-approval');
 
-    SERVICE.DefaultProcessTaskService.get = async () => ({ result: [{ code: 'existing', status: 'OPEN' }] });
     created = undefined;
-    const existing = await approval.repairWaitingTask(request, instance);
-    assert.strictEqual(existing.code, 'existing');
-    assert.strictEqual(created, undefined, 'an actionable task must never be duplicated');
+    for (const status of ['OPEN', 'COMPLETED']) {
+        const task = { code: 'existing', instanceCode: instance.code, status };
+        SERVICE.DefaultProcessTaskService.get = async () => ({ code: 'SUC_FIND_00000', count: 1, result: [task] });
+        assert.strictEqual(await approval.repairWaitingTask(request, instance), task);
+        assert.strictEqual(created, undefined, 'an existing decision must never be duplicated');
+    }
+    for (const result of [
+        { result: [] },
+        { code: 'SUC_FIND_00000', count: 1, result: [] },
+        { code: 'SUC_FIND_00000', count: 1, result: [{ code: 'existing', instanceCode: 'another' }] }
+    ]) {
+        SERVICE.DefaultProcessTaskService.get = async () => result;
+        await assert.rejects(approval.repairWaitingTask(request, instance), /ERR_PROCESS_00028/);
+        assert.strictEqual(created, undefined, 'unconfirmed reads must never authorize task creation');
+    }
 
     console.log('Process publication approval recovery contract passed');
 })().catch(error => {
