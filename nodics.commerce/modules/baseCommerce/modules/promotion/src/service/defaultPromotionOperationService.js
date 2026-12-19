@@ -11,6 +11,7 @@
 
 "use strict";
 
+const { promotionWindowOpen } = require('../utils/utils');
 const crypto = require("node:crypto");
 const exactAmount = require("../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount");
 const { confirmedGeneratedInsertRow, isCompleteGeneratedFind, isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } =
@@ -1239,17 +1240,10 @@ module.exports = {
       throw new CLASSES.NodicsError('ERR_PROMOTION_DRAFT_UNCONFIRMED');
     if (actionCode === 'SUSPEND' || actionCode === 'ARCHIVE') return transition.to;
     const timestamp = new Date(now).getTime();
-    const instant = value => value == null ? null :
-      typeof value === "string" || value instanceof Date ? new Date(value).getTime() : NaN;
-    const from = instant(promotion.validFrom), until = instant(promotion.validTo);
-    const expiry = promotion.couponOffer?.expiry;
-    if (!Number.isFinite(timestamp) || from !== null && !Number.isFinite(from) ||
-        until !== null && (!Number.isFinite(until) || until <= timestamp) ||
-        from !== null && until !== null && from >= until ||
-        expiry?.mode === 'FIXED' && (!Number.isFinite(instant(expiry.at)) || instant(expiry.at) <= Math.max(timestamp, from ?? timestamp)))
+    if (!promotionWindowOpen(promotion, timestamp, true))
       throw new CLASSES.NodicsError('ERR_PROMOTION_DRAFT_UNCONFIRMED');
     if (actionCode !== 'SCHEDULE') return transition.to;
-    return from !== null && from > timestamp ? 'SCHEDULED' : 'ACTIVE';
+    return promotion.validFrom != null && new Date(promotion.validFrom).getTime() > timestamp ? 'SCHEDULED' : 'ACTIVE';
   },
   /** Routes existing lifecycle actions through qualified Staged append-only authoring or the original operational path. */
   transitionPromotion: async function (request) {

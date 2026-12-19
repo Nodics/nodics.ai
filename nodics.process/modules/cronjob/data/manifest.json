@@ -28,6 +28,7 @@
     },
     "core-v001": {
       "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
       "dataType": "core",
       "version": "0.0.0",
       "description": "Scheduled Jobs core data",

@@ -981,6 +981,10 @@ test("Cron requires original authorization after the final page and an exact ret
   const code = "AUCTION_" + "a".repeat(64);
   SERVICE.DefaultModuleService.invokeModule = async () => ({ results: [{ code, status: "OPEN" }], afterCode: code + "x" });
   await assert.rejects(closing.sweep(input), /unconfirmed/);
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ results: [{ code, status: "RECOVERY_REQUIRED" }], afterCode: null });
+  const recovery = await closing.sweep(input);
+  assert.equal(recovery.complete, true);
+  assert.deepEqual(recovery.results, [{ code, status: "RECOVERY_REQUIRED" }]);
   SERVICE.DefaultModuleService.invokeModule = async () => {
     NODICS.getInternalAuthToken = () => "rotated";
     return { results: [], afterCode: null };

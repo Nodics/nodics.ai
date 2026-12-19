@@ -137,7 +137,7 @@ global.SERVICE = {
         registerRoutersFromDatabase: function (request) {
             routerActivationRequests.push(request);
             return Promise.resolve({
-                message: 'Routers successfully activated'
+                message: 'Routers successfully activated', count: 1
             });
         }
     }
@@ -206,6 +206,14 @@ service.rollbackActivation({
     await assert.rejects(() => service.rollbackActivation(request), /save was not confirmed/);
     assert.equal(routerActivationRequests.length, 1);
     assert.equal(auditEntries.at(-1).status, 'FAILED');
+    SERVICE.DefaultRouterConfigurationService.save = async req => ({ code: 'SUC_SAVE_00000', result: req.model });
+    for (const reply of [{ code: 'ERR_SYS_00001', count: 1 }, { count: 0 }, { count: 2 }, { failed: true, count: 1 }]) {
+        SERVICE.DefaultRouterConfigurationService.registerRoutersFromDatabase = async () => reply;
+        const before = auditEntries.length;
+        await assert.rejects(() => service.rollbackActivation(request), /Router activation was not confirmed/);
+        assert.equal(auditEntries.length, before + 1);
+        assert.equal(auditEntries.at(-1).status, 'FAILED');
+    }
     console.log('Runtime configuration rollback service validated');
 }).catch(error => {
     console.error(error);

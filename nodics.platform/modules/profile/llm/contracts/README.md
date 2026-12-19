@@ -130,6 +130,10 @@ Read [Enterprise management search](identity-access-lifecycle.md#enterprise-mana
 
 ## Enterprise access assignments
 
+Registration advances a checkpoint only after a confirmed single revision
+change and fresh readback of its own mutation. An idempotent scope refresh
+can still acknowledge an existing active assignment.
+
 Read [Enterprise access assignments](identity-access-lifecycle.md#enterprise-access-assignments).
 
 ### Assignment identity and completed-registration safeguards

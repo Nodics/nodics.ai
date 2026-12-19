@@ -270,8 +270,9 @@ normal configuration composition, not copied source or a second registry.
 
 The workflow is an explicit `media:mediaPublicationWorkflow` contribution
 in the [owner manifest](../../data/manifest.json) under `init-v001`. It does not replace
-the separate Media retry and retention schedule specifications. Both are inactive
-and require the `CRON_JOB` installer, which Native Local does not register. Cron's
+the separate Media retry and retention schedule specifications. Ordinary Init
+selection excludes both jobs. Each requires explicit selection, starts inactive
+and requires the `CRON_JOB` installer, which Native Local does not register. Cron's
 reviewed schedule path accepts approved Process triggers. The Media internal
 HTTP targets need a reviewed mapping before they can run through that path.
 Select the workflow version from the existing Init catalogue. Numeric published
@@ -715,3 +716,7 @@ silently refresh/retry a conflict, or treat duplicate-error text as completion.
 Human preparation retains the initiating signed identity across inspection and
 upload. An explicit retry may inspect an uncertain prior result, but cannot
 invent a receipt or weaken owner version/hold/publication guards.
+
+## Existing upload inspection
+
+Confirm a single fresh, scoped record before reading storage and recheck the same owner, rights, hold, status and stored content afterwards. A contradictory result cannot establish a match. A Sample placement expresses its target. Original ownership, authorized reuse and current exact-reference approval remain separate Media decisions.

@@ -105,7 +105,7 @@ Runtime artifacts must live where the Nodics loader can discover and merge them:
 - utility registries: `src/utils/utils.js`, `src/utils/enums.js`, and
   `src/utils/statusDefinitions.js`
 
-Module generation may create `src/service/defaultSampleService.js` as an empty
+New scaffolds use an owner-qualified lifecycle placeholder such as defaultAcmeCoreSampleService.js. Existing modules may retain `src/service/defaultSampleService.js` as an empty
 starter placeholder containing only lifecycle hooks. It is not a required
 runtime service and structure validation must not require it after concrete
 services are introduced. Do not add business behavior to the sample placeholder.

@@ -58,3 +58,18 @@ try {
   assert.equal(projectService.safeManifestPath({ manifestPath: 'data/manifest.js' }), path.join(owner, 'data/manifest.js'));
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log('Module-owned media manifests and confinement validated');
+
+require('node:test')('setup rejects failed Media acknowledgements even with matching data', async () => {
+  const original = global.fetch;
+  const subject = { ...service, moduleBaseUrl: async () => 'https://media.invalid',
+    describeMediaAsset: () => ({ descriptor: { mediaCode: 'image' }, headers: {} }) };
+  const data = { contractVersion: 1, mediaCode: 'image', versioned: true, exists: true, unchanged: true, versionId: 0 };
+  try {
+    for (const flags of [{ failed: true }, { code: 'ERR_MED_00014' }, { result: data }, { acknowledged: false }]) {
+      global.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ data, ...flags }) });
+      await assert.rejects(subject.inspectMediaAsset({}, {}, {}), { code: 'ERR_BOF_00085' });
+    }
+    global.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ code: 'SUC_MED_00004', data }) });
+    assert.deepEqual((await subject.inspectMediaAsset({}, {}, {})).inspection, data);
+  } finally { global.fetch = original; }
+});

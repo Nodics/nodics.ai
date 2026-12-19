@@ -63,10 +63,11 @@ module.exports = {
       (c.enterpriseCode && c.enterpriseCode !== authority.enterpriseCode))
       throw new Error("A single original scoped successful captured payment is required");
     if (evidence.methodCode === "CARD") {
-      if (evidence.providerCode !== "stripe-sandbox" || evidence.sandbox !== true ||
-        evidence.originalCaptureReceipt?.mode !== "LOCAL_SANDBOX_DEMO")
-        throw new Error("CARD original-capture refund is unavailable: missing provider-confirmed capture lookup, capture-bound refund and outcome reconciliation; sandbox receipts are OFFLINE_CONFORMANCE only");
+      const unavailable = () => new Error("CARD original-capture refund is unavailable: missing provider-confirmed capture lookup, capture-bound refund and outcome reconciliation; sandbox receipts are OFFLINE_CONFORMANCE only");
+      if (evidence.sandbox !== true || !evidence.originalCaptureReceipt?.mode) throw unavailable();
       const adapter = this.originalAdapter(evidence.methodCode, evidence.providerCode, "confirmOriginalCapture");
+      if (adapter.supportsOriginalCapture?.(evidence.providerCode, evidence.originalCaptureReceipt.mode) !== true)
+        throw unavailable();
       const receipt = await adapter.confirmOriginalCapture({ ...authority, captureCode: c.code,
         methodCode: "CARD", amount: String(authority.totalAmount), currency: authority.currency });
       return { captureCode: c.code, amount: receipt.amount, currency: receipt.currency,

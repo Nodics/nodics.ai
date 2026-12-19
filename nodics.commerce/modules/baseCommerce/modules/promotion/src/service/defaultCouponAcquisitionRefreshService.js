@@ -11,6 +11,7 @@
 
 'use strict';
 const { isDeepStrictEqual: same } = require('node:util');
+const { isAcknowledgedModuleResponse } = require('../../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 /**
  * @module promotion/service/defaultCouponAcquisitionRefreshService
  * @description Inactive Cron-to-Promotion binding for exact-channel complete acquisition projections. No timer, grants or activation.
@@ -130,9 +131,7 @@ module.exports = {
             header: { Authorization: 'Bearer ' + token, tenant }, requestBody: { channelCode: definition.jobDetail.channelCode },
             secureTransport: { required: true }, followRedirects: false });
         await bound();
-        if (!response || response.error || response.success === false || response.acknowledged === false ||
-            response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-            response.code && !/^SUC_/.test(response.code)) this.fail();
+        if (!isAcknowledgedModuleResponse(response) || response.code && !/^SUC_/.test(response.code)) this.fail();
         const result = response.data;
         if (result?.contractVersion !== 1 || !['COMPLETE', 'NOT_DUE'].includes(result.status) || result.channelCode !== definition.jobDetail.channelCode ||
             result.timezone !== 'UTC' || typeof result.dataUpdatedThrough !== 'string' ||

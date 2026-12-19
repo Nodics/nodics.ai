@@ -186,11 +186,19 @@ module.exports = {
     const domainCodes = (solution.capabilities.domains || []).map((domain) =>
       domain.toLowerCase(),
     );
-    const presets = Object.values(catalogue.presets || {});
     const domainGroups = new Map();
+    for (const capability of catalogue.capabilities || []) {
+      if (!resolved.has(capability.code)) continue;
+      for (const domain of capability.domains || []) {
+        if (domainGroups.has(domain) && domainGroups.get(domain) !== capability.code)
+          errors.push("Conflicting backend groups for declared domain: " + domain);
+        domainGroups.set(domain, capability.code);
+      }
+    }
     for (const pack of catalogue.customerDataPacks || []) {
       if (!pack.frameworkGroup) continue;
-      const domain = configUtils.referencePackDomain(pack.code, presets);
+      if (!solution.data.packs.includes(pack.code)) continue;
+      const domain = configUtils.referencePackDomain(pack.code, [solution.data]);
       if (!domain) continue;
       const group = pack.frameworkGroup;
       if (domainGroups.has(domain) && domainGroups.get(domain) !== group) {
@@ -228,7 +236,7 @@ module.exports = {
         errors.push("Selected frontend is unavailable: " + code);
     });
     const requiredPacks = new Set(
-      [].concat(
+      solution.data.sampleData === false ? [] : [].concat(
         composition?.dataPacks || [],
         solution.topology.frontends.flatMap(
           (code) => frontendLookup.get(code)?.dataPacks || [],

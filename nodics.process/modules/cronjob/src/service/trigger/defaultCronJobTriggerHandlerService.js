@@ -9,6 +9,8 @@
 
  */
 
+const { isAcknowledgedModuleResponse } = require('../../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 /**
  * @module cronjob/service/trigger/DefaultCronJobTriggerHandlerService
  * @description Pipeline service that governs cronjob execution, invokes configured job targets, persists results, and publishes execution events.
@@ -17,6 +19,16 @@
  * @override Project modules may override this handler to customize job execution targets, validation, or result handling.
  */
 module.exports = {
+    /** Reject refused owner calls. Pagination, counts and recovery remain part of the owner's result. */
+    confirmScheduledResult: function (reply) {
+        if (!isAcknowledgedModuleResponse(reply) || ['responseCode', 'statusCode'].some(key =>
+            reply[key] !== undefined && !/^2[0-9]{2}$/.test(String(reply[key]))) ||
+            ['data', 'result'].some(key => Object.hasOwn(reply, key) &&
+                (reply[key] === false || reply[key] == null || typeof reply[key] === 'object' && !isAcknowledgedModuleResponse(reply[key]))))
+            throw new CLASSES.NodicsError('ERR_JOB_00008', 'Scheduled work was not confirmed. Inspect the original owner result.');
+        return reply;
+    },
+
     /**
      * Initializes the cronjob trigger handler during service loading.
      *
@@ -180,12 +192,12 @@ module.exports = {
                 return;
             }
             Promise.resolve(dispatched).then(success => {
-                response.success = success;
+                response.success = this.confirmScheduledResult(success);
                 process.nextSuccess(request, response);
             }).catch(error => process.error(request, response, error));
         } else if (jobDetail.internal) {
             Promise.resolve().then(() => SERVICE.DefaultModuleService.fetch(this.prepareInternalURL(request.definition))).then(success => {
-                response.success = success;
+                response.success = this.confirmScheduledResult(success);
                 process.nextSuccess(request, response);
             }).catch(error => {
                 process.error(request, response, error);

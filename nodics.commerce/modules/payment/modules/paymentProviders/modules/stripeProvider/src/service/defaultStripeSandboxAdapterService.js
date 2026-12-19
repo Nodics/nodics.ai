@@ -23,6 +23,10 @@ const { isDeepStrictEqual } = require("node:util");
 module.exports = {
   code: "stripe-sandbox",
   paymentMode: "LOCAL_SANDBOX_DEMO",
+  /** Binds original capture and reversal qualification to this adapter and its retained mode. */
+  supportsOriginalCapture: function (providerCode, mode) {
+    return providerCode === this.code && mode === this.paymentMode;
+  },
   /** The offline simulator admits fresh Card authorization only in an isolated simulation placement. */
   admitNew: function ({ methodCode, operation }) {
     const environment = CONFIG.get("environment");

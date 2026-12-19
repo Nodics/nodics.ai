@@ -188,6 +188,16 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     };
     replicationRecords = [];
     placements = [];
+    const originalLookup = global.SERVICE.DefaultMediaService.get;
+    const active = (await originalLookup({ query: { code: 'productHero' } })).result[0];
+    for (const reply of [{ failed: true, result: [] }, { result: [active, active] }, { result: [{ ...active, tenant: 'foreign' }] },
+        { result: [{ ...active, ownerReference: 'other' }] }, { result: [{ ...active, checksum: 'b'.repeat(64) }] }]) {
+        global.SERVICE.DefaultMediaService.get = async () => reply;
+        await assert.rejects(service.retryPendingReplication({ tenant: 'default' }), { code: 'ERR_MED_00024' });
+        assert.strictEqual(genericTransfers.length, 0);
+        assert.strictEqual(replicationRecords.length, 0);
+    }
+    global.SERVICE.DefaultMediaService.get = originalLookup;
     let genericRetry = await service.retryPendingReplication({ tenant: 'default', authData: {}, now: '2026-08-23T00:00:00.000Z' });
     assert.strictEqual(genericRetry.status, 'MEDIA_REPLICATION_RETRY_COMPLETE');
     assert.strictEqual(genericRetry.synchronized, 1);

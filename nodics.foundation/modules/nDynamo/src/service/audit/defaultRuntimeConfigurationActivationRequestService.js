@@ -11,7 +11,7 @@
 
 const { isCompleteGeneratedFind, isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../nDatabase/database/src/utils/utils');
 const crypto = require('crypto');
-const { runtimeGovernancePage, confirmRuntimeGovernanceSave } = require('../../utils/utils');
+const { runtimeGovernancePage, confirmRuntimeGovernanceSave, confirmRuntimeRouterActivation } = require('../../utils/utils');
 
 /**
  * @module dynamo/service/audit/DefaultRuntimeConfigurationActivationRequestService
@@ -577,7 +577,8 @@ module.exports = {
                 typeof SERVICE.DefaultRouterConfigurationService.registerRoutersFromDatabase !== 'function') {
                 return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Router configuration service is not available for activation request'));
             }
-            return SERVICE.DefaultRouterConfigurationService.registerRoutersFromDatabase(activationContext);
+            return SERVICE.DefaultRouterConfigurationService.registerRoutersFromDatabase(activationContext)
+                .then(confirmRuntimeRouterActivation);
         }
         if (activationRequest.configurationType === 'propertyConfiguration') {
             if (!SERVICE.DefaultConfigurationService ||

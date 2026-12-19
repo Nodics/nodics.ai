@@ -105,6 +105,15 @@ assert(
   "Guided Builder must explicitly hide module internals from beginner workflow",
 );
 
+// No Sample owners or Builder-specific domain map are required for the accelerator.
+const independent = structuredClone(catalogue);
+independent.customerDataPacks = [];
+independent.frameworkDataPacks = [];
+const noDemo = guidedService.guide({ ...request, sampleData: false }, independent);
+assert.deepEqual(noDemo.solution.data.packs, []);
+assert.deepEqual(noDemo.solution.capabilities.selected, result.solution.capabilities.selected);
+assert.throws(() => guidedService.guide(request, independent));
+
 // A project may use short selectors while all review and generation evidence uses registered identities.
 const shortCatalogue = structuredClone(catalogue);
 shortCatalogue.presets.apparel.selected = ["commerce", "agora"];
@@ -118,11 +127,10 @@ assert.strictEqual(catalogueService.digest(shortReview.solution), shortReview.pl
 assert.deepStrictEqual(shortReview.dryRunPlan.selectedResult.explicitBackendSelections, ["agora", "nodics.commerce"]);
 assert(!shortReview.dryRunPlan.selectedResult.transitiveBackendDependencies.includes("nodics.commerce"));
 
-// A short pack name is resolved for generated paths. The project still needs the exact
-// pack-to-domain binding to claim the business domain in its deployment composition.
+// Short pack names retain canonical paths. Backend domains come from the selected group.
 shortCatalogue.presets.apparel.packs = ["apparel"];
 assert.deepStrictEqual(guidedService.createSolution(request, shortCatalogue).data, result.solution.data);
-assert.throws(() => guidedService.dryRun(request, shortCatalogue), /absent from the backend capability graph/);
+assert.deepEqual(guidedService.dryRun(request, shortCatalogue).solution, result.solution);
 
 const validation = planningService.validateSolution(result.solution, catalogue);
 assert.strictEqual(validation.valid, true, validation.errors.join("\n"));

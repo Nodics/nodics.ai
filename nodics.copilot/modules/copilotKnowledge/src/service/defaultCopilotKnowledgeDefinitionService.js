@@ -10,6 +10,10 @@
  */
 "use strict";
 
+const {
+  confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate,
+} = require("../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { isDeepStrictEqual } = require("node:util");
 const settings = require("./defaultCopilotKnowledgeSettingsService");
 const { createHash, randomUUID } = require("node:crypto");
 
@@ -70,13 +74,6 @@ module.exports = {
     };
   },
 
-  /** Validates the exact database acknowledgement, including contradictory native results. */
-  acknowledged: function (response) {
-    return /^SUC_/.test(response?.code || "") &&
-      !response.error && response.success !== false && response.acknowledged !== false &&
-      (response.errors === undefined || (Array.isArray(response.errors) && !response.errors.length));
-  },
-
   /** Uses durable first-page reads for exact codes and uncached sorted pages for inventory. */
   rows: async function (request, query, limit = 1, page = 1) {
     const exact = Object.hasOwn(query, "code");
@@ -88,7 +85,8 @@ module.exports = {
       options: { recursive: false, skipItemCache: true },
       searchOptions,
     });
-    if (!this.acknowledged(response) || !Array.isArray(response.result) ||
+    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
+        !Array.isArray(response.result) ||
         response.result.length > limit || response.result.some(record =>
           !record || !Number.isSafeInteger(record.revision) || record.revision < 1 ||
           Object.keys(query).some(key => record[key] !== query[key])))
@@ -104,8 +102,12 @@ module.exports = {
       internalPersistence: "DURABLE_JOURNAL",
       options: { insertOnly: true },
     });
-    const [record] = await this.rows(request, { ...scope, code: model.code || scope.code });
-    if (!this.acknowledged(response) || record?.revision !== 1)
+    const saved = confirmedGeneratedInsertRow(response);
+    const query = { ...scope, code: model.code || scope.code };
+    if (saved?.revision !== 1 || Object.keys(query).some(key => saved[key] !== query[key]))
+      throw new CLASSES.NodicsError("ERR_CPK_00026");
+    const [record] = await this.rows(request, query);
+    if (record?.revision !== 1 || (model.draft && !isDeepStrictEqual(record.draft, model.draft)))
       throw new CLASSES.NodicsError("ERR_CPK_00026");
     return record;
   },
@@ -113,30 +115,31 @@ module.exports = {
   /** Applies an owner-selected durable predicate and returns the current persisted base. */
   commitPatch: async function (request, scope, code, expected, patch) {
     const query = { ...scope, code };
+    const intended = structuredClone(patch);
     const response = await this.store().update({
       tenant: scope.tenantCode, authData: request.authData, internalPersistence: "DURABLE_JOURNAL",
       query: { ...query, ...expected },
       model: patch,
     });
-    if (!this.acknowledged(response) || response.result?.matchedCount !== 1 ||
-        response.result.acknowledged === false)
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       throw new CLASSES.NodicsError("ERR_CPK_00028");
     const [record] = await this.rows(request, query);
-    if (!record) throw new CLASSES.NodicsError("ERR_CPK_00028");
+    // A concurrent serving decision can advance the base revision without
+    // changing the approved definition or the build result being confirmed.
+    if (!record || Object.entries(intended).some(([key, value]) =>
+      key === "revision" && intended.approved
+        ? record.revision < value
+        : !isDeepStrictEqual(record[key], value)))
+      throw new CLASSES.NodicsError("ERR_CPK_00028");
     return record;
   },
 
   /** Advances the reviewed revision. An approval may be read alongside a concurrent serving decision. */
   transition: async function (request, scope, original, patch) {
     const revision = original.revision + 1;
-    const record = await this.commitPatch(
+    return this.commitPatch(
       request, scope, original.code, { revision: original.revision }, { ...patch, revision },
     );
-    if (patch.approved
-      ? record.approved?.revision !== revision || record.approved.state !== patch.approved.state
-      : record.revision !== revision)
-      throw new CLASSES.NodicsError("ERR_CPK_00028");
-    return record;
   },
 
   /** Previously approved records inherit their existing enabled state until an administrator changes it. */
@@ -402,7 +405,7 @@ module.exports = {
     try {
       const assertCurrent = async () => {
         const [current] = await this.rows(request, { ...scope, code: record.code });
-        if (current?.approved?.revision !== record.approved.revision || current.approved.state !== "BUILDING")
+        if (!isDeepStrictEqual(current?.approved, record.approved) || current.approved.state !== "BUILDING")
           throw new CLASSES.NodicsError("ERR_CPK_00028");
       };
       const work = [
@@ -441,8 +444,6 @@ module.exports = {
     }, {
       approved: { ...record.approved, state, completedAt: new Date().toISOString() },
     });
-    if (saved.approved?.revision !== record.approved.revision || saved.approved.state !== state)
-      throw new CLASSES.NodicsError("ERR_CPK_00028");
     return this.project(saved);
   },
 

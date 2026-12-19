@@ -9,6 +9,7 @@
 
  */
 'use strict';
+const { promotionWindowOpen } = require('../utils/utils');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
@@ -289,6 +290,7 @@ module.exports = {
         const original = await this.original(r, command, policy);
         if (!original && (await this.read('DefaultCouponService', r, { tenant: r.tenant, batchCode: intent.batchCode }, 1)).length) this.fail();
         await this.authorizeIssuance(r, policy, issuanceAuthority);
+        if (!original && !promotionWindowOpen(policy)) this.fail();
         return { r, command, policy, original };
     },
     /** Saves a private insert through the generated pipeline and original transaction. @param {string} name Generated owner. @param {Object} r Context. @param {Object} model Owner-built record. @returns {Promise<void>} Confirmed insertion. */
@@ -350,6 +352,7 @@ module.exports = {
                         await this.authorizeIssuance(r, policy, command.issuanceAuthority);
                         replayed = true; return;
                     }
+                    if (!promotionWindowOpen(policy)) this.fail();
                     await this.insert('DefaultCouponBatchService', scoped, batch);
                     for (const coupon of models) await this.insert('DefaultCouponService', scoped, coupon);
                     await this.authorizeIssuance(r, policy, command.issuanceAuthority);

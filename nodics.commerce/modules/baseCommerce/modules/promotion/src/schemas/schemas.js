@@ -72,6 +72,7 @@ module.exports = {
     promotion: Object.assign(
       {
         super: "base",
+        dataRelease: { samplePreparation: "DefaultCouponOfferService" },
         model: true,
         schemaPolicies: ["tenantOwned", "publicationVersioned"],
         service: { enabled: true },

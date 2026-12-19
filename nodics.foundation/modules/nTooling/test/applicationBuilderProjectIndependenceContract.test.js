@@ -109,12 +109,9 @@ const productData = JSON.parse(
     "utf8",
   ),
 );
-assert.strictEqual(
-  productData.products[0].domain,
-  "apparel",
-  "Pack ownership must follow explicit metadata, independent of its spelling",
-);
-assert.strictEqual(productData.products[0].rendererKey, "retail.clothing.card");
+assert.equal(productData.domain, "apparel");
+assert.deepEqual(productData.products, []);
+assert.equal(guided.solution.experience.rendererByDomain.apparel, "retail.clothing.card");
 assert(fs.existsSync(path.join(output, "integrations/control-wiring.md")));
 const qualification = qualificationService.qualify(
   approved,

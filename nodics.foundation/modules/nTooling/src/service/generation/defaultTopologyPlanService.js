@@ -122,7 +122,7 @@ module.exports = exportedService = {
                 kind: 'capability',
                 name: moduleName,
                 path: path.join(options.targetPath, 'modules', moduleName),
-                index: base + '.1' + (index + 1)
+                index: base + '.1.' + (index + 1)
             });
         });
         options.providers.forEach((providerName, index) => {
@@ -130,7 +130,7 @@ module.exports = exportedService = {
                 kind: 'provider',
                 name: providerName,
                 path: path.join(options.targetPath, 'modules', providerName),
-                index: base + '.2' + (index + 1)
+                index: base + '.2.' + (index + 1)
             });
         });
         options.envs.forEach((envName, envIndex) => {
@@ -139,7 +139,7 @@ module.exports = exportedService = {
                 kind: 'environment',
                 name: envName,
                 path: envPath,
-                index: base + '.3' + (envIndex + 1)
+                index: base + '.3.' + (envIndex + 1)
             });
             options.servers.forEach((serverName, serverIndex) => {
                 const scopedServerName = options.envs.length > 1 ? envName + (this.upperCaseFirstChar || exportedService.upperCaseFirstChar).call(this, serverName) : serverName;
@@ -148,7 +148,7 @@ module.exports = exportedService = {
                     kind: 'server',
                     name: scopedServerName,
                     path: serverPath,
-                    index: base + '.3' + (envIndex + 1) + '.' + (serverIndex + 1),
+                    index: base + '.3.' + (envIndex + 1) + '.' + (serverIndex + 1),
                     activeGroups: options.activeGroups,
                     // nConfig selects the environment/server/node from runtime metadata.
                     // Declare only the additional capabilities and providers here.
@@ -159,7 +159,7 @@ module.exports = exportedService = {
                         kind: 'node',
                         name: nodeName,
                         path: path.join(serverPath, nodeName),
-                        index: base + '.3' + (envIndex + 1) + '.' + (serverIndex + 1) + (nodeIndex + 1)
+                        index: base + '.3.' + (envIndex + 1) + '.' + (serverIndex + 1) + '.' + (nodeIndex + 1)
                     });
                 });
             });

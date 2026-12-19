@@ -188,6 +188,11 @@ module.exports = {
           required: false,
           description: "Successful installation timestamp",
         },
+        sampleStartedAt: {
+          type: "string",
+          required: false,
+          description: "Original claim time for this Sample version and source checksum",
+        },
         lastAttemptAt: {
           type: "string",
           required: true,

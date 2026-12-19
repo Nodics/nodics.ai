@@ -11,6 +11,7 @@
 
 'use strict';
 
+const { promotionWindowOpen } = require('../utils/utils');
 const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const writes = new WeakSet();
 
@@ -81,7 +82,7 @@ module.exports = {
             throw this.conflict();
     },
     /** Selects exactly one pinned active policy from the configured Store root, without live counters. @param {Object} request Trusted context. @param {Object} input Pack instruction. @returns {Promise<Object>} Detached retained policy. */
-    policy: async function (request, input) {
+    activatedPolicy: async function (request, input) {
         const publication = SERVICE.DefaultPromotionPublicationService;
         let records;
         try {
@@ -94,7 +95,23 @@ module.exports = {
         }
         const selected = records.filter(item => item.schema === 'promotion' && item.policy.code === request.promotionCode);
         if (selected.length !== 1) throw this.conflict();
-        const policy = selected[0].policy, exact = SERVICE.DefaultExactAmountService;
+        const policy = selected[0].policy;
+        if (policy.tenant !== request.tenant || policy.enterpriseCode !== request.enterpriseCode) throw this.conflict();
+        return structuredClone(policy);
+    },
+    /** Bind the immutable Sample instruction to the exact currently delivered policy before any financial operation. */
+    resolveSampleFingerprint: async function (request) {
+        const scope = this.context(request), input = scope.payload;
+        const publication = SERVICE.DefaultPromotionPublicationService;
+        if (scope.promotionCode !== input.rootCode || scope.storeCode !== input.storeCode) throw this.conflict();
+        const policy = await this.activatedPolicy(scope, input);
+        if (publication.samplePolicySelection(policy) !== input.policyFingerprint) throw this.conflict();
+        return publication.fingerprint(policy);
+    },
+    /** Recheck the approved concrete fingerprint for both initial admission and historical replay. */
+    policy: async function (request, input) {
+        const publication = SERVICE.DefaultPromotionPublicationService;
+        const policy = await this.activatedPolicy(request, input), exact = SERVICE.DefaultExactAmountService;
         if (policy.status !== 'ACTIVE' || policy.tenant !== request.tenant || policy.enterpriseCode !== request.enterpriseCode ||
             !policy.budget || typeof policy.budget.limit !== 'string' || Object.keys(policy.budget).some(key => key !== 'limit') ||
             publication.fingerprint(policy) !== input.policyFingerprint || !exact?.normalize || !exact?.compare ||
@@ -151,13 +168,14 @@ module.exports = {
             if ((await this.read(SERVICE[owner], r, { tenant: r.tenant, promotionCode: r.promotionCode })).length)
                 throw this.conflict();
         }
+        if (!promotionWindowOpen(policy)) throw this.conflict();
         return { r, policy, receipt };
     },
     /** Admits only a new campaign. One insert atomically retains counter and receipt; retries never upsert or reset. @param {Object} request Signed operator and pinned payload. @returns {Promise<Object>} Verified admission metadata. */
     initialize: async function (request) {
         const { r, policy, receipt, current } = await this.prepare(request);
         if (current) return { ...current, replayed: true };
-        await this.policy(r, receipt);
+        if (!promotionWindowOpen(await this.policy(r, receipt))) throw this.conflict();
         const query = { tenant: r.tenant, code: r.promotionCode }, service = SERVICE.DefaultPromotionService;
         // Only policy fields enter the live record; source version and approvals are not operational authority.
         const model = SERVICE.DefaultPromotionOperationService.withSchemaBase({

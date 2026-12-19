@@ -246,10 +246,10 @@ module.exports = exportedService = {
 },
 
     /** Implements defaultSampleService as an overrideable service operation. */
-    defaultSampleService: function (moduleName) {
+    defaultSampleService: function (moduleName, serviceName) {
     return copyrightHeader + '\n' +
         '/**\n' +
-        ' * @module ' + moduleName + '/src/service/defaultSampleService\n' +
+        ' * @module ' + moduleName + '/src/service/' + serviceName + '\n' +
         ' * @description Empty module-creation placeholder that demonstrates the service lifecycle shape until concrete services are added.\n' +
         ' * @layer service\n' +
         ' * @owner ' + moduleName + '\n' +
@@ -507,8 +507,13 @@ module.exports = exportedService = {
                     (this.blankObjectFile || exportedService.blankObjectFile).call(this, options.name + '/' + this.toPosix(relativePath).replace(/\.js$/, ''), registryFiles[relativePath], options.name));
             });
             if (owns.has('service')) {
-                files.push('src/service/defaultSampleService.js');
-                (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, 'src/service/defaultSampleService.js'), this.defaultSampleService(options.name));
+                const owner = options.name.split(/[^a-zA-Z0-9]+/).filter(Boolean)
+                    .map(part => part[0].toUpperCase() + part.slice(1)).join('');
+                const serviceName = 'default' + owner + 'SampleService';
+                const relative = 'src/service/' + serviceName + '.js';
+                files.push(relative);
+                (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, relative),
+                    this.defaultSampleService(options.name, serviceName));
             }
         }
         if (options.withData) {

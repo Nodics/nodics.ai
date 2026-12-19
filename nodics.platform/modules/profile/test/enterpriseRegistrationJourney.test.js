@@ -377,6 +377,21 @@ test('a locked identity cannot be reactivated by registration recovery', async (
 test('new route is opt-in and fails before sending when rollout is incomplete', async () => {
   policy.assignmentClaimIndexQualified = false; await assert.rejects(execute('START', { email: 'alex@example.test' })); assert.equal(sent.length, 0);
 });
+test('a visible checkpoint without an acknowledged revision change cannot advance provisioning', async () => {
+  await verified();
+  const assignments = SERVICE.DefaultEnterpriseAccessAssignmentService;
+  const update = assignments.update;
+  let attempted = false;
+  assignments.update = async input => {
+    const response = await update(input);
+    attempted = true;
+    return { ...response, result: { ...response.result, modifiedCount: 0 } };
+  };
+  await assert.rejects(finish());
+  assert.equal(attempted, true);
+  assert.equal(table('Employee').size, 0);
+});
+
 test('registration checkpoint never contains password, OTP or verification proof', async () => {
   await verified(); const code = otp(); await finish();
   const saved = JSON.stringify(get('Assignment', 'authority', 'invite-a').registration);

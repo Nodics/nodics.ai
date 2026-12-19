@@ -172,6 +172,12 @@ modules.forEach(module => {
     if (nodics.applicationBuilder !== undefined && customerProject && module.relativePath === '.') {
         const catalogue = require('../src/service/applicationBuilder/defaultApplicationBuilderCatalogueService');
         catalogue.readBuilderMetadata(rootPath);
+    } else if (!customerProject && nodics.kind === 'group' && nodics.applicationBuilder !== undefined) {
+        assert.deepStrictEqual(Object.keys(nodics.applicationBuilder), ['presets']);
+        for (const preset of Object.values(nodics.applicationBuilder.presets)) {
+            assert(Array.isArray(preset.domains) && Array.isArray(preset.renderers));
+            assert(!Object.hasOwn(preset, 'packs') && !Object.hasOwn(preset, 'market'));
+        }
     } else if (nodics.applicationBuilder !== undefined) {
         assert.strictEqual(nodics.kind, 'content-pack', 'Framework Builder pack opt-in requires a content-pack owner: ' + module.relativePath);
         assert(nodics.applicationBuilder && typeof nodics.applicationBuilder === 'object' && !Array.isArray(nodics.applicationBuilder));

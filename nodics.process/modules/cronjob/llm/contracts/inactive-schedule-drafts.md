@@ -181,6 +181,11 @@ When the operator has no eligible target, the general schedule panel can offer a
 
 An unconfirmed write offers inspection only. Axis requires the same target, label, node, trigger and expression with empty context and no source binding. Source-specific schedules keep their own review. The target does not prove a Process trigger exists or is active. Init import, inactive draft creation, activation and a real tick each keep their separate checks.
 
+The historical indexer Core section is explicit for inspection and recovery.
+An ordinary Core import must never create its old jobs. A selection cannot
+restore a retired owner or turn a callable or internal HTTP job into a Process
+trigger. Compare the action and owning module before considering the cadence.
+
 ## Recheck the owner trigger
 
 Distinguish these paths before reserving a job code.
@@ -201,3 +206,7 @@ and logging choice remain intact. Preview writes nothing. A later target
 match cannot supply a missing original receipt.
 
 For an inactive Init draft, require the exact inactive DRAFT Process CRON trigger, its owning module and job code. Require one reviewed target matching that trigger, node and expression without source binding or added context. After Process resolves, recheck management permission and scope, input rows and unique unchanged target before admission. Import cannot activate a schedule.
+
+## Job results
+
+Accept a direct or internal job outcome only when its transport and owner reply agree. Preserve bounded progress and owner recovery counts. A refused or contradictory result must reach failure handling. An inactive definition cannot activate a timer or select a different receiver.

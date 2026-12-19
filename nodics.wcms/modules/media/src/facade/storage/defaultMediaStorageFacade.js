@@ -259,6 +259,10 @@ module.exports = {
     rightsNotice: async function (request) {
         return {code:'SUC_MED_00019',data:await SERVICE.DefaultMediaLifecycleCoordinationService.rightsNotice(request)};
     },
+    /** Read one bound preview without approval or activation. */
+    inspectMediaReference: async function (request) {
+        return { code: 'SUC_MED_00019', data: await SERVICE.DefaultMediaLifecycleCoordinationService.inspectReference(request) };
+    },
     /** Approves one governed media reference through the media lifecycle authority. */
     approveMediaReference: function (request) {
         return SERVICE.DefaultMediaLifecycleCoordinationService.approveReference(request).then(result => ({

@@ -337,6 +337,12 @@ module.exports = {
                 key:'/references/:referenceCode/notice', method:'POST', requestPrivacy:{sensitive:true},
                 controller:'DefaultMediaStorageController', operation:'rightsNotice'
             },
+            inspectMediaReference: {
+                secured: true, accessGroups: ['userGroup'], permission: 'media.reference.lifecycle.manage',
+                authTokenTypes: ['access'], apiExposure: 'mediaManagement', cache: { enabled: false },
+                key: '/references/:referenceCode/review', method: 'GET',
+                controller: 'DefaultMediaStorageController', operation: 'inspectMediaReference'
+            },
             approveMediaReference: {
                 secured: true,
                 accessGroups: ['userGroup'],

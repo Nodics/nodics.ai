@@ -848,7 +848,9 @@ const assetMediaCodes = new Set(
   mediaAssetManifest.map((asset) => asset.mediaCode),
 );
 const referenceMediaCodes = new Set(
-  mediaReferenceValues.map((reference) => reference.mediaCode),
+  [...mediaReferenceValues, ...Object.values(require(
+    resolve(moduleRoot, "data/sample-v001/media-intake/records/nexusPendingMediaUseData.js"),
+  ))].map((reference) => reference.mediaCode),
 );
 const mediaRecordCodes = new Set(mediaRecordValues.map((media) => media.code));
 const componentMediaCodes = new Set(
@@ -921,7 +923,7 @@ assert.equal(moduleMetadata.name, 'nexus.web');
 assert.deepEqual(moduleMetadata.nodics.extends, ['nexus']);
 const accelerator = JSON.parse(await readFile(resolve(moduleRoot, '../../package.json'), 'utf8'));
 assert.equal(accelerator.name, 'nexus');
-assert(accelerator.requiredModules.includes('web'));
+assert.deepEqual(accelerator.requiredModules, ['nexusCore'], 'The reusable group leaves web Sample selection to its receivers');
 
 for (const release of Object.values(manifest.sections)) {
   for (const [relativePath, expectedHash] of Object.entries(release.files || release.generatedHashes)) {

@@ -179,6 +179,39 @@ test('a concurrent task change cannot be overwritten or audited by cancellation'
     assert.equal(audited, false);
 });
 
+test('instance cancellation requires confirmed cleanup even when the open queue reads empty', async () => {
+    global.CLASSES = { NodicsError: class extends Error {} };
+    global.SERVICE = { DefaultModelsUpdateInitializerService: { getAffectedCount: r => r.result.matchedCount } };
+    const instance = { code: 'instance', status: 'WAITING', definitionCode: 'definition', version: 1 };
+    const success = count => ({ code: 'SUC_UPD_00000', result: {
+        acknowledged: true, matchedCount: count, modifiedCount: count,
+    } });
+    let cleanup, audited = 0;
+    const owner = {
+        ...source,
+        requireInstance: async () => instance,
+        requireVersion: async () => ({ graph: { nodes: [] } }),
+        instanceService: () => ({
+            update: async () => success(1),
+            get: async () => ({ code: 'SUC_FIND_00000', result: [{ ...instance, status: 'CANCELLED' }] }),
+        }),
+        taskService: () => ({
+            update: async () => cleanup,
+            get: async () => ({ code: 'SUC_FIND_00000', result: [] }),
+        }),
+        audit: async () => { audited++; },
+    };
+    const cancel = () => owner.cancelInstance({ tenant: 'tenant', instanceCode: 'instance', body: {} });
+    for (cleanup of [
+        { ...success(1), failed: true }, { ...success(1), data: {} },
+        { ...success(1), result: { ...success(1).result, writeConcernErrors: [{}] } },
+        { ...success(1), result: { ...success(1).result, success: false } },
+    ]) await assert.rejects(cancel);
+    assert.equal(audited, 0);
+    for (cleanup of [success(0), success(2)]) await cancel();
+    assert.equal(audited, 2);
+});
+
 test('generic instance cancellation cannot bypass governed review policy', async () => {
     global.CLASSES = { NodicsError: class extends Error {} };
     let wrote = false;

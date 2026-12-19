@@ -314,31 +314,9 @@ try {
         products.products.length,
         "Inventory seed count must match product seed count: " + dataPack,
       );
-      if (
-        solution.data.sampleData === true &&
-        solution.data.packDomains?.[dataPack] !== "content"
-      ) {
-        const expectedDomain = solution.data.packDomains[dataPack];
-        assert(
-          products.products.length > 0,
-          "Domain data pack must include at least one starter product: " +
-            dataPack,
-        );
-        products.products.forEach((product) =>
-          assert.strictEqual(
-            product.domain,
-            expectedDomain,
-            "Domain data pack must only include its domain products: " +
-              dataPack,
-          ),
-        );
-      } else {
-        assert.strictEqual(
-          products.products.length,
-          0,
-          "Common/web data pack must not own domain products: " + dataPack,
-        );
-      }
+      assert.deepStrictEqual(products.products, [], "No invented products before owner import");
+      assert.deepStrictEqual(prices.prices, []);
+      assert.deepStrictEqual(inventory.inventory, []);
     });
     childProcess.execFileSync("npm", ["test"], { cwd: output, stdio: "pipe" });
 

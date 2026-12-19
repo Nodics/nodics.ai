@@ -139,6 +139,18 @@ module.exports = {
         if (header.options.schemaName) {
             header.rawSchema = this.resolveRawSchema(header.options.moduleName, header.options.schemaName);
             header.localSchemaAvailable = Boolean(header.rawSchema);
+            const preparation = header.rawSchema?.dataRelease?.samplePreparation;
+            if (preparation && request.importRun?.dataType === 'sample') {
+                try {
+                    // Only the loaded owner schema chooses the service. A preview never claims a receipt.
+                    const startedAt = request.importRun.validationOnly === true ? request.importRun.startedAt :
+                        SERVICE.DefaultDataReleaseService.admittedSampleStart(request);
+                    const prepare = row => SERVICE[preparation].prepareSampleRow(row, startedAt);
+                    request.dataModel = Array.isArray(request.dataModel) ? request.dataModel.map(prepare) : prepare(request.dataModel);
+                } catch (error) {
+                    return process.error(request, response, error);
+                }
+            }
             const parent = header.rawSchema?.dataRelease?.importParent;
             if (parent) {
                 modelFailureStages.set(request, "SCHEMA_REFERENCES");

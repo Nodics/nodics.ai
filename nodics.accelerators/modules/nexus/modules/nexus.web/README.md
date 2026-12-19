@@ -49,6 +49,12 @@ manifest version, lifecycle and destination classification without a customer
 checkout. Customer tests own the release pins selected for their deployment.
 
 The manifest exposes six destination-qualified business releases.
+The Media release retains 12 CMS component uses and eight Editorial covers.
+The optional intake adds the other 72 CMS uses. All 92 reference actual
+placements and start inactive. Historical placeholder owners and unused
+Testimonial portrait bindings stay out of new imports. Existing Media
+decisions and consent remain with their owners.
+
 `nexusCorporateSite`, `nexusEditorialSource`, and
 `nexusEngagementOperational` are independent of `nexusCorporateMediaReferences` and the optional `nexusEditorialImageSet` and `nexusMediaIntake` selections. It includes accelerator-owned reference CMS
 contracts for Editorial listing/detail pages and all nine standard Nexus

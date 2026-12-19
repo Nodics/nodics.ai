@@ -248,15 +248,10 @@ module.exports = {
       ),
     ];
     const points = codes.length
-      ? await SERVICE.DefaultWastePersistenceService.list(
-          "wasteCollectionPoint",
-          request,
-          { code: { $in: codes } },
-          500,
-        )
+      ? await this.pointInventory(request, permission, { code: { $in: codes } })
       : [];
-    await this.authorize(request, permission);
-    await this.context(request);
+    if (points.some(point => !codes.includes(point.code)))
+      return this.deny(request, "SCOPE_RESOLUTION_INCOMPLETE");
     const byCode = new Map(points.map((point) => [point.code, point]));
     const applicable = (values) =>
       values.filter((scope) =>

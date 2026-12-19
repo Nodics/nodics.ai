@@ -1,0 +1,143 @@
+{
+  "reviewedAt": "2026-12-19",
+  "reviewer": "Codex",
+  "boundary": "Source review of deployment layering, release discovery, Payment and Media hydration. No deployment, publication or live acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-19",
+    "reviewer": "Codex",
+    "scope": [
+      "Database provider boundaries"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-mongodb-driver-2026-12-19.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The setup reader separates action required, pending and running steps. A failed preparation returns the selected group and checksums for inspection. Observation status alone cannot start a repair. The repair route retains its administrator admission.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "BackOffice looks up named preparation steps on deployed owners, caching them within the request. This resolves the selected setup recipe without changing task selection, operator checks or the signed retry evidence.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "11e14e5541d98ac88fc8997e292204c9e182141444a0e11b78fc895417cb2995",
+          "reviewedSha256": "5e5247df61860ba0766c43267884962c6ba5550797dd6c807791f1e3ccac1ac6"
+        }
+      ]
+    },
+    {
+      "item": "Media operations runbook",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Upload checks the storage request and format. Cleanup consults both direct references and Media set membership and retains legal holds. A scoped transfer and the selected delivery format remain separate checks after upload.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "nImport verifies the declared asset bytes before staging. JPEG and PNG signatures refine the inferred MIME type when a filename is misleading. Explicit metadata retains precedence. The Media storage and publication checks still apply.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/media/defaultMediaReleaseAssetHydrationService.js",
+          "previousSha256": "fb1fb7e79bb2a719246730edefc0de68a8b1d997e1dd41da9ff6f4bab2d3a0d2",
+          "reviewedSha256": "72b05bc7157eb489a77930f92af23577710c9217ec94756eb1876683753e6e90"
+        }
+      ]
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "CMS verifies the approval revision and selected route, Media verifies the retained target, and nPublish records delivery evidence separately. An unverified Online observation still calls for inspection. Staged validation alone cannot justify another publication.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "A named preparation release can resolve through deployment ownership. The documentation baseline and publication runbook still require the selected CMS route, human decision and verified release. Discovery does not publish content.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "11e14e5541d98ac88fc8997e292204c9e182141444a0e11b78fc895417cb2995",
+          "reviewedSha256": "5e5247df61860ba0766c43267884962c6ba5550797dd6c807791f1e3ccac1ac6"
+        }
+      ]
+    },
+    {
+      "item": "Payment Core and provider split",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The Payment guidance keeps the selected method and provider with Commerce. A confirmed capture, original authorization and order recovery remain separate from Checkout admission. A sandbox capture proves no external settlement.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "Payment asks the selected adapter to confirm the provider and retained capture mode before using the original capture for refunds. Stripe limits that answer to its own code and sandbox mode. The documented capture, refund and live settlement boundaries hold.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentCore/src/service/defaultPaymentExecutionService.js",
+          "previousSha256": "6599660ba4abdfd6f697ac898970266f2466e76609f16923695d5ef23fb87708",
+          "reviewedSha256": "3ce6ed31af5f56d0028df0aa7ff3441f863b6b2bd166c6343b7b4340b24480ab"
+        },
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentCore/src/service/defaultPaymentRefundExecutionService.js",
+          "previousSha256": "2231b04f498a12c6aa1aac8b56d49920c08cf5d773a2c734aa595dddc01e770f",
+          "reviewedSha256": "e04f60795fd9c7c906cd6c901c0065cd097bcd51e9110d2161c7ad1b441b814f"
+        },
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService.js",
+          "previousSha256": "e551058e16bd8e82572354306db19d60e6d75dfb17ee86f52058413273755960",
+          "reviewedSha256": "82f4a9d8124e81ee3e4f47fe1f728a6e2f7a5026858b8cec413c7623c73e765a"
+        }
+      ]
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The Foundation overview retains the original article blocks at the selected Component path. Reviewed the service-runtime boundaries in the same current composition; the updated physical pointer leaves API and business service ownership unchanged.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "The early composition reader orders physical contributions by the package index before resolving selectors. This aligns bootstrap with the documented module precedence and leaves generated and authored service composition separate.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js",
+          "previousSha256": "1ae0803fb2dd3a02ae1db1daa938741c3b1e7c694c402d9b335da9a58cf76541",
+          "reviewedSha256": "f70d38dbf96237d7fcc95a0158e4bdbbc6dd77cf75b436a089c127bf43ecb407"
+        }
+      ]
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Corrected the Release 0 example. nTooling identifies an unreleased authoring baseline. nImport compares semantic versions and returns INVALID_RELEASE on equal-version checksum drift. The bounded LOCAL recovery checks the unchanged CURRENT receipt and a zero-work run. No installed receipt was modified.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "The release reader can resolve the selected reference pack through a matching locally owned group on a Staged peer. Group activation alone selects no Sample. The change does not alter version comparison, checksum drift handling or recovery.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+          "previousSha256": "b59321157c3bfd438823179090d392e3004457710b7bb68c73ce67cc4c72c174",
+          "reviewedSha256": "7b313f80bcaf3e5864cbcbe71ec4c654f58ecb125f0c04c4bfab7a8f19c92788"
+        }
+      ]
+    },
+    {
+      "item": "Internal-only classification register",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Waste exposes its opening controls through authenticated internal operations. Reward and simulation decisions remain with their owners. Provider qualification, synthetic evidence and the right to perform an operation remain separate. No internal route becomes a public application interface.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "The Stripe sandbox adapter qualifies its own capture mode. It remains an internal Payment implementation behind the documented provider boundary. No live provider qualification follows from this method.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentProviders/modules/stripeProvider/src/service/defaultStripeSandboxAdapterService.js",
+          "previousSha256": "e551058e16bd8e82572354306db19d60e6d75dfb17ee86f52058413273755960",
+          "reviewedSha256": "82f4a9d8124e81ee3e4f47fe1f728a6e2f7a5026858b8cec413c7623c73e765a"
+        }
+      ]
+    }
+  ]
+}

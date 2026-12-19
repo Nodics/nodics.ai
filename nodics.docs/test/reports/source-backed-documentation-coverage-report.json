@@ -2027,7 +2027,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.accelerators",
       "packageJsonPath": "nodics.ai/nodics.accelerators/package.json",
-      "priorityScore": 977,
+      "priorityScore": 979,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -2047,7 +2047,7 @@
         "dataHeaders": 16,
         "dataRecords": 102,
         "assets": 52,
-        "tests": 171,
+        "tests": 172,
         "frontends": 0
       },
       "examples": {
@@ -2097,67 +2097,6 @@
           "nodics.ai/nodics.accelerators/modules/agora/modules/agoraCatalog/test/fixtures/agoraScopePredecessor/docs-v001/headers/100_apparelProductDocumentationRelease002ContentPackHeader.js",
           "nodics.ai/nodics.accelerators/modules/agora/modules/agoraCatalog/test/fixtures/agoraScopePredecessor/docs-v001/records/documentation/apparelProductDocumentationComponentData.js",
           "nodics.ai/nodics.accelerators/modules/agora/modules/agoraCatalog/test/fixtures/agoraScopePredecessor/docs-v001/records/documentation/apparelProductDocumentationNodeData.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "nodics.docs",
-      "kind": "group",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.docs",
-      "packageJsonPath": "nodics.ai/nodics.docs/package.json",
-      "priorityScore": 841,
-      "classification": "covered",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "accelerators.agora-industry-templates",
-        "commerce.overview",
-        "commerce.base-foundations",
-        "commerce.data-authoring-fulfillment",
-        "docs.gateway",
-        "framework.what-is-nodics"
-      ],
-      "counts": {
-        "schemas": 0,
-        "services": 0,
-        "controllers": 0,
-        "routers": 0,
-        "dataHeaders": 13,
-        "dataRecords": 112,
-        "assets": 57,
-        "tests": 176,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [],
-        "services": [],
-        "controllers": [],
-        "routers": [],
-        "dataHeaders": [
-          "nodics.ai/nodics.docs/data/docs-v001/headers/007_nodicsDocumentationRelease007ContentPackHeader.js",
-          "nodics.ai/nodics.docs/test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/headers/103_eWasteDocumentationRelease008ContentPackHeader.js",
-          "nodics.ai/nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationContentPackHeader.js",
-          "nodics.ai/nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationRelease003ContentPackHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationAccessPolicyData.js",
-          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
-          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData.js",
-          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationMediaData.js"
-        ],
-        "assets": [
-          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/assetManifest.js",
-          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/files/images/api-cache-flow.jpg",
-          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/files/images/cloud-deployment-process.jpg",
-          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/files/images/cron-job-lifecycle.png"
-        ],
-        "tests": [
-          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/headers/004_nodicsDocumentationRelease004ContentPackHeader.js",
-          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004ComponentData.js",
-          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004PageMetadataData.js",
-          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004PublicationStateData.js"
         ],
         "frontends": []
       }
@@ -2233,6 +2172,67 @@
           "nodics.ai/nodics.platform/modules/profile/test/applicationRecoveryWorkspaceContract.test.js",
           "nodics.ai/nodics.platform/modules/profile/test/bootstrapIdentityAssessmentContract.test.js",
           "nodics.ai/nodics.platform/modules/profile/test/bootstrapRecordPreservation.test.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
+      "name": "nodics.docs",
+      "kind": "group",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.docs",
+      "packageJsonPath": "nodics.ai/nodics.docs/package.json",
+      "priorityScore": 823,
+      "classification": "covered",
+      "coverageBasis": "mention-based-triage",
+      "sourceCoverage": [],
+      "matchedDocuments": [
+        "accelerators.agora-industry-templates",
+        "commerce.overview",
+        "commerce.base-foundations",
+        "commerce.data-authoring-fulfillment",
+        "docs.gateway",
+        "framework.what-is-nodics"
+      ],
+      "counts": {
+        "schemas": 0,
+        "services": 0,
+        "controllers": 0,
+        "routers": 0,
+        "dataHeaders": 13,
+        "dataRecords": 112,
+        "assets": 48,
+        "tests": 176,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [],
+        "services": [],
+        "controllers": [],
+        "routers": [],
+        "dataHeaders": [
+          "nodics.ai/nodics.docs/data/docs-v001/headers/007_nodicsDocumentationRelease007ContentPackHeader.js",
+          "nodics.ai/nodics.docs/test/fixtures/historicalOwnerReleases/nodics.accelerators/modules/waste/modules/eWaste/data/docs-v001/headers/103_eWasteDocumentationRelease008ContentPackHeader.js",
+          "nodics.ai/nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationContentPackHeader.js",
+          "nodics.ai/nodics.docs/test/fixtures/historicalOwnerReleases/nodics.commerce/modules/baseCommerce/modules/promotion/data/docs-v002/headers/100_promotionDocumentationRelease003ContentPackHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationAccessPolicyData.js",
+          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
+          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationLegacyNavigationCleanupData.js",
+          "nodics.ai/nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationMediaData.js"
+        ],
+        "assets": [
+          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/assetManifest.js",
+          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/files/images/api-cache-flow.jpg",
+          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/files/images/ems-consumer-system.jpg",
+          "nodics.ai/nodics.docs/data/docs-v001/assets/documentation/files/images/ems-producer-system.jpg"
+        ],
+        "tests": [
+          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/headers/004_nodicsDocumentationRelease004ContentPackHeader.js",
+          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004ComponentData.js",
+          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004PageMetadataData.js",
+          "nodics.ai/nodics.docs/test/fixtures/foundationDocumentationFrozen004/docs-v001/records/documentation/nodicsDocumentationRelease004PublicationStateData.js"
         ],
         "frontends": []
       }
@@ -4044,7 +4044,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.accelerators/modules/nexus",
       "packageJsonPath": "nodics.ai/nodics.accelerators/modules/nexus/package.json",
-      "priorityScore": 260,
+      "priorityScore": 262,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -4064,7 +4064,7 @@
         "dataHeaders": 7,
         "dataRecords": 33,
         "assets": 32,
-        "tests": 38,
+        "tests": 39,
         "frontends": 0
       },
       "examples": {
@@ -4105,7 +4105,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web",
       "packageJsonPath": "nodics.ai/nodics.accelerators/modules/nexus/modules/nexus.web/package.json",
-      "priorityScore": 258,
+      "priorityScore": 260,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -4125,7 +4125,7 @@
         "dataHeaders": 7,
         "dataRecords": 33,
         "assets": 32,
-        "tests": 37,
+        "tests": 38,
         "frontends": 0
       },
       "examples": {

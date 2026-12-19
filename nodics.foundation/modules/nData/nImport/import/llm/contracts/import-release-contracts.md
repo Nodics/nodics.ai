@@ -699,6 +699,11 @@ the code. It provides no installation authority or readiness evidence.
 - Runtime discovery must compute the current file map from disk, expand
   selected headers to matching record files, include referenced media assets,
   and calculate the release checksum from that current state.
+- During release hydration, explicit Media or asset MIME metadata takes precedence.
+  For JPG, JPEG and PNG filenames with no declared MIME, the importer checks the
+  existing buffer for a JPEG or PNG signature before falling back to the suffix.
+  This preserves the reviewed name and bytes. The Media owner still applies
+  its storage, format, access and publication checks.
 - A missing manifest must not hide conventional active-module release folders.
   A stale generated checksum map must not make a release invalid by itself.
 - Stable installed releases still require version discipline. If the computed
@@ -1214,3 +1219,7 @@ unchanged and project UPDATE_AVAILABLE until an authorized upgrade. Retention
 does not authorize imports, publication, rollback, receipt rewrites or deletion.
 Restore historical bytes to recover from drift; never rehash altered history.
 Independent coverage: `test/dataReleaseRetention.test.js`.
+
+## Sample time and owner preparation
+
+The first fenced Sample claim records `sampleStartedAt` against the release version and checksum. A permitted retry reuses it. A preview has no installation effect. Inbound runs cannot set this time. An owner schema may name its own `dataRelease.samplePreparation` service. Its `prepareSampleRow` receives each row and the bound time before normal validation. Keep the source immutable. A header cannot select a service or grant permission. Recovery, receiver, revision and checksum checks still apply.

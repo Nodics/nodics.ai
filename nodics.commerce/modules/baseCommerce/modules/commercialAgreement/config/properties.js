@@ -17,6 +17,15 @@
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The commercialAgreement defaults remain the base.
  */
 module.exports = {
+    data: {
+        dataReleases: {
+            contributionDefaults: {
+                commercialAgreement: {
+                    accessDefinitions: { $config: 'replace', value: ['permissionCatalogue'] }
+                }
+            }
+        }
+    },
     tooling: {
         commands: {
             'acceptance:commercial-agreement': {

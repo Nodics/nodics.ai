@@ -241,6 +241,10 @@ module.exports = {
               .split(path.sep)
               .join("/") || ".",
           metadataDigest: this.digest(packageJson),
+          ...(packageJson.nodics.applicationBuilder?.dataPack === true &&
+              fs.existsSync(path.join(directory, "data/manifest.json"))
+            ? { manifestDigest: this.digest(JSON.parse(fs.readFileSync(path.join(directory, "data/manifest.json"), "utf8"))) }
+            : {}),
           nodics: packageJson.nodics,
         });
         parent = packageJson.name;
@@ -266,7 +270,7 @@ module.exports = {
   },
 
   /** Reads explicit Builder declarations from the existing customer package metadata. */
-  readBuilderMetadata: function (customerRoot) {
+  readBuilderMetadata: function (customerRoot, frameworkPackages = []) {
     const file = path.join(customerRoot, "package.json");
     const metadata = JSON.parse(fs.readFileSync(file, "utf8")).nodics
       ?.applicationBuilder;
@@ -279,6 +283,19 @@ module.exports = {
       throw new Error(
         "Customer package must declare nodics.applicationBuilder presets, compositions and frontends",
       );
+    }
+    for (const [code, preset] of Object.entries(metadata.presets)) {
+      const matches = frameworkPackages.filter(item => item.nodics.kind === "group" &&
+        Object.hasOwn(item.nodics.applicationBuilder?.presets || {}, code) &&
+        preset.selected?.some(selector => selector === item.name || item.name === "nodics." + selector));
+      if (matches.length > 1) throw new Error("Ambiguous Builder preset owner: " + code);
+      const composition = metadata.compositions.find(item =>
+        item.code === preset.composition && item.frontend === preset.storefront);
+      metadata.presets[code] = {
+        packs: composition?.dataPacks || [],
+        ...matches[0]?.nodics.applicationBuilder.presets[code],
+        ...preset,
+      };
     }
     const frontends = new Set();
     metadata.frontends.forEach((frontend) => {
@@ -326,6 +343,7 @@ module.exports = {
           moduleRoot: item.moduleRoot,
           extends: extensions,
           frameworkGroup: configUtils.referencePackGroup(extensions, modules),
+          ...(item.manifestDigest ? { manifestDigest: item.manifestDigest } : {}),
           metadataDigest: item.metadataDigest,
         };
       })
@@ -397,12 +415,15 @@ module.exports = {
       displayName: packageObject.nodics.displayName || packageObject.name,
       moduleRoot: packageObject.moduleRoot,
       runtimeModule: packageObject.nodics.runtimeModule === true,
+      ...(packageObject.nodics.kind === "group" && packageObject.nodics.applicationBuilder?.presets
+        ? { domains: Object.values(packageObject.nodics.applicationBuilder.presets)
+          .flatMap(preset => preset.domains).map(domain => domain.toLowerCase()) } : {}),
       extends: [].concat(packageObject.nodics.extends || [])
         .map(selector => configUtils.resolveModuleExtension(selector, typeof selector === "string" ? modules : records)).sort(),
       owns: [].concat(packageObject.nodics.owns || []).sort(),
       metadataDigest: packageObject.metadataDigest,
     }));
-    const metadata = this.readBuilderMetadata(roots.customer);
+    const metadata = this.readBuilderMetadata(roots.customer, frameworkPackages);
     const catalogue = {
       contractVersion: 1,
       readOnly: true,

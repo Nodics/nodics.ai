@@ -32,6 +32,9 @@ const fixtureRoot = fileURLToPath(new URL('./fixtures/', import.meta.url));
 /** Reads the exact predecessor bytes from this owner’s archival fixture before comparing its original manifest. */
 function historicalBytes(source) {
   const file = source instanceof URL ? fileURLToPath(source) : source;
+  const reference = 'sample-v001/content/records/media/nexusMediaReferenceData.js';
+  // The former release shared these exact bytes with the retained portfolio.
+  if (file === dataRoot + reference) return fs.readFileSync(portfolio007Member(reference));
   let bytes = fs.readFileSync(file);
   // The original documented English release shares its exact body with the retained source fixture.
   if (file === dataRoot + 'sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js') {
@@ -627,6 +630,23 @@ test('pending image uses are complete, inactive and cannot replace an existing d
   const expected = [];
 
   const prior = Object.values(require('../data/sample-v001/content/records/media/nexusMediaReferenceData'));
+  const earlier = Object.values(require('./fixtures/nexusPortfolio007/sample-v001/content/records/media/nexusMediaReferenceData'));
+  const articles = Object.values(require('../data/sample-v001/content/records/editorial/nexusEditorialArticleData'));
+  const placements = Object.values(require('../data/sample-v001/content/records/media/nexusComponentMediaData'));
+  const used = reference => reference.ownerSchema === 'editorialArticle'
+    ? articles.some(article => article.code === reference.ownerCode && article.featuredMediaCode === reference.mediaCode)
+    : placements.some(binding => binding.componentCode === reference.ownerCode && binding.mediaCode === reference.mediaCode);
+  assert.deepEqual(prior, earlier.filter(used));
+  assert.equal(prior.length, 20);
+  for (const reference of earlier.filter(row => !used(row))) {
+    assert.equal(reference.status, 'INACTIVE');
+    assert.equal(reference.evidence.productionUseAllowed, false);
+  }
+  const pairs = [...prior, ...rows].map(row => [row.ownerSchema, row.ownerCode, row.mediaCode]);
+  assert.deepEqual(pairs.sort(), [
+    ...articles.map(row => ['editorialArticle', row.code, row.featuredMediaCode]),
+    ...placements.map(row => ['cmsComponent', row.componentCode, row.mediaCode]),
+  ].sort());
   for (const binding of Object.values(require('../data/sample-v001/content/records/media/nexusComponentMediaData'))) {
     if (prior.some(r => r.ownerSchema === 'cmsComponent' && r.ownerCode === binding.componentCode && r.mediaCode === binding.mediaCode)) continue;
     expected.push(['cms','cmsComponent',binding.componentCode,binding.mediaCode,binding.authoringScope.enterpriseCode,binding.position]);

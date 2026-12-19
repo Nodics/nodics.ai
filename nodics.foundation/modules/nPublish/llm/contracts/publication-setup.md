@@ -92,3 +92,9 @@ reads derive and cross-check current identities. Native adoption remains explici
 BackOffice's [aggregate read authority boundary](../../../../../nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md#aggregate-read-authority-boundary)
 retains execution isolation. Local tests are `test/publicationSetup.test.js`,
 `test/publicationSetupOwners.test.js` and `test/publicationSetupObservation.test.js`.
+
+## Owner-resolved Sample selections
+
+An owner can recognize an import-relative `sample.<digest>` through `isSetupSelection`. Look up only the named publication on its scoped root. Ask the owner to qualify the retained capture through `validateSetup`. A selector is never a journal version. Submission, human review, receipts and target checks use the concrete captured version. Other requests retain exact source-version lookup.
+
+Observation carries the selector separately as `selectionVersion` on the source. The target owner independently verifies the retained membership. BackOffice compares both concrete versions, operation and predecessor, then rechecks the source. Ambiguity or drift blocks readiness.

@@ -42,12 +42,14 @@ function fixture(t) {
       ingestion: { enabled: false }, retrieval: { enabled: false },
     },
   };
-  const successes = result => ({ code: "SUC_TEST", result });
+  const change = count => ({
+    code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: count, modifiedCount: count },
+  });
   const service = {
     async save({ model }) {
       assert(!records.has(model.code));
       records.set(model.code, structuredClone(model));
-      return successes([model]);
+      return { code: "SUC_SAVE_00000", result: model };
     },
     async get(input) {
       const { query, searchOptions, options, internalPersistence } = input;
@@ -72,15 +74,15 @@ function fixture(t) {
         Object.entries(query).every(([key, value]) => row[key] === value));
       if (searchOptions.sort) all.sort((left, right) => left.code.localeCompare(right.code));
       const { pageNumber, pageSize } = searchOptions;
-      return successes(structuredClone(all.slice((pageNumber - 1) * pageSize, pageNumber * pageSize)));
+      return { code: "SUC_FIND_00000", result: structuredClone(all.slice((pageNumber - 1) * pageSize, pageNumber * pageSize)) };
     },
     async update({ query, model }) {
       const row = records.get(query.code);
       if (!row || Object.entries(query).some(([key, value]) =>
         key.split(".").reduce((item, part) => item?.[part], row) !== value))
-        return successes({ matchedCount: 0 });
+        return change(0);
       records.set(query.code, { ...row, ...structuredClone(model) });
-      return successes({ matchedCount: 1 });
+      return change(1);
     },
   };
   const globals = {
@@ -157,6 +159,58 @@ test("Knowledge uses canonical deployment coordinates with the existing early ru
   NODICS.getEnvironmentName = () => "legacy-alias";
   NODICS.getSelectedEnvironmentName = () => "legacy-environment";
   assert.deepEqual(definition.partition("default"), expected);
+});
+
+test("Knowledge rejects failed inventory and a different draft receipt", async t => {
+  const { request } = fixture(t);
+  const store = definition.store();
+  const get = store.get;
+  store.get = async () => ({ code: "SUC_FIND_00000", failed: true, result: [] });
+  await assert.rejects(definition.list(request), { code: "ERR_CPK_00026" });
+  store.get = get;
+  const save = store.save;
+  store.save = async input => {
+    const actual = await save(input);
+    return { ...actual, result: { ...actual.result, code: "another-base" } };
+  };
+  await assert.rejects(definition.saveDraft({
+    ...request, body: { draft: { name: "Product guidance", sources: [source] } },
+  }), { code: "ERR_CPK_00026" });
+});
+
+test("a matched but unconfirmed approval cannot dispatch a Knowledge build", async t => {
+  const { builds, request } = fixture(t);
+  const saved = await definition.saveDraft({
+    ...request, body: { draft: { name: "Product guidance", sources: [source] } },
+  });
+  const store = definition.store();
+  const update = store.update;
+  store.update = async input => {
+    const actual = await update(input);
+    return { ...actual, result: { ...actual.result, modifiedCount: 0 } };
+  };
+  await assert.rejects(definition.approve({
+    ...request, body: { code: saved.code, revision: saved.revision, confirmed: true },
+  }), { code: "ERR_CPK_00028" });
+  assert.equal(builds.length, 0);
+});
+
+test("a different approved selection at the same revision cannot start ingestion", async t => {
+  const { builds, request, records } = fixture(t);
+  const saved = await definition.saveDraft({
+    ...request, body: { draft: { name: "Product guidance", sources: [source] } },
+  });
+  const store = definition.store();
+  const update = store.update;
+  store.update = async input => {
+    const response = await update(input);
+    records.get(saved.code).approved.definition.sources[0].fields = ["unreviewed"];
+    return response;
+  };
+  await assert.rejects(definition.approve({
+    ...request, body: { code: saved.code, revision: saved.revision, confirmed: true },
+  }), { code: "ERR_CPK_00028" });
+  assert.equal(builds.length, 0);
 });
 
 test("approval CAS dispatches one guarded build and scopes evidence by enterprise", async t => {

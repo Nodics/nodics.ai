@@ -47,6 +47,18 @@ module.exports = {
         value.forEach(code => this.identifier(code));
         return value.slice().sort();
     },
+    /** Resolve Sample terms once before persistence. Publication and purchase only see a fixed deadline. */
+    prepareSampleRow: function (row, startedAt) {
+        const expiry = row?.couponOffer?.expiry;
+        if (expiry?.mode !== 'FROM_IMPORT') return row;
+        this.object(expiry, ['mode', 'days']);
+        if (!Number.isSafeInteger(expiry.days) || expiry.days < 1 || typeof startedAt !== 'string' ||
+            !Number.isFinite(Date.parse(startedAt)) || row.validFrom != null || row.validTo != null) this.fail();
+        const end = new Date(Date.parse(startedAt) + expiry.days * 86400000);
+        if (!Number.isFinite(end.getTime())) this.fail();
+        const fixed = this.expiry({ mode: 'FIXED', at: end.toISOString() });
+        return { ...row, validFrom: startedAt, validTo: fixed.at, couponOffer: { ...row.couponOffer, expiry: fixed } };
+    },
     /** Checks explicit fixed/no-expiry terms; absence is never inferred as no expiry. */
     expiry: function (value) {
         this.object(value, ['mode', 'at']);

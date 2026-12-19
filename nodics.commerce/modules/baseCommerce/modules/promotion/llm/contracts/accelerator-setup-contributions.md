@@ -493,3 +493,13 @@ the real committed-evidence/reveal owners, including payment/delivery/refund,
 wrong-customer and race denials. Installed database, cross-runtime nImport and
 native purchased-coupon/payment acceptance remain distinct gates. Source tests
 do not claim end-to-end Apparel or external-provider acceptance.
+
+## Sample expiry and first issuance
+
+A promotion Sample may declare `couponOffer.expiry` with mode `FROM_IMPORT` and a positive whole number of `days` instead of fixed campaign dates. Promotion resolves the original Sample claim into a start and one fixed UTC deadline before saving. The deadline applies to everyone. Neither purchase nor retry extends it. Published policies still require ordinary fixed or explicit no-expiry terms. Check the open window before new funding and issuance, including the final write. Preserve original results on exact retries.
+
+## Import-relative Sample offers
+
+Author `FROM_IMPORT` and the duration in the offer. Promotion derives fixed UTC dates from nImport’s original Sample claim. Only an exact single-root policy and its authored version can resolve a selector. The selector binds every policy term except the absolute import instant and includes the exact duration. The offer deadline must equal the campaign end.
+
+Store only concrete versions on publication and financial records. The signed Online manager must see the matching active policy in the selected Enterprise and Store. Re-read it before installation and refuse any change since preflight. Historical fixed fingerprints follow the original path. A Sample never authorizes publication, funding or issuance.

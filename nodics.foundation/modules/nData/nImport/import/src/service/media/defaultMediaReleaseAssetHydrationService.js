@@ -310,7 +310,7 @@ module.exports = {
             code: model.code,
             fileName: file.fileName,
             originalFileName: file.fileName,
-            mimeType: model.mimeType || asset.mimeType || this.inferMimeType(file.fileName),
+            mimeType: model.mimeType || asset.mimeType || this.inferMimeType(file.fileName, file.buffer),
             sizeBytes: file.buffer.length,
             buffer: file.buffer
         });
@@ -353,13 +353,20 @@ module.exports = {
     },
 
     /**
-     * Provides a small deterministic MIME fallback for release assets.
-     *
-     * @param {string} fileName File name.
-     * @returns {string} MIME type.
+     * Uses the already checksummed raster bytes when a release filename has a stale suffix.
+     * Explicit metadata wins at the caller. Other formats keep the existing extension mapping.
+     * @param {string} fileName Original release filename.
+     * @param {Buffer} [buffer] Original bytes read from the verified release member.
+     * @returns {string} Fallback MIME type for the Media storage policy.
      */
-    inferMimeType: function (fileName) {
-        let extension = String(path.extname(fileName || '') || '').toLowerCase();
+    inferMimeType: function (fileName, buffer) {
+        const extension = String(path.extname(fileName || '') || '').toLowerCase();
+        if (Buffer.isBuffer(buffer) && ['.jpg', '.jpeg', '.png'].includes(extension)) {
+            if (buffer.length >= 8 && buffer.readUInt32BE(0) === 0x89504e47 && buffer.readUInt32BE(4) === 0x0d0a1a0a)
+                return 'image/png';
+            if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
+                return 'image/jpeg';
+        }
         let types = {
             '.csv': 'text/csv',
             '.gif': 'image/gif',

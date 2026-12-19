@@ -364,6 +364,12 @@ module.exports = {
             referenceCode:http.params.referenceCode, acknowledge:http.body?.acknowledge});
         return callback ? result.then(value=>callback(null,value),callback) : result;
     },
+    /** Prepare the exact persisted use selected in the signed Media workspace. */
+    inspectMediaReference: function (request, callback) {
+        const result = FACADE.DefaultMediaStorageFacade.inspectMediaReference({ tenant: request.tenant,
+            authData: request.authData, referenceCode: request.httpRequest.params.referenceCode });
+        return callback ? result.then(value => callback(null, value), callback) : result;
+    },
     /** Approves one media reference for target usage. */
     approveMediaReference: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};

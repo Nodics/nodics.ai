@@ -152,6 +152,25 @@ describe('Media upload inspection', function () {
             (error) => error.code === 'ERR_MED_00014'
         );
     });
+    it('refuses incomplete, contradictory or out-of-scope owner reads', async function () {
+        for (const reply of [{ failed: true }, { totalCount: 2 }, { count: 2 }, { data: [] },
+            { result: [{ ...current, tenant: 'other' }] }, { result: [{ ...current, enterpriseCode: 'other' }] }]) {
+            SERVICE.DefaultMediaService.get = async () => ({ result: [current], ...reply });
+            await assert.rejects(service.inspectUpload(request), { code: 'ERR_MED_00014' });
+        }
+    });
+    it('rechecks rights and ownership even when the version and bytes remain unchanged', async function () {
+        for (const change of [{ reusable: true }, { ownerReference: 'other' }, { legalHold: true }, { active: false }]) {
+            const original = current;
+            current = { ...original };
+            SERVICE.DefaultMediaStorageProviderRegistryService.read = async () => {
+                Object.assign(current, change);
+                return payload;
+            };
+            await assert.rejects(service.inspectUpload(request), { code: 'ERR_MED_00014' });
+            current = original;
+        }
+    });
     it('rejects a revision changed during provider verification', async function () {
         SERVICE.DefaultMediaStorageProviderRegistryService.read = async () => {
             current = { ...current, versionId: 4 };

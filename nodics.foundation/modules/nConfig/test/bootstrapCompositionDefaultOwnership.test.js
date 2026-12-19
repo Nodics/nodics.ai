@@ -24,8 +24,22 @@ test('Framework and discovered defaults precede project/server/node composition 
     const write = (dir, value) => { fs.mkdirSync(path.join(dir, 'config'), { recursive: true }); fs.writeFileSync(path.join(dir, 'config/properties.js'), 'module.exports=' + JSON.stringify(value)); };
     write(path.join(framework, 'messages'), { activeModules: { compositions: { mail: { selection: 'none', domains: [{ code: 'employee' }] } } } });
     write(project, { activeModules: { compositions: { mail: { selection: 'none' } } } });
+    for (const [name, index, selection] of [['alpha', '1.10', 'none'], ['zulu', '1.2', 'employee']]) {
+        const directory = path.join(project, 'modules', name);
+        write(directory, { activeModules: { compositions: { mail: { selection, retained: false } } } });
+        fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ index }));
+    }
+    assert.deepEqual(owner.readBootstrapCompositionDefinitions({ roots: { project } }).mail,
+        { selection: 'none', retained: false });
+    const environmentRoot = path.join(root, 'environment');
+    write(environmentRoot, { activeModules: { compositions: { mail: { selection: 'employee', sibling: true } } } });
+    const layered = { project, environment: environmentRoot };
+    assert.deepEqual(owner.readBootstrapCompositionDefinitions({ roots: layered }).mail,
+        { selection: 'employee', retained: false, sibling: true });
     write(server, { activeModules: { compositions: { mail: { selection: 'employee' } } } });
     write(node, { activeModules: { compositions: { mail: { selection: 'none' } } } });
+    assert.deepEqual(owner.readBootstrapCompositionDefinitions({ roots: { ...layered, server, node } }).mail,
+        { selection: 'none', retained: false, sibling: true });
     fs.writeFileSync(path.join(server, 'package.json'), JSON.stringify({ nodics: { runtimeModuleRoots: ['messages'] } }));
     const restoreRuntime = captureTestProperties(global, 'NODICS');
     try {
@@ -66,10 +80,9 @@ test('reference pack composition and contributor identity use exact installed pa
     writePackage(project, 'project-root', 'application');
     writePackage(environment, 'isolated', 'group');
     const pack = path.join(project, 'modules', 'pack-folder');
-    writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['business.parcel'] });
     writePackage(path.join(project, 'modules', 'unselected'), 'customer.unselected', 'content-pack', { extends: ['parcel'] });
     const directory = path.join(pack, 'config');
-    fs.mkdirSync(directory);
+    fs.mkdirSync(directory, { recursive: true });
     const contribution = {
         activeModules: { compositions: { receiving: { domains: { $config: 'domainPacks', groups: ['parcel'] } } } },
         selectedPack: [{ $config: 'composition', name: 'receiving', field: 'projectPacks', spread: true }],
@@ -78,12 +91,20 @@ test('reference pack composition and contributor identity use exact installed pa
     const file = path.join(directory, 'properties.js');
     fs.writeFileSync(file, 'module.exports=' + JSON.stringify(contribution));
     const context = () => owner.deploymentPropertyContext({ projectRoot: project, frameworkRoot: framework, environmentCode: 'isolated' });
+    const bindings = require('../src/service/defaultConfigurationBindingService');
+    const evaluate = (selection, field) => bindings.resolve({
+        activeModules: { compositions: { shipping: { selection, domains: [{ code: 'dispatch', frameworkGroup: 'parcel' }] } } },
+        chosen: { $config: 'composition', name: 'shipping', field },
+    }, {}, context()).chosen;
+    assert.deepEqual(evaluate('all', 'frameworkGroups'), ['parcel']);
+    assert.throws(() => evaluate('all', 'referencePacks'), /one project reference pack/);
+    writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['business.parcel'] });
+    assert.deepEqual(evaluate('all', 'referencePacks'), ['customer.receiving']);
     const resolved = owner.readPropertyContribution(file, {}, context());
     assert.deepEqual(resolved.activeModules.compositions.receiving.domains,
         [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
     assert.deepEqual(resolved.selectedPack, ['customer.receiving']);
     assert.equal(resolved.ownerCode, 'customer.receiving');
-    const bindings = require('../src/service/defaultConfigurationBindingService');
     assert.equal(bindings.resolveLayeredProperty([{ directory, properties: contribution }], 'ownerCode', context()), 'customer.receiving');
     assert.deepEqual(bindings.resolve({ domains: { $config: 'domainPacks', groups: ['business.parcel'] } }, {}, context()).domains,
         [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
@@ -107,6 +128,8 @@ test('reference pack composition and contributor identity use exact installed pa
     writePackage(path.join(framework, 'modules', 'other'), 'other', 'capability');
     writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel', 'other'] });
     assert.throws(domains, /one project reference pack/);
+    assert.deepEqual(evaluate('all', 'frameworkGroups'), ['parcel']);
+    assert.throws(() => evaluate('all', 'referencePacks'), /one project reference pack/);
     writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel'] });
     builder.presets.another = { packs: ['customer.receiving'], packDomains: { 'customer.receiving': 'ground' } };
     writePackage(project, 'project-root', 'application', { applicationBuilder: builder });
@@ -114,5 +137,8 @@ test('reference pack composition and contributor identity use exact installed pa
     writePackage(project, 'project-root', 'application');
     writePackage(path.join(project, 'modules', 'competing'), 'customer.competing', 'content-pack',
         { referenceDemo: true, extends: ['parcel'] });
+    assert.deepEqual(evaluate('all', 'frameworkGroups'), ['parcel']);
+    assert.deepEqual(evaluate('none', 'referencePacks'), []);
+    assert.throws(() => evaluate('all', 'referencePacks'), /one project reference pack for parcel/);
     assert.throws(() => owner.readPropertyContribution(file, {}, context()), /one project reference pack for parcel/);
 });

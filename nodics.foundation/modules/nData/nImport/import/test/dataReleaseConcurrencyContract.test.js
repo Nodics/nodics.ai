@@ -387,3 +387,50 @@ test('generic custom installers can complete with acknowledged receipts and no i
     assert.equal(f.record().runId, undefined);
     assert.equal(result.data.importRun, undefined);
 });
+
+test('Sample preparation uses its own fenced claim and never a serialized run or another tenant', async () => {
+    const f = fixture(), owner = f.executor();
+    f.plan.dataType = f.release.dataType = 'sample';
+    const processor = { ...require('../src/service/process/model/defaultModelImportProcessService'),
+        LOG: { debug() {} }, resolveRawSchema: () => ({ dataRelease: { samplePreparation: 'SampleOwner' } }) };
+    SERVICE.DefaultDataReleaseService = owner;
+    SERVICE.SampleOwner = { prepareSampleRow: (row, at) => ({ ...row, at }) };
+    let original;
+    owner.invokeImport = async request => {
+        request.importRun = { dataType: 'sample', startedAt: 'untrusted' };
+        owner.bindOperationMetadataRun(request);
+        const at = f.record().sampleStartedAt;
+        assert.equal(at, f.record().lastAttemptAt);
+        assert.ok(Number.isFinite(Date.parse(at)));
+        original = { importRun: request.importRun, tenant: f.plan.tenant, dataModel: [{ code: 'one' }, { code: 'two' }],
+            header: { options: { schemaName: 'stock', moduleName: 'warehouse' } } };
+        assert.equal(owner.admittedSampleStart({ ...original, importRun: { ...original.importRun } }), undefined);
+        assert.equal(owner.admittedSampleStart({ ...original, tenant: 'foreign' }), undefined);
+        processor.loadRawSchema(original, {}, { error: (req, res, error) => { throw error; }, nextSuccess() {} });
+        assert.deepEqual(original.dataModel, [{ code: 'one', at }, { code: 'two', at }]);
+        return true;
+    };
+    await owner.executePreparedPlan({}, f.plan);
+    assert.equal(owner.admittedSampleStart(original), undefined);
+    assert.equal(f.record().sampleStartedAt, original.dataModel[0].at);
+});
+
+test('a failed Sample claim keeps its first clock through retry and a later version starts a new clock', async () => {
+    const f = fixture(), owner = f.executor();
+    f.plan.dataType = f.release.dataType = 'sample';
+    const first = { ...f.plan, executionId: 'first' };
+    const retry = { ...f.plan, executionId: 'retry' };
+    await owner.recordInstallation(first, f.release, undefined, 'RUNNING');
+    const original = '2026-10-02T12:00:00.000Z';
+    f.record().sampleStartedAt = original;
+    await owner.recordInstallation(first, f.release, undefined, 'FAILED');
+    const claim = {};
+    await owner.recordInstallation(retry, f.release, undefined, 'RUNNING', claim);
+    assert.equal(claim.sampleStartedAt, original);
+    await owner.recordInstallation(retry, f.release, undefined, 'CURRENT');
+    assert.equal(f.record().sampleStartedAt, original);
+    const successor = { ...f.release, version: '2.0.0', checksum: '2'.repeat(64) };
+    await owner.recordInstallation({ ...f.plan, executionId: 'successor' }, successor, undefined, 'RUNNING', claim);
+    assert.notEqual(claim.sampleStartedAt, original);
+    assert.equal(claim.sampleStartedAt, f.record().lastAttemptAt);
+});

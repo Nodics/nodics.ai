@@ -177,16 +177,16 @@ test.beforeEach(() => {
       one: async (schema, req, code) =>
         structuredClone(records.get(schema + ":" + code)),
       page: async (schema, _request, { code }) => {
+        if (schema === "wasteCollectionPoint" && code?.$in) {
+          const items = ["centre-a", "centre-b"].filter(key => code.$in.includes(key))
+            .map(key => ({ code: key, operatorEnterpriseRef: { code: "default" } }));
+          return { items, total: items.length };
+        }
         const row = records.get(schema + ":" + code);
         return { items: row ? [structuredClone(row)] : [], total: row ? 1 : 0 };
       },
       list: async (schema, _request, query = {}) =>
-        schema === "wasteCollectionPoint"
-          ? ["a", "b"].map((code) => ({
-              code: "centre-" + code,
-              operatorEnterpriseRef: { code: "default" },
-            }))
-          : [...records.entries()]
+        [...records.entries()]
               .filter(([key]) => key.startsWith(schema + ":"))
               .map(([, value]) => structuredClone(value))
               .filter(value => !["wasteAsset", "wasteVerification"].includes(schema) ||
@@ -798,6 +798,26 @@ test("Profile refusal, ambiguous grants or a foreign partition never establish s
     { data: value, result: value }, { ...value, code: "ERR_SCOPE_DENIED" }, { ...value, tenant: "other" }]) {
     SERVICE.DefaultModuleService.invokeModule = async () => response;
     await assert.rejects(access.context(request()), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  }
+  assert.equal(writes.length, 0);
+});
+
+test("an operator needs a current direct grant and complete point evidence before record access", async () => {
+  const permission = "waste.review.queue.read";
+  const first = submission("a"), second = submission("b", "centre-b");
+  const visible = () => access.visible(request("operator"), permission, [first, second]);
+  scopeResponses.operator = [];
+  assert.deepEqual(await visible(), []);
+  scopeResponses.operator = [scope("operator")];
+  assert.deepEqual(await visible(), [first]);
+  scopeResponses.operator.push(scope("operator", "BUSINESS_UNIT", "centre-a", "DENY"));
+  assert.deepEqual(await visible(), []);
+  scopeResponses.operator = [scope("operator")];
+  const row = { code: "centre-a", operatorEnterpriseRef: { code: "default" } };
+  for (const page of [{ total: 2, items: [row] }, { total: 1, items: [{ ...row, tenant: "other" }] },
+    { total: 1, items: [{ ...row, code: "unrequested" }] }, { total: 2, items: [row, row] }]) {
+    SERVICE.DefaultWastePersistenceService.page = async () => page;
+    await assert.rejects(visible(), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
   }
   assert.equal(writes.length, 0);
 });

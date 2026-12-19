@@ -230,6 +230,14 @@ const expectedRoutes = [
     permission: "media.set.manage",
   },
   {
+    key: "/references/:referenceCode/review",
+    method: "GET",
+    controller: "DefaultMediaStorageController",
+    operation: "inspectMediaReference",
+    secured: true,
+    permission: "media.reference.lifecycle.manage",
+  },
+  {
     key: "/references/:referenceCode/approve",
     method: "POST",
     controller: "DefaultMediaStorageController",

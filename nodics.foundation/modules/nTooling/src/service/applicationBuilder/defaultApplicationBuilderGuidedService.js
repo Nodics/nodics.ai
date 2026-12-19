@@ -350,7 +350,7 @@ module.exports = {
     }
     const preset = this.getPresets(catalogue)[request.preset];
     const frontends = Array.from(new Set(request.frontends)).sort();
-    const packs = Array.from(
+    const packs = request.sampleData === false ? [] : Array.from(
       new Set(
         preset.packs.concat(
           frontends.flatMap(
@@ -412,7 +412,7 @@ module.exports = {
         packs: data.packs,
         customerOwnedRoots: data.packs.map((pack) => "modules/" + pack + "/data"),
         sampleData: request.sampleData,
-        packDomains: preset.packDomains || {},
+        packDomains: request.sampleData === false ? {} : preset.packDomains || {},
       },
       qualification: {
         profile: "LOCAL_END_TO_END",

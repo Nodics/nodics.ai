@@ -65,20 +65,22 @@ module.exports = {
         return provider;
     },
     /** Reads exact identity candidates through the generated publication owner; errors and ambiguity never mean absence. */
-    candidates: async function (request, item) {
+    candidates: async function (request, item, provider) {
+        const byCode = provider?.isSetupSelection?.(item) === true;
         const response = await SERVICE.DefaultPublicationRequestService.get({ tenant: request.tenant, authData: request.authData,
-            query: { domain: item.domain, rootType: item.rootType, rootCode: item.rootCode, sourceVersion: item.sourceVersion },
+            query: { domain: item.domain, rootType: item.rootType, rootCode: item.rootCode, ...(byCode ? { code: item.code } : { sourceVersion: item.sourceVersion }) },
             options: { skipItemCache: true }, searchOptions: { pageSize: 17, limit: 17, pageNumber: 1 } });
         if (!UTILS.isCompleteGeneratedFind(response, 16) ||
             response.result.some(row => row.domain !== item.domain || row.rootType !== item.rootType ||
-                row.rootCode !== item.rootCode || row.sourceVersion !== item.sourceVersion ||
+                row.rootCode !== item.rootCode || (byCode ? row.code !== item.code : row.sourceVersion !== item.sourceVersion) ||
                 row.tenantCode !== undefined && row.tenantCode !== request.tenant ||
                 row.enterpriseCode !== undefined && row.enterpriseCode !== request.enterpriseCode)) this.fail();
         return response.result;
     },
     /** Verifies the existing approved receipt and current target against exact owner-qualified source. */
     inspect: async function (request, item, provider) {
-        const rows = await this.candidates(request, item);
+        const rows = await this.candidates(request, item, provider);
+        if (provider.isSetupSelection?.(item) && rows.length > 1) this.fail();
         const online = rows.filter(row => row.state === 'ONLINE');
         if (online.length > 1) this.fail();
         const publication = online[0] || rows.find(row => row.code === item.code) ||
@@ -86,6 +88,7 @@ module.exports = {
         if (rows.length && !publication) this.fail();
         if (!publication) return { code: item.code, domain: item.domain, rootCode: item.rootCode, status: 'NOT_REQUESTED' };
         const version = await provider.validateSetup(publication, request, item);
+        if (provider.isSetupSelection?.(item) && (!version || publication.sourceVersion !== version)) this.fail();
         let current = false;
         if (publication.state === 'ONLINE') {
             const target = await provider.getOnlineVersion(publication, request);
@@ -139,7 +142,11 @@ module.exports = {
                 : await SERVICE.DefaultPublicationLifecycleService.get({ ...request, publicationCode: before[index].code });
             if (!publication || publication.code !== (before[index].status === 'NOT_REQUESTED' ? input.items[index].code : before[index].code) ||
                 publication.domain !== input.items[index].domain || publication.rootCode !== input.items[index].rootCode ||
-                publication.rootType !== input.items[index].rootType || publication.sourceVersion !== input.items[index].sourceVersion) this.fail();
+                publication.rootType !== input.items[index].rootType) this.fail();
+            const provider = providers[index], item = input.items[index];
+            const expected = provider.isSetupSelection?.(item) === true
+                ? await provider.validateSetup(publication, request, item) : item.sourceVersion;
+            if (!expected || publication.sourceVersion !== expected) this.fail();
             const lifecycle = SERVICE.DefaultPublicationLifecycleService;
             if (publication.state === 'STAGED') publication = await lifecycle.validate({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });
             if (publication.state === 'VALIDATED') await lifecycle.requestApproval({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });

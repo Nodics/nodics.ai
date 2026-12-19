@@ -558,3 +558,22 @@ test('narrower tenant intake bounds refuse new offers and preserve the original 
     assert.equal((await participation.decide({ ...issuer, payload: { action: 'WITHDRAW', redeemerEnterpriseCode: 'first',
         expectedRevision: revision(), commandReference: 'withdraw-first' } })).status, 'WITHDRAWN');
 });
+
+test('Sample import fixes one expiry for approval, publication and every purchase', t => {
+    fixture(t);
+    assert.equal(schemas.promotion.dataRelease.samplePreparation, 'DefaultCouponOfferService');
+    const row = { code: 'offer', couponOffer: { expiry: { mode: 'FROM_IMPORT', days: 60 } } };
+    const start = '2026-12-19T20:00:00.000Z';
+    const saved = offer.prepareSampleRow(row, start);
+    assert.equal(saved.validFrom, start);
+    assert.equal(saved.validTo, '2027-02-17T20:00:00.000Z');
+    assert.deepEqual(saved.couponOffer.expiry, { mode: 'FIXED', at: saved.validTo });
+    assert.deepEqual(offer.prepareSampleRow(row, start), saved);
+    assert.equal(offer.prepareSampleRow(saved, '2027-01-15T00:00:00.000Z'), saved);
+    assert.equal(row.couponOffer.expiry.mode, 'FROM_IMPORT');
+    assert.throws(() => offer.expiry(row.couponOffer.expiry));
+    for (const value of [undefined, 'bad']) assert.throws(() => offer.prepareSampleRow(row, value));
+    for (const days of [0, -1, 2.5, '60', Number.MAX_SAFE_INTEGER])
+        assert.throws(() => offer.prepareSampleRow({ couponOffer: { expiry: { mode: 'FROM_IMPORT', days } } }, start));
+    assert.throws(() => offer.prepareSampleRow({ ...row, validTo: saved.validTo }, start));
+});

@@ -3,7 +3,9 @@
 Activation decisions and claims use acknowledged exact-revision updates with
 their lifecycle evidence in the same record. The policy requires the persisted
 ACTIVATING actor and revision before owner execution. Never retry an uncertain
-claim or completion automatically. See the
+claim or completion automatically. Approved router activation and rollback
+require a confirmed result for exactly one selected configuration. A saved
+snapshot alone cannot establish that its routes were registered. See the
 [activation lifecycle and migration guide](../examples/revision-safe-activation.md).
 The active governance owner enables [durable property activation](../examples/durable-property-activation.md)
 by default, with atomic override/audit storage and startup/event refresh. Request-state CAS

@@ -288,3 +288,19 @@ test('a later layer may narrow issuance bounds without bypassing immutable admis
     await assert.rejects(setup.installContribution(f.request)); assert.equal(f.state.writes, 0);
     f.intent.quantity = 2; await setup.installContribution(f.request); assert.equal(f.rows.coupon.length, 2);
 });
+
+test('expiry blocks fresh stock against an existing budget but preserves the original batch', async t => {
+    const f = fixture.create(t);
+    const end = Date.now() + 60000;
+    f.policy.validTo = new Date(end).toISOString();
+    f.campaign.policyFingerprint = publication.fingerprint(f.policy);
+    await setup.installContribution(f.request);
+    const writes = f.state.writes;
+    t.mock.method(Date, 'now', () => end);
+    const replay = await secure.issue(f.request, f.intent, f.campaign);
+    assert.equal(replay.replayed, true);
+    const next = { ...f.intent, commandReference: 'nextCommand', batchCode: 'anotherBatch' };
+    await assert.rejects(secure.prepare(f.request, next, f.campaign));
+    await assert.rejects(secure.issue(f.request, next, f.campaign));
+    assert.equal(f.state.writes, writes);
+});

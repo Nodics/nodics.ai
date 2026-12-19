@@ -13,6 +13,31 @@
   "license": "SEE LICENSE IN LICENSE",
   "nodics": {
     "kind": "group",
+    "applicationBuilder": {
+      "presets": {
+        "apparel": {
+          "label": "Apparel commerce storefront",
+          "domains": [
+            "APPAREL"
+          ],
+          "excluded": [],
+          "routes": [
+            "/",
+            "/apparel"
+          ],
+          "renderers": [
+            "agora.apparel.product-card"
+          ],
+          "journeys": [
+            "apparel.size-colour-checkout"
+          ],
+          "explanation": "Apparel storefront with size, colour, style, brand, and fit-oriented product behavior.",
+          "rendererByDomain": {
+            "apparel": "agora.apparel.product-card"
+          }
+        }
+      }
+    },
     "displayName": "Agora",
     "orderReviewSelectorPredecessor": "apparel",
     "runtimeModule": true,

@@ -1141,4 +1141,4 @@ Inherit the photo preparation limit from Media's customer upload default through
 
 Read purchase history under the Profile customer code. Order supplies the retained Store, merchant and buyer. Digital supplies the same buyer and merchant for each joined entitlement. Keep purchase history across merchants. Recheck the original actor and Store across detail reads.
 
-Queue access permits inspection. Notification retry requires the same approver scope as resolution, explicit confirmation and Waste's recorded retry decision. Compare the original review, recipient and public feedback before attaching Communication's acknowledgement. Keep uncertain delivery on its dedicated resolution path.
+Queue access permits inspection. Notification retry requires the same approver scope as resolution, explicit confirmation and Waste's recorded retry decision. Compare the original review, recipient and public feedback before attaching Communication's acknowledgement. Resolve uncertain delivery only for the recorded final decision. Recheck the same source and recipient after Communication responds, even when the revision is unchanged.

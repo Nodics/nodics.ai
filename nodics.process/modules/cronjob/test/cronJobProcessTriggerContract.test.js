@@ -19,6 +19,14 @@
 
 const assert = require('assert');
 
+// The old indexer has no current Process owner. Keep it out of implicit Core plans.
+const indexer = require('../data/manifest.json').sections['core-v001'];
+assert.strictEqual(indexer.selectionPolicy, 'EXPLICIT');
+for (const job of Object.values(require('../data/core-v001/records/jobs/defaultIndexerJobsData'))) {
+    assert.strictEqual(job.active, false);
+    assert.notStrictEqual(job.runOnInit, true);
+}
+
 const executionRequests = [];
 const pipelineTransitions = [];
 

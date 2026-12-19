@@ -938,6 +938,29 @@ module.exports = {
       targetRuntimeRole: context.readRuntimeProperty(step.targetServer, ["runtimeRole", "code"]),
     };
   },
+  /** Reads only a named owner step for the selected recipe. Local overrides and denials take precedence. */
+  preparationRelease: function (releases, code, lookup = {}) {
+    if (typeof code !== "string" || !/^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code))
+      return undefined;
+    const owner = code.split(":")[0];
+    const entries = Object.hasOwn(releases, owner) ? releases[owner] : undefined;
+    if (entries !== undefined) {
+      if (!entries || Array.isArray(entries) || !Object.keys(entries).length) return undefined;
+      if (Object.hasOwn(entries, code)) return entries[code];
+    }
+    if (lookup.cache?.has(code)) return lookup.cache.get(code);
+    if (typeof SERVICE === "undefined" || typeof NODICS === "undefined" ||
+        !NODICS.getRawModule?.(owner)) return undefined;
+    lookup.placements ||= SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.() || [];
+    if (!lookup.placements.some(peer => peer.modules.includes(owner) && !peer.remoteModules.includes(owner)))
+      return undefined;
+    lookup.context ||= configurationInitializer.getPropertyBindingContext(__filename);
+    const value = lookup.context.readModuleProperty(owner,
+      ["backofficeApplicationInitialization", "preparationReleases", owner, code], { optionalProperty: true });
+    lookup.cache ||= new Map();
+    lookup.cache.set(code, value);
+    return value;
+  },
   /**
    * Expands explicitly selected owner preparation blocks before release resolution.
    * Block codes are keyed configuration identities, never importable releases.
@@ -946,26 +969,24 @@ module.exports = {
    * @param {Object[]} steps Ordered leaf descriptors and owner block selections.
    * @param {Object} releases Effective owner-qualified preparation releases.
    * @param {string[]} ancestry Selected block path used only for cycle detection.
+   * @param {Object} lookup Request-local lookup of referenced owner descriptors.
    * @returns {Object[]} Ordered leaves, without mutating caller or owner values.
    */
-  expandPreparationReleases: function (steps, releases, ancestry = []) {
+  expandPreparationReleases: function (steps, releases, ancestry = [], lookup = {}) {
     const invalid = () => new CLASSES.NodicsError("ERR_BOF_00081",
       "Application preparation block selection is invalid");
     if (!Array.isArray(steps) || ancestry.length > 256) throw invalid();
     const expanded = [];
     for (const step of steps) {
       const code = step && step.code;
-      const owner = typeof code === "string" ? code.split(":")[0] : "";
-      const entries = Object.hasOwn(releases, owner) ? releases[owner] : {};
-      const block = step && step.useOwnerRelease === true && entries && Object.hasOwn(entries, code)
-        ? entries[code] : undefined;
+      const block = step?.useOwnerRelease === true ? this.preparationRelease(releases, code, lookup) : undefined;
       if (Array.isArray(block)) {
         if (!/^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code) ||
             Object.keys(step).some(key => !["code", "useOwnerRelease", "enabled"].includes(key)) ||
             (step.enabled !== undefined && typeof step.enabled !== "boolean") ||
             ancestry.includes(code)) throw invalid();
         if (step.enabled === false) continue;
-        expanded.push(...this.expandPreparationReleases(block, releases, [...ancestry, code]));
+        expanded.push(...this.expandPreparationReleases(block, releases, [...ancestry, code], lookup));
       } else {
         expanded.push(ancestry.length ? this.resolvePreparationReleaseTarget(step) : step);
       }
@@ -1016,6 +1037,7 @@ module.exports = {
     const { preparationSelection, releaseSelections: configuredVariants, ...effective } = profile;
     const configuration = typeof CONFIG === "undefined" ? {} : CONFIG.get("backofficeApplicationInitialization") || {};
     const releases = configuration.preparationReleases || {};
+    const lookup = {};
     const templates = configuration.preparationTemplates || {};
     const invalid = () => new CLASSES.NodicsError("ERR_BOF_00081",
       "Application preparation release selection is unavailable");
@@ -1062,9 +1084,7 @@ module.exports = {
         descriptor = { ...templates[preparationTemplate], ...selection };
       }
       if (useOwnerRelease === true) {
-        const owner = typeof code === "string" ? code.split(":")[0] : "";
-        const entries = Object.hasOwn(releases, owner) ? releases[owner] : {};
-        const release = entries && Object.hasOwn(entries, code) && entries[code];
+        const release = this.preparationRelease(releases, code, lookup);
         if (!release || Object.getPrototypeOf(release) !== Object.prototype ||
             !/^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(code)) throw invalid();
         if (Object.hasOwn(release, "code")) {
@@ -1088,7 +1108,7 @@ module.exports = {
       return descriptor;
     };
     if (Array.isArray(effective.dataPackages)) {
-      effective.dataPackages = this.expandPreparationReleases(effective.dataPackages, releases)
+      effective.dataPackages = this.expandPreparationReleases(effective.dataPackages, releases, [], lookup)
         .map(step => resolve(step, true));
       if (effective.dataPackages.some(step => step === undefined)) return undefined;
     }
@@ -1102,7 +1122,7 @@ module.exports = {
             "Application preparation prerequisites must be a bounded step list");
         }
         if (Array.isArray(steps)) {
-          const selected = this.expandPreparationReleases(steps, releases).map(step => resolve(step, false));
+          const selected = this.expandPreparationReleases(steps, releases, [], lookup).map(step => resolve(step, false));
           if (selected.some(step => step === undefined)) return undefined;
           effective.preparation[section] = selected;
         }
@@ -3564,7 +3584,12 @@ module.exports = {
         );
       }
       try {
-        return JSON.parse(await response.text()).data;
+        const reply = JSON.parse(await response.text());
+        if (reply && !reply.error && reply.success !== false && reply.failed !== true &&
+            reply.acknowledged !== false && reply.result === undefined &&
+            (reply.errors === undefined || (Array.isArray(reply.errors) && !reply.errors.length)) &&
+            (reply.code === undefined || reply.code === "SUC_MED_00004")) return reply.data;
+        return fail("Application preparation Media acknowledgement is invalid");
       } catch (_) {
         return fail("Application preparation Media acknowledgement is invalid");
       }
@@ -4274,8 +4299,11 @@ module.exports = {
                     "domain",
                     "rootType",
                     "rootCode",
-                    "sourceVersion",
                   ].every((key) => actual[key] === item[key]) &&
+                  (actual.selectionVersion === undefined
+                    ? actual.sourceVersion === item.sourceVersion
+                    : SERVICE.DefaultPublicationSetupObservationService
+                        .matchesResolvedSelection(item, actual)) &&
                   actual.status === "CURRENT",
               ).length !== 1,
           )

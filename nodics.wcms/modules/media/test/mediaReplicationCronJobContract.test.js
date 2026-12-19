@@ -23,6 +23,19 @@ const manifest = require('../data/manifest.json');
 const jobData = require('../data/init-v001/records/jobs/mediaReplicationRetryJobData');
 const header = require('../data/init-v001/headers/jobs/mediaReplicationRetryJobHeader');
 
+for (const code of ['mediaReplicationRetryJob', 'mediaCleanupRetentionJob']) {
+    const section = manifest.sections[code];
+    assert.strictEqual(section.selectionPolicy, 'EXPLICIT');
+    assert.strictEqual(section.destinationRole, 'CRON');
+    assert.strictEqual(section.installer, 'CRON_JOB');
+    const [member] = Object.keys(section.files).filter(file => file.includes('/records/'));
+    const jobs = Object.values(require('../data/' + member));
+    assert.strictEqual(jobs.length, 1);
+    assert.strictEqual(jobs[0].code, code);
+    assert.strictEqual(jobs[0].active, false);
+    assert.strictEqual(jobs[0].runOnInit, false);
+}
+
 const job = jobData.record1;
 
 assert.strictEqual(job.code, 'mediaReplicationRetryJob');

@@ -21,6 +21,30 @@
   ],
   "nodics": {
     "kind": "group",
+    "applicationBuilder": {
+      "presets": {
+        "commerce": {
+          "label": "Commerce storefront",
+          "domains": [],
+          "excluded": [
+            "agora"
+          ],
+          "routes": [
+            "/",
+            "/products"
+          ],
+          "renderers": [
+            "commerce.product.card"
+          ],
+          "journeys": [
+            "commerce.discovery",
+            "commerce.checkout"
+          ],
+          "explanation": "Base Commerce storefront with shared product discovery and checkout foundations.",
+          "rendererByDomain": {}
+        }
+      }
+    },
     "authorityContextFamily": {
       "code": "commerce",
       "publications": ["STAGED", "OPERATIONAL"]

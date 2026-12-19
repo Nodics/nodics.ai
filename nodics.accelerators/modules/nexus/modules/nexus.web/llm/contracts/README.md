@@ -36,6 +36,11 @@ The reference Contact component inherits the localized Nexus privacy notice. A g
 
 ## Pending image uses
 
+For current data keep only exact component and featured article uses. The
+base has 12 component bindings and eight covers. The other 72 component
+bindings belong to the optional intake. Asset names are not component codes.
+The three historical Testimonial portraits supply no current binding or consent.
+
 In Axis select the WCMS Staged Sample nexusMediaIntake only after checking the exact nexusCorporateMediaReferences receipt. Its 72 proposed Media references are insert-only. The manifest does not select publication. An existing code or competing use requires an owner review. Keep earlier approvals, withdrawals, inactive records and publication receipts. Never reset a receipt to resolve a mismatch.
 
 A rights manager checks the intended Enterprise and target, actual version and checksum, original source, licence and owner. Replace an unsupported asset or decline the use. Review and activate each authorized reference separately through Media. Import alone cannot clear a use, publish an image or remove a hold.

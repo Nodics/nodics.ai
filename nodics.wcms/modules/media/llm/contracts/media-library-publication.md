@@ -424,3 +424,9 @@ Keep the signed employee, Enterprise, tenant, access permission, Staged role and
 ## Ownership across referenced Media transfer
 
 Both referenced export paths require fresh, acknowledged READY evidence in the selected partition before reading storage. Carry the tenant to storage. Preserve publication and manifest identity over asynchronous reads. Unversioned transfer treats only an explicit true as reusable, following the Media schema and upload service. On Online, require the original Enterprise, purpose, owner type, reference and reuse decision before reuse or refresh. A legacy CMS reference based on the checksum compares against its own preceding checksum. Protect held assets against changed bytes. Check the upload acknowledgement again before placement or replication. Reconcile mismatches through Media. Do not infer rights from a byte match. Disabled providers must never receive health probes.
+
+## Reviewing a restricted use in Axis
+
+Select an inactive image reference in Staged Media usage. The read-only `GET /references/:referenceCode/review` checks the same signed employee and `media.reference.lifecycle.manage` as the write. Confirm the rights holder, source and licence for the displayed target. Approval leaves the reference inactive. Review it again and activate separately. Neither action publishes the image or grants general reuse.
+
+The review binds the employee, scope, reference, target, image version, checksum and prior evidence. Changed evidence, a withdrawal, or uncertain acknowledgement requires inspection. Axis never retries a decision automatically. Retention, licence and publication checks still apply. A Sample can supply the file and intended use, never a reviewer decision.

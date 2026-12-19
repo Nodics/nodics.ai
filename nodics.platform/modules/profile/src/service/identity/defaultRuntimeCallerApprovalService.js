@@ -13,6 +13,7 @@ const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const contracts = {
     RUNTIME_ENTERPRISE_RESOLUTION: {
+        callerModule: "order",
         permission: "profile.enterprise.search",
         installer: "RUNTIME_ENTERPRISE_LOOKUP",
         payload: "runtimeEnterpriseLookup.json",
@@ -20,6 +21,7 @@ const contracts = {
         sameTenant: false,
     },
     RUNTIME_CUSTOMER_EVIDENCE: {
+        callerModule: "eWaste",
         permission: "profile.customer.reference.read",
         installer: "RUNTIME_CUSTOMER_EVIDENCE",
         payload: "runtimeCustomerEvidence.json",
@@ -51,7 +53,7 @@ module.exports = {
             NativeRuntimePrincipal.definition.length !== 1) this.deny();
         const scopeType = purpose === 'lookup' ? 'RUNTIME_ENTERPRISE_RESOLUTION' : 'RUNTIME_CUSTOMER_EVIDENCE';
         const selection = { enterprises: [input.enterpriseCode], principalCode: NativeRuntimePrincipal.definition[0],
-            callerModule: purpose === 'lookup' ? 'order' : 'eWaste' };
+            callerModule: this.contract(scopeType).callerModule };
         const [{ model, retained }] = await this.resolveSelection(scopeType, selection);
         const governance = SERVICE.DefaultPrincipalScopeGovernanceService;
         const enabled = retained?.effect === 'ALLOW' && retained.active === true && governance.isEffective(retained);
@@ -234,7 +236,8 @@ module.exports = {
 
     /** Resolve the exact same deployment and placement for owner commands and retained releases. */
     resolveSelection: async function (scopeType, selection) {
-        const { permission, codePrefix } = this.contract(scopeType);
+        const { permission, codePrefix, callerModule } = this.contract(scopeType);
+        if (selection.callerModule !== callerModule) this.deny();
         const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
         const caller = topology.functionalModuleReceiver(selection.callerModule, "OPERATIONAL");
         const placements = caller && topology.runtimePlacements().filter(runtime => runtime.projectCode === caller.projectCode &&

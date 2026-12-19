@@ -262,7 +262,10 @@ test('confirmed Promotion approval is authoritative and revocation during a refr
 
 test('failed or overbroad transport envelopes never report successful coverage', async t => {
     const f = composed(t);
-    for (const response of [{ code: 'ERR_DOWNSTREAM', data: {} }, { data: { contractVersion: 1, status: 'COMPLETE',
+    const current = { contractVersion: 1, status: 'COMPLETE', channelCode: 'channel',
+        dataUpdatedThrough: '2026-01-01T00:00:00.000Z', timezone: 'UTC' };
+    for (const response of [{ failed: true, data: current }, { data: current, result: current },
+        { code: 'ERR_DOWNSTREAM', data: {} }, { data: { contractVersion: 1, status: 'COMPLETE',
         channelCode: 'channel', dataUpdatedThrough: '2026-01-01T00:00:00.000Z', timezone: 'UTC', events: [] } }]) {
         SERVICE.DefaultModuleService.invokeModule = async () => response; await assert.rejects(f.run());
     }

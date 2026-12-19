@@ -76,7 +76,13 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     assert.equal(inventoryLibrary.releaseComposition.checksum, inventory.currentLibraryChecksum);
     assert.deepEqual(ids(inventoryLibrary), ids(next));
     assert.deepEqual(ids(live), ids(next));
-    assert.equal(live.releaseComposition.checksum, '3915526b2608c4a7e9516654676f0a0b396a1cd510c27b6e44cbb759fb440b2d');
+    const previousRoot = path.join(workspace, 'prior-images');
+    prepareReview(previousRoot, true, { currentSources: true, beforeImageReview: true });
+    const prior = contract.validateDataRelease(path.join(previousRoot, 'nodics.docs'));
+    assert.equal(prior.releaseComposition.checksum, '3915526b2608c4a7e9516654676f0a0b396a1cd510c27b6e44cbb759fb440b2d');
+    assert.deepEqual(ids(live), ids(prior));
+    assert.deepEqual(live.documents.map(hashBody), prior.documents.map(hashBody));
+    assert.equal(live.releaseComposition.checksum, 'fd25c5674476967c090252e3033f74bd1676efd4db37c2d8da3e7c11d5ce307f');
     for (const doc of inventoryLibrary.documents) {
         const current = live.documents.find(item => item.id === doc.id);
         if (doc.id === inventory.documentId) {
@@ -148,7 +154,20 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     const selected = contract.validateDataRelease(path.join(currentRoot, 'nodics.docs'));
     assert.equal(selected.releaseComposition.checksum, live.releaseComposition.checksum);
     reviewArticles(currentRoot, selected);
-    t.diagnostic('Shipping source only: ' + next.releaseComposition.checksum + ', ' + projection.sections.length + ' Release 0 sections');
+    t.diagnostic('Shipping source only: ' + live.releaseComposition.checksum + ', ' + projection.sections.length + ' Release 0 sections');
+});
+
+test('both central documentation selections ship exactly the images declared by Media', () => {
+    const assets = require('../data/docs-v001/assets/documentation/assetManifest');
+    const records = Object.values(require('../data/docs-v001/records/documentation/nodicsDocumentationMediaData'));
+    const paths = records.map(({ code, asset }) => ({ mediaCode: code, ...asset }));
+    assert.deepEqual(assets, paths);
+    const images = Object.fromEntries(assets.map(asset => ['docs-v001/' + asset.sourceFile, asset.checksum]));
+    const { documentation, foundation } = require('../data/manifest.json').sections;
+    for (const section of [documentation, foundation]) {
+        const shipped = Object.entries(section.generatedHashes).filter(([file]) => file.includes('/files/images/'));
+        assert.deepEqual(Object.fromEntries(shipped), images);
+    }
 });
 
 test('each documented frozen member reconstructs only its original release bytes', () => {

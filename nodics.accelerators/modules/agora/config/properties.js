@@ -16,4 +16,14 @@
  * @owner agora
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
  */
-module.exports = {};
+module.exports = {
+  activeModules: {
+    compositions: {
+      agora: {
+        environmentVariable: "NODICS_AGORA_DOMAINS",
+        domains: [{ code: "apparel", frameworkGroup: "agora" }],
+        emptySelections: ["none", "commerce"],
+      },
+    },
+  },
+};

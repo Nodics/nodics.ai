@@ -427,6 +427,16 @@ validation for path, identity and ambiguity.
   and optional `field`. Its declared `environmentVariable` chooses domains;
   `emptySelections` declares aliases, with only `none` supplied by default.
   No application identity or environment-variable name is inferred by nConfig.
+- Bootstrap composition discovery uses the loader's dotted numeric index order
+  within the selected deployment. Framework defaults precede customer module,
+  environment, server and node contributions. A later explicit false survives.
+  Author conventional domain entries with `code` and `frameworkGroup` to
+  activate capabilities without Sample data or a Builder preset.
+- `composition` with `field: "referencePacks"` asks for optional reference
+  content on this receiver. The selected groups must each have one matching
+  installed project reference pack. Empty selection returns no packs. Missing
+  or ambiguous content fails this explicit request. Group selection alone
+  never requests a pack. Neither selection grants authority to import.
 - `domainPacks`: a composition's `domains` can declare its explicit
   Framework `groups` as a bounded list. nConfig finds the one installed
   project reference content pack that directly extends that group. The pack may

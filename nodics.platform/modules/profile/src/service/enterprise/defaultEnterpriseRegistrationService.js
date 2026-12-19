@@ -33,7 +33,7 @@ const administratorProvisioningWrites = new WeakMap();
  * Exported helpers dispatch through the effective receiver so later module overrides
  * participate in composed calls; never replace admission markers with JSON flags.
  */
-const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 const { confirmedModuleResponsePayload } = require('../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 
@@ -1192,6 +1192,7 @@ module.exports = {
     const response =
       await SERVICE.DefaultEnterpriseAccessAssignmentService.update(command);
     this.assertWrite(response);
+    if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail("CONFLICT");
     const saved = await this.read(
       "DefaultEnterpriseAccessAssignmentService",
       context.tenant,

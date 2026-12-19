@@ -199,6 +199,12 @@ module.exports = {
       return null;
     }
   },
+  /** Identifies the reviewed source and recipient shared by dispatch and recovery. */
+  outcomeSource: function (row) {
+    return { code: row?.code, tenant: row?.tenant, status: row?.submissionStatus,
+      customer: row?.submitterRef, source: row?.sourceContext, origin: row?.metadata?.origin,
+      key: row?.metadata?.reviewKey, reason: row?.metadata?.publicReason };
+  },
   /** Sends the recorded outcome, isolating optional delivery failure from review and settlement. */
   notify: async function (request, submission) {
     const experience = SERVICE.DefaultEWasteExperienceService;
@@ -208,14 +214,11 @@ module.exports = {
       (existing?.intentCode && request.retryDelivery !== true)
     )
       return submission;
-    const decision = row => ({ code: row?.code, tenant: row?.tenant, status: row?.submissionStatus,
-      customer: row?.submitterRef, source: row?.sourceContext, origin: row?.metadata?.origin,
-      key: row?.metadata?.reviewKey, reason: row?.metadata?.publicReason });
-    const original = structuredClone(decision(submission));
+    const original = structuredClone(this.outcomeSource(submission));
     const authority = () => ({ auth: request.authData, token: request.authorization, tenant: request.tenant, code: request.code });
     const admitted = structuredClone(authority());
     const check = () => {
-      if (!isDeepStrictEqual(authority(), admitted) || !isDeepStrictEqual(original, decision(submission)))
+      if (!isDeepStrictEqual(authority(), admitted) || !isDeepStrictEqual(original, this.outcomeSource(submission)))
         throw new Error("Notification source changed");
     };
     const config = await this.settingsFor(request);
@@ -304,7 +307,7 @@ module.exports = {
       .store()
       .one("wasteSubmission", request, submission.code);
     check();
-    if (!isDeepStrictEqual(original, decision(current))) throw new Error("Notification source changed");
+    if (!isDeepStrictEqual(original, this.outcomeSource(current))) throw new Error("Notification source changed");
     if (request.retryDelivery === true && request.authData?.principalType === "human") {
       await SERVICE.DefaultWasteOperationalAccessService.assertRecord(request, "waste.review.approve", current);
       check();
@@ -340,6 +343,9 @@ module.exports = {
       .store()
       .one("wasteSubmission", request, request.code);
     await access.assertRecord(request, "waste.review.approve", submission);
+    if (submission.code !== request.code || !["APPROVED", "REJECTED"].includes(submission.submissionStatus))
+      throw new Error("Recorded decision is required for notification reconciliation");
+    const original = structuredClone(this.outcomeSource(submission));
     const pointer = submission.metadata?.outcomeDelivery,
       payload = request.payload || {};
     if (!pointer?.intentCode || pointer.status !== "UNCERTAIN")
@@ -374,7 +380,7 @@ module.exports = {
       .one("wasteSubmission", request, submission.code);
     await access.assertRecord(request, "waste.review.approve", current);
     const latest = current.metadata?.outcomeDelivery;
-    if (latest?.intentCode !== pointer.intentCode)
+    if (latest?.intentCode !== pointer.intentCode || !isDeepStrictEqual(original, this.outcomeSource(current)))
       throw new Error("Notification reference changed; reload before reconciliation");
     if (Number.isSafeInteger(latest.revision) && latest.revision >= delivery.revision) {
       if (latest.revision === delivery.revision && latest.status !== delivery.status)

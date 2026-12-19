@@ -53,6 +53,11 @@ permission. See [retrieval restrictions](secure-ingestion-and-retrieval-contract
   publication. Keep source checks bounded and separate from listing definitions.
   Incomplete or failed checks remain distinguishable from a successful empty
   result. Do not share checked results across authenticated workspaces.
+- Read a confirmed generated page and verify the inserted base in its exact
+  partition. A match without a confirmed change cannot start a build or mark
+  it complete, even when an attempted write is visible on readback. Compare
+  the exact reviewed fields again before dispatch and guarded publication.
+  A concurrent serving toggle may advance the base without changing approval.
 - Approval claims one revision before building through the existing Knowledge
   ingestion and guarded publication services. The approved model and field
   changes become effective before retrieval. A replacement generation uses

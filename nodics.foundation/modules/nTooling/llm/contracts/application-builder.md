@@ -19,6 +19,10 @@ journey.
   Commerce/Foundation through package metadata.
 - The explicit customer root `package.json` declares
   `nodics.applicationBuilder.presets`, `compositions`, and `frontends`.
+  A selected preset can inherit reusable defaults from its matching Framework
+  group’s `nodics.applicationBuilder.presets` entry. Commerce and Agora own
+  their standard presets. Customer values take precedence. Keep composition,
+  renderer and frontend selections explicit. Custom presets remain supported.
   These are application choices, not executable frontend discovery or proof that
   an external renderer has been deployed. Catalogue entries identify their
   evidence as `DECLARED_CUSTOMER_COMPOSITION`.
@@ -236,8 +240,11 @@ in their customer-owned data modules; nTooling owns only Builder contracts and t
 artifact. Earlier plans that target the removed application-labelled filename
 must be regenerated and approved; never silently reinterpret an old approved
 operation list. Wiring notes are emitted for each selected supporting frontend.
-Domain sample product behavior remains in the existing generator, using selected
-renderer mappings. `sampleData: false` emits empty product/price/inventory samples.
+Domain activation comes from the selected capability. A composition can
+supply `dataPacks` for an explicitly requested Sample. `sampleData: false`
+omits packs and keeps the selected capabilities. Generated preview data starts
+empty in either case. Use the selected owner releases in Axis for products,
+prices and stock. The generator supplies no fictional commercial records.
 
 Customer declarations describe intended wiring. `FULL_GENERATED_APPLICATION`
 means the generated standalone starter passed its own tests and HTTP probes.

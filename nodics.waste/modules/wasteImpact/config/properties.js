@@ -25,7 +25,8 @@ module.exports = {
         accessDefinitions: {
           "$config": "replace",
           "value": [
-            "permissionCatalogue"
+            "permissionCatalogue",
+            "carbonEvidencePermission"
           ]
         },
       },

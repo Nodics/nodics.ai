@@ -27,11 +27,40 @@ const ownerDefaults = require('../../config/properties').promotion;
  * and nPublish authority. Never implement a second journal or activate through restore.
  */
 module.exports = {
+    /** Pin every policy value including the interval. Only the original import instant varies across installations. */
+    samplePolicySelection: function (policy) {
+        const start = new Date(policy.validFrom).getTime(), end = new Date(policy.validTo).getTime();
+        const days = (end - start) / 86400000;
+        if (!policy.validFrom || !policy.validTo || !Number.isSafeInteger(days) || days < 1 ||
+            policy.couponOffer?.expiry?.mode !== 'FIXED' || policy.couponOffer.expiry.at !== new Date(end).toISOString())
+            throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
+        const { validFrom, validTo, ...selected } = policy;
+        return 'sample.' + this.fingerprint({ ...selected, couponOffer: { ...policy.couponOffer, expiry: { mode: 'FROM_IMPORT', days } } });
+    },
+    /** Only this provider can recognize its Sample selector. It never becomes a publication or financial version. */
+    isSetupSelection: function (item) {
+        return item.domain === 'promotion' && typeof item.sourceVersion === 'string' && /^sample\.[a-f0-9]{64}$/.test(item.sourceVersion);
+    },
+    /** Verify one scoped root and its authored version against a captured or retained policy. */
+    assertSetupSelection: function (release, item, request) {
+        const records = release.payload.records, refs = item.input?.references;
+        const policy = records?.[0]?.policy;
+        if (release.code !== this.fingerprint(release.payload) || release.fingerprint !== release.code ||
+            release.payload.rootType !== item.rootType || release.payload.rootCode !== item.rootCode ||
+            policy?.tenant !== request.tenant || policy?.enterpriseCode !== request.enterpriseCode ||
+            item.rootType !== 'promotion' || item.input.rootType !== item.rootType || item.input.rootCode !== item.rootCode ||
+            release.payload.tenant !== request.tenant || release.payload.enterpriseCode !== request.enterpriseCode ||
+            records?.length !== 1 || records[0].schema !== item.rootType || policy?.code !== item.rootCode ||
+            !Array.isArray(refs) || refs.length !== 1 || refs[0].schema !== item.rootType || refs[0].code !== item.rootCode ||
+            refs[0].versionId !== policy.versionId || this.samplePolicySelection(policy) !== item.sourceVersion)
+            throw new CLASSES.NodicsError('ERR_PUB_SETUP_INVALID');
+        return release.code;
+    },
     /** Captures an exact application setup intent through this domain's existing publication owner. */
     prepareSetup: function (request, item) {
         if (item.domain !== 'promotion' || item.input.rootType !== item.rootType || item.input.rootCode !== item.rootCode)
             throw new CLASSES.NodicsError('ERR_PUB_SETUP_INVALID');
-        return this.createGoverned(request, item.input);
+        return this.createGoverned(request, item.input, item);
     },
     /** Qualifies this domain's applied policy receipt without borrowing Product commit flags. */
     isSetupReceiptCommitted: function (publication, request, receipt) {
@@ -41,6 +70,7 @@ module.exports = {
     /** Verifies intended immutable policy membership and trusted scope without changing source or target. */
     validateSetup: async function (publication, request, item) {
         const release = await this.getVersion(publication, request), refs = item.input.references;
+        if (this.isSetupSelection(item)) return this.assertSetupSelection(release, item, request);
         if (!Array.isArray(refs) || !refs.length || release.payload.tenant !== request.tenant ||
             release.payload.enterpriseCode !== request.enterpriseCode || release.code !== item.sourceVersion ||
             refs.length !== release.payload.records.length || new Set(refs.map(ref => ref.schema + ':' + ref.code)).size !== refs.length ||
@@ -49,11 +79,13 @@ module.exports = {
         return release.code;
     },
     /** Creates the nPublish request from retained capture with fixed domain and trusted scope. */
-    createGoverned: async function (request, input) {
+    createGoverned: async function (request, input, selection) {
         request = { ...request, authData: structuredClone(request.authData || {}) };
         input = structuredClone(input);
         const scope = this.scope(request);
+        const item = selection && structuredClone(selection);
         const release = await this.capture(request, input);
+        if (item && this.isSetupSelection(item)) this.assertSetupSelection(release, item, request);
         return SERVICE.DefaultPublicationLifecycleService.create({ ...request, publication: {
             code: input.publicationCode, domain: 'promotion', rootType: input.rootType, rootCode: input.rootCode,
             sourceVersion: release.code, tenantCode: scope.tenant, enterpriseCode: scope.enterpriseCode
@@ -492,6 +524,7 @@ targetReceiptContract: 'v1',
             receipt.expectedRevision + 1 !== pointer.revision || receipt.fingerprint !== release.fingerprint ||
             release.rootType !== publication.rootType || release.rootCode !== publication.rootCode)
             throw new CLASSES.NodicsError('ERR_PUB_SETUP_OBSERVATION');
+        if (this.isSetupSelection(publication)) this.assertSetupSelection(release, publication, request);
         return { version: pointer.version, revision: pointer.revision, receipt };
     },
     /** Finalizes only a receipt proven by the durable pointer CAS, including a lost-update response. */

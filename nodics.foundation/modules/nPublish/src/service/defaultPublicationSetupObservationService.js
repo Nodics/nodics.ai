@@ -51,6 +51,12 @@ module.exports = {
      * @returns {string} SHA-256 hexadecimal digest; canonicalization/serialization errors propagate.
      */
     digest: function (value) { return crypto.createHash('sha256').update(JSON.stringify(this.canonical(value)) ?? 'undefined').digest('hex'); },
+    /** Compare an owner-resolved Sample capture with the reviewed selection without accepting a selector as a version. */
+    matchesResolvedSelection: function (item, observed) {
+        return typeof item.sourceVersion === 'string' && /^sample\.[a-f0-9]{64}$/.test(item.sourceVersion) &&
+            observed.selectionVersion === item.sourceVersion && typeof observed.sourceVersion === 'string' &&
+            /^[a-f0-9]{64}$/.test(observed.sourceVersion) && observed.sourceVersion === observed.targetVersion;
+    },
     /** Returns whether the policy permits native adoption or explicitly enables a custom caller policy. */
     allowsObservation: function (policy) {
         return policy?.enabled === true || (policy?.enabled === null && policy.callers === null);
@@ -206,10 +212,28 @@ module.exports = {
         return { contractVersion: 1, code, revision, tenant, profileCode, baselineCode: profile.baselineCode,
             profileDigest: this.digest(profile), stages };
     },
-    /** Plan files are reviewed input authority, never a persisted observation/result registry. */
-    resolvePlan: function (code) {
-        const policy = this.policy(), reference = policy.plans?.[code];
-        if (!this.identifier(code) || !reference) this.fail();
+    /** Finds one selected coordinator pack for a receiver without that content pack. */
+    coordinatorReference: function (code, coordinator) {
+        if (!coordinator || !this.identifier(code) || CONFIG.get('runtimeRole')?.publication === 'ONLINE') return;
+        const context = configurationInitializer.getPropertyBindingContext(__filename);
+        if (context.projectCode !== coordinator.projectCode || context.environmentCode !== coordinator.environmentCode) return;
+        const matches = [];
+        for (const owner of coordinator.modules) {
+            if (coordinator.remoteModules.includes(owner) ||
+                NODICS.getRawModule(owner)?.metaData?.nodics?.kind !== 'content-pack') continue;
+            const reference = context.readRuntimeProperty(coordinator.serverCode,
+                ['publish', 'setup', 'observation', 'plans', code], coordinator.nodeCode || undefined, owner);
+            if (reference?.moduleName === owner) matches.push(reference);
+        }
+        return matches.length === 1 ? matches[0] : undefined;
+    },
+    /** Plan files are reviewed input authority. Signed requests must also match the selected profile and stage. */
+    resolvePlan: function (code, coordinator) {
+        const policy = this.policy();
+        if (!this.identifier(code)) this.fail();
+        const reference = Object.hasOwn(policy.plans || {}, code) ? policy.plans[code] :
+            policy.callers === null && policy.plans && this.coordinatorReference(code, coordinator);
+        if (!reference) this.fail();
         let plan;
         try { plan = JSON.parse(this.bytes(reference).toString('utf8')); } catch (_) { this.fail(); }
         if (plan?.contractVersion !== 1 || plan.code !== code || !Number.isSafeInteger(plan.revision) || plan.revision < 1 ||
@@ -352,7 +376,8 @@ module.exports = {
                 Array.isArray(caller.plans) && caller.plans.includes(input.planCode) && this.matchesObservationPlacement(caller, auth));
             if (callers.length !== 1) this.fail();
         }
-        const resolved = this.resolvePlan(input.planCode), { plan } = resolved;
+        const resolved = this.resolvePlan(input.planCode,
+            policy.callers === null ? this.observationCoordinator(auth) : undefined), { plan } = resolved;
         if (input.checksum !== resolved.checksum || input.revision !== plan.revision || request.tenant !== plan.tenant ||
             (policy.callers === null && !this.matchesReviewedProfile(resolved, auth))) this.fail();
         const stage = input.mode === 'BASELINE' ? plan.baseline : plan.stages.find(item => item.code === input.stageCode);
@@ -411,7 +436,9 @@ module.exports = {
             if (!publication) { items.push({ code: item.code, status: 'NOT_CURRENT' }); continue; }
             const legacyProduct = item.domain === 'product' && typeof provider.getPublicationEnterprise === 'function' &&
                 (publication.tenantCode === undefined || publication.enterpriseCode === undefined);
-            if (['code', 'domain', 'rootType', 'rootCode', 'sourceVersion'].some(key => publication[key] !== item[key]) ||
+            const selected = provider.isSetupSelection?.(item) === true;
+            if (['code', 'domain', 'rootType', 'rootCode'].some(key => publication[key] !== item[key]) ||
+                (!selected && publication.sourceVersion !== item.sourceVersion) ||
                 [publication.tenantCode, publication.tenant].some(value => value !== undefined && value !== request.tenant) ||
                 publication.tenantCode === undefined && !legacyProduct ||
                 publication.enterpriseCode !== undefined && publication.enterpriseCode !== request.enterpriseCode ||
@@ -423,6 +450,7 @@ module.exports = {
                 ? await provider.getPublicationEnterprise(publication, request) : publication.enterpriseCode;
             if (enterpriseCode !== request.enterpriseCode) this.fail();
             const version = await provider.validateSetup(publication, request, item);
+            if (selected && (!this.identifier(version) || publication.sourceVersion !== version)) this.fail();
             const receipt = publication.auditTrail?.filter(entry => entry.toState === 'ONLINE').at(-1)?.details?.receipt;
             const operation = publication.activationOperation;
             const current = publication.state === 'ONLINE' && publication.targetVersion === version &&
@@ -433,11 +461,12 @@ module.exports = {
                 (pin.previousOnlineVersion === undefined || operation.previousOnlineVersion === pin.previousOnlineVersion) &&
                 await provider.isSetupReceiptCommitted(publication, request, receipt) === true &&
                 receipt?.operationKey === operation.key && receipt.publicationCode === item.code &&
-                receipt.sourceVersion === item.sourceVersion && receipt.targetVersion === version;
+                receipt.sourceVersion === publication.sourceVersion && receipt.targetVersion === version;
             const final = await this.readOne(SERVICE.DefaultPublicationRequestService, request, { code: item.code });
             if (this.digest(publication) !== this.digest(final)) this.fail();
             items.push({ code: item.code, domain: item.domain, rootType: item.rootType, rootCode: item.rootCode,
-                sourceVersion: item.sourceVersion, targetVersion: publication.targetVersion, revision: publication.revision,
+                sourceVersion: publication.sourceVersion, targetVersion: publication.targetVersion, revision: publication.revision,
+                ...(selected ? { selectionVersion: item.sourceVersion } : {}),
                 operationKey: operation?.key, previousOnlineVersion: operation?.previousOnlineVersion,
                 status: current ? 'CURRENT' : 'NOT_CURRENT' });
         }
@@ -458,23 +487,25 @@ module.exports = {
             const target = await provider.observeSetupTarget({ ...item, targetVersion: pin.targetVersion,
                 activationOperation: { key: operationKey, previousOnlineVersion: pin.previousOnlineVersion } }, request);
             const receipt = target?.receipt;
+            // The target owner verifies the retained selection before returning its exact version.
+            const sourceVersion = provider.isSetupSelection?.(item) === true ? target?.version : item.sourceVersion;
             // These typed owners omit a null predecessor in persistence. Their
             // read hook proves the applied receipt against the actual pointer CAS;
             // normalize only that scoped, revision-backed absence in projection.
             const typedNoPredecessor = ['pricing', 'inventory', 'tax', 'promotion'].includes(item.domain) &&
                 receipt?.previousOnlineVersion === undefined && receipt?.applied === true &&
                 receipt.tenant === request.tenant && receipt.enterpriseCode === request.enterpriseCode &&
-                receipt.fingerprint === item.sourceVersion && Number.isSafeInteger(receipt.expectedRevision) &&
+                receipt.fingerprint === sourceVersion && Number.isSafeInteger(receipt.expectedRevision) &&
                 receipt.expectedRevision >= 0 && target.revision === receipt.expectedRevision + 1;
             const previousOnlineVersion = typedNoPredecessor ? null : receipt?.previousOnlineVersion;
             const current = this.identifier(target?.version) && (pin.targetVersion === undefined || target.version === pin.targetVersion) &&
                 receipt?.operationKey === operationKey &&
-                receipt.publicationCode === item.code && receipt.sourceVersion === item.sourceVersion &&
+                receipt.publicationCode === item.code && receipt.sourceVersion === sourceVersion &&
                 receipt.targetVersion === target.version &&
                 (previousOnlineVersion === null || this.identifier(previousOnlineVersion)) &&
                 (pin.previousOnlineVersion === undefined || previousOnlineVersion === pin.previousOnlineVersion);
             items.push({ code: item.code, domain: item.domain, rootType: item.rootType, rootCode: item.rootCode,
-                sourceVersion: item.sourceVersion, targetVersion: target?.version ?? null, revision: target?.revision,
+                sourceVersion, targetVersion: target?.version ?? null, revision: target?.revision,
                 operationKey: receipt?.operationKey, previousOnlineVersion,
                 status: current ? 'CURRENT' : 'NOT_CURRENT' });
         }

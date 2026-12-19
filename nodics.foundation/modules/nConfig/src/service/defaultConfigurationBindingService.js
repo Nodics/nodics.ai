@@ -692,6 +692,13 @@ module.exports = {
       );
     }
     const composition = state.compositions.get(binding.name);
+    // Only a receiver explicitly selecting reference content requires an installed demo pack.
+    if (binding.$config === "composition" && binding.field === "referencePacks") {
+      if (!composition.frameworkGroups.length) return [];
+      if (typeof state.context.readDomainPacks !== "function")
+        throw new Error("Reference pack discovery is unavailable");
+      return state.context.readDomainPacks(composition.frameworkGroups, true).map(entry => entry.projectPack);
+    }
     const value = binding.field
       ? _.get(composition, this.propertyPath(binding.field))
       : composition;

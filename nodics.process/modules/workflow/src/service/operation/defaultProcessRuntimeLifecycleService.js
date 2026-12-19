@@ -24,6 +24,7 @@ const instanceCommands = new WeakSet();
  * @owner workflow
  * @override Customer process overlays may override focused runtime methods for domain policy, assignment, SLA, tenant redaction, or execution providers without moving runtime truth into Axis.
  */
+const { confirmedModuleResult } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
 module.exports = {
@@ -3612,16 +3613,14 @@ module.exports = {
         options: { recursive: true },
       }),
     );
+    const cleanup = confirmedModuleResult(cancelledTasks, "SUC_UPD_00000");
     if (
-      !cancelledTasks ||
-      cancelledTasks.code !== "SUC_UPD_00000" || cancelledTasks.acknowledged === false ||
-      cancelledTasks.result?.acknowledged !== true || !Number.isSafeInteger(cancelledTasks.result.modifiedCount) ||
-      cancelledTasks.result.modifiedCount < 0 || cancelledTasks.result.matchedCount !== cancelledTasks.result.modifiedCount ||
-      cancelledTasks.result.writeConcernError || cancelledTasks.result.writeErrors?.length ||
-      cancelledTasks.error ||
-      cancelledTasks.success === false ||
-      (cancelledTasks.errors !== undefined &&
-        (!Array.isArray(cancelledTasks.errors) || cancelledTasks.errors.length))
+      cleanup?.acknowledged !== true || !Number.isSafeInteger(cleanup.modifiedCount) ||
+      cleanup.modifiedCount < 0 || cleanup.matchedCount !== cleanup.modifiedCount ||
+      cleanup.upsertedId != null || (cleanup.upsertedCount ?? 0) !== 0 ||
+      [cancelledTasks, cleanup].some(result => result.writeConcernError ||
+        [result.writeErrors, result.writeConcernErrors].some(errors =>
+          errors !== undefined && (!Array.isArray(errors) || errors.length)))
     )
       throw new CLASSES.NodicsError("ERR_PROCESS_00027");
     const saved = await this.readOwnedStartRecord(

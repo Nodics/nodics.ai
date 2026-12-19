@@ -190,45 +190,9 @@ module.exports = {
     return outputRoot;
   },
 
-  /** Returns deterministic sample products for the selected domains without copying customer data. */
-  starterProducts: function (solution) {
-    if (solution.data.sampleData !== true) return [];
-    const domains = (solution.capabilities.domains || []).map((domain) =>
-      domain.toLowerCase(),
-    );
-    const products = [];
-    if (domains.length === 0) {
-      products.push({
-        code: solution.identity.projectCode + "-commerce-product-001",
-        domain: "commerce",
-        name: "Starter Commerce Product",
-        price: { amount: 49, currency: solution.commerce.currencies[0] },
-        attributes: {
-          catalogue: solution.commerce.catalogs[0],
-          stockStatus: "in-stock",
-        },
-        rendererKey:
-          solution.experience.rendererByDomain?.commerce ||
-          solution.experience.rendererKeys[0],
-      });
-    }
-    if (domains.includes("apparel")) {
-      products.push({
-        code: solution.identity.projectCode + "-apparel-look-001",
-        domain: "apparel",
-        name: "Starter Apparel Look",
-        price: { amount: 79, currency: solution.commerce.currencies[0] },
-        attributes: {
-          brand: "Customer brand",
-          sizeRange: ["S", "M", "L"],
-          colors: ["black", "sand"],
-        },
-        rendererKey:
-          solution.experience.rendererByDomain?.apparel ||
-          solution.experience.rendererKeys[0],
-      });
-    }
-    return products;
+  /** The generated preview has no imported records. Products, prices and stock come from owner releases through Axis. */
+  starterProducts: function () {
+    return [];
   },
 
   /** Returns frontend wiring metadata for generated handoff files. */
@@ -254,20 +218,11 @@ module.exports = {
     };
   },
 
-  /** Returns a markdown list for the generated starter products. */
+  /** Points the partner to the existing import journey without inventing commercial records. */
   starterProductLines: function (solution) {
-    return this.starterProducts(solution)
-      .map(
-        (product) =>
-          "- `" +
-          product.code +
-          "` — " +
-          product.domain +
-          " via `" +
-          product.rendererKey +
-          "`",
-      )
-      .join("\n");
+    return solution.data.sampleData && solution.data.packs.length
+      ? "Select the owner releases in Axis Guided setup for " + solution.data.packs.join(", ") + "."
+      : "No Sample selected. Add products through the catalogue owner.";
   },
 
   /** Returns a beginner-safe list of customer-owned extension roots. */
@@ -371,25 +326,8 @@ module.exports = {
     if (documentPath === "products/starter-products.json") {
       return Object.assign({}, base, { products: products });
     }
-    if (documentPath === "prices/starter-prices.json") {
-      return Object.assign({}, base, {
-        prices: products.map((product) => ({
-          productCode: product.code,
-          currency: product.price.currency,
-          amount: product.price.amount,
-          recurring: product.price.recurring || null,
-        })),
-      });
-    }
-    if (documentPath === "inventory/starter-inventory.json") {
-      return Object.assign({}, base, {
-        inventory: products.map((product) => ({
-          productCode: product.code,
-          stockStatus: "in-stock",
-          quantity: 25,
-        })),
-      });
-    }
+    if (documentPath === "prices/starter-prices.json") return { ...base, prices: [] };
+    if (documentPath === "inventory/starter-inventory.json") return { ...base, inventory: [] };
     throw new Error(
       "Unknown generated data-pack document: " + dataPack + "/" + documentPath,
     );
@@ -443,7 +381,7 @@ module.exports = {
       "- Backend starter APIs are explained in `llm/contracts/api-catalogue.md`.\n" +
       "- Storefront renderer hierarchy is explained in `llm/examples/frontend-guide.md`.\n" +
       "- Safe and managed customization areas are explained in `llm/examples/customization-map.md`.\n" +
-      "- Starter pages, components, products, prices, inventory, and content live under each selected `data/*` pack.\n" +
+      "- Products, prices and inventory stay empty until owner import. Starter layout files live under each selected `data/*` pack.\n" +
       "- Optional frontend repository wiring is in `integrations/`.\n\n" +
       "Rule of thumb: customer data and project-specific hooks live here; reusable framework and domain behavior belongs in `nodics.ai`.\n"
     );
@@ -1165,9 +1103,8 @@ module.exports = {
         "const renderers = require('../src/renderers');\n\n" +
         "const html = storefront.page();\n" +
         "storefront.composition.rendererKeys.forEach(rendererKey => {\n" +
-        "  if (" +
-        JSON.stringify(solution.data.sampleData === true) +
-        ") assert(html.includes('data-renderer=\"' + rendererKey + '\"'), 'Generated storefront must render selected domain renderer: ' + rendererKey);\n" +
+        "  const card = renderers.renderProductCard({ rendererKey, name: 'Renderer test', price: {}, attributes: {} }, storefront.composition);\n" +
+        "  assert(card.includes('data-renderer=\"' + rendererKey + '\"'), 'Generated storefront must render selected domain renderer: ' + rendererKey);\n" +
         "  assert(renderers.rendererLabels[rendererKey], 'Selected renderer must have a starter renderer label: ' + rendererKey);\n" +
         "});\n" +
         "assert(html.includes('data-domain-renderers=\"true\"'), 'Generated storefront must expose domain renderer section');\n" +

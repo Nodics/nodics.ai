@@ -264,3 +264,30 @@ test('dependency batches wait for the original Online receipt and reject cycles 
     f.online(0);
     assert.equal((await f.service.submit(f.request, f.input)).items[1].status, 'PENDING_APPROVAL');
 });
+
+test('a declared relative selection resolves once and reuses the exact owner request without a second review', async t => {
+    const f = fixture(t), provider = SERVICE.PartnerProvider, capture = provider.prepareSetup;
+    f.input.items.length = 1;
+    const item = f.input.items[0];
+    item.sourceVersion = 'sample.' + 'a'.repeat(64);
+    provider.isSetupSelection = input => input.sourceVersion === item.sourceVersion;
+    provider.prepareSetup = (request, input) => capture(request, { ...input, sourceVersion: 'digest' });
+    const first = await f.service.submit(f.request, f.input);
+    assert.equal(first.items[0].status, 'PENDING_APPROVAL');
+    assert.equal(first.items[0].sourceVersion, 'digest');
+    const before = structuredClone(f.writes);
+    assert.deepEqual(await f.service.submit(f.request, f.input), first);
+    assert.deepEqual(f.writes, before);
+    f.rows.push(structuredClone(f.rows[0]));
+    await assert.rejects(f.service.status(f.request, f.input));
+    f.rows.pop();
+    f.rows[0].sourceVersion = 'another';
+    await assert.rejects(f.service.submit(f.request, f.input));
+    assert.deepEqual(f.writes, before);
+    f.rows.length = 0;
+    const online = f.online(0);
+    online.sourceVersion = online.auditTrail[1].details.receipt.sourceVersion = 'digest';
+    assert.equal((await f.service.status(f.request, f.input)).ready, true);
+    online.auditTrail[1].details.receipt.sourceVersion = item.sourceVersion;
+    assert.equal((await f.service.status(f.request, f.input)).ready, false);
+});

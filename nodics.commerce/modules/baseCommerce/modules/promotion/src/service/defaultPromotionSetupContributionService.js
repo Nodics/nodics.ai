@@ -68,8 +68,9 @@ module.exports = {
             contribution.destinationRole !== 'COMMERCE' || contribution.lifecycle !== 'OPERATIONAL_VERSIONED' ||
             typeof SERVICE.DefaultDataReleaseService?.readContributionPayload !== 'function')
             throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
-        const payload = await SERVICE.DefaultDataReleaseService.readContributionPayload(
+        const source = await SERVICE.DefaultDataReleaseService.readContributionPayload(
             contribution, 'PROMOTION_CAMPAIGN_ISSUANCE', 'promotionSetup.json');
+        const payload = structuredClone(source);
         const maximum = CONFIG.get('promotion', request.tenant)?.budgetAdmission?.maximumCampaignsPerContribution;
         if (!payload || Object.keys(payload).sort().join(',') !== 'campaigns,couponBatches' ||
             !Number.isSafeInteger(maximum) || maximum < 1 || maximum > 50 ||
@@ -81,7 +82,7 @@ module.exports = {
         for (const campaign of payload.campaigns) {
             this.campaignRequest(request, campaign);
             if (!['promotionCode', 'storeCode', 'rootCode', 'commandReference'].every(key => identifier(campaign[key])) ||
-                !/^[a-f0-9]{64}$/.test(campaign.policyFingerprint || ''))
+                typeof campaign.policyFingerprint !== 'string' || !/^(?:sample\.)?[a-f0-9]{64}$/.test(campaign.policyFingerprint))
                 throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
         }
         const campaignCodes = new Set(payload.campaigns.map(item => item.promotionCode));
@@ -94,6 +95,17 @@ module.exports = {
                 !campaignCodes.has(intent.promotionCode) || batchCodes.has(intent.batchCode) || commands.has(intent.commandReference))
                 throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
             batchCodes.add(intent.batchCode); commands.add(intent.commandReference);
+        }
+        return payload;
+    },
+    /** Resolve Sample selections only during authorized operational planning or installation. */
+    resolvedPayload: async function (request) {
+        const payload = await this.payload(request);
+        for (const campaign of payload.campaigns) {
+            if (campaign.policyFingerprint.startsWith('sample.')) {
+                campaign.policyFingerprint = await SERVICE.DefaultPromotionBudgetAdmissionService.resolveSampleFingerprint(
+                    this.campaignRequest(request, campaign));
+            }
         }
         return payload;
     },
@@ -124,7 +136,7 @@ module.exports = {
     preflightContribution: async function (request) {
         request = this.snapshot(request);
         const pacing = this.batchPacing(request.tenant);
-        const payload = await this.payload(request);
+        const payload = await this.resolvedPayload(request);
         if (payload.couponBatches.length && !SERVICE.DefaultCouponSecureIssuanceService?.prepare) return { ready: false,
             blocker: { code: 'ERR_PROMOTION_SETUP_TOKEN_OWNER_REQUIRED', message: 'Generated coupon issuance requires a qualified private token retention owner' } };
         const campaigns = [];
@@ -154,7 +166,11 @@ module.exports = {
         const pacing = this.batchPacing(request.tenant);
         const preflight = await this.preflightContribution(request);
         if (!preflight.ready) throw new CLASSES.NodicsError(preflight.blocker.code);
-        const payload = await this.payload(request), campaigns = [], couponBatches = [];
+        const payload = await this.resolvedPayload(request), campaigns = [], couponBatches = [];
+        if (payload.campaigns.length !== preflight.plan.campaigns.length ||
+            payload.campaigns.some((campaign, index) => campaign.promotionCode !== preflight.plan.campaigns[index].promotionCode ||
+                campaign.policyFingerprint !== preflight.plan.campaigns[index].policyFingerprint))
+            throw new CLASSES.NodicsError('ERR_PROMOTION_SETUP_INVALID');
         for (const instruction of payload.campaigns) {
             if (Object.hasOwn(instruction, 'admissionContribution')) {
                 const prepared = await this.prepareCampaign(request, instruction);

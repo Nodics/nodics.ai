@@ -251,6 +251,27 @@ test('duplicate/foreign/over-quantity receipts and changed inspection replay nev
     assert.equal(f.data.fulfillmentCore.returnReceipt.length,1);assert.equal(f.balance().available,'1');assert.equal(f.state.payments,0);
 });
 
+test('inspection and refund require the original shipment and distinct returned packages', async () => {
+    const f = await fixture('RETURN');
+    await f.dispatch();
+    const input = await f.approve();
+    await recovery.execute(input);
+    const first = await f.receipt('receipt-first', '1', 'package-1');
+    const second = await f.receipt('receipt-second', '1', 'package-2');
+    const receipt = f.data.fulfillmentCore.returnReceipt[0].evidence;
+    const original = receipt.shipmentCode;
+    receipt.shipmentCode = 'another-shipment';
+    await assert.rejects(f.inspect(first.receiptCode), /receipt is unconfirmed/);
+    assert.equal(f.data.fulfillmentCore.returnInspection.length, 0);
+    receipt.shipmentCode = original;
+    await f.inspect(first.receiptCode);
+    await f.inspect(second.receiptCode);
+    f.data.fulfillmentCore.returnReceipt[1].evidence.receiptReference = 'package-1';
+    assert.equal((await recovery.execute(input)).status, 'RECONCILIATION_REQUIRED');
+    assert.equal(f.balance().available, '1');
+    assert.equal(f.state.payments, 0);
+});
+
 test('concurrent receipt commands cannot exceed remaining shipment quantity',async()=>{
     const f=await fixture('RETURN');await f.dispatch();const input=await f.approve();await recovery.execute(input);
     const result=await Promise.allSettled([f.receipt('receipt-race-one','2'),f.receipt('receipt-race-two','2')]);

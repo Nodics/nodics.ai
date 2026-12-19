@@ -11,9 +11,22 @@
 
 /**
  * @module promotion/utils/utils
- * @description Reserved utils contribution registry for promotion.
+ * @description Shared time-window checks for Promotion authoring and first use.
  * @layer module
  * @owner promotion
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */
-module.exports = {};
+module.exports = {
+    /** Check the published window before new work. Scheduling alone can precede the start. */
+    promotionWindowOpen: function (policy, now = Date.now(), allowFuture = false) {
+        const instant = value => value == null ? null :
+            typeof value === 'string' || value instanceof Date ? new Date(value).getTime() : NaN;
+        const from = instant(policy.validFrom), until = instant(policy.validTo);
+        const expiry = policy.couponOffer?.expiry;
+        return Number.isFinite(now) &&
+            (from === null || Number.isFinite(from) && (allowFuture || from <= now)) &&
+            (until === null || Number.isFinite(until) && until > now && (from === null || from < until)) &&
+            (expiry?.mode !== 'FIXED' || Number.isFinite(instant(expiry.at)) &&
+                instant(expiry.at) > Math.max(now, from ?? now));
+    }
+};

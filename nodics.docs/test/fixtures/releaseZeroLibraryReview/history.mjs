@@ -52,7 +52,7 @@ export function copyMember(root, file, checksum) {
     assert.fail('Missing exact reviewed member: ' + file);
 }
 
-export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false } = {}) {
+export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false, beforeImageReview = false } = {}) {
     assert.ok(!currentSources || (shippingOnly && !consolidated && !beforeInlineDocumentation));
     assert.ok(!consolidated || (shippingOnly && !beforeInlineDocumentation));
     assert.ok(!beforeInlineDocumentation || shippingOnly);
@@ -80,6 +80,23 @@ export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = 
                 }
                 selected.releaseChecksum = contract.releaseChecksum(selected.generatedHashes);
                 assert.equal(selected.releaseChecksum, inventory.previousSectionChecksum);
+            }
+        }
+        // Earlier reviews included nine diagram files with no published Media record.
+        // Reconstruct those selections from the archived owner, never from live data.
+        if (shippingOnly && (!currentSources || beforeImageReview) && envelope.module === 'nodics.docs') {
+            const prior = readHistoricalManifest(owner).sections.foundation.generatedHashes;
+            const directory = 'docs-v001/assets/documentation/files/images';
+            const images = fs.readdirSync(path.join(owner, archive, directory));
+            assert.equal(images.length, 9);
+            for (const section of [sections.documentation, sections.foundation]) {
+                for (const image of images) {
+                    const file = path.posix.join(directory, image);
+                    assert.equal(section.generatedHashes[file], undefined);
+                    section.generatedHashes[file] = prior[file];
+                }
+                section.releaseChecksum = contract.releaseChecksum(section.generatedHashes);
+                assert.equal(section.releaseChecksum, '083f65eda0148d5e653b4173200c8e8477c5cdf769cc81675908bb020d14c86a');
             }
         }
         if (shippingOnly && !currentSources && envelope.module === 'nTooling') {

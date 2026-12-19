@@ -898,3 +898,31 @@ test('absent predecessor from an unqualified target owner is never inferred as n
     delete f.profile.target.runtimeRole;delete f.profile.target.publication;
     assert.throws(()=>f.service.describePlan('partner','tenantA','review-draft'));
  });
+
+test('a reviewed relative selection requires the same concrete journal, source and Online receipt', async t => {
+    const f = fixture(t), version = hash('captured version');
+    const item = f.profile.preparation.steps[1].publicationPlan.items[0];
+    item.sourceVersion = 'sample.' + hash('same terms');
+    f.plan.stages[1].descriptor = f.service.stepIdentity(f.profile.preparation.steps[1]);
+    f.plan.profileDigest = f.service.digest(f.profile);
+    f.plan.stages[1].publications[0].targetVersion = version;
+    f.row.sourceVersion = f.row.targetVersion = f.state.source = f.state.target = version;
+    f.receipt.sourceVersion = f.receipt.targetVersion = version;
+    SERVICE.PartnerProvider.isSetupSelection = selection => selection.sourceVersion === item.sourceVersion;
+    f.writePlan();
+    const source = await f.service.observe(f.request, f.input());
+    assert.equal(source.ready, true);
+    assert.equal(f.service.matchesResolvedSelection(item, source.items[0]), true);
+    assert.equal(f.service.matchesResolvedSelection({ sourceVersion: version }, { ...source.items[0], selectionVersion: version }), false);
+    assert.equal(f.service.matchesResolvedSelection(item, { ...source.items[0], targetVersion: hash('another') }), false);
+    f.state.server = 'online'; f.state.role = 'COMMERCE';
+    const getTarget = () => f.service.observe(f.request, f.input('TARGET'));
+    const target = await getTarget();
+    assert.equal(target.ready, true);
+    assert.equal(target.items[0].sourceVersion, version);
+    f.receipt.sourceVersion = item.sourceVersion;
+    assert.equal((await getTarget()).ready, false);
+    f.state.server = 'staged'; f.state.role = 'COMMERCE_STAGED';
+    f.row.sourceVersion = item.sourceVersion;
+    await assert.rejects(f.service.observe(f.request, f.input()));
+});

@@ -377,3 +377,7 @@ Resolve the operator from the existing Profile Enterprise reference under either
 Guard updates against the current submission revision and its metadata.photoRelease fence. Hold a fenced submission against confirmation, promotion and conflicting edits until the owning employee cancels the exact review. A release review does not alter Media retention or storage.
 
 Use nService's confirmed response reader for Profile scope responses. Require the original employee and Enterprise and reject conflicting tenant evidence, reported failures and ambiguous envelopes before using grants or denials.
+
+## Collection point access
+
+Resolve record visibility and queue choices through the same bounded point inventory. Check the current Profile identity throughout paging and reject incomplete or foreign selections. Use the point code for a business unit and the operating Enterprise for an Enterprise scope. Employment, asset ownership and Sample selection do not imply a grant. Explicit denials still apply.

@@ -79,14 +79,15 @@ function createProjectConfigurationTestHarness({ projectRoot, frameworkRoot = pa
       const context = initializer.deploymentPropertyContext(inputs);
       if (!boundTarget) ownership.derive(properties, context, initializer);
       global.SERVICE = { ...global.SERVICE, DefaultDeploymentModuleOwnershipService: ownership };
+      if (!rawSources) {
+        const nConfig = require(path.join(configServiceRoot, "../utils/utils"));
+        NODICS.addRawModules = modules => { rawSources = modules; };
+        nConfig.loadRawModuleRoots([frameworkRoot, projectRoot]);
+      }
+      NODICS.getActiveModules = () => runtimeGraphs.get(properties);
+      NODICS.getRawModule = name => rawSources[name];
+      NODICS.getRawModules = () => rawSources;
       if (profile?.siteCode === undefined) {
-        if (!rawSources) {
-          const nConfig = require(path.join(configServiceRoot, "../utils/utils"));
-          NODICS.addRawModules = modules => { rawSources = modules; };
-          nConfig.loadRawModuleRoots([frameworkRoot, projectRoot]);
-        }
-        NODICS.getActiveModules = () => runtimeGraphs.get(properties);
-        NODICS.getRawModule = name => rawSources[name];
         const services = "nodics.foundation/modules/nData/nImport/import/src/service";
         SERVICE.DefaultDataReleaseService = require(path.join(frameworkRoot, services,
           "release/defaultDataReleaseService"));

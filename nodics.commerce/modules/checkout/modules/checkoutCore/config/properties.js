@@ -129,7 +129,8 @@ module.exports = {
             "$config": "replace",
             "value": [
               "permissionCatalogue",
-              "participantTransactionAccess"
+              "participantTransactionAccess",
+              "enterpriseSpendingAccessRoles"
             ]
           },
         },

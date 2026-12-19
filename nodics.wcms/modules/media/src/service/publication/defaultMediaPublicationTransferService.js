@@ -537,8 +537,16 @@ module.exports = {
                 else result.skipped += 1;
                 continue;
             }
-            let active = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: row.mediaCode, checksum: row.mediaChecksum }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
+            const page = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
+                query: { code: row.mediaCode, checksum: row.mediaChecksum }, skipcache: true,
+                options: { skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+            const active = page?.result;
+            if (!mediaPolicy.mediaPageConfirmed(page, active, 1, true) || active.some(asset =>
+                asset?.code !== row.mediaCode || asset.checksum !== row.mediaChecksum ||
+                asset.tenant !== undefined && asset.tenant !== request.tenant ||
+                asset.ownerType && row.ownerType && asset.ownerType !== row.ownerType ||
+                asset.ownerReference && row.ownerReference && asset.ownerReference !== row.ownerReference))
+                throw new CLASSES.NodicsError('ERR_MED_00024', 'Active media for replication could not be confirmed');
             if (active.length !== 1 || !active[0].storageKey) {
                 let missingAsset = { code: row.mediaCode, checksum: row.mediaChecksum, checksumAlgorithm: row.checksumAlgorithm,
                     ownerModule: row.ownerModule, ownerType: row.ownerType, ownerReference: row.ownerReference,

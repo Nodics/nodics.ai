@@ -65,7 +65,9 @@ Multiple partial package receipts are supported, bounded by configured limits.
 Each receipt references the original shipment and exact reservation quantities.
 Every receipt serializes on the consignment revision, so concurrent commands cannot
 exceed the remaining shipped authority. A package reference cannot be received
-again under a different key. One immutable inspection binds an exact receipt;
+again under a different key. Recheck the original shipment, package uniqueness
+and cumulative quantities before inspection and again before settlement.
+One immutable inspection binds an exact receipt;
 changed replay cannot replace its disposition. Accepted RESTOCK restores onHand
 and available. Accepted SCRAP records genuine RETURN disposition evidence but
 restores neither: goods have been returned and disposed, not made saleable.

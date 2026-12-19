@@ -149,9 +149,9 @@ environment.
 - Runtime module lifecycle: [nService](../../../nodics.foundation/modules/nService/README.md)
 - Capability maturity: [Provider And Capability Maturity Matrix](https://github.com/Nodics/nodics.docs)
 
-The historical `cronjob:core-v001@0.0.1` indexer example targets Process. Its
+Ordinary Core setup excludes the historical indexer. Its explicit release identity is `cronjob:core-v001@0.0.0` in the unreleased source. Its
 indexer header uses the retired `dataConsumer` owner. Its two inactive jobs
-use a fixed node and an obsolete GET route. Native Local Process has no Search
+use a fixed node and the legacy `POST /cronJobLog/search/index` target. Native Local Process has no Search
 receiver for these jobs. Preserve the original release for inspection and
 recovery. For a new schedule, use the reviewed target and inactive draft flow
 with the intended tenant, Enterprise and executing node. [Schedule admission and approval](llm/contracts/inactive-schedule-drafts.md)

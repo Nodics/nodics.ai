@@ -17,9 +17,18 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const _ = require('lodash');
+const { isAcknowledgedModuleResponse } = require('../../../nService/src/utils/utils');
 const { isCompleteGeneratedFind, isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow } = require('../../../nDatabase/database/src/utils/utils');
 
 module.exports = {
+    /** An approved activation or rollback selects exactly one router configuration. */
+    confirmRuntimeRouterActivation: function (receipt) {
+        if (!isAcknowledgedModuleResponse(receipt) || receipt.count !== 1) {
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Router activation was not confirmed');
+        }
+        return receipt;
+    },
+
     /** A generated save must confirm each approved value, including the exact contents of ordered or scoped arrays. */
     confirmRuntimeGovernanceSave: function (response, model, tenant) {
         const row = confirmedGeneratedInsertRow(response);

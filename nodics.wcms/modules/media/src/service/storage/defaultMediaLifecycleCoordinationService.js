@@ -309,12 +309,69 @@ module.exports = {
         return { digest, referenceCode:reference.code, mediaCode:reference.mediaCode, targetCode:reference.ownerCode,
             licenseExpiresAt:notice.licenseExpiresAt, receivedAt:receipt?.receivedAt, previousUse:evidence.previousUse };
     },
+    /** Build a review for one Media use. No caller can choose its target, approval status or reviewer. */
+    referenceReview: function (request, reference, media) {
+        const library = SERVICE.DefaultMediaLibraryService, evidence = reference.evidence || {};
+        const reject = () => { throw this.error('ERR_MED_00020', 'Reload this image use before making a decision.'); };
+        if (CONFIG.get('runtimeRole')?.publication !== 'STAGED' ||
+            reference.mediaSetCode || reference.mediaCode !== media.code || reference.status !== 'INACTIVE' ||
+            ![reference.code, reference.ownerModule, reference.ownerSchema, reference.ownerCode, media.code]
+                .every(code => library.identifier(code)) ||
+            !library.inScope(media, request) || media.active !== true || media.status !== 'READY' ||
+            media.access !== 'PUBLIC' || !Number.isSafeInteger(media.versionId) || media.versionId < 0 ||
+            mediaPolicy.mediaUploadChecksum(media) !== 'sha256' || !/^[a-f0-9]{64}$/.test(media.checksum)) reject();
+        if (evidence.deactivatedAt || evidence.deactivatedBy || evidence.deactivationReason) reject();
+        const approved = evidence.approvalStatus === 'APPROVED';
+        if (approved && evidence.reviewedUse &&
+            !require('lodash').isEqual(evidence.reviewedUse, this.reviewedUse(reference, media))) reject();
+        if (approved && (evidence.targetCode !== reference.ownerCode || evidence.rightsStatus !== 'APPROVED' ||
+            evidence.checksum !== media.checksum || evidence.checksumAlgorithm !== 'sha256' ||
+            !mediaPolicy.mediaReferenceLicenseCurrent(evidence) || evidence.productionUseAllowed === true)) reject();
+        const review = { referenceCode: reference.code, mediaCode: media.code, versionId: media.versionId,
+            checksum: media.checksum, ownerModule: reference.ownerModule, ownerSchema: reference.ownerSchema,
+            targetCode: reference.ownerCode, decision: approved ? 'activate' : 'approve' };
+        const reviewDigest = require('node:crypto').createHash('sha256').update(JSON.stringify([
+            request.tenant, request.authData.entCode, request.authData.loginId, review, reference.revision,
+            reference.version, reference.position, reference.relationType, evidence, media.enterpriseCode,
+            media.ownerReference, media.ownerType, media.ownerModule, media.legalHold
+        ])).digest('hex');
+        return { ...review, reviewDigest };
+    },
+
+    /** Signed read-only preparation. The separate write repeats the review against the current owner records. */
+    inspectReference: async function (request) {
+        const { reference, verify } = await this.referenceDecision(request);
+        const media = await this.load({ ...request, mediaCode: reference.mediaCode });
+        verify();
+        return this.referenceReview(request, reference, media);
+    },
+
+    /** Pin the reviewed use across the separate approval and activation commands. */
+    reviewedUse: function (reference, media) {
+        return { ownerModule: reference.ownerModule, ownerSchema: reference.ownerSchema,
+            ownerCode: reference.ownerCode, mediaCode: media.code, versionId: media.versionId,
+            relationType: reference.relationType ?? null, position: reference.position ?? null };
+    },
+
+    /** Reject a changed selection on a reviewed action without substituting a different image or employee. */
+    confirmReferenceReview: function (request, reference, media, decision) {
+        if (request.reviewDigest === undefined) return;
+        const current = this.referenceReview(request, reference, media);
+        if (decision !== current.decision || request.reviewDigest !== current.reviewDigest ||
+            request.targetCode !== current.targetCode || request.mediaCode !== current.mediaCode ||
+            request.checksum !== current.checksum || decision === 'approve' &&
+            (request.usageScope !== 'TARGET_ONLY' || ![request.sourceSystem, request.licenseType, request.assetOwner]
+                .every(value => typeof value === 'string' && value.trim() && value.length <= 160)))
+            throw this.error('ERR_MED_00020', 'The selected use or its rights information changed.');
+    },
+
     /** Approves rights and target usage without activating the reference. */
     approveReference: async function (request) {
         const { reference, login, verify } = await this.referenceDecision(request);
         const media = await this.load(Object.assign({}, request, { mediaCode: request.mediaCode || reference.mediaCode }));
         if (!SERVICE.DefaultMediaLibraryService.inScope(media, request))
             throw this.error('ERR_MED_00020', 'The reference asset is outside the current Enterprise.');
+        this.confirmReferenceReview(request, reference, media, 'approve');
         const checksum = this.assertChecksumEvidence(media, request);
         const evidence = Object.assign({}, reference.evidence || {}, {
             rightsStatus: 'APPROVED',
@@ -332,6 +389,9 @@ module.exports = {
             targetCode: reference.ownerCode,
             usageScope: request.usageScope || 'TARGET_ONLY'
         });
+        if (request.reviewDigest !== undefined) {
+            evidence.reviewedUse = this.reviewedUse(reference, media);
+        }
         if (request.mediaCode && request.mediaCode !== reference.mediaCode) {
             delete evidence.licenseExpiresAt;
             if (reference.evidence?.licenseExpiresAt && !Object.hasOwn(request,'licenseExpiresAt'))
@@ -358,6 +418,10 @@ module.exports = {
         const media = await this.load({ ...request, mediaCode: reference.mediaCode });
         if (!SERVICE.DefaultMediaLibraryService.inScope(media, request))
             throw this.error('ERR_MED_00020', 'The reference asset is outside the current Enterprise.');
+        if (evidence.reviewedUse && (evidence.deactivatedAt ||
+            !require('lodash').isEqual(evidence.reviewedUse, this.reviewedUse(reference, media))))
+            throw this.error('ERR_MED_00020', 'A new approval is required for this use.');
+        this.confirmReferenceReview(request, reference, media, 'activate');
         this.assertChecksumEvidence(media, evidence);
         if (evidence.rightsStatus !== 'APPROVED' || !mediaPolicy.mediaReferenceLicenseCurrent(evidence))
             throw this.error('ERR_MED_00020', 'Current rights approval is required for activation.');

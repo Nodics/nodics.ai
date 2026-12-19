@@ -95,7 +95,7 @@ global.SERVICE = {
         registerRoutersFromDatabase: function (request) {
             routerActivations.push(request);
             return Promise.resolve({
-                message: 'Routers successfully activated'
+                message: 'Routers successfully activated', count: 1
             });
         }
     }

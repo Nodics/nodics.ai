@@ -139,6 +139,24 @@ test("competing source reference or revision changes never overwrite newer evide
   assert.equal(state.commWrites, 1);
 });
 
+test("an open review cannot reconcile an uncertain delivery", async t => {
+  const { state, request } = fixture(t);
+  state.submission.submissionStatus = "PENDING";
+  await assert.rejects(outcome.resolve(request), /Recorded decision/);
+  assert.equal(state.commWrites, 0);
+  assert.equal(state.sourceWrites, 0);
+});
+
+test("an unchanged revision cannot mask a different notification recipient", async t => {
+  const { state, request } = fixture(t);
+  state.submission.submitterRef = { code: "original" };
+  state.afterRemote = () => { state.submission.submitterRef.code = "different"; };
+  await assert.rejects(outcome.resolve(request), /reference changed/);
+  assert.equal(state.commWrites, 1);
+  assert.equal(state.sourceWrites, 0);
+  assert.equal(state.transport, 0);
+});
+
 test("owner source binding and human authorization still qualify every recovery", async t => {
   const { state, request } = fixture(t);
   state.allowed = false; await assert.rejects(outcome.resolve(request), /denied/);

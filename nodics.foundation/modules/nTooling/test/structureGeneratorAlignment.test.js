@@ -179,7 +179,7 @@ try {
         'src/utils/utils.js': 'module',
         'src/utils/enums.js': 'config',
         'src/utils/statusDefinitions.js': 'config',
-        'src/service/defaultSampleService.js': 'service'
+        'src/service/defaultAcmeCoreSampleService.js': 'service'
     };
     for (const boundary of boundaries) {
         const location = path.join(projectHome, boundary);
@@ -221,8 +221,8 @@ try {
         'Capability generation must include enums.js');
     assert(fs.existsSync(path.join(projectHome, 'acme/modules/acmeCore/src/utils/statusDefinitions.js')),
         'Capability generation must include statusDefinitions.js');
-    assert(fs.existsSync(path.join(projectHome, 'acme/modules/acmeCore/src/service/defaultSampleService.js')),
-        'Capability generation must include defaultSampleService.js');
+    assert(fs.existsSync(path.join(projectHome, 'acme/modules/acmeCore/src/service/defaultAcmeCoreSampleService.js')),
+        'Capability generation must include defaultAcmeCoreSampleService.js');
     assert(!fs.existsSync(path.join(projectHome, 'acme/modules/acmeCore/llm', 'README.md')),
         'Capability generation must not create module-local llm README files');
     assert(fs.existsSync(path.join(projectHome, 'acme/modules/acmeCore/llm/contracts/README.md')),

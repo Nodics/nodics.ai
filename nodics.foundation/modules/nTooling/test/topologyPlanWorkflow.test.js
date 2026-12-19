@@ -71,13 +71,19 @@ try {
         'acme/envs/local/apiServer/config/properties.js'), 'utf8');
     assert.strictEqual(serverProperties.match(/^ \* @owner (.+)$/m)?.[1], 'apiServer');
     const loader = require('../../nConfig/src/service/DefaultFrameworkInitializerService');
+    const many = topologyPlanService.createPlan({ ...planOnlyOptions,
+        modules: Array.from({ length: 12 }, (_, index) => 'feature' + index),
+        servers: ['authoring', 'delivery'], nodes: ['first', 'second'] });
+    const indexes = many.entries.map(entry => entry.index);
+    assert.strictEqual(new Set(indexes).size, indexes.length);
+    assert.deepStrictEqual(loader.sortModules(indexes.slice().reverse()), indexes);
     const server = path.join(projectHome, 'acme/envs/local/apiServer');
     const context = { roots: { project: path.join(projectHome, 'acme'), environment: path.dirname(server), server, node: path.join(server, 'node0') } };
     const selection = { groups: applyOptions.activeGroups, modules: ['acmeCore', 'acmeApi', 'oracleProvider'] };
     assert.deepStrictEqual(loader.readServerTopologyProperties(server), { activeModules: selection });
     assert.deepStrictEqual(loader.mergeDeploymentPropertyLayers(loader.deploymentPropertyLayers(context), context, {}),
         { activeModules: selection });
-    assert(fs.existsSync(path.join(projectHome, 'acme/modules/oracleProvider/src/service/defaultSampleService.js')),
+    assert(fs.existsSync(path.join(projectHome, 'acme/modules/oracleProvider/src/service/defaultOracleProviderSampleService.js')),
         'Applied topology must generate provider service scaffold');
 
     const generatedProperties = appliedPlan.entries.map(entry => {

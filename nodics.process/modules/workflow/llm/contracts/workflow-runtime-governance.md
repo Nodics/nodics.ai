@@ -48,7 +48,10 @@ Generic task cancellation rejects any retained published actorPolicy; generic
 instance cancellation rejects actor policies anywhere in the pinned version.
 Review permission is not application-withdrawal or cancellation authority. A domain
 cancellation/expiry/resubmission contract must coordinate source decisions and
-Process execution first. Other instance cancellation retains its existing partial
+Process execution first. For other instances, the open-task cleanup can change zero or many tasks.
+Require one unambiguous bulk reply with equal matched and modified counts,
+no write failures and a fresh empty open queue before the cancellation audit.
+Other instance cancellation retains its existing partial
 cleanup limitations; these guards do not certify instance/task atomicity, prevent
 every completion/cancellation race or implement a new domain lifecycle.
 

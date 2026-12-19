@@ -20,7 +20,7 @@
  * release windows, external backup lookup, or stricter rollback policy while
  * preserving the control-plane contract.
  */
-const { readRuntimeGovernanceRecord, confirmRuntimeGovernanceSave } = require('../../utils/utils');
+const { readRuntimeGovernanceRecord, confirmRuntimeGovernanceSave, confirmRuntimeRouterActivation } = require('../../utils/utils');
 
 module.exports = {
 
@@ -221,6 +221,7 @@ module.exports = {
             }).then(saveResult => {
                 confirmRuntimeGovernanceSave(saveResult, rollbackModel, this.getRollbackTenant(request));
                 return routerService.registerRoutersFromDatabase(this.createActivationRequest(request, activationLog)).then(activationResult => {
+                    confirmRuntimeRouterActivation(activationResult);
                     resolve({
                         saveResult: saveResult,
                         activationResult: activationResult

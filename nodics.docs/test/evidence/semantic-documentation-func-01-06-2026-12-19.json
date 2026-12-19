@@ -1,0 +1,53 @@
+{
+  "reviewedAt": "2026-12-19",
+  "reviewer": "Codex",
+  "boundary": "Reviewed the Framework source and current guide claims for returned packages and Workflow cancellation. No shipment, payment, task cancellation, publication or installed acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-19",
+    "reviewer": "Codex",
+    "scope": [
+      "Cron job data authoring"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-cron-selection-2026-12-19.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Product inspection uses the Store target. Promotion and Digital check the original customer or Enterprise decision, and order reversal and recovery check the original command and persisted effects. A listing or an opening Inventory receipt cannot establish physical fulfillment or settlement.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "Reviewed commerce.data-authoring-fulfillment, fulfillment.shipping-management and commerce.fulfillment-core-source-map. The original shipment and distinct returned package references are checked before inspection and before settlement. Quantities still require full coverage and accepted dispositions before the original refund can settle. The guide continues to distinguish physical evidence from a carrier or financial result.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultPhysicalOrderReversalService.js",
+          "previousSha256": "6bd07431d52670c62df9d2c571b194b328c90cb9e8c307da36a31556d486d120",
+          "reviewedSha256": "f6ab673cb13cb993d5da88548a5701904c78b5366229d4e059c5ae19a7e5fff6"
+        }
+      ]
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Workflow retains its versioned instance and task evidence. Process obtains available actions from active owner declarations, and the publication callback resolves the CMS decision target. Human review and unattended execution retain distinct checks.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "assessment": "Reviewed process.runtime-lifecycle and process.workflow-bpm-source-map. The task, pinned definition and Process audit stay separate from the callback and publication outcome. An instance cancellation can clean zero or more open tasks. An ambiguous write cannot certify cleanup. The guides confer no governed cancellation authority or all-or-nothing guarantee.",
+      "sourceFiles": [
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js",
+          "previousSha256": "530b1a3965098757b252c407ea0b85674386158d1c0c8cb78716ec9989248947",
+          "reviewedSha256": "a08daa929d414e90a6d37735c8b0201f0e6d7b2540ce395903429da839b4cb03"
+        }
+      ]
+    }
+  ]
+}

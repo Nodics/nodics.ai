@@ -34,7 +34,8 @@ const discovery = require('../../nodics.foundation/modules/nConfig/src/utils/uti
 const base = require('../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
 const authoring = require('../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService');
 const groups = ['nodics.commerce', 'nodics.loyalty', 'nodics.wcms', 'nodics.waste', 'nodics.rulesEngine', 'nodics.platform/modules/axis'];
-const expectedCounts = [33, 10, 2, 4, 1, 1];
+const reviewOwners = ['product', 'pricing', 'promotion', 'inventory', 'tax'];
+const expectedCounts = [33 + reviewOwners.length, 10, 2, 4, 1, 1];
 const properties = groups.map(group => require(path.join(root, group, 'config/properties')));
 const importDefaults = require('../../nodics.foundation/modules/nData/nImport/import/config/properties').data.dataReleases;
 function compose(values) {
@@ -99,7 +100,14 @@ test('all six ordinary contributions compose without positional replacement or d
         const list = compose(values).data.dataReleases.contributions;
         assert.equal(list.length, 20);
         assert.equal(new Set(list.map(item => item.moduleName)).size, list.length);
-        assert.equal(list.reduce((sum, item) => sum + item.sections.length, 0), 51);
+        assert.equal(list.reduce((sum, item) => sum + item.sections.length, 0), expectedCounts.reduce((a, b) => a + b, 0));
+        for (const owner of reviewOwners) {
+            const sections = list.find(item => item.moduleName === owner).sections;
+            for (const suffix of ['PublicationWorkflow', 'EmployeePublicationWorkflow']) {
+                const code = owner + suffix;
+                assert.equal(sections.filter(section => section === code).length, 1, code);
+            }
+        }
         const wallet = list.find(item => item.moduleName === 'loyaltyWallet');
         const recipe = context.readModuleProperty('loyaltyWallet', 'data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions');
         assert.deepEqual(wallet.sections, recipe);
@@ -125,7 +133,7 @@ for (const host of ['profile', 'workflow', 'location', 'cms', 'unrelated']) {
             if (!f.active.includes(release.moduleName))
                 assert.notEqual(f.service.discoveryOwners().find(item => item.moduleName === release.moduleName).active, true);
         }
-        assert.equal(admitted, { profile: 41, workflow: 8, location: 1, cms: 1, unrelated: 0 }[host]);
+        assert.equal(admitted, { profile: 41, workflow: 8 + reviewOwners.length, location: 1, cms: 1, unrelated: 0 }[host]);
     });
 }
 

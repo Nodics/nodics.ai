@@ -325,13 +325,15 @@ module.exports = {
         const codes = r.consignment.evidence?.receiptCodes || [], result = [];
         if (!Array.isArray(codes) || codes.length > this.policy(r.tenant).maximumReceipts || new Set(codes).size !== codes.length)
             this.fail('Receipt journal is unconfirmed');
-        const totals = new Map(), exact = SERVICE.DefaultExactAmountService;
+        const totals = new Map(), references = new Set(), exact = SERVICE.DefaultExactAmountService;
         for (const code of codes) {
             const row = await this.read('DefaultReturnReceiptService',r,{code});
             if (!row || row.status !== 'RECEIVED' || row.evidence?.refundCode !== r.refundCode ||
                 row.evidence.shipmentCode !== r.physicalPlan.shipmentCode || !row.evidence.reviewedBy ||
-                row.evidence.evidenceMode !== 'MANUAL_ATTESTATION' || !this.identity(row.evidence.receiptReference))
+                row.evidence.evidenceMode !== 'MANUAL_ATTESTATION' || !this.identity(row.evidence.receiptReference) ||
+                references.has(row.evidence.receiptReference))
                 this.fail('Original return receipt is unconfirmed');
+            references.add(row.evidence.receiptReference);
             const lines = this.receiptLines(r,row.evidence.lines);
             for (const line of lines) {
                 const total = exact.add(totals.get(line.reservationCode) || '0',line.quantity);
@@ -377,10 +379,10 @@ module.exports = {
     recordInspection: async function (input) {
         const r = await this.locked(input), command = this.command(r), p = r.payload;
         if (r.physicalPlan.kind !== 'RETURN' || ![this.status('RETURN_PENDING'),this.status('RETURNED')].includes(r.consignment.status) ||
-            !r.consignment.evidence.receiptCodes.includes(p.receiptCode) || !['RESTOCK','SCRAP','REJECT_RETURN'].includes(p.disposition))
+            !['RESTOCK','SCRAP','REJECT_RETURN'].includes(p.disposition))
             this.fail('Inspect an original received package with a supported disposition');
-        const receipt = await this.read('DefaultReturnReceiptService',r,{code:p.receiptCode});
-        if (!receipt || receipt.status !== 'RECEIVED' || receipt.evidence.refundCode !== r.refundCode) this.fail('Receipt is not confirmed');
+        const receipt = (await this.receipts(r)).rows.find(row => row.code === p.receiptCode);
+        if (!receipt) this.fail('Receipt is not confirmed');
         const code = this.code(r,'inspection',receipt.code), status = p.disposition === 'REJECT_RETURN' ? 'REJECTED' : 'INSPECTED';
         const intent = {...command,refundCode:r.refundCode,receiptCode:receipt.code,shipmentCode:r.physicalPlan.shipmentCode,
             lines:receipt.evidence.lines,disposition:p.disposition};

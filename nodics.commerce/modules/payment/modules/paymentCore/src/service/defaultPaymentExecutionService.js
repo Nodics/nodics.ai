@@ -295,7 +295,8 @@ module.exports = {
             throw new Error('Original offline capture requires its retained capture mode');
         let captureIntent;
         if (qualifiedCapture) {
-            if (adapter.code !== 'stripe-sandbox' || typeof adapter.captureBinding !== 'function' || typeof adapter.validateCaptureRecord !== 'function')
+            if (adapter.supportsOriginalCapture?.(adapter.code, request.sandboxMode) !== true ||
+                typeof adapter.captureBinding !== 'function' || typeof adapter.validateCaptureRecord !== 'function')
                 throw new Error('Original offline capture owner is unavailable');
             captureIntent = adapter.captureBinding(request);
         }

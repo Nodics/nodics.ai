@@ -51,18 +51,18 @@ module.exports = {
         const versioned = lifecycle.isVersioned(request);
         const read = async () => {
             const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: request.mediaCode }, searchOptions: { pageSize: 2, pageNumber: 1 } });
-            if (!response || !Array.isArray(response.result)) {
+                query: { code: request.mediaCode }, skipcache: true, options: { skipItemCache: true },
+                searchOptions: { pageSize: 2, pageNumber: 1 } });
+            if (!mediaPolicy.mediaPageConfirmed(response, response?.result, 1, true) ||
+                response.totalCount !== undefined && response.totalCount !== response.result.length ||
+                response.result.some(row => !row || row.code !== request.mediaCode ||
+                    row.tenant !== undefined && row.tenant !== request.tenant ||
+                    row.enterpriseCode && row.enterpriseCode !== request.authData?.entCode)) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Media inspection read was not acknowledged');
             }
             return response;
         };
-        const rows = lifecycle.records(await read());
-        if (rows.length > 1) throw new CLASSES.NodicsError('ERR_MED_00014', 'Ambiguous current Media metadata');
-        const current = rows[0];
-        if (current && current.code !== request.mediaCode) {
-            throw new CLASSES.NodicsError('ERR_MED_00014', 'Media inspection identity mismatch');
-        }
+        const current = lifecycle.records(await read())[0];
         const result = { contractVersion: 1, mediaCode: request.mediaCode, versioned: Boolean(versioned),
             exists: Boolean(current), unchanged: false };
         if (!current) return result;
@@ -76,6 +76,8 @@ module.exports = {
         if (!versioned || current.status !== 'READY' || current.active !== true ||
             current.checksumAlgorithm !== 'sha256' || current.checksum !== request.checksum ||
             fields.some(field => current[field] !== request[field])) return result;
+        // Keep a detached snapshot even if the provider or cache mutates the row during the read.
+        const inspected = { ...current };
         const buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ tenant: request.tenant,
             authData: request.authData, providerCode: current.providerCode, storageKey: current.storageKey,
             maximumBytes: request.sizeBytes });
@@ -83,7 +85,9 @@ module.exports = {
             this.calculateChecksum(buffer, 'sha256') !== request.checksum) return result;
         // Do not authorize reuse from a version which changed during the provider read.
         const fresh = lifecycle.records(await read());
-        if (fresh.length !== 1 || fresh[0].versionId !== current.versionId || fresh[0].checksum !== current.checksum) {
+        if (fresh.length !== 1 || [...fields, 'versionId', 'checksum', 'checksumAlgorithm', 'active', 'status',
+            'enterpriseCode', 'ownerModule', 'reusable', 'legalHold', 'access', 'storageKey', 'providerCode']
+            .some(field => fresh[0][field] !== inspected[field])) {
             throw new CLASSES.NodicsError('ERR_MED_00014', 'Media changed during upload inspection');
         }
         result.unchanged = true;

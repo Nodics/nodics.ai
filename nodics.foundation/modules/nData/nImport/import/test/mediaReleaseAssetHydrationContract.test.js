@@ -125,6 +125,28 @@ async function validatesHydration() {
     assert.strictEqual(hydrated.storageKey, 'media/content/default/default/media/2026/08/homeHero.txt');
     assert.strictEqual(hydrated.status, 'READY');
     assert.strictEqual(hydrated.checksum, request.dataModel.checksum);
+
+    const jpeg = Buffer.from('ffd8ffe000104a46494600', 'hex');
+    const png = Buffer.from('89504e470d0a1a0a', 'hex');
+    assert.strictEqual(service.inferMimeType('old.jpg', png), 'image/png');
+    assert.strictEqual(service.inferMimeType('plain.csv', jpeg), 'text/csv');
+    assert.strictEqual(service.inferMimeType('tiny.png', jpeg.subarray(0, 2)), 'image/png');
+    const checksum = crypto.createHash('sha256').update(jpeg).digest('hex');
+    fs.writeFileSync(path.join(path.dirname(assetPath), 'example.png'), jpeg);
+    const source = { sourceFile: 'assets/cms/example.png', checksum };
+    const imported = await service.hydrateModel(request, { code: 'example', asset: source });
+    assert.strictEqual(imported.mimeType, 'image/jpeg');
+    assert.strictEqual(imported.checksum, checksum);
+    assert.strictEqual(storedRequests.at(-1).originalFileName, 'example.png');
+    assert.deepStrictEqual(storedRequests.at(-1).buffer, jpeg);
+    const explicit = await service.hydrateModel(request, {
+        code: 'explicit', asset: { ...source, mimeType: 'application/octet-stream' }
+    });
+    assert.strictEqual(explicit.mimeType, 'application/octet-stream');
+    await assert.rejects(service.hydrateModel(request, {
+        code: 'wrong', asset: { ...source, checksum: '0'.repeat(64) }
+    }), /checksum/i);
+    assert.strictEqual(storedRequests.length, 3);
     fs.rmSync(workspace, { recursive: true, force: true });
 }
 

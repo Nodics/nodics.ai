@@ -538,3 +538,16 @@ test('a lost campaign insert acknowledgement reconciles one original initializat
     assert.equal((await setup.installContribution(f.request)).data.campaigns[0].replayed, true);
     assert.equal(f.state.writes, 1);
 });
+
+test('new campaign budget requires a current offer even with an ACTIVE published root', async t => {
+    const f = fixture(t);
+    f.policy.couponOffer = { version: 1, supply: { mode: 'LIMITED', quantity: 12 }, ownerLimit: 2,
+        expiry: { mode: 'FIXED', at: '2001-01-01T00:00:00.000Z' },
+        requirements: { type: 'BOTH', priceRef: 'priceA', certificates: { quantity: 1,
+            categoryCode: 'categoryA', milestoneCode: 'milestoneA', brandCodes: ['brandA'], modelCodes: ['modelA'] } },
+        terms: ['Expired terms'] };
+    f.payload.campaigns[0].policyFingerprint = publication.fingerprint(f.policy);
+    await assert.rejects(setup.preflightContribution(f.request), /ERR_PROMOTION_BUDGET_ADMISSION_UNCONFIRMED/);
+    await assert.rejects(setup.installContribution(f.request));
+    assert.equal(f.state.writes, 0);
+});

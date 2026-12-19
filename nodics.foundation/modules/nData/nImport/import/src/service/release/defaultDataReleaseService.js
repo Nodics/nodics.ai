@@ -13,7 +13,8 @@ const crypto = require("crypto");
 const { resolveImportTenant } = require("../../utils/utils");
 const { readPartitionedGeneratedRows, isAcknowledgedGeneratedFind, isCompleteGeneratedFind,
   isConfirmedGeneratedRevisionUpdate, confirmedGeneratedInsertRow } = require("../../../../../../nDatabase/database/src/utils/utils");
-const { isUnlinkedOwnedPath } = require("../../../../../../nConfig/src/utils/utils");
+const configurationUtils = require("../../../../../../nConfig/src/utils/utils");
+const { isUnlinkedOwnedPath } = configurationUtils;
 const fs = require("fs");
 const path = require("path");
 const { isDeepStrictEqual } = require("node:util");
@@ -2309,7 +2310,8 @@ module.exports = {
         await this.assertPrerequisiteReceipts(plan, release);
         if (stagedSourceReleases.has(release))
           this.validateDestination(release);
-        await this.recordInstallation(plan, release, undefined, "RUNNING");
+        const claim = {};
+        await this.recordInstallation(plan, release, undefined, "RUNNING", claim);
         claimedRelease = release;
         let releasePlan = Object.assign({}, plan, {
           releases: await this.resolveCompositionSources(plan, release),
@@ -2335,6 +2337,7 @@ module.exports = {
           active: true,
           tenant: plan.tenant,
           confirmedExecution: continuedExecutionId && request.releaseRequest?.executionCode === continuedExecutionId,
+          sampleStartedAt: claim.sampleStartedAt,
           parentSourceReleases: releasePlan.releases,
           actorEnterprise,
           originalRequest: request,
@@ -4400,7 +4403,7 @@ module.exports = {
     if (role?.publication !== "OPERATIONAL") return [];
     const compositions = Object.values(CONFIG.get("activeModules")?.compositions || {})
       .filter(composition => Array.isArray(composition?.domains) &&
-        composition.domains.some(domain => domain?.projectPack));
+        composition.domains.some(domain => domain?.projectPack || domain?.frameworkGroup));
     if (!compositions.length) return [];
     const bindings = SERVICE.DefaultConfigurationBindingService;
     const initializer = SERVICE.DefaultFrameworkInitializerService;
@@ -4408,8 +4411,28 @@ module.exports = {
     if (!bindings?.resolveDomainComposition || !initializer?.getPropertyBindingContext || !ownership?.peerAliases)
       return [];
 
-    const packs = new Set(compositions.flatMap(composition =>
-      bindings.resolveDomainComposition(composition).projectPacks));
+    const selections = compositions.map(composition => bindings.resolveDomainComposition(composition));
+    const packs = new Set(selections.flatMap(selection => selection.projectPacks));
+    // A group alone cannot select demo data. Reuse an actual Staged pack for this active group.
+    const selectedGroups = selections.flatMap(selection => selection.frameworkGroups || []);
+    const modules = selectedGroups.length && NODICS.getRawModules?.();
+    if (modules) {
+      const groups = new Set(selectedGroups.map(group => configurationUtils.resolveConfigurationGroupName(group, modules)));
+      for (const peer of ownership.runtimeTopology?.() || []) {
+        if (peer.runtimeRole?.publication !== "STAGED") continue;
+        for (const name of peer.modules) {
+          if (peer.remoteModules.includes(name) || alreadySelected.has(name)) continue;
+          const metadata = modules[name]?.metaData?.nodics;
+          if (metadata?.kind !== "content-pack" || metadata.referenceDemo !== true ||
+              !Array.isArray(metadata.extends)) continue;
+          const extensions = metadata.extends.map(selector => configurationUtils.resolveModuleExtension(selector, modules));
+          const group = configurationUtils.referencePackGroup(extensions, modules);
+          if (groups.has(group) && peer.modules.includes(group) && !peer.remoteModules.includes(group))
+            packs.add(name);
+        }
+      }
+    }
+    if (!packs.size) return [];
     const context = initializer.getPropertyBindingContext(__filename);
     const aliases = ownership.peerAliases(context);
     const receiver = aliases?.[context.serverCode];
@@ -6208,6 +6231,8 @@ module.exports = {
         }
       }
     }
+    // A Sample receipt supplies its own clock. Never inherit a caller's preview or run identity.
+    if (plan.dataType === "sample") delete next.importRun;
     if (placements.length) {
       // An inbound run object is not provenance for a newly selected release.
       delete next.importRun;
@@ -6218,6 +6243,14 @@ module.exports = {
       identityRequests.set(next, Object.freeze(identityTargets));
     }
     return next;
+  },
+
+  /** Supplies the original Sample clock only to the currently executing release and tenant. */
+  admittedSampleStart: function (request) {
+    const execution = identityReleaseExecution.getStore();
+    if (execution?.active && execution.run && execution.run === request.importRun &&
+        execution.run.dataType === "sample" && execution.tenant === request.tenant)
+      return execution.sampleStartedAt;
   },
 
   /** Binds only an exact release-created request to its in-memory run; serialized markers never qualify. @param {Object} request Existing system initializer request. @returns {boolean} Whether private provenance was bound. */
@@ -6422,7 +6455,7 @@ module.exports = {
   },
 
   /** Records RUNNING, CURRENT, or FAILED state through the generated model service. */
-  recordInstallation: async function (plan, release, importRun, status) {
+  recordInstallation: async function (plan, release, importRun, status, claim) {
     let service = SERVICE.DefaultDataInstallationService;
     if (
       !service ||
@@ -6525,6 +6558,12 @@ module.exports = {
           : existing && existing.installedAt,
       lastAttemptAt: new Date().toISOString(),
     };
+    if (release.dataType === "sample") {
+      const sameSource = existing?.availableVersion === release.version &&
+        existing?.availableChecksum === release.checksum;
+      model.sampleStartedAt = sameSource ? existing.sampleStartedAt || existing.lastAttemptAt : model.lastAttemptAt;
+      if (claim) claim.sampleStartedAt = model.sampleStartedAt;
+    }
     if (existing && typeof service.update === "function") {
       const updated = await service.update({
         tenant: plan.tenant,

@@ -1580,65 +1580,68 @@ module.exports = {
     return context;
   },
 
-  /** Reads composition definitions from one module tree without resolving selected bindings. @param {string} root Module or project root. @returns {Object} Composition definitions keyed by code. */
-  readBootstrapCompositionDefinitionsFromRoot: function (root) {
-    const path = require("path");
-    let definitions = {};
-    const visit = (directory) => {
-      const file = path.join(directory, "config", "properties.js");
-      if (fs.existsSync(file)) {
-        const properties = require(file);
-        if (properties?.activeModules?.compositions) {
-          definitions = configurationBindings.merge(definitions, properties.activeModules.compositions);
-        }
+  /** Collects each physical composition once, preserving dotted package order across sibling trees. */
+  collectBootstrapCompositions: function (directory, contributions, recursive = true) {
+    const path = require("node:path");
+    if (!directory || !fs.existsSync(directory)) return;
+    const file = path.join(directory, "config", "properties.js");
+    if (fs.existsSync(file) && !contributions.has(file)) {
+      const definitions = require(file)?.activeModules?.compositions;
+      if (definitions) {
+        const manifest = path.join(directory, "package.json");
+        const index = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, "utf8")).index : undefined;
+        contributions.set(file, { index: String(index ?? "0"), definitions });
       }
-      const modulesDirectory = path.join(directory, "modules");
-      if (!fs.existsSync(modulesDirectory)) return;
-      fs.readdirSync(modulesDirectory, { withFileTypes: true }).filter(entry => entry.isDirectory()).forEach(entry => {
-        visit(path.join(modulesDirectory, entry.name));
-      });
-    };
-    if (root && fs.existsSync(root)) visit(root);
-    return definitions;
+    }
+    const children = path.join(directory, "modules");
+    if (recursive && fs.existsSync(children)) {
+      for (const entry of fs.readdirSync(children, { withFileTypes: true })) {
+        if (entry.isDirectory()) this.collectBootstrapCompositions(path.join(children, entry.name), contributions);
+      }
+    }
   },
 
-  /** Reads early composition definitions from module-owned configuration before active module resolution. @param {Object} context Optional deployment binding context. @returns {Object} Composition definitions keyed by code. */
+  /** Projects the same module order as startup before evaluating any selection binding. */
   readBootstrapCompositionDefinitions: function (context) {
-    const path = require("path");
-    let definitions = {};
-    const frameworkRoots = new Set();
-    const deploymentRoots = new Set(context?.roots
-      ? [context.roots.project, context.roots.environment, context.roots.server, context.roots.node].filter(Boolean)
-      : []);
-    if (context?.roots?.framework && context.roots.server) {
-      const file = path.join(context.roots.server, "package.json");
+    const path = require("node:path");
+    const roots = context?.roots || {};
+    const scopes = [roots.project, roots.environment, roots.server, roots.node].filter(Boolean);
+    const framework = new Map();
+    const customer = new Map();
+    if (roots.framework && roots.server) {
+      const file = path.join(roots.server, "package.json");
       if (fs.existsSync(file)) {
         const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
-        utils.configurationModuleRoots(metadata.nodics, context.roots.framework, context.roots.project)
-          .forEach(name => frameworkRoots.add(path.join(context.roots.framework, name)));
+        for (const name of utils.configurationModuleRoots(metadata.nodics, roots.framework, roots.project))
+          this.collectBootstrapCompositions(path.join(roots.framework, name), framework);
       }
     }
-    frameworkRoots.forEach(root => {
-      definitions = configurationBindings.merge(definitions, this.readBootstrapCompositionDefinitionsFromRoot(root));
-    });
-    if (typeof NODICS !== "undefined" && NODICS && typeof NODICS.getRawModules === "function") {
-      _.each(NODICS.getRawModules(), (moduleObject) => {
-        if (!moduleObject || !moduleObject.path || deploymentRoots.has(moduleObject.path)) return;
-        const kind = this.getModuleNodicsMetadata(moduleObject).kind;
-        if (["project", "environment", "server", "node"].includes(kind)) return;
-        const file = path.join(moduleObject.path, "config", "properties.js");
-        if (!fs.existsSync(file)) return;
-        const properties = require(file);
-        if (properties?.activeModules?.compositions) {
-          definitions = configurationBindings.merge(definitions, properties.activeModules.compositions);
-        }
-      });
+    if (typeof NODICS !== "undefined" && typeof NODICS?.getRawModules === "function") {
+      for (const entry of Object.values(NODICS.getRawModules() || {})) {
+        if (!entry?.path || scopes.includes(entry.path) ||
+            ["project", "environment", "server", "node"].includes(this.getModuleNodicsMetadata(entry).kind)) continue;
+        const local = roots.project && entry.path.startsWith(roots.project + path.sep);
+        if (local && !entry.path.startsWith(path.join(roots.project, "modules") + path.sep)) continue;
+        this.collectBootstrapCompositions(entry.path, local ? customer : framework, false);
+      }
     }
-    // Early discovery must not promote a Framework default over an actual
-    // project/environment/server/node choice. Reapply selected scopes last.
-    deploymentRoots.forEach(root => {
-      definitions = configurationBindings.merge(definitions, this.readBootstrapCompositionDefinitionsFromRoot(root));
-    });
+    this.collectBootstrapCompositions(roots.project, customer);
+    let definitions = {};
+    const mergeLayer = layer => {
+      const indexes = this.sortModules([...new Set([...layer.values()].map(item => item.index))]);
+      for (const index of indexes) {
+        for (const item of layer.values()) {
+          if (item.index === index) definitions = configurationBindings.merge(definitions, item.definitions);
+        }
+      }
+    };
+    mergeLayer(framework);
+    mergeLayer(customer);
+    for (const scope of scopes.filter(scope => scope !== roots.project)) {
+      const layer = new Map();
+      this.collectBootstrapCompositions(scope, layer);
+      mergeLayer(layer);
+    }
     return definitions;
   },
 
@@ -2049,7 +2052,7 @@ module.exports = {
   createDomainPackReader: function (roots) {
     const path = require("node:path");
     let index;
-    return groups => {
+    return (groups, groupsOnly = false) => {
       index ||= utils.readInstalledSourceIndex(roots);
       const installed = Object.values(index.modules);
       const project = installed.find(module => module.path === index.project);
@@ -2077,7 +2080,7 @@ module.exports = {
             utils.getModuleKind(group.metaData) !== "group" || matches.length !== 1)
           throw new Error("Domain composition requires one project reference pack for " + code);
         const projectPack = matches[0].name;
-        const domain = utils.referencePackDomain(projectPack, presets) ?? group.name;
+        const domain = groupsOnly ? group.name : utils.referencePackDomain(projectPack, presets) ?? group.name;
         return { code: domain, frameworkGroup: group.name, projectPack };
       });
     };
@@ -2111,7 +2114,7 @@ module.exports = {
         value.$config === "composition" && value.spread === true &&
         typeof value.name === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(value.name) &&
         (kind === "groups" ? value.field === "frameworkGroups"
-          : ["sharedModules", "projectPacks"].includes(value.field));
+          : ["sharedModules", "projectPacks", "referencePacks"].includes(value.field));
       if (!_.isPlainObject(activation) ||
         Object.entries(activation).some(([kind, values]) =>
           !["groups", "modules"].includes(kind) || !Array.isArray(values) ||

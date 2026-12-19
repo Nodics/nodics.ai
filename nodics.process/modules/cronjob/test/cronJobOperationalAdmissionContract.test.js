@@ -123,3 +123,28 @@ test('a failed token-owner reply with retained claims cannot admit a protected C
     }
     assert.equal(f.counts().executed, 0);
 });
+
+test('direct and internal jobs reject refused results once and preserve owner continuation', async t => {
+    const original = { SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+    t.after(() => Object.assign(global, original));
+    global.CLASSES = { NodicsError };
+    const handler = { ...handlerDefinition, LOG: { debug() {} }, prepareInternalURL: () => ({}) };
+    for (const jobDetail of [{ startNode: 'Target.run' }, { internal: {} }]) {
+        for (const reply of [{ failed: true }, { code: 'ERR_OWNER' }, { data: {}, result: {} },
+            { success: false }, { data: { failed: true } },
+            { statusCode: 503, data: {} }, { data: { acknowledged: false } }]) {
+            let calls = 0;
+            const run = async () => { calls++; return reply; };
+            global.SERVICE = { Target: { run }, DefaultModuleService: { fetch: run },
+                DefaultCronJobService: { assertOperational: async () => ({ tenant: 'a' }) } };
+            await assert.rejects(new Promise((resolve, reject) => {
+                handler.triggerProcess({ definition: { jobDetail, tenant: 'a' } }, {},
+                    { nextSuccess: resolve, error: (_req, _res, error) => reject(error) }).catch(reject);
+            }), { code: 'ERR_JOB_00008' });
+            assert.equal(calls, 1);
+        }
+    }
+    const ok = { code: 'SUC_MED_00028', data: { scanned: 2, failed: 0, skippedApproval: 2 } };
+    for (const outcome of [ok, { complete: false, nextCursor: 'cursor' }, { complete: true, recoveryRequired: 1 },
+        { data: { failed: 1, cleaned: 2 } }]) assert.equal(handler.confirmScheduledResult(outcome), outcome);
+});

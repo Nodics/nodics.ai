@@ -91,7 +91,7 @@ function fixture(t) {
                 });
                 assert.equal(decision.approved, true);
                 applied += 1;
-                return { applied: true };
+                return { count: 1 };
             },
         },
     };
@@ -146,6 +146,21 @@ test('only an uncached confirmed original owner decision admits activation', asy
     }
     await assert.rejects(policy.evaluateActivation({ ...f.request, skipRuntimeActivationPolicy: true },
         { ...exact, preview: { destructive: true } }), /requires approval/);
+});
+
+test('an ambiguous router result keeps the original claim without authorizing replay', async t => {
+    const f = fixture(t);
+    await f.create();
+    await f.approve();
+    let attempts = 0;
+    SERVICE.DefaultRouterConfigurationService.registerRoutersFromDatabase = async () => {
+        attempts++;
+        return { count: 1, success: false };
+    };
+    await assert.rejects(owner.activateApprovedRequest(f.request), /Router activation was not confirmed/);
+    assert.equal(f.rows.get('tenant:request').status, 'ACTIVATING');
+    await assert.rejects(owner.activateApprovedRequest(f.request));
+    assert.equal(attempts, 1);
 });
 
 test('one concurrent decision and one activation win; completed requests cannot replay', async (t) => {
