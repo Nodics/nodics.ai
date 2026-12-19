@@ -1562,7 +1562,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.foundation",
       "packageJsonPath": "nodics.ai/nodics.foundation/package.json",
-      "priorityScore": 3808,
+      "priorityScore": 3813,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -1576,13 +1576,13 @@
       ],
       "counts": {
         "schemas": 40,
-        "services": 408,
+        "services": 409,
         "controllers": 27,
         "routers": 86,
         "dataHeaders": 33,
         "dataRecords": 117,
         "assets": 0,
-        "tests": 701,
+        "tests": 702,
         "frontends": 0
       },
       "examples": {
@@ -3426,7 +3426,7 @@
       "runtimeModule": false,
       "path": "nodics.ai/nodics.foundation/modules/nTooling",
       "packageJsonPath": "nodics.ai/nodics.foundation/modules/nTooling/package.json",
-      "priorityScore": 365,
+      "priorityScore": 370,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -3440,13 +3440,13 @@
       ],
       "counts": {
         "schemas": 0,
-        "services": 51,
+        "services": 52,
         "controllers": 0,
         "routers": 0,
         "dataHeaders": 1,
         "dataRecords": 7,
         "assets": 0,
-        "tests": 94,
+        "tests": 95,
         "frontends": 0
       },
       "examples": {

@@ -1,0 +1,58 @@
+{
+  "reviewedAt": "2026-12-19",
+  "reviewer": "Codex",
+  "boundary": "Source review of the changed MongoDB adapter references only. No publication, deployment or E2E acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-19",
+    "reviewer": "Codex",
+    "scope": [
+      "Axis setup and user-safe error contracts",
+      "CMS exact source map",
+      "Media operations runbook",
+      "Import/export provider guides",
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Documentation publishing runbook",
+      "Module Registry journey",
+      "Localization depth",
+      "Payment Core and provider split",
+      "Shopping List Commerce boundary",
+      "NMS runtime monitoring",
+      "Communication providers",
+      "Engagement and contact submission",
+      "Workflow and BPM source map",
+      "Cron job data authoring",
+      "Release and upgrade compatibility",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 17,
+    "retainedCurrentItems": 5,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-owner-revalidation-2026-12-19.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Database provider boundaries",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Database event updates preserve the original schema/tenant selection, synchronous cache refresh and wrapped owner failure. A successful observer exception now propagates directly after refresh and cannot complete the event twice. This leaves the described provider capability, transaction and receipt boundaries unchanged.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "Reviewed the eight cited sections in the database provider and persistence articles against the driver 7 changes. The Profile initialization probe now awaits the Enterprise lookup. With existing collections, only a confirmed empty lookup permits initialization and read failure does not. ObjectId conversion uses the driver constructor and the public scalar guard accepts only the exact bounded BSON representation. Neither change alters tenant selection, schema keyword controls, collection creation, session and topology checks or the transaction boundary. Neither article promises a callback or an ObjectId storage format. The articles remain accurate.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nDatabase/mongodb/src/service/connection/defaultMongodbDatabaseConnectionHandlerService.js",
+          "previousSha256": "eef5384f20a2d8384e4403c1084de79e77d251d3564ef0553f5259162d9a435d",
+          "reviewedSha256": "191ac3da13bda530ed7b58670034f0a631de2fea3384f8fec9133bfdf6acaf9e"
+        },
+        {
+          "file": "nodics.foundation/modules/nDatabase/mongodb/src/service/model/defaultMongodbDatabaseModelHandlerService.js",
+          "previousSha256": "75a34ac339026823d9b1801494706cc9ad90472608e23570bbaedc6f20fb208c",
+          "reviewedSha256": "3b871c7ed80d46e6faf39d1fbbc229b9ca6e2d95540cd9bd9de3cd9c66c957aa"
+        }
+      ]
+    }
+  ]
+}
