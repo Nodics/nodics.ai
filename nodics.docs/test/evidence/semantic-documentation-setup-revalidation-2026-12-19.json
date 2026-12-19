@@ -1,0 +1,133 @@
+{
+  "reviewedAt": "2026-12-19",
+  "reviewer": "Codex",
+  "boundary": "Source and guide review for Guided setup, Media, Promotion, Cron and Sample receipts. No deployment, publication, live rights decisions or end-to-end execution.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-19",
+    "reviewer": "Codex",
+    "scope": [
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Workflow and BPM source map"
+    ],
+    "requalifiedItems": 2,
+    "retainedCurrentItems": 20,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-func-01-06-2026-12-19.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "BackOffice looks up named preparation steps on deployed owners, caching them within the request. This resolves the selected setup recipe without changing task selection, operator checks or the signed retry evidence.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "assessment": "Checked the Axis setup status, blocker and retry guidance against the BackOffice preparation and observation readers. Media acknowledgements must be unambiguous. A relative publication selection requires an owner-confirmed concrete version on both receivers and a stable second source read. A selector or failed read cannot make a step complete. No new user-facing success state or retry authority.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "5e5247df61860ba0766c43267884962c6ba5550797dd6c807791f1e3ccac1ac6",
+          "reviewedSha256": "c4724d01715c772100cdb4277adb38e48476128e6e1081a4e2bf98a02dfac9c8"
+        }
+      ]
+    },
+    {
+      "item": "Media operations runbook",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "nImport verifies the declared asset bytes before staging. JPEG and PNG signatures refine the inferred MIME type when a filename is misleading. Explicit metadata retains precedence. The Media storage and publication checks still apply.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "assessment": "Checked intake, publication, delivery and recovery guidance. Staged checks the scoped asset again after reading bytes. Approval for one target leaves the reference inactive until a separate decision. Withdrawal blocks reuse of that review. Retry requires confirmed owner and checksum evidence. Transfer uncertainty cannot establish an absent asset or grant a publication or deletion right.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js",
+          "previousSha256": "b8250aa6f7c915cedab71cbeeeeba3b8ab849a1f744b6307931d64ab4b6a7685",
+          "reviewedSha256": "1a0a632103dd6d9c071de0b46df7096ef589b5035ddab8164106dbd8e99e1fc1"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js",
+          "previousSha256": "9628de4f94501538c70c24dbbb127f4adf811cf723d53ef82fb027ba3eb87bc4",
+          "reviewedSha256": "12ce377e8b6e6f3772ead8f8f176e9738af037c9246fcffe6fc1e3a0dd6c343f"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js",
+          "previousSha256": "951c81f25fe7993551e005bb5b24cbc8c3bc6efbaa58b9457348b1b97db0c68a",
+          "reviewedSha256": "906ca1a0dd4123e0274e28cc8d2498832c9663d5e26351bfb79ef7e702cbdc32"
+        }
+      ]
+    },
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed commerce.data-authoring-fulfillment, fulfillment.shipping-management and commerce.fulfillment-core-source-map. The original shipment and distinct returned package references are checked before inspection and before settlement. Quantities still require full coverage and accepted dispositions before the original refund can settle. The guide continues to distinguish physical evidence from a carrier or financial result.",
+        "evidenceFile": "semantic-documentation-func-01-06-2026-12-19.json"
+      },
+      "assessment": "Reviewed the Promotion guide and Commerce authoring sequence against promotionWindowOpen and the operation status reader. Future start times can remain scheduled. Invalid ranges, elapsed campaign ends and expired fixed offers cannot qualify for new activity. The guide continues to require immutable published terms, supply and original payment or redemption evidence.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js",
+          "previousSha256": "9036c091389f957ad14a531ae01404802426151f33c0ce1ae89f9c97a2fe6814",
+          "reviewedSha256": "5f70828daabcde3a0868b62f2dca122b95746851d4e94a682f5d9e338c4aba0f"
+        }
+      ]
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "A named preparation release can resolve through deployment ownership. The documentation baseline and publication runbook still require the selected CMS route, human decision and verified release. Discovery does not publish content.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "assessment": "Checked the runbook and WCMS lifecycle against the BackOffice setup reader. Named releases can come from a deployed owner. The reviewed plan still requires matching publication and operation evidence from Staged and Online. Selection alone neither publishes an article nor changes rollback eligibility.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "5e5247df61860ba0766c43267884962c6ba5550797dd6c807791f1e3ccac1ac6",
+          "reviewedSha256": "c4724d01715c772100cdb4277adb38e48476128e6e1081a4e2bf98a02dfac9c8"
+        }
+      ]
+    },
+    {
+      "item": "Cron job data authoring",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed process.cronjob-data-authoring against the Cron manifest, inactive Init review and target lifecycle. The header example still demonstrates the generic schema. The historical Core indexer now requires explicit selection and cannot restore the retired dataConsumer. Reviewed Init uses a distinct insert-only Process trigger with owner, actor and target checks. No running schedule or permission follows from import.",
+        "evidenceFile": "semantic-documentation-cron-selection-2026-12-19.json"
+      },
+      "assessment": "Reviewed the inactive schedule contract and Cron data guide against both direct and internal dispatch. A refusal, contradictory status or negative nested outcome stops completion. The schedule stays distinct from target approval, activation and evidence of actual execution. The guide makes no claim that optional jobs are running.",
+      "sourceFiles": [
+        {
+          "file": "nodics.process/modules/cronjob/src/service/trigger/defaultCronJobTriggerHandlerService.js",
+          "previousSha256": "9092e938280fa3e2990071d233291a19ce5989e5f139966deb1daadef4b0ef0c",
+          "reviewedSha256": "26e76f1148b84964a4d267323fc65a8e6f306b35815364a89cfe3acfd6e7f7d5"
+        },
+        {
+          "file": "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md",
+          "previousSha256": "d6cefa6cf25f7eb87bf18e90cb0971fdd204c0c622318c342d3e3f9fe59981aa",
+          "reviewedSha256": "e046a191465db2d7cca139380d2ae9a4cac1b153e2ee94daaa3a0fbba1e2e11f"
+        }
+      ]
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The release reader can resolve the selected reference pack through a matching locally owned group on a Staged peer. Group activation alone selects no Sample. The change does not alter version comparison, checksum drift handling or recovery.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "assessment": "Checked import and upgrade guidance against the installer and receipt writer. Deployment ownership limits Sample discovery. The original attempt clock is reused for the same Sample version and checksum. A preview cannot start that window. No change to installed checksum protection, explicit selection, replay authority or prior effects.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+          "previousSha256": "7b313f80bcaf3e5864cbcbe71ec4c654f58ecb125f0c04c4bfab7a8f19c92788",
+          "reviewedSha256": "3607277ddcd83799ec44214f673794f4e6149ea69124a5b3477d199084c28c49"
+        }
+      ]
+    }
+  ]
+}

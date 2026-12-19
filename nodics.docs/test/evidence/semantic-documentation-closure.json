@@ -51,7 +51,8 @@
     "semantic-documentation-mongodb-driver-2026-12-19.json",
     "semantic-documentation-layering-and-media-2026-12-19.json",
     "semantic-documentation-cron-selection-2026-12-19.json",
-    "semantic-documentation-func-01-06-2026-12-19.json"
+    "semantic-documentation-func-01-06-2026-12-19.json",
+    "semantic-documentation-setup-revalidation-2026-12-19.json"
   ],
   "boundary": "Manual source-editorial review only. The audit independently reopens stale canonical sections or source bytes. This artifact grants no publication approval and does not certify browser, provider or business acceptance.",
   "items": [
@@ -142,8 +143,8 @@
       "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "BackOffice looks up named preparation steps on deployed owners, caching them within the request. This resolves the selected setup recipe without changing task selection, operator checks or the signed retry evidence.",
-        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+        "assessment": "Checked the Axis setup status, blocker and retry guidance against the BackOffice preparation and observation readers. Media acknowledgements must be unambiguous. A relative publication selection requires an owner-confirmed concrete version on both receivers and a stable second source read. A selector or failed read cannot make a step complete. No new user-facing success state or retry authority.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
       }
     },
     {
@@ -394,8 +395,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "nImport verifies the declared asset bytes before staging. JPEG and PNG signatures refine the inferred MIME type when a filename is misleading. Explicit metadata retains precedence. The Media storage and publication checks still apply.",
-        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+        "assessment": "Checked intake, publication, delivery and recovery guidance. Staged checks the scoped asset again after reading bytes. Approval for one target leaves the reference inactive until a separate decision. Withdrawal blocks reuse of that review. Retry requires confirmed owner and checksum evidence. Transfer uncertainty cannot establish an absent asset or grant a publication or deletion right.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
       }
     },
     {
@@ -689,8 +690,8 @@
       "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Reviewed commerce.data-authoring-fulfillment, fulfillment.shipping-management and commerce.fulfillment-core-source-map. The original shipment and distinct returned package references are checked before inspection and before settlement. Quantities still require full coverage and accepted dispositions before the original refund can settle. The guide continues to distinguish physical evidence from a carrier or financial result.",
-        "evidenceFile": "semantic-documentation-func-01-06-2026-12-19.json"
+        "assessment": "Reviewed the Promotion guide and Commerce authoring sequence against promotionWindowOpen and the operation status reader. Future start times can remain scheduled. Invalid ranges, elapsed campaign ends and expired fixed offers cannot qualify for new activity. The guide continues to require immutable published terms, supply and original payment or redemption evidence.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
       }
     },
     {
@@ -787,8 +788,8 @@
       "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "A named preparation release can resolve through deployment ownership. The documentation baseline and publication runbook still require the selected CMS route, human decision and verified release. Discovery does not publish content.",
-        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+        "assessment": "Checked the runbook and WCMS lifecycle against the BackOffice setup reader. Named releases can come from a deployed owner. The reviewed plan still requires matching publication and operation evidence from Staged and Online. Selection alone neither publishes an article nor changes rollback eligibility.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2392,8 +2393,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Reviewed process.cronjob-data-authoring against the Cron manifest, inactive Init review and target lifecycle. The header example still demonstrates the generic schema. The historical Core indexer now requires explicit selection and cannot restore the retired dataConsumer. Reviewed Init uses a distinct insert-only Process trigger with owner, actor and target checks. No running schedule or permission follows from import.",
-        "evidenceFile": "semantic-documentation-cron-selection-2026-12-19.json"
+        "assessment": "Reviewed the inactive schedule contract and Cron data guide against both direct and internal dispatch. A refusal, contradictory status or negative nested outcome stops completion. The schedule stays distinct from target approval, activation and evidence of actual execution. The guide makes no claim that optional jobs are running.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2522,8 +2523,8 @@
       "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The release reader can resolve the selected reference pack through a matching locally owned group on a Staged peer. Group activation alone selects no Sample. The change does not alter version comparison, checksum drift handling or recovery.",
-        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+        "assessment": "Checked import and upgrade guidance against the installer and receipt writer. Deployment ownership limits Sample discovery. The original attempt clock is reused for the same Sample version and checksum. A preview cannot start that window. No change to installed checksum protection, explicit selection, replay authority or prior effects.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
       }
     },
     {
@@ -4235,7 +4236,7 @@
     "nodics.platform/modules/backoffice/src/controller/defaultBackofficeApplicationInitializationController.js": "ae7aaa389ac44d12b8899cb62b1add334932d40acf2df92b51a90f5adaa0a6d4",
     "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md": "172be09994f7fcca723677961cb4c7248a62f12eb23005bfc4bad141dafde6fc",
     "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md": "3cfc13bbe78d5a1bbdaab05790fd2ed8e22bbc8f41a9856d14f133b002c57b38",
-    "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": "5e5247df61860ba0766c43267884962c6ba5550797dd6c807791f1e3ccac1ac6",
+    "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": "c4724d01715c772100cdb4277adb38e48476128e6e1081a4e2bf98a02dfac9c8",
     "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js": "c650951795bf8b63fd93e3c27bfe894ae79bb92fa05c399e7ce3429f29f9b1af",
     "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryService.js": "b521482a47f0830fa5fb6d96c9b1559cdff8a5d3132e83057fe455e3b68ee344",
     "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryCacheInvalidationService.js": "32e2688fa7ed4309af110c503c15dec651a0c5e12f4c2497e5796c9f66bcb567",
@@ -4243,12 +4244,12 @@
     "nodics.wcms/modules/cms/src/service/migration/defaultCmsMigrationService.js": "e7566d2fec4f188ee0540efed8263ee6360e17b3146aec763059afca1e3046e5",
     "nodics.wcms/modules/cms/src/service/documentation/defaultCmsDocumentationGovernanceService.js": "62c722c1234f4fd6835305a5068b603dca3fd273298cdca22d383b0f9579f2e4",
     "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js": "c09c80117ef8b643a29a0253e847f75e6180f418dfcb493d239ab5fa9c166627",
-    "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js": "b8250aa6f7c915cedab71cbeeeeba3b8ab849a1f744b6307931d64ab4b6a7685",
+    "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js": "1a0a632103dd6d9c071de0b46df7096ef589b5035ddab8164106dbd8e99e1fc1",
     "nodics.foundation/modules/nData/nImport/import/src/service/media/defaultMediaReleaseAssetHydrationService.js": "72b05bc7157eb489a77930f92af23577710c9217ec94756eb1876683753e6e90",
     "nodics.wcms/modules/media/src/service/storage/provider/defaultCloudMediaStorageProviderService.js": "0c28f03d05e0ee7856d25a1776258b03d61bf83d33af3d786524bcadea89deb0",
     "nodics.wcms/modules/media/src/service/storage/defaultMediaCleanupLifecycleService.js": "6fa3016b19b48253abf706311ad29c0510ba87800c538131e82476dc7d2ef700",
-    "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js": "9628de4f94501538c70c24dbbb127f4adf811cf723d53ef82fb027ba3eb87bc4",
-    "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js": "951c81f25fe7993551e005bb5b24cbc8c3bc6efbaa58b9457348b1b97db0c68a",
+    "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js": "12ce377e8b6e6f3772ead8f8f176e9738af037c9246fcffe6fc1e3a0dd6c343f",
+    "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js": "906ca1a0dd4123e0274e28cc8d2498832c9663d5e26351bfb79ef7e702cbdc32",
     "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js": "f11d7cb42dc65048a09f8fbf92070416eba69bd2d145f8d4107c73104954a9f7",
     "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js": "0aa636e56568dd39dd284e32e429c01ae0bfe425bf4cdc95928543239cb4063d",
     "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js": "aa2194bb5dd1881589f079ec21232f8d81601e6220019afc6a444965dcaa0dcf",
@@ -4325,7 +4326,7 @@
     "nodics.process/modules/cronjob/src/schemas/schemas.js": "a51595a90da297f1f3f7526f9cef679de5f3166a1ac4947d65f652d906d533e9",
     "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobRuntimeService.js": "72f690679843a0731ab96080790a540cf19e418d006f7a501141d97211fd5657",
     "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleDraftService.js": "e6b7c51edfcd56652acb97838d08c7f59dd2cb1ed80bd0f34ef3ca8aa6178bba",
-    "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": "7b313f80bcaf3e5864cbcbe71ec4c654f58ecb125f0c04c4bfab7a8f19c92788",
+    "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": "3607277ddcd83799ec44214f673794f4e6149ea69124a5b3477d199084c28c49",
     "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": "9acc91e66c56384d6cee5804bef5812cdd661a8a554a3edb8c7465998c3a40a3",
     "nodics.docs/scripts/audit-source-coverage.mjs": "ffcc50de8d71f093e67f65342a36a1d1fed04583b3bfbf156082ed3eb6c6e24d",
     "nodics.platform/modules/backoffice/src/router/routers.js": "be2df8ac0a247a030cd4dd55e7cb018d334490b5b5c8a42a0ed16caf72aa46b2",
@@ -4379,11 +4380,11 @@
     "nodics.process/modules/workflow/config/properties.js": "add7de20730bd9ecb23b4479bf6c33e373b16fc4610394a60d3d4b419d282f29",
     "nodics.process/modules/cronjob/src/lib/cronJob.js": "352287d2e7fa212b007240b61643fa83917b45effc3b533141121ba7ccc257b8",
     "nodics.process/modules/cronjob/src/utils/enums.js": "c262f82450b39fa095aeb7891749bfb4d2dbf3109ae6e018d5ab21ba4eb5ffe8",
-    "nodics.process/modules/cronjob/src/service/trigger/defaultCronJobTriggerHandlerService.js": "9092e938280fa3e2990071d233291a19ce5989e5f139966deb1daadef4b0ef0c",
+    "nodics.process/modules/cronjob/src/service/trigger/defaultCronJobTriggerHandlerService.js": "26e76f1148b84964a4d267323fc65a8e6f306b35815364a89cfe3acfd6e7f7d5",
     "nodics.process/modules/cronjob/src/service/interceptor/defaultStartValueValidatorInterceptorService.js": "3e2a615cdc93baa5002fc258dc8a461088a62bddae4e4b6ff1b26e61f3833d1f",
     "nodics.process/modules/cronjob/src/service/interceptor/defaultJobActivatorInterceptorService.js": "5889784650f27e29d6771f576bfd58ea5e5ebb8fb36f3392eb13f3a3bcacd65c",
     "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleLifecycleService.js": "19ac02fe339c7f717a9e4c32b736ce4960e18dec337c6242804f7cb5fb410449",
-    "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md": "d6cefa6cf25f7eb87bf18e90cb0971fdd204c0c622318c342d3e3f9fe59981aa",
+    "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md": "e046a191465db2d7cca139380d2ae9a4cac1b153e2ee94daaa3a0fbba1e2e11f",
     "nodics.foundation/modules/nDatabase/database/src/schemas/schemas.js": "b8d8386c426c6fcb3f78375e4114bd833f8e746ba34234cb83e811df59cf12af",
     "nodics.foundation/modules/nData/nImport/import/llm/contracts/README.md": "34cd30cb2f2dda024bf787baba9d2ce75b30ce26f19aa328163219f785658f55",
     "nodics.discovery/modules/discoveryMapping/src/service/defaultDiscoveryFieldPolicyService.js": "baffec23d546fcb68b1cb16033815f18172f4ccaf039e9c3531a306ef5fdda16",
@@ -4456,7 +4457,7 @@
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/persisted-digital-ownership.md": "9bcdb139a075bfaa6c88b948b43e363a72db0c82e4ea223bbfcde76581370353",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentItemDeliveryEvidenceService.js": "719c6cf5e30d31a5a0006df35aaea0dc38674e1697245eb946f56acbc4822af6",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/llm/contracts/verified-item-delivery.md": "68c341494ae97e6571240627220105aadae95f968a4a47ee012af52053d90caf",
-    "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js": "9036c091389f957ad14a531ae01404802426151f33c0ce1ae89f9c97a2fe6814",
+    "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js": "5f70828daabcde3a0868b62f2dca122b95746851d4e94a682f5d9e338c4aba0f",
     "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionMerchantScopeContract.test.js": "d7685921f09b7bd4dd0df1a202314e43870607567576391cf77f2ef905344626",
     "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionItemBenefitService.js": "f703cff721786b7e8b8a6047f07c591a1b6e1af4badaa7768254e98df1a7f983",
     "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/verified-item-benefits.md": "1399f509f3e14e2b6c0194fe1f7916a77ee87a7757af2caae9d8a6ffdd4995f5",
@@ -4494,15 +4495,19 @@
     "reviewedAt": "2026-12-19",
     "reviewer": "Codex",
     "scope": [
+      "Axis setup and user-safe error contracts",
+      "Media operations runbook",
       "Commerce product, price, inventory, and fulfillment authoring",
-      "Workflow and BPM source map"
+      "Documentation publishing runbook",
+      "Cron job data authoring",
+      "Release and upgrade compatibility"
     ],
-    "requalifiedItems": 2,
-    "retainedCurrentItems": 20,
+    "requalifiedItems": 6,
+    "retainedCurrentItems": 16,
     "qualifiedItems": 22,
     "totalItems": 22,
     "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
-    "latestOwnerReview": "semantic-documentation-func-01-06-2026-12-19.json",
+    "latestOwnerReview": "semantic-documentation-setup-revalidation-2026-12-19.json",
     "openItems": []
   },
   "readmeConsolidation": {
