@@ -119,3 +119,7 @@ See [reference ownership](llm/contracts/tooling-governance-contracts.md#referenc
 Topology status reports the latest two build attempts for the selected runtime and the byte ranges in its private build log. A changed build manifest or a different running build invalidates the previous match. Inspect an interrupted attempt before restarting. A successful build still needs its own runtime check.
 
 Fresh and retained runs can be compared only when both commands succeeded once on unchanged clean Framework and project commits. The comparison never triggers a reset. Browser evidence has its own lifecycle and must match the selected project, environment, run and freshness window.
+
+## Repository pre-push checks
+
+From the Framework root run `npm run release:check -- --install-hook --repository=/absolute/path/to/checkout` once for each contributing Git checkout. This command refuses to overwrite custom hooks. Read [Git verification and promotion](../nSetup/llm/contracts/testing-and-release-contract.md#git-verification-and-promotion) before changing workflow steps, remotes or branch rules. A local clean run and an exact GitHub development success serve different purposes.

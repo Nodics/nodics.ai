@@ -124,6 +124,9 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves after printing or executing the gate.
      */
     run: async function (context) {
+        if (this.hasFlag(context, '--install-hook')) {
+            return require('./defaultRepositoryGateService').install(context.args);
+        }
         const plan = this.createPlan(context);
         if (!this.hasFlag(context, '--execute')) {
             this.printPlan(plan);

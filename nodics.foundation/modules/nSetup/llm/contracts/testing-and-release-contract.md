@@ -184,3 +184,25 @@ from health responses.
 Full validation should happen at commit/release gates or periodic checkpoints,
 not after every tiny edit, so Nodics remains practical for AI-assisted
 development without sacrificing quality.
+
+## Git verification and promotion
+
+The [eight change principles](nodics-principles.md#verification-before-push-and-promotion) apply across Framework, customer, accelerator, workspace and installer repositories. Existing module and repository owners retain their tests and data. No Git or CI settings belong in runtime properties.
+
+Before editing, identify the affected consumers and the evidence each owner needs. Include an impact and verification note in the change record. When a dependency changes, test the APIs used by the owner and check the production graph. When an owner changes, replace stale fixtures and verify delegation, explicit denials and negative cases. Retain real failure behavior.
+
+### Developer setup
+
+From a trusted Framework checkout with dependencies installed, run the following once per repository, including Framework itself. Use an absolute checkout root. Repeat after moving Framework. A clone does not inherit local hooks. Integrate manually if a custom hook already exists.
+
+```sh
+npm run release:check -- --install-hook --repository=/absolute/path/to/repository
+```
+
+The checkout-local pre-push hook calls nTooling. It checks each outgoing commit once in a disposable checkout, including unpushed history at the proposed tip. It reads the repository's verification workflow, runs the applicable commands on a supported local Node version and fails on missing prerequisites. Keep the referenced sibling repositories fetched. The local reference-project check uses the Native selection and its committed Framework pin. GitHub runs the full declared matrix. A local check cannot substitute for a GitHub result. Never run these checks on untrusted code with privileged credentials.
+
+### Promotion
+
+Push development first. Check every job for its exact commit. Reuse its successful push workflow when fast-forwarding master in a separate push. nTooling verifies the latest run for that workflow, branch and SHA through the public GitHub API and rechecks the remote development head. The hosted master rule requires the GitHub Actions check `Nodics development verified` and denies force pushes and deletion. The check only carries this name on a development push and requires every matrix job. Branch protection is configured separately on the GitHub repository. Local hooks can be bypassed or missing on other clones. Server checks bind a successful commit, while the local hook also checks that it is still the latest development head.
+
+Locked repositories run a weekly production audit on the default branch. Treat a new report as a dependency-owner task even without a push. Do not use a scheduled, manually dispatched or PR result as development evidence. Keep release qualification, E2E and deployment decisions separate.

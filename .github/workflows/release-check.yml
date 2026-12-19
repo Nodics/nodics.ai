@@ -43,3 +43,13 @@ jobs:
 
       - name: Execute governed release-candidate gate
         run: npm run release:check -- --execute --full
+
+  promotion:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && 'Nodics development verified' || 'Nodics verification summary' }}
+    needs: release-check
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require successful verification on every Node version
+        run: test "${{ needs.release-check.result }}" = success

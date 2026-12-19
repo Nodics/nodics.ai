@@ -1177,6 +1177,19 @@ Every change must:
 
 Code review must reject a change whose customization path is absent, undocumented, or untested.
 
+## Verification before push and promotion
+
+Human contributors and AI tools must follow the [testing and release contract](testing-and-release-contract.md#git-verification-and-promotion) for every repository they change.
+
+1. Change implementation, consumers, fixtures, generated contracts and documentation together. A change is incomplete while any affected consumer still expects the previous behavior.
+2. Trace the affected owners and dependents before editing. Include moved and removed configuration, generated route exposure, access checks, records, failure paths and cross-repository pins. Verify effective behavior through the owner.
+3. Keep dependency decisions with the consuming package. Review manifest and lock changes, production audits and affected APIs on supported Node versions. Tools with no dependencies stay dependency-free until a lock and audit are provided.
+4. Use the same verification commands locally and in CI. A plan, selected tests or a working directory with existing dependencies cannot certify the candidate commit.
+5. Install the nTooling pre-push check in each contributing checkout. Block a push on failure. Fix the cause and run again.
+6. Promote only the exact remote development commit after successful GitHub verification. Missing, unrelated, failed, skipped or superseded evidence cannot authorize promotion. Never push development and master together.
+7. Audit locked production dependencies on a schedule even when no code changed. The dependency owner must investigate new advisories and verify the resolution.
+8. Preserve guardrails. Never expose private operations, restore redundant customer settings, relax identity checks, omit required tests, suppress advisories or bypass Git hooks to make a check green.
+
 ## Publication-Aware Authoring
 
 Classify publication at the effective schema boundary, not by a module name,

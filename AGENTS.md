@@ -315,3 +315,17 @@ paths, lifecycle or UI tests in backend properties or backend acceptance runners
 Frontend applications own their servers, outage/retry presentation, and frontend
 tests. Backend CORS and browser-session contracts are tested through APIs using
 explicit security policy; they do not confer frontend lifecycle ownership.
+
+## Change and promotion checks
+
+Apply the eight Nodics verification principles to human and AI changes.
+Trace owners and consumers first. Change affected code, configuration readers,
+fixtures, tests and docs together. Review dependency APIs, clean installation
+and production advisories. Use this repository's workflow commands locally.
+Install the nTooling pre-push check from a trusted Framework root with
+`npm run release:check -- --install-hook --repository=/absolute/path/to/checkout`.
+Fix failures at the owner. Never bypass a hook, suppress an audit, loosen a
+permission or weaken a test. Check scheduled dependency reports where applicable.
+Push development first. Only fast-forward master separately to the exact current
+remote development commit after its GitHub push matrix succeeds. Record scope,
+checks and gaps. Missing evidence blocks promotion.

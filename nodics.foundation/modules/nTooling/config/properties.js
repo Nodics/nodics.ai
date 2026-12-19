@@ -261,6 +261,7 @@ module.exports = {
         testSuites: {
             'project-release': [
                 { node: 'nodics.foundation/modules/nTooling/test/releaseCheckCommandContract.test.js' },
+                { node: 'nodics.foundation/modules/nTooling/test/repositoryGateContract.test.js' },
 
                 { node: 'nodics.foundation/modules/nTooling/test/projectCommandServiceContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/repositoryBuildCompositionContract.test.js' },
@@ -403,6 +404,7 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nTooling/test/dataReleaseManifestGeneratorContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/dataLifecycleClassificationContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/releaseCheckCommandContract.test.js' },
+                { node: 'nodics.foundation/modules/nTooling/test/repositoryGateContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/repositoryBuildCompositionContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectPostmanCoverageOwnership.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/fullTestSuiteCoverageContract.test.js' },

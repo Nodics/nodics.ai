@@ -373,6 +373,8 @@ Workspace roots must not contain `package-lock.json` or `npm-shrinkwrap.json`.
 Remove obsolete workspace locks rather than regenerating a parallel install graph;
 the repository-root `package-lock.json` is the only installation lockfile.
 
+Apply [Git verification and promotion](testing-and-release-contract.md#git-verification-and-promotion) for each affected repository.
+
 Use `npm run release:check` to print the clean-checkout release gate before
 claiming release readiness. Use `npm run release:check -- --execute` to run the
 standard gate and `npm run release:check -- --execute --full` for a release

@@ -269,6 +269,13 @@
           "type": "runtime-messaging",
           "reason": "The EMS XML message handler converts an incoming XML message into a compact JSON object before dispatch."
         },
+        "js-yaml": {
+          "owners": [
+            "nodics.foundation/modules/nTooling"
+          ],
+          "type": "development-tool",
+          "reason": "Read repository verification workflow metadata for pre-push validation."
+        },
         "mocha": {
           "owners": [
             "nodics.foundation"
@@ -435,6 +442,7 @@
   },
   "devDependencies": {
     "acorn": "^8.18.0",
+    "js-yaml": "^4.2.0",
     "mocha": "^12.0.3"
   },
   "optionalDependencies": {
