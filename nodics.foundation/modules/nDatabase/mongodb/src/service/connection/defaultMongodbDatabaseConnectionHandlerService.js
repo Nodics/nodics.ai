@@ -281,36 +281,25 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves true when the profile database appears uninitialized.
      * @throws {CLASSES.NodicsError} When the readiness check fails unexpectedly.
      */
-    isInitRequired: function () {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            try {
-                let defaultTenant = CONFIG.get('defaultTenant') || 'default';
-                let db = SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase(CONFIG.get('profileModuleName'), defaultTenant);
-                if (db && db.master) {
-                    if (!db.master.getCollectionList() || db.master.getCollectionList().length <= 0) {
-                        _self.LOG.info('System requires initial data to be imported');
-                        resolve(true);
-                    } else {
-                        db.master.getConnection().collection('EnterpriseModel').findOne({}, function (err, result) {
-                            if (err) {
-                                _self.LOG.error('Not able to fetch if initial data required or not');
-                                _self.LOG.error(err);
-                                resolve(false);
-                            } else if (!result) {
-                                resolve(true);
-                            } else {
-                                resolve(false);
-                            }
-                        });
-                    }
-                } else {
-                    resolve(false);
-                }
-            } catch (error) {
-                reject(new CLASSES.NodicsError(error, 'MongoDB default connection error', 'ERR_DBS_00000'));
+    isInitRequired: async function () {
+        try {
+            const defaultTenant = CONFIG.get('defaultTenant') || 'default';
+            const db = SERVICE.DefaultDatabaseConfigurationService.getTenantDatabase(CONFIG.get('profileModuleName'), defaultTenant);
+            if (!db?.master) return false;
+            if (!db.master.getCollectionList()?.length) {
+                this.LOG.info('System requires initial data to be imported');
+                return true;
             }
-        });
+            const enterprises = db.master.getConnection().collection('EnterpriseModel');
+            try {
+                return (await enterprises.findOne({})) === null;
+            } catch (error) {
+                this.LOG.error('Unable to determine whether initial data is required');
+                return false;
+            }
+        } catch (error) {
+            throw new CLASSES.NodicsError(error, 'MongoDB default connection error', 'ERR_DBS_00000');
+        }
     },
 
     /**

@@ -70,3 +70,22 @@ for (const mode of ['ready', 'connect failure', 'discovery failure', 'discovery 
         assert.doesNotMatch(messages.join(' '), /private-marker|mongodb:\/\//);
     });
 }
+
+test('Profile initialization requires a confirmed empty Enterprise read', async () => {
+    const owner = { ...handler, LOG: { error() {}, info() {} } };
+    global.CONFIG = { get: key => key === 'defaultTenant' ? 'default' : 'profile' };
+    for (const [result, expected] of [[null, true], [{ code: 'default' }, false], [new Error('unavailable'), false]]) {
+        const master = { getCollectionList: () => ['EnterpriseModel'], getConnection: () => ({
+            collection: name => {
+                assert.equal(name, 'EnterpriseModel');
+                return { findOne: async (...args) => {
+                    assert.deepEqual(args, [{}]);
+                    if (result instanceof Error) throw result;
+                    return result;
+                } };
+            }
+        }) };
+        global.SERVICE = { DefaultDatabaseConfigurationService: { getTenantDatabase: () => ({ master }) } };
+        assert.equal(await owner.isInitRequired(), expected);
+    }
+});

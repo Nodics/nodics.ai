@@ -34,3 +34,14 @@ assert.strictEqual(service.resolveBsonType('bool'), 'bool');
 assert.strictEqual(service.resolveBsonType('string'), 'string');
 
 console.log('MongoDB BSON type mapping contract validated');
+
+const identifier = service.toObjectId('001122334455667788ffffff');
+assert.strictEqual(identifier.toHexString(), '001122334455667788ffffff');
+assert.strictEqual(service.isSafePublicScalar(identifier), true);
+const databaseUtils = require('../../database/src/utils/utils');
+assert.strictEqual(databaseUtils.isObjectId.call({ isObject: () => true }, identifier), true);
+const key = Reflect.ownKeys(identifier)[0];
+identifier[key] = 0x1000000;
+assert.strictEqual(service.isSafePublicScalar(identifier), false);
+Object.defineProperty(identifier, key, { get() { throw new Error('unexpected read'); } });
+assert.strictEqual(service.isSafePublicScalar(identifier), false);

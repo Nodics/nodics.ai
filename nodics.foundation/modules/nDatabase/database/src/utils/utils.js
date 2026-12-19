@@ -243,7 +243,7 @@ module.exports = {
      */
 
     isObjectId: function (value) {
-        return (this.isObject(value) && value._bsontype && value._bsontype === 'ObjectID');
+        return (this.isObject(value) && ['ObjectID', 'ObjectId'].includes(value._bsontype));
     },
 
     /**

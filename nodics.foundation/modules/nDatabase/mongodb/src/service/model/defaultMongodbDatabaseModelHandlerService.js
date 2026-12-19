@@ -720,16 +720,15 @@ module.exports = {
         if (!value || typeof value !== 'object' || types.isProxy(value) || Object.getPrototypeOf(value) !== ObjectId.prototype) return false;
         const descriptors = Object.getOwnPropertyDescriptors(value);
         if (Reflect.ownKeys(descriptors).some(key => !objectIdScalarKeys.includes(key) || !Object.hasOwn(descriptors[key], 'value'))) return false;
-        return objectIdScalarKeys.every(key => {
+        // BSON 7 stores the twelve bytes as four unsigned 24-bit integers.
+        return objectIdScalarKeys.length === 4 && objectIdScalarKeys.every(key => {
             const scalar = descriptors[key]?.value;
-            return !types.isProxy(scalar) && scalar instanceof Uint8Array && scalar.length === 12 &&
-                [Buffer.prototype, Uint8Array.prototype].includes(Object.getPrototypeOf(scalar)) &&
-                Reflect.ownKeys(scalar).every(name => typeof name === 'string' && /^(0|[1-9][0-9]*)$/.test(name) && Number(name) < 12);
+            return Number.isInteger(scalar) && scalar >= 0 && scalar <= 0xffffff;
         });
     },
 
     /** Converts an identifier through the selected MongoDB driver. */
     toObjectId: function (id) {
-        return ObjectId(id);
+        return new ObjectId(id);
     }
 };

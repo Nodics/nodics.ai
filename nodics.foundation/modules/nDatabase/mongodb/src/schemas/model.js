@@ -531,6 +531,7 @@ module.exports = {
                   {},
                   this.dataBase.getOptions().modelSaveOptions || providerDefaults.modelSaveOptions,
                   operationOptions,
+                  { includeResultMetadata: true },
                   input.options && input.options.upsert === false
                     ? { upsert: false }
                     : {},
@@ -672,37 +673,29 @@ module.exports = {
           );
           if (input.options?.upsert === false) updateOptions.upsert = false;
           if (input.options && input.options.returnModified) {
-            this.find(
+            const cursor = this.find(
               input.query,
               Object.assign({}, input.searchOptions || {}, operationOptions),
-            ).toArray((error, response) => {
-              if (error) {
-                reject(new CLASSES.NodicsError(error, null, "ERR_MDL_00000"));
-              } else {
-                this.updateMany(
-                  input.query,
-                  this.buildUpdateDocument(input.model),
-                  updateOptions,
-                )
-                  .then((success) => {
-                    const confirmed = success.acknowledged === true &&
-                      Number.isSafeInteger(success.matchedCount) && success.matchedCount >= response.length;
-                    const models = confirmed && success.matchedCount > 0
-                      ? response.map(element => this.mergeUpdatedSnapshot(element, input.model))
-                      : [];
-                    success.models = models.every(Boolean) ? models : [];
-                    resolve(success);
-                  })
-                  .catch((error) => {
-                    const modelError = new CLASSES.NodicsError(
-                      error,
-                      null,
-                      "ERR_MDL_00000",
-                    );
-                    modelError.errInfo = error && error.errInfo;
-                    reject(modelError);
-                  });
-              }
+            );
+            this.cursorToArray(cursor).then((response) => {
+              return this.updateMany(
+                input.query,
+                this.buildUpdateDocument(input.model),
+                updateOptions,
+              )
+                .then((success) => {
+                  const confirmed = success.acknowledged === true &&
+                    Number.isSafeInteger(success.matchedCount) && success.matchedCount >= response.length;
+                  const models = confirmed && success.matchedCount > 0
+                    ? response.map(element => this.mergeUpdatedSnapshot(element, input.model))
+                    : [];
+                  success.models = models.every(Boolean) ? models : [];
+                  resolve(success);
+                });
+            }).catch((error) => {
+              const modelError = new CLASSES.NodicsError(error, null, "ERR_MDL_00000");
+              modelError.errInfo = error && error.errInfo;
+              reject(modelError);
             });
           } else {
             this.updateMany(
@@ -735,32 +728,28 @@ module.exports = {
         let operationOptions = this.transactionOptions(input, this);
         if (input.query && !UTILS.isBlank(input.query)) {
           if (input.options && input.options.returnModified) {
-            this.find(
+            const cursor = this.find(
               input.query,
               Object.assign({}, input.searchOptions || {}, operationOptions),
-            ).toArray((error, response) => {
-              if (error) {
-                reject(new CLASSES.NodicsError(error, null, "ERR_MDL_00000"));
-              } else {
-                this.deleteMany(
-                  input.query,
-                  Object.assign(
-                    {},
-                    this.dataBase.getOptions().modelRemoveOptions || providerDefaults.modelRemoveOptions,
-                    operationOptions,
-                  ),
-                )
-                  .then((success) => {
-                    let result = success.result || success || {};
-                    result.models = response;
-                    resolve(result);
-                  })
-                  .catch((error) => {
-                    reject(
-                      new CLASSES.NodicsError(error, null, "ERR_MDL_00000"),
-                    );
-                  });
-              }
+            );
+            this.cursorToArray(cursor).then((response) => {
+              return this.deleteMany(
+                input.query,
+                Object.assign(
+                  {},
+                  this.dataBase.getOptions().modelRemoveOptions || providerDefaults.modelRemoveOptions,
+                  operationOptions,
+                ),
+              )
+                .then((success) => {
+                  let result = success.result || success || {};
+                  result.models = response;
+                  resolve(result);
+                });
+            }).catch((error) => {
+              const modelError = new CLASSES.NodicsError(error, null, "ERR_MDL_00000");
+              modelError.errInfo = error && error.errInfo;
+              reject(modelError);
             });
           } else {
             this.deleteMany(

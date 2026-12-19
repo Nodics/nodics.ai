@@ -58,7 +58,7 @@ async function run() {
     const defaults = require('../config/properties').database.default.mongodb.options;
     assert.deepStrictEqual(writes[0].options, defaults.modelUpdateOptions);
     const save = { ...context, findOneAndUpdate: async (_query, _update, options) => {
-        assert.deepStrictEqual(options, defaults.modelSaveOptions);
+        assert.deepStrictEqual(options, { ...defaults.modelSaveOptions, includeResultMetadata: true });
         return { ok: 1, value: { code: 'new' } };
     } };
     assert.deepStrictEqual(await save.saveItems({ query: { code: 'new' }, model: { code: 'new' } }), { code: 'new' });
@@ -174,6 +174,15 @@ async function run() {
         assert.deepStrictEqual(writes.at(-1).options, { upsert: true, returnDocument: 'after' });
     }
     assert.deepStrictEqual(engineUpdateOptions, { upsert: true, returnDocument: 'after' });
+
+    const promised = { ...context, find: () => ({ toArray: async () => [{ code: 'one' }] }),
+        deleteMany: async () => ({ acknowledged: true, deletedCount: 1 }) };
+    const request = { query: { code: 'one' }, model: { active: true }, options: { returnModified: true } };
+    assert.deepStrictEqual((await promised.updateItems(request)).models, [{ code: 'one', active: true }]);
+    assert.deepStrictEqual((await promised.removeItems(request)).models, [{ code: 'one' }]);
+    const readFailure = { ...promised, find: () => ({ toArray: async () => { throw new Error('read failed'); } }) };
+    await assert.rejects(readFailure.updateItems(request), { code: 'ERR_MDL_00000' });
+    await assert.rejects(readFailure.removeItems(request), { code: 'ERR_MDL_00000' });
 
     let removedWithoutModified = await model.removeItems.call(Object.assign({}, context, {
         deleteMany: async (_query, options) => {
