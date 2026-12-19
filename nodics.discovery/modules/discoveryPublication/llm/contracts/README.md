@@ -142,3 +142,11 @@ category denial or common default; it never enables a service, grants permission
 or qualifies a provider. Later explicit category overrides remain supported.
 See nRouter's capability-owned exposure contract and
 `apiExposureOwnershipContract.test.js` for default, denied and override evidence.
+
+## Stable generation cleanup scope
+
+Bind manifest reads and cleanup to the original tenant, index, configuration and owner digest. Recheck after the authority callback and removal acknowledgement. Preserve the existing revision check, obsolete-token selection and conditional journal transition.
+
+## Stable generation review
+
+Check the original source identity and descriptor around counting and owner checks. Confirm current authority across the final manifest read and isolate transition data from mutable inputs.

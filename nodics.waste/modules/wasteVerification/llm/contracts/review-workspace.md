@@ -187,7 +187,11 @@ The existing `waste.reviewWorkspace.labels` map owns `outcomeNotification`,
 `outcomeRetry`, `outcomeNotEstablished` and `outcomeReviewAuthorityMissing`.
 The projection supplies bounded configured explanatory text, not raw metadata
 messages, private keys or frontend-authored domain copy. Axis consumes the
-summary/status/message and gates Retry on `retryAllowed === true`. Source tests
+summary/status/message. Retry needs both `retryAllowed === true` and current
+`canApprove`. The command requires explicit confirmation and rechecks
+`waste.review.approve` on the saved submission. A missing pointer is eligible only
+for original command recovery or a pending first acknowledgement. An invalid
+pointer never permits dispatch. Queue readers can still inspect status. Source tests
 cover historical approved/rejected records, real retry refusal with zero
 dispatch/writes, known delivery preservation, invalid evidence and later-layer
 copy. Frontend adoption must separately remove its absent-delivery PENDING and

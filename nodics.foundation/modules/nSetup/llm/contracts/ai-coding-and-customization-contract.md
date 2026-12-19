@@ -7,9 +7,9 @@ customer, project, environment, server, node, tenant, or provider layer can
 understand, configure, override, test, and operate it without modifying
 out-of-the-box framework source.
 
-This contract is the coding-specific companion to
-`ai-role-and-responsibility-contract.md`. The role contract defines how an AI
-tool thinks. This contract defines how it writes Nodics code.
+Use the [review perspectives](ai-role-and-responsibility-contract.md) in the
+[one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment).
+Apply the coding requirements below to the affected implementation.
 
 Apply [customer-project-mode-contract.md](customer-project-mode-contract.md)
 for every application or partner implementation. Partners edit customer-owned
@@ -70,29 +70,8 @@ repair, import/export, tests, and acceptance evidence. Raw database drivers,
 shells, collection commands, and direct model persistence outside the owning
 generated service/DAO/provider boundary are prohibited.
 
-Before changing or creating code, the AI must pass the Nodics **what / where /
-how** gate:
-
-- **What:** the exact capability, behavior, data, documentation, or governance
-  rule being changed, and whether this is existing-capability customization or
-  genuinely new implementation.
-- **Where:** the repository, functional module, child module, layer, folder,
-  and file type that own the change.
-- **How:** the Nodics expression mechanism: export style, property namespace,
-  status definition, source definition, generated artifact, test, documentation,
-  and later-layer customization path.
-
-Then identify:
-
-1. the business outcome;
-2. the existing capability that may already satisfy it;
-3. the owning functional module;
-4. the smallest correct Nodics layer;
-5. the exact artifact type: property, status definition, schema, router,
-   controller, facade, service, provider, pipeline, interceptor, event, job,
-   data, generated source definition, test, or documentation;
-6. the expected later-layer customization path;
-7. the tests and documentation affected.
+Apply the **what / where / how** gate through the [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment).
+Identify the outcome, owner and supported extension before adding code.
 
 For any schema, source definition, DTO, import/export record, event payload, or
 API contract that appears to need `tenant`, first apply
@@ -297,29 +276,14 @@ Strict implementation rules:
 - documentation releases and business releases are independently selected and
   governed; neither may silently import or activate the other.
 
-## Configuration-First Does Not Mean Everything Is Configuration
+## Configuration and owner data
 
-AI tools must use a configuration-first approach for legitimate variation
-points:
-
-- supported route permission selectors that use an existing owner policy;
-- API exposure category enablement;
-- feature enablement;
-- provider selection;
-- provider endpoints and secret references;
-- limits, timeouts, retries, page sizes, batch sizes, cache TTLs, and
-  thresholds;
-- environment, server, node, and tenant differences;
-- local demo behavior versus production behavior;
-- operational and tooling policies.
-
-Define each property, its validation and its complete reusable default only in
-the implementing framework module's `config/properties.js`. Project,
-environment, server or node property files may contain only explicit values
-that override a framework-defined default; they may not define properties,
-supply missing defaults or repeat inherited values. Keep governed business
-selections and topology metadata in their existing authorities. Profile owns
-permission definitions, group grants and business assignments as governed data.
+Use the [configuration decision order](customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
+Variation alone does not justify a property. For example, a deployment can
+select an eligible provider or override a timeout. A customer's entitlement,
+an employee assignment or an approved Store belongs to its data owner.
+Domain owners define their permission vocabulary. Profile manages access
+definitions, group grants and business assignments.
 A route’s required action permission is an enforcement contract.
 
 Do not convert these into configuration merely because they are literals:
@@ -651,16 +615,9 @@ Reject these patterns during design and review:
 
 ## Completion Evidence
 
-When coding work is complete, the AI must report:
-
-1. what changed;
-2. why the code belongs in that module and folder;
-3. how the behavior is configured;
-4. how a later module can customize it;
-5. what generated artifacts were or were not affected;
-6. what tests were run;
-7. what documentation or AI guidance changed;
-8. any residual risk or missing validation.
+Complete the [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment) with the actual changes, affected
+configuration or generated outputs, documentation, checks and remaining
+risk. Report those results without repeating the readiness checklist.
 
 ## Module-owned UI composition
 

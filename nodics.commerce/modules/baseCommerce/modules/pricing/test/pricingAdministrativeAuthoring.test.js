@@ -332,7 +332,7 @@ test("new explicit v001 write definition preserves installed catalogue bytes and
   assert.deepEqual(manifest.sections.permissionCatalogue.files, original);
   const section = manifest.sections.administrativeAuthoringPermission;
   assert.equal(section.sourceRoot, "init-v001"); assert.equal(section.selectionPolicy, "EXPLICIT");
-  assert.equal(section.destinationRole, "PLATFORM"); assert.equal(section.version, "0.0.1");
+  assert.equal(section.destinationRole, "PLATFORM"); assert.equal(section.version, "0.0.0");
   const header = require("../data/init-v001/headers/identity/pricingAdministrativeAuthoringPermissionHeader").profile.pricingAdministrativeAuthoringPermission;
   assert.equal(header.options.operation, "ensureReferenceAll"); assert.equal(header.options.schemaName, "permission");
   assert.deepEqual(header.query, { code: "$code" });
@@ -536,6 +536,18 @@ async function nativeRowLifecycleFixture(t) {
   const invoke = SERVICE.DefaultModuleService.invokeModule, starts = [];
   SERVICE.DefaultModuleService.invokeModule = async input => {
     if (input.moduleName !== "workflow") return invoke(input);
+    const [review] = require("../data/init-v001/records/process/pricingEmployeePublicationWorkflowDefinitionData").definitions;
+    if (input.methodName === "GET") {
+      const route = "/definitions/" + review.code;
+      assert.equal(input.header.Authorization, f.request.httpRequest.headers.authorization);
+      if (input.apiName === route) return { code: review.code, ownerModule: review.ownerModule,
+        currentVersion: 1, active: true, status: "PUBLISHED" };
+      assert.equal(input.apiName, route + "/versions");
+      return [{ definitionCode: review.code, version: 1, active: true, status: "PUBLISHED",
+        policy: structuredClone(review.policy), graph: structuredClone(review.graph) }];
+    }
+    assert.equal(input.apiName, "/instances");
+    assert.equal(input.requestBody.definitionCode, review.code);
     const { responseSelector, ...transport } = input;
     starts.push(structuredClone(transport));
     return { instance: { code: input.requestBody.instanceCode, definitionCode: input.requestBody.definitionCode,
@@ -601,7 +613,7 @@ for (const completion of ["callback", "native"]) test("claimed Process decision 
   } };
   SERVICE.DefaultModuleService.invokeModule = async input => {
     if (!input.apiName.endsWith("/actions/claim")) return invoke(input);
-    return { instance: { code: pending.workflowRef, definitionCode: "pricingPublicationApproval", version: 1,
+    return { instance: { code: pending.workflowRef, definitionCode: f.starts[0].requestBody.definitionCode, version: 1,
       context: structuredClone(f.starts[0].requestBody.context) }, executionCode, nodeCode: "applyDecision",
       taskCode: "review-task", actor: "reviewer", body: { decision: { approved: true } } };
   };
@@ -689,7 +701,7 @@ test("fixed Product proof rejects copied and retired native contexts", async t =
 
 test("publication permission is a separate explicit v001 definition, never an installed catalogue rewrite or grant", () => {
   const manifest = require("../data/manifest.json"), section = manifest.sections.administrativePublicationPermission;
-  assert.equal(section.version, "0.0.1"); assert.equal(section.sourceRoot, "init-v001");
+  assert.equal(section.version, "0.0.0"); assert.equal(section.sourceRoot, "init-v001");
   assert.equal(section.selectionPolicy, "EXPLICIT"); assert.equal(section.destinationRole, "PLATFORM");
   assert.deepEqual(Object.values(require("../data/init-v001/records/identity/pricingAdministrativePublicationPermissionData")),
     [{ code: "commerce.pricing.publish", name: "commerce.pricing.publish", active: true, ownerModule: "pricing" }]);

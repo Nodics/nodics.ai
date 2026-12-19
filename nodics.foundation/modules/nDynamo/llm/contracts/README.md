@@ -54,3 +54,7 @@ audit entries, revisions and fences retain their original values.
 ## Runtime schema search activation
 
 The approved schema activation pipeline resolves each selected tenant's logical Search model from its effective schema and owner registry. Search assigns the contributing module and schema when the adaptor omits them and rejects conflicting ownership. Model preparation and index updates each finish once, after the selected work completes. An owner failure goes to the existing activation error and audit path. Retirement bindings retain the Search owner's historical-read behavior.
+
+## Committed revision recovery
+
+Preserve the logical server and tenant key, sequence checks, tombstones and read fences. Only an admitted refresh or startup can install the committed snapshot. A repeated sequence with a different revision fails. Keep the approval, audit and every uncertain activation intact. Publishing an event always leaves cluster acknowledgement to observed replicas.

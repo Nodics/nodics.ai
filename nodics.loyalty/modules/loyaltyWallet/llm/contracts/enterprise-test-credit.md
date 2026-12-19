@@ -1,5 +1,8 @@
 # Enterprise Test Credit
 
+See [receiver decision paths](../../../../../nodics.foundation/modules/nAuth/llm/contracts/README.md#private-receiver-approval-sources).
+Use the Wallet control for the exact provision or fund decision. Neither selection posts a transaction.
+
 Owner: `loyaltyWallet`. Entry point:
 `DefaultLoyaltyEnterpriseTestCreditService.credit(request)`.
 
@@ -11,6 +14,12 @@ balance projection and replay evidence. Profile remains the only identity and
 platform-administrator authority; loyaltyApi remains transport only.
 
 ## Admission And Interface
+
+| Reader state | Current behavior |
+| --- | --- |
+| Current revision | Use the current Local decision per Enterprise, program, reward type and operation. Withdrawal wins. Verify fresh Profile administrator authority. |
+| No revision | Check the exact retained target. Only an acknowledged empty list permits legacy true at both deployment and tenant levels. Check `provisioningEnabled` for opening and `enabled` for funding separately. |
+| Outside either allowed environment list, disabled, changed or unavailable | Refuse. An overall denial blocks both commands. Provisioning denial blocks opening. An empty wallet confers no funding authority. |
 
 ### Separate Zero-Balance Provisioning
 
@@ -172,12 +181,21 @@ an empty list to deny all environments. The reader validates the enabled value,
 DMS local `loyaltyWallet` ownership and explicit OPERATIONAL publication, unique
 bounded environment identifiers, positive integer
 reason limit and absolute owner path; absent/malformed/unselected configuration
-refuses. Programs carry eligible reward types. For first use, adopt the exact
-`enterpriseTestFunding` or `enterpriseTestProvisioning` entry through the existing
-`RUNTIME_RECEIVER_APPROVALS` EXPLICIT Sample installer. Each entry identifies
-`enterpriseCode`, `programCode`, and `rewardTypeCode` in the exact signed tenant
-and Wallet receiver. Program eligibility, a previously seeded balance and the
-operator's native permission supply independent evidence.
+refuses. Programs carry eligible reward types. On a Local operational receiver, use
+**Enterprise test credit access** in Axis. Choose the receiving Enterprise,
+program and reward type. Read the current decision, supply a reason and enable
+or withdraw wallet creation and funding separately. Profile verifies a fresh
+Platform administrator and resolves the recipient. Wallet checks the active
+program, dates, earning eligibility, eligible POINT unit and precision before
+enrollment. An enrollment command never posts money or opens a wallet.
+
+The signed operator needs the existing administrator and receiver management
+permissions plus `loyalty.wallet.testCredit`. A private receiver control covers
+one exact target and scope. Read back its revision after an uncertain response.
+Use the original operation key for transactional recovery. Existing receiver
+approvals remain effective until a more specific decision is recorded. A
+historical scope revocation always denies new operations. No approval Sample
+is needed for first use.
 
 The signed tenant can deny an otherwise admitted environment or require an adopted approval. The deployment and tenant both have to permit legacy first use. The stricter reason limit applies, and both selections use the same Profile administrator evidence route. Each original-command check rereads these selections.
 

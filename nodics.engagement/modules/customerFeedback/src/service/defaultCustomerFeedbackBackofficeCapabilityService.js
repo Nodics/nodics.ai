@@ -314,5 +314,22 @@ module.exports = {
     /** Completes provider lifecycle initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns this module owned BackOffice capability contract. */
-    getCapability: function () { return JSON.parse(JSON.stringify(capability)); }
+    getCapability: function () {
+        const result = JSON.parse(JSON.stringify(capability));
+        const navigation = result.navigation;
+        if (typeof CONFIG === 'undefined' || typeof SERVICE === 'undefined') return result;
+        const role = CONFIG.get('runtimeRole');
+        if (role?.code && role.publication === 'OPERATIONAL' && CONFIG.get('apiExposure')?.categories?.engagementManagement?.enabled === true &&
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('engagementApi') === true) {
+            navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+                id: 'feedback-participation', label: 'Feedback participation', route: '/administration/feedback-participation',
+                moduleName: 'customerFeedback', order: 1869, permission: 'engagement.feedback.act', summary: 'Manage feedback participation for this receiver.',
+                group: { id: 'runtime-delegations', label: 'Service access', order: 1850 },
+                backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                    workspaceCode: 'customerFeedback.localAccess', viewCode: 'feedback', title: 'Feedback participation',
+                    ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+            }));
+        }
+        return result;
+    }
 };

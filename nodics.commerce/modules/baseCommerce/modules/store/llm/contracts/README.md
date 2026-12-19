@@ -1,5 +1,11 @@
 # Store contracts
 
+For selective delivery use the [nPublish Store rollout](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#store-delivery-policy).
+Store verifies current Enterprise membership. Discovery does not select a Store for delivery.
+
+For placement administration, both routes require the [selection checks](../../../../../../../nodics.foundation/modules/nAuth/llm/contracts/README.md#selection-access-and-effects).
+A Store reader cannot authorize a service caller by holding `commerce.store.read` alone.
+
 ## Deployment-bound Placement Reads
 
 Store master releases are operational Store references, not Product
@@ -37,11 +43,16 @@ aliases and malformed bindings reject. Each array is bounded to 100 entries.
 The enterprise association comes from this operator policy and the real Store,
 never a caller-supplied enterprise or an inferred human membership.
 
-The private Store receiver approval owns the caller list after explicit
-adoption. During cutover, an acknowledged absent record uses the compatible
-property list. Review the exact legacy list during signed nImport preflight
-and adoption. Confirm the durable Store scope is `APPROVED` at the expected
-digest before retiring `store.placementRead.callers`. An omitted placement override requires a retained approved decision.
+In Axis Commerce settings, a signed administrator with the existing nAuth
+operator permissions and `commerce.store.read` checks one active Store and
+one activity. Store resolves the unique operational Cart or Staged Product
+caller through deployment ownership and nAuth. Profile verifies placement.
+The administrator confirms the current Enterprise with a reason and observed
+revision. Store pins that owner under the exact native service subject and
+Store code. A transfer invalidates the previous match. Changing a caller
+or owner needs a new review. Recheck the owner record on both generated
+reads. A withdrawal blocks even a prior grant. Private receiver approvals
+retain exact historical bindings and revocations. Fresh access needs no Sample.
 Explicit false disables placement and explicit true preserves legacy compatibility. A revoked record
 refuses placement. Service enablement and route exposure remain independent.
 

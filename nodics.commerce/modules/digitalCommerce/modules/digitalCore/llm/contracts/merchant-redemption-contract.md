@@ -1,5 +1,8 @@
 # Enterprise Merchant Redemption
 
+See [receiver decision paths](../../../../../../../nodics.foundation/modules/nAuth/llm/contracts/README.md#private-receiver-approval-sources).
+Use Merchant redemption access for the Enterprise outlet mode. Redeeming a coupon still checks the individual employee, unit and applicable Store.
+
 Unclassified validation failures retain `ERR_DIGITAL_MERCHANT_INVALID`. The
 controller may return a registered `ERR_DIGITAL_MERCHANT_DIAGNOSTIC_*` status
 from the actual failing validation object
@@ -13,6 +16,21 @@ Private nRouter responses use only the registered status message, not custom
 exception text. The append-only status map preserves this suppression boundary.
 
 ## Redemption And Outlet Selection
+
+| Reader state | Current behavior |
+| --- | --- |
+| Current Enterprise decision | Use the current enablement and outlet selection first. Respect revocation. Check employee, entitlement and actual outlet separately. |
+| No current decision | Use the exact prior Enterprise entry. Only an acknowledged empty list with legacy `enabled: true` can inherit. Then explicit Store enablement requires a Store, otherwise the inherited mode is Enterprise only. |
+| Disabled, ambiguous, changed or unavailable | Refuse. A Store denial blocks Store-required redemption. Never relax the selected mode to retry. |
+
+In Axis Commerce settings, an authorized administrator checks Merchant redemption
+access on the Operational owner for the signed Enterprise. This requires the
+existing nAuth operator permissions and `commerce.digital.bundle.configure`.
+Choose to require an eligible Store or to redeem at Enterprise level, then
+record a reason. Withdrawal blocks new participation and overrides a previous
+grant. Digital checks the observed revision and Profile placement and verifies
+the saved decision. A fresh receiver needs no Sample. Receipt and historical
+revocation checks remain mandatory.
 
 The existing private Digital receiver approval scope `merchantRedemption` is
 bound to the current Operational receiver and signed tenant. A new business
@@ -233,7 +251,7 @@ guide for its separately authorized action CAS and user workflow.
 ## Qualified Outlet Increment
 
 `digitalCore.merchantRedemption.storeScope.enabled` defaults to `null`. The
-Enterprise's adopted outlet policy determines whether a Store is required.
+Enterprise's current owner decision determines whether a Store is required.
 Enterprise-only fulfillment rejects a supplied storeCode. An explicit false
 continues to refuse a Store-required transaction. Once Store scope is selected, the local
 Store owner checks the exact employee tenant's prepared model and private

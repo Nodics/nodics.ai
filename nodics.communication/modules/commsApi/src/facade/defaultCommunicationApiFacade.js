@@ -294,7 +294,7 @@ module.exports = {
       return this.listRecipientInbox(request, customer.code);
     },
   /** Reads an Employee's canonical own inbox with the original bearer; no Customer account or purchaser fallback. */
-  listEmployeeInbox: async function (request) {
+  employeeInboxIdentity: async function (request) {
     const { isDeepStrictEqual: same } = require("node:util");
     const auth = request.authData, p = CONFIG.get("communicationApi", request.tenant)?.employeeInbox;
     const bearer = typeof request.authorization === "string" && request.authorization.match(/^Bearer[ \t]+([A-Za-z0-9._~+/-]+=*)$/i);
@@ -323,7 +323,62 @@ module.exports = {
         response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
         identity?.contractVersion !== 1 || identity.tenant !== request.tenant || identity.enterpriseCode !== auth.entCode ||
         !/^profile-employee:[A-Za-z0-9_.:@|-]{1,128}$/.test(identity.recipientId || "")) throw new Error("Employee identity unavailable");
-    const result = await this.listRecipientInbox(request, identity.recipientId); bound(); return result;
+    return {recipientId:identity.recipientId,bound};
+  },
+  /** Query only the resolved employee inbox. */
+  listEmployeeInbox: async function (request) {
+    const {recipientId,bound}=await this.employeeInboxIdentity(request);
+    const result=await this.listRecipientInbox(request,recipientId);
+    bound();
+    return result;
+  },
+  /** Request one current owner notice. Identity, channel, content and address are never client inputs. */
+  receiveRightsNotice: async function (request) {
+    const runtime=SERVICE.DefaultCommunicationRuntimeService;
+    const fail=()=>{ throw new Error("Rights reminder could not be verified"); };
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+    const {referenceCode,digest}=request.payload || {};
+    if (Object.keys(request.payload || {}).sort().join() !== "digest,referenceCode" ||
+        typeof referenceCode !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(referenceCode) ||
+        typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest) || request.authData?.runtimeScope) fail();
+    const {recipientId,bound}=await this.employeeInboxIdentity(request);
+    const server=runtime.mediaNoticeReceiver();
+    if (!server) fail();
+    const read=async()=>{
+      bound();
+      const service=SERVICE.DefaultMediaLifecycleCoordinationService;
+      const local=CONFIG.get("runtimeRole")?.publication === "STAGED" && service &&
+        SERVICE.DefaultInfraService?.getValidatedBuildIdentity?.().server === server;
+      if (local) return service.rightsNotice({tenant:request.tenant,authData:request.authData,referenceCode});
+      const reply=await SERVICE.DefaultModuleService.invokeModule({moduleName:"media",local:false,
+        tenant:request.tenant,targetAuthority:{server,publication:"STAGED"},secureTransport:{required:true},
+        header:{Authorization:request.authorization,"X-Enterprise-Code":request.authData.entCode},
+        apiName:"/references/"+encodeURIComponent(referenceCode)+"/notice",methodName:"POST",requestBody:{},
+        maxAttempts:1,followRedirects:false});
+      if (reply?.code !== "SUC_MED_00019" || reply.error || reply.success === false || reply.failed ||
+          reply.acknowledged === false || reply.errors?.length || Object.hasOwn(reply,"result") ||
+          reply.responseCode !== undefined && !/^2[0-9]{2}$/.test(String(reply.responseCode))) fail();
+      return reply.data;
+    };
+    const notice=await read();
+    bound();
+    if (notice?.digest !== digest || notice.referenceCode !== referenceCode ||
+        runtime.mediaNoticeReceiver() !== server) fail();
+    const code=require("node:crypto").createHash("sha256").update(JSON.stringify(
+      [request.tenant,request.authData.entCode,recipientId,digest])).digest("hex");
+    const result=await runtime.request(request,{sourceModule:"media",sourceType:"REFERENCE_RIGHTS",sourceCode:digest,
+      recipientId,recipientAddressReference:recipientId,templateCode:"MEDIA_RIGHTS_REMINDER_V1",purpose:"MEDIA_RIGHTS_REMINDER",
+      channel:"IN_APP",locale:"en",variables:{referenceCode},idempotencyKey:"media-rights-"+code});
+    bound();
+    if (!result?.intentCode) fail();
+    const receipt={intentCode:result.intentCode,attempt:result.attempt,revision:result.revision};
+    if (result.status !== "DELIVERED") return {...receipt,status:result.status,nextAttemptAt:result.nextAttemptAt,delivered:false};
+    const query={intentCode:result.intentCode,recipientId,code:"INBOX_"+result.intentCode};
+    const messages=await runtime.list("CommsInboxMessage",request,query,2);
+    bound();
+    if (messages.length !== 1 || Object.keys(query).some(key=>messages[0][key] !== query[key]) ||
+        messages[0].tenant !== request.tenant) fail();
+    return {...receipt,status:"DELIVERED",delivered:true,receipt:query.code};
   },
   /** Queries only a canonical recipient resolved by this facade's private authenticated identity paths. */
   listRecipientInbox: async function (request, recipientId) {

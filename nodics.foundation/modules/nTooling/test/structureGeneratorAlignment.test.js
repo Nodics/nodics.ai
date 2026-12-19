@@ -28,7 +28,18 @@ function generate(rootPath, args) {
     const previousCwd = process.cwd();
     process.chdir(rootPath);
     try {
-        return structureGeneratorService.generate(structureGeneratorService.createOptions(args));
+        const result = structureGeneratorService.generate(structureGeneratorService.createOptions(args));
+        const verify = boundary => {
+            const metadata = JSON.parse(fs.readFileSync(path.join(boundary.path, 'package.json'), 'utf8'));
+            assert.equal(boundary.name, metadata.name);
+            const paths = fs.readdirSync(boundary.path, { recursive: true }).filter(relative =>
+                fs.statSync(path.join(boundary.path, relative)).isFile() &&
+                !(boundary.children || []).some(child => relative.startsWith(path.basename(child.path) + path.sep)));
+            assert.deepStrictEqual([...boundary.files].sort(), paths.map(item => item.split(path.sep).join('/')).sort());
+            for (const child of boundary.children || []) verify(child);
+        };
+        verify(result);
+        return result;
     } finally {
         process.chdir(previousCwd);
     }
@@ -49,6 +60,24 @@ try {
         '--index=9000.0'
     ]);
     const moduleRoot = path.join(projectHome, 'acme');
+    const guidance = fs.readFileSync(path.join(moduleRoot, 'AGENTS.md'), 'utf8');
+    assert(guidance.includes('Reuse module metadata or owner data'));
+    assert(!guidance.includes('configuration-first'));
+    assert.throws(() => generate(projectHome, [
+        '--kind=group', '--name=conflict', '--path=acme/modules/conflict', '--index=9000.0.1'
+    ]), /Duplicate module index 9000\.0\.1/);
+    assert(!fs.existsSync(path.join(moduleRoot, 'modules/conflict')));
+    const conflictingPlan = {
+        ...structureGeneratorService,
+        /** Exercise an override that would collide with the existing environments container. */
+        containerIndex: function (index, position) {
+            return position ? '9000.0.2' : structureGeneratorService.containerIndex(index, position);
+        }
+    };
+    const proposed = conflictingPlan.createOptions(['--kind=project', '--name=duplicate', '--index=9200.0',
+        '--groupName=other', '--path=' + path.join(moduleRoot, 'duplicate')]);
+    assert.throws(() => conflictingPlan.generate(proposed), /Duplicate module index 9000\.0\.2/);
+    assert(!fs.existsSync(proposed.targetPath), 'Resolve child collisions before writing the project');
     const guide = fs.readFileSync(path.join(moduleRoot, 'README.md'), 'utf8');
     for (const target of ['AGENTS.md', 'llm/contracts/README.md', 'llm/examples/README.md']) {
         assert(guide.includes('](' + target + ')'), 'Generated module guide must link to ' + target);
@@ -67,7 +96,9 @@ try {
         const metadata = JSON.parse(fs.readFileSync(path.join(moduleRoot, directory, 'package.json')));
         assert.equal(metadata.nodics.kind, 'group');
         assert.equal(moduleLoader.isRuntimeModule(metadata), false);
-        assert.equal(fs.existsSync(path.join(moduleRoot, directory, 'data')), false);
+        for (const folder of ['src', 'data', 'test']) {
+            assert.equal(fs.existsSync(path.join(moduleRoot, directory, folder)), false);
+        }
     }
     generate(projectHome, [
         '--kind=group',

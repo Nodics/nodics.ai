@@ -28,7 +28,18 @@ const decisions = new WeakSet();
  * @owner bidding
  * @override Preserve exact Store and published Tax evidence, original human adoption and no-overwrite replay.
  */
+const storeSelection = require('../../../baseCommerce/modules/store/src/utils/reviewedStoreSelection');
+const selections = storeSelection.repository('DefaultBiddingStoreSelectionService');
+const review = require('../../../../../nodics.foundation/modules/nAuth/src/utils/reviewedCommand');
+
 module.exports = {
+  /** Allow only the exact private generated request during an owner operation. */
+  selectionRead: function (request) { return selections.guard(request, 'get'); },
+  /** Guard first insert. */
+  selectionSave: function (request) { return selections.guard(request, 'save'); },
+  /** Guard conditional replacement. */
+  selectionUpdate: function (request) { return selections.guard(request, 'update'); },
+
   /** Refuses unavailable or changed Store policy without exposing retained rows. */
   fail: function () { SERVICE.DefaultBiddingService.fail("Auction Store policy is unavailable or changed"); },
 
@@ -169,6 +180,19 @@ module.exports = {
 
   /** Returns owner decisions when adopted, keeping legacy scope until exact adoption. @param {Object} request Admitted tenant context. @returns {Promise<Object>} Store map. */
   stores: async function (request) {
+    const original = await this.originalStores(request);
+    if (!SERVICE.DefaultBiddingStoreSelectionService && !(typeof NODICS !== 'undefined' &&
+        NODICS.getModule?.('bidding')?.rawSchema?.biddingStoreSelection)) return original;
+    const current = await selections.load(request.tenant, 'bids', original);
+    if (!current.revision) return original;
+    if (CONFIG.get('runtimeRole').publication === 'STAGED') return this.publicationEntries(current.entries);
+    const stores = this.entries(current.entries);
+    for (const entry of Object.values(stores)) decisions.add(entry);
+    return stores;
+  },
+
+  /** Read immutable predecessor terms separately from any later administrator change. */
+  originalStores: async function (request) {
     const publication = CONFIG.get("runtimeRole")?.publication;
     if (publication === "OPERATIONAL" || publication === "STAGED") {
       const placement = publication === "STAGED" ? this.publicationPlacement() : undefined;
@@ -183,6 +207,55 @@ module.exports = {
       }
     }
     return CONFIG.get("bidding", request.tenant)?.stores || {};
+  },
+
+  /** Recheck Store placement, tax qualification and independent negotiation terms for a single Store. */
+  reviewStore: async function (request) {
+    const scope = this.scope(request);
+    const staged = !!scope.placement;
+    const input = review.input(request, ['storeCode', 'currency', ...(staged ? [] :
+      ['taxRootCode', 'allowOwnerReference', 'policyVersion', 'maximumAmount', 'amountScale'])]);
+    const { storeCode, currency, taxRootCode, policyVersion, maximumAmount, amountScale } = input;
+    if (!this.identifier(storeCode)) this.fail();
+    const check = () => { if (!equal(scope, this.scope(request))) this.fail(); };
+    const original = await this.originalStores(request);
+    const current = await selections.load(scope.tenant, 'bids', original);
+    const entries = current.revision ? current.entries : Object.values(original);
+    const existing = entries.find(row => row.storeCode === storeCode);
+    const next = entries.filter(row => row.storeCode !== storeCode);
+    let store, entry, jurisdiction;
+    if (input.action === 'enable') {
+      store = await storeSelection.resolve(request, storeCode, check);
+      if (existing && existing.enterpriseCode !== store.enterpriseCode) this.fail();
+      entry = { storeCode, currency, enterpriseCode: store.enterpriseCode, ...(existing?.locale && { locale: existing.locale }) };
+      if (!staged) {
+        entry.allowOwnerReference = input.allowOwnerReference === true;
+        entry.taxRootCode = taxRootCode;
+        entry.orderCodePrefix = existing?.orderCodePrefix ?? CONFIG.get('bidding', scope.tenant)?.orderCodePrefix;
+        if (policyVersion || maximumAmount || amountScale) {
+          if (typeof amountScale !== 'string' || !/^(0|[1-9][0-9]?)$/.test(amountScale)) this.fail();
+          entry.negotiation = this.negotiationTerms({ policyVersion, amountScale: Number(amountScale), maximumAmount });
+          if (existing?.negotiation?.policyVersion === policyVersion && !equal(existing.negotiation, entry.negotiation)) this.fail();
+        }
+        this.entries([entry]);
+        jurisdiction = await this.jurisdiction(scope.tenant, entry);
+      }
+      next.push(entry);
+    }
+    if (staged) this.publicationEntries(next);
+    else this.entries(next);
+    check();
+    const describe = row => row ? [row.enterpriseCode, row.currency, row.taxRootCode, row.allowOwnerReference ?
+      'Owner reference permitted' : '', row.negotiation?.policyVersion, row.negotiation?.maximumAmount,
+      row.negotiation && ('Decimals ' + row.negotiation.amountScale)].filter(Boolean).join(' · ') : 'None';
+    const view = review.check(request, 'bids', input, { current, store, next, jurisdiction },
+      { Store: storeCode, Current: describe(existing), ...(input.action !== 'inspect' && { Proposed: describe(entry) }) },
+      input.action === 'enable' ? !equal(existing, entry) : !!existing);
+    if (view) return view;
+    if (!equal(original, await this.originalStores(request)) ||
+        store && !equal(store, await storeSelection.resolve(request, storeCode, check)) ||
+        entry && !staged && jurisdiction !== await this.jurisdiction(scope.tenant, entry)) this.fail();
+    return selections.save(current, original, next, scope.auth.loginId, input.action + ' bids ' + storeCode, check);
   },
 
   /** Gets a selected Store without accepting prototype or missing selectors. @param {Object} request Admitted tenant context. @param {string} storeCode Exact Store. @returns {Promise<Object|undefined>} Store policy. */
@@ -334,10 +407,18 @@ module.exports = {
       check();
       return { model, retained, check };
     }
+    const portable = Boolean(placement) && data?.contractVersion === 3;
+    const checkPlacement = () => {
+      if (portable && SERVICE.DefaultRuntimeReceiverApprovalService?.matchesDeploymentReceiver?.(
+        contribution.destinationRole, ["bidding"], {
+          project: placement.projectCode, environment: placement.environmentCode, server: placement.serverCode,
+        }) !== true) this.fail();
+    };
     if (!data || Object.keys(data).sort().join(",") !==
-        (placement ? "contractVersion,placement,stores,tenant" : "contractVersion,stores,tenant") ||
-        data.contractVersion !== 1 || data.tenant !== scope.tenant ||
-        !equal(data.placement, placement)) this.fail();
+        (placement && !portable ? "contractVersion,placement,stores,tenant" : "contractVersion,stores,tenant") ||
+        (!portable && (data.contractVersion !== 1 || !equal(data.placement, placement))) ||
+        data.tenant !== scope.tenant) this.fail();
+    checkPlacement();
     const model = {
       code: this.policyCode(placement),
       tenant: scope.tenant, active: true,
@@ -348,6 +429,7 @@ module.exports = {
     let publicationMigration;
     const check = () => {
       if (!equal(scope, this.scope(request)) || !equal(contribution, request.contribution)) this.fail();
+      checkPlacement();
       if (publicationMigration && !equal(publicationMigration, this.publicationMigration(model.stores, scope.tenant))) this.fail();
     };
     check();

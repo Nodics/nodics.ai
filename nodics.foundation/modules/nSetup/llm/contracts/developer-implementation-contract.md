@@ -20,49 +20,15 @@ before choosing an extension point.
 
 ## AI Expert-Council Responsibility
 
-AI tools implementing Nodics changes must follow
-`ai-role-and-responsibility-contract.md` before coding. The output can be
-concise for low-risk work, but implementation decisions must still account for
-business outcome, capability ownership, architecture, security, tenant
-isolation, data integrity, UX/API consumer impact, tests, documentation,
-generated artifacts, operations, and release readiness.
-
-The AI must not turn a review, discovery, or planning request into
-implementation without explicit authorization.
+Use the [review perspectives](ai-role-and-responsibility-contract.md) within
+the authorized scope. Review and discovery alone authorize no implementation.
 
 ## Pre-Implementation Study And Readiness
 
-Before coding a non-trivial change, inspect and record:
-
-- root `README.md`, root `AGENTS.md`, `CONTRIBUTING.md`, and the root-to-leaf
-  module README/AGENTS chain;
-- the nearest module `llm/contracts`, `llm/examples`, and generated context;
-- relevant `nodics.foundation/modules/nSetup/llm/contracts`, especially
-  `contracts/nodics-principles.md` and this implementation contract;
-- current source, tests, schemas, routers, controllers, facades, services,
-  providers, pipelines, interceptors, configuration, metadata, topology, data,
-  generated-artifact definitions, and related module patterns;
-- class-level and function-level comments/JSDoc in the affected capability and
-  direct dependencies;
-- relevant online/offline the documentation project material when available.
-
-Required pre-action evidence for non-trivial implementation:
-
-1. requested business outcome and users/actors;
-2. working mode and authorized scope;
-3. owning capability, module, and layer;
-4. studied instruction, code, comment, test, generated-context, and
-   documentation sources;
-5. current implementation and reuse/extension path;
-6. affected contracts, generated artifacts, dependencies, and documentation;
-7. security, tenant, data, UX/API-consumer, operational, and release impact;
-8. assumptions, contradictions, stale documentation risk, and unresolved
-   decisions;
-9. intended files and validation route.
-
-If the available documentation, comments, generated context, or the documentation project
-material contradicts current repository source and contracts, report the drift
-and resolve through source-of-truth artifacts instead of guessing.
+Follow the [study gate](nodics-principles.md#pre-implementation-framework-study-gate)
+and record the [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment). Reuse it across all affected
+owners. Resolve conflicting documentation through the active contracts,
+source and tests before proceeding with the dependent change.
 
 ## Documentation Accessibility Contract
 
@@ -301,16 +267,12 @@ used as production defaults.
 
 ## Configuration Ownership Contract
 
+Apply the [configuration decision order](customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
 Module configuration belongs in `config/properties.js`. Developers and AI tools
-must not create parallel configuration files such as `config/tooling.js`,
-standalone governance JSON files, command registries, quality-gate files, or
-implementation-specific policy files when the value can be represented as a
-property subtree.
+must not create parallel configuration files such as `config/tooling.js` or
+standalone governance JSON files. Use the owner's existing namespaces such
+as `tooling.commands`, `tooling.discovery`, and `tooling.documentationGovernance`.
 
-The owning capability, provider, or functional module defines reusable defaults
-once. This applies to every property namespace, including `apiExposure`,
-import/export enablement, media management, provider settings,
-policy defaults, operational limits, discovery metadata, and tooling gates.
 Shared reference data follows the same ownership direction: common data for a
 functional module belongs in that functional module's business anchor module,
 normally the `*Core` child module, while leaf modules own only their own

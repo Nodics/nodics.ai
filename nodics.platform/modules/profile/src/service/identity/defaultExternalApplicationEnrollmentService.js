@@ -261,6 +261,10 @@ module.exports = {
     const { applicationCode, enterpriseCode } = request.payload || {};
     const enterprise = await this.enterprise(enterpriseCode);
     const row = await this.record(applicationCode, enterprise);
+    if (request.payload?.includeChoices === true) {
+      return { data: { enterpriseCode, applicationCode, current: row ? this.publicRecord(row) : null,
+        available: !!this.descriptor(applicationCode) } };
+    }
     return { data: row && this.publicRecord(row) };
   },
 

@@ -35,8 +35,8 @@ module.exports = {
   },
 
   order: {
-    disputes: { orderCodePrefixes: [], storeCodes: {} },
-    refunds: { orderCodePrefixes: [], storeCodes: {}, ownerByStore: {}, ownerPorts: {} },
+    disputes: { storeCodes: {} },
+    refunds: { storeCodes: {}, ownerByStore: {}, ownerPorts: {} },
   },
   schemaPolicies: {
     order: {
@@ -134,6 +134,7 @@ module.exports = {
               "enterpriseRoles",
               "specialAccessGroups",
               "specialAccessRoles",
+              "reviewAdministration",
               "businessAccessRoles",
               "businessAccessGroups"
             ]

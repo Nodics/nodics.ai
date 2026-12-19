@@ -300,8 +300,8 @@ test('operator saves preserve the Database first-use token and reject incomplete
     global.FACADE = { DefaultLocationMapFacade: require('../src/facade/defaultLocationMapFacade') };
     global.CONFIG = { get: key => settings[key] };
     const controller = require('../src/controller/defaultLocationMapController');
-    const authData = { tenant: 'maps-a' };
-    const request = { authData, httpRequest: { body: { ...seed.record0, expectedRevision: 0 } } };
+    const authData = { tenant: 'maps-a', principalType: 'human', tokenType: 'access', permissions: ['system.schema.manage'] };
+    const request = { tenant: authData.tenant, authData, httpRequest: { body: { ...seed.record0, expectedRevision: 0 } } };
     const rival = { ...seed.record0, revision: 1, defaultZoom: 17 };
     let writeCalls = 0;
     const repository = {
@@ -319,7 +319,16 @@ test('operator saves preserve the Database first-use token and reject incomplete
     };
     global.SERVICE = { DefaultLocationMapConfigurationOperationService: operation, DefaultLocationMapPresentationService: presentation,
         DefaultLocationMapProviderConfigurationService: repository };
+    SERVICE.DefaultSecuredRequestPipelineService = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
     const save = () => controller.saveConfiguration(request);
+    await assert.rejects(save, { code: 'ERR_AUTH_00003' });
+    authData.permissions = ['location.map.configuration.read'];
+    await assert.rejects(save, { code: 'ERR_AUTH_00003' });
+    authData.permissions.push('location.map.configuration.update');
+    assert.equal(controller.canSave(request), true);
+    assert.equal(controller.canSave({ ...request, tenant: 'maps-b' }), false);
+    assert.equal(controller.canSave({ ...request, authData: { ...authData, tokenType: 'service' } }), false);
+    assert.equal(writeCalls, 0);
     await assert.rejects(save, { code: 'ERR_CONCURRENCY_00002' });
     assert.equal(writeCalls, 1);
     assert.equal(rival.defaultZoom, 17);
@@ -406,4 +415,59 @@ test('coordinates and zoom cannot be supplied as flags or containers', () => {
     }
     assert.equal(operation.optionalNumber(null, 'defaultZoom', 0, 24, 5), 5);
     assert.equal(operation.optionalNumber('0', 'defaultZoom', 0, 24, 5), 0);
+});
+
+test('public surface review derives the fixed owner permission and rechecks it before a decision', async t => {
+    const prior = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
+    const routes = require('../src/router/routers').locationMap.reviewSettings;
+    const original = routes.surface;
+    t.after(() => { routes.surface = original; Object.assign(global, prior); });
+    const action = { action: 'inspect', surfaceCode: 'SHOP', usageCode: 'PICKUP' };
+    const tenant = 'business';
+    const request = {
+        tenant, authData: { tenant, principalType: 'human', loginId: 'operator', tokenType: 'access', userGroups: ['adminGroup'] },
+        router: { permission: 'system.schema.view' }, httpRequest: { body: action },
+    };
+    const denied = { code: 'ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED' };
+    let granted = 'system.schema.view', reads = 0;
+    let duringRead = () => {};
+    global.CONFIG = { get: key => key === 'runtimeRole' ? { publication: 'OPERATIONAL' } : undefined };
+    global.SERVICE = {
+        DefaultSecuredRequestPipelineService: {
+            getGrantedPermissions: () => [granted],
+            isPermissionGranted: (permission, grants) => grants.includes(permission),
+        },
+        DefaultRuntimeReceiverApprovalService: { digest: () => 'a'.repeat(64), fail: () => { throw new Error('refused'); } },
+        DefaultLocationMapPresentationService: { settings: () => ({}) },
+        DefaultLocationMapUsageService: {
+            get: async () => {
+                reads++;
+                duringRead();
+                return found([{ tenant, code: action.usageCode, revision: 1, active: true, status: 'ACTIVE',
+                    surfaceCodes: ['SHOP'], publicApplicationSurfaceCodes: [] }]);
+            },
+        },
+    };
+    const inspect = () => operation.reviewSurface(request);
+    await assert.rejects(inspect(), denied);
+    granted = original.permission;
+    for (const patch of [{ secured: false }, { active: false }, { publicAccess: true }, { operation: 'other' },
+        { permission: undefined }, { permission: '*' }, { permission: ['other'] }, { permissions: ['other'] },
+        { authTokenTypes: ['service'] }, { accessGroups: ['employeeUserGroup'] }]) {
+        routes.surface = { ...original, ...patch };
+        await assert.rejects(inspect(), denied);
+    }
+    routes.surface = undefined;
+    await assert.rejects(inspect(), denied);
+    assert.equal(reads, 0);
+    routes.surface = { ...original, permission: 'location.fixture.manage' };
+    await assert.rejects(inspect(), denied);
+    granted = routes.surface.permission;
+    assert.equal((await inspect()).details.Access, 'Closed');
+    duringRead = () => { routes.surface.permission = original.permission; };
+    await assert.rejects(inspect(), denied);
+    routes.surface = original;
+    granted = original.permission;
+    duringRead = () => { granted = ''; };
+    await assert.rejects(inspect(), denied);
 });

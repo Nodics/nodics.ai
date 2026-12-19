@@ -42,6 +42,28 @@ module.exports = {
     },
     /** Returns the Waste BackOffice capability contract. */
     getCapability: function () {
-        return this.buildCapability(this.capabilityData());
+        const capability = this.buildCapability(this.capabilityData());
+        const role = typeof CONFIG !== 'undefined' && CONFIG.get('runtimeRole');
+        if (role?.code && role.publication === 'OPERATIONAL' && CONFIG.get('environment')?.class === 'LOCAL' &&
+            CONFIG.get('apiExposure')?.categories?.wasteInternal?.enabled === true &&
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('wasteApi')) {
+            if (SERVICE.DefaultModuleService.isLocalModuleActive('wasteCarbon'))
+                capability.navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+                    id: 'carbon-local-access', label: 'Carbon simulation', route: '/waste/carbon-access', order: 1820,
+                    moduleName: 'wasteApi', permission: 'waste.review.approve', summary: 'Review and change local demonstration access.',
+                    backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                        workspaceCode: 'wasteCore.localAccess', viewCode: 'carbon', title: 'Carbon simulation',
+                        ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+                }));
+            if (SERVICE.DefaultModuleService.isLocalModuleActive('wasteReward'))
+                capability.navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+                    id: 'material-local-access', label: 'Material value simulation', route: '/waste/material-access', order: 1821,
+                    moduleName: 'wasteApi', permission: 'waste.review.approve', summary: 'Review and change local demonstration access.',
+                    backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                        workspaceCode: 'wasteCore.localAccess', viewCode: 'material', title: 'Material value simulation',
+                        ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+                }));
+        }
+        return capability;
     }
 };

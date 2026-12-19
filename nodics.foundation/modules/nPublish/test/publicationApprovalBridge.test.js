@@ -65,8 +65,13 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
             return code === stored.code ? structuredClone(stored) : null;
         },
         transitionWithAudit: async (item, expected, patch, audit, local) => {
-            assert.equal(local.authData.isSystem, true);
-            assert.equal(local.authData.principalId, 'process-principal-a');
+            if (patch.state === 'PENDING_APPROVAL') {
+                assert.equal(local.authData.principalType, 'human');
+                assert.equal(local.authData.principalId, stored.requestedBy);
+            } else {
+                assert.equal(local.authData.isSystem, true);
+                assert.equal(local.authData.principalId, 'process-principal-a');
+            }
             if (stored.revision !== expected) throw new CLASSES.NodicsError('ERR_PUB_00004', 'CAS conflict');
             const entry = Object.assign({}, audit, { revision: expected + 1 });
             stored = Object.assign({}, stored, patch, { revision: expected + 1,
@@ -87,6 +92,7 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
             buildOwnershipEvidence: () => ({ clientCallable: true }), isOwningRegistration: value => value.clientCallable },
         DefaultPublicationApprovalWorkflowService: workflow,
         DefaultRuntimeReceiverApprovalService: {
+            operationControl: async () => ({ revision: 0 }),
             open: async (input, module, scope, options) => {
                 assert.equal(input, request);
                 assert.equal(module, 'publish');
@@ -251,6 +257,100 @@ async function bindRequester(f) {
     return request;
 }
 
+test('five Commerce owners keep new employee publications, historical decisions and service starts on their exact definition', async () => {
+    for (const owner of ['product', 'pricing', 'tax', 'promotion', 'inventory']) {
+        const directory = '../../../../nodics.commerce/modules/baseCommerce/modules/' + owner;
+        const configured = require(directory + '/config/properties').publish.approvalWorkflow.domains[owner];
+        const successor = require(directory + '/data/init-v001/records/process/' +
+            owner + 'EmployeePublicationWorkflowDefinitionData').definitions[0];
+        const human = { tenant: 'tenant-a', authData: { tenant: 'tenant-a', entCode: 'enterprise-a', tokenType: 'access',
+            principalType: 'human', principalId: 'review-author', loginId: 'employee' }, httpRequest: { headers: { authorization: 'Bearer employee' } } };
+        for (const fresh of [false, true]) {
+            const f = fixture(owner, owner);
+            Object.assign(f.policy, structuredClone(configured));
+            f.stored.requestedBy = human.authData.principalId;
+            f.stored.workflowRef = workflow.reference(f.stored);
+            const predecessorRef = f.stored.workflowRef;
+            const transport = SERVICE.DefaultModuleService.invokeModule;
+            SERVICE.DefaultModuleService.invokeModule = async options => {
+                if (!options.apiName.startsWith('/definitions/')) return transport(options);
+                assert.ok(options.apiName.startsWith('/definitions/' + successor.code));
+                assert.equal(options.header.Authorization, 'Bearer employee');
+                const result = options.apiName.endsWith('/versions') ? [{
+                    definitionCode: successor.code, version: 2, active: true, status: 'PUBLISHED',
+                    graph: successor.graph, policy: successor.policy,
+                }] : { code: successor.code, ownerModule: owner, currentVersion: 2, active: true, status: 'PUBLISHED' };
+                return options.responseSelector({ code: 'SUC_PROCESS_00000', data: result });
+            };
+            const service = { tenant: human.tenant, authData: { ...human.authData, principalType: 'service', tokenType: 'service' } };
+            assert.deepEqual(await workflow.approvalEvidence(f.stored, service), {});
+            const bound = fresh ? successor.code : configured.definitionCode;
+            if (fresh) {
+                f.stored.state = 'VALIDATED';
+                f.stored.revision--;
+                delete f.stored.workflowRef;
+                f.settings.publish.providers.workflowProviders = { [owner]: 'DefaultPublicationApprovalWorkflowService' };
+                const pending = await lifecycle.requestApproval({ ...human, publicationCode: f.stored.code, expectedRevision: f.stored.revision });
+                const proof = pending.auditTrail.at(-1).details.workflow;
+                assert.equal(proof.definitionCode, successor.code);
+                assert.equal(proof.workflowVersion, 2);
+                assert.equal(proof.instanceCode, pending.workflowRef);
+                assert.notEqual(pending.workflowRef, predecessorRef);
+                await assert.rejects(workflow.requestApproval(f.stored, { ...human,
+                    authData: { ...human.authData, loginId: 'other' } }));
+            }
+            await workflow.requestApproval(f.stored, human);
+            await workflow.requestApproval(f.stored, human);
+            const starts = f.calls.filter(([kind, operation]) => kind === 'transport' && operation.apiName === '/instances');
+            assert.equal(starts.length, fresh ? 3 : 2);
+            assert(starts.every(([, start]) => require('node:util').isDeepStrictEqual(start.requestBody, starts[0][1].requestBody)));
+            assert.equal(starts[0][1].requestBody.definitionCode, bound);
+            assert.equal(starts[0][1].requestBody.version, fresh ? 2 : undefined);
+            const instance = { code: f.stored.workflowRef, definitionCode: bound, version: fresh ? 2 : 1,
+                context: workflow.context(f.stored, human) };
+            f.execution.instance = instance;
+            f.request.httpRequest.body.instanceCode = instance.code;
+            assert.equal((await f.apply()).output.state, 'ONLINE');
+            assert.equal((await f.apply()).output.state, 'ONLINE');
+            assert.equal(f.calls.filter(entry => entry[0] === 'activate').length, 1);
+        }
+    }
+});
+
+test('Commerce employee admission cannot downgrade to an old graph or silently retarget an existing receipt', async () => {
+    const f = fixture('pricing', 'pricing');
+    Object.assign(f.policy, structuredClone(require('../../../../nodics.commerce/modules/baseCommerce/modules/pricing/config/properties')
+        .publish.approvalWorkflow.domains.pricing));
+    const human = { tenant: 'tenant-a', authData: { tenant: 'tenant-a', entCode: 'enterprise-a', tokenType: 'access',
+        principalType: 'human', principalId: 'employee-id', loginId: 'employee' }, httpRequest: { headers: { authorization: 'Bearer employee' } } };
+    f.stored.requestedBy = human.authData.principalId;
+    f.stored.state = 'VALIDATED';
+    f.settings.publish.providers.workflowProviders = { pricing: 'DefaultPublicationApprovalWorkflowService' };
+    const selectors = [];
+    SERVICE.DefaultModuleService.invokeModule = async options => {
+        selectors.push(options.apiName);
+        const data = options.apiName.endsWith('/versions') ? [] : { code: f.policy.definitionCode, ownerModule: 'pricing',
+            currentVersion: 1, active: true, status: 'PUBLISHED' };
+        return options.responseSelector({ code: 'SUC_PROCESS_00000', data });
+    };
+    await assert.rejects(lifecycle.requestApproval({ ...human, publicationCode: f.stored.code, expectedRevision: f.stored.revision }),
+        { code: 'ERR_PUB_00004' });
+    assert.equal(f.stored.state, 'VALIDATED');
+    assert.deepEqual(f.stored.auditTrail, []);
+    assert(selectors.every(path => path.startsWith('/definitions/' + f.policy.employeeReview.definitionCode)));
+    await assert.rejects(workflow.approvalEvidence(f.stored, { ...human,
+        authData: { ...human.authData, principalType: 'service' } }), { code: 'ERR_PUB_00002' });
+    const proof = { requesterBinding: 'NATIVE_ACTOR', requestedActor: f.stored.requestedBy,
+        requestedBy: human.authData.loginId, workflowVersion: 2, definitionCode: f.policy.employeeReview.definitionCode };
+    f.stored.workflowRef = workflow.reference(f.stored, proof);
+    f.stored.auditTrail.push({ toState: 'PENDING_APPROVAL', revision: f.stored.revision,
+        details: { workflow: { ...proof, instanceCode: f.stored.workflowRef } } });
+    f.stored.state = 'PENDING_APPROVAL';
+    f.policy.employeeReview.definitionCode = 'unreviewedDefinition';
+    await assert.rejects(workflow.requestApproval(f.stored, human), { code: 'ERR_PUB_00004' });
+    assert.equal(selectors.some(path => path === '/instances'), false);
+});
+
 test('native requester uses stored publisher actor and authenticated login namespace, never body identity', async () => {
     const f = fixture();
     const human = await bindRequester(f);
@@ -396,6 +496,25 @@ test('claimed approval reaches Online through real lifecycle and preserves the i
     assert.equal(evidence.taskCode, 'review-task-a');
 });
 
+test('same-Enterprise human scope is independent of deployment policy and stays bound to the original request', async () => {
+    fixture();
+    const auth = { tenant: 'tenant-a', entCode: 'enterprise-a', tokenType: 'access', principalType: 'human', loginId: 'reviewer' };
+    const request = { tenant: 'tenant-a', authData: auth };
+    const original = CONFIG.get;
+    CONFIG.get = (key, tenant) => {
+        assert.ok(key !== 'publish' || tenant === undefined, 'employee operations must not consult service delegation settings');
+        return original(key);
+    };
+    SERVICE.DefaultRuntimeReceiverApprovalService = {
+        open: async () => assert.fail('employee operations must not consult service delegation records'),
+    };
+    const recheck = await workflow.openRuntimeEnterprise(request, 'enterprise-a');
+    await recheck();
+    await assert.rejects(workflow.openRuntimeEnterprise(request, 'enterprise-b'), { code: 'ERR_PUB_00004' });
+    auth.entCode = 'enterprise-b';
+    await assert.rejects(recheck(), { code: 'ERR_PUB_00004' });
+});
+
 test('selected multi-enterprise deployment uses claimed business scope without rewriting signed identity', async () => {
     const f = fixture();
     Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service', principalType: 'service',
@@ -451,6 +570,7 @@ test('publisher approval supplies the exact Enterprise without a property mirror
             runtimeScope: { instanceCode: 'process-instance-a' }, userGroups: [] });
         let checks = 0;
         SERVICE.DefaultRuntimeReceiverApprovalService = {
+            operationControl: async () => ({ revision: 0 }),
             open: async (request, moduleName, scope, options) => {
                 assert.equal(request, f.request);
                 assert.equal(moduleName, 'publish');
@@ -481,6 +601,7 @@ test('an explicit publisher disable rejects before lookup and an in-flight disab
         f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled };
         let opens = 0;
         SERVICE.DefaultRuntimeReceiverApprovalService = {
+            operationControl: async () => ({ revision: 0 }),
             open: async () => { opens++; return { entries: ['enterprise-a'] }; },
             assertCurrent: async () => {
                 f.settings.publish.approvalWorkflow.runtimeEnterpriseScope.enabled = false;

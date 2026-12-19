@@ -40,3 +40,7 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Follow [current edition moderation](llm/contracts/README.md#current-edition-moderation). For an approval or restoration, read a single current edition with a content hash before saving moderation.
+
+- [Review reminders](llm/contracts/README.md#review-reminders). Enforce the owner eligibility window, state, reminder count and next due time.

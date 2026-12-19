@@ -119,8 +119,8 @@ beforeEach(() => {
           action.audit.revision === r.query["audit.revision"];
         if (matched) Object.assign(action, structuredClone(r.model));
         return {
-          code: "SUC_TEST",
-          result: { matchedCount: matched ? 1 : 0 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 },
         };
       },
     },

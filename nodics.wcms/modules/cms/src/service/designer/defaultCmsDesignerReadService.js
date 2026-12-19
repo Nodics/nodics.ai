@@ -114,6 +114,13 @@ module.exports = {
         const navigation = routes.length === 1 ? await related('DefaultCmsNavigationNodeService', {
             site: scope.siteCode, targetPage: page.code, nodeType: 'PAGE', locale: routes[0].locale, channel: routes[0].channel
         }) : [];
+        // A site may point its menu directly at the route instead of the page.
+        if (routes.length === 1) navigation.push(...await related('DefaultCmsNavigationNodeService', {
+            site: scope.siteCode, targetRoute: routes[0].code, nodeType: 'ROUTE', locale: routes[0].locale, channel: routes[0].channel
+        }));
+        if (navigation.some(node => node.restrictions !== undefined &&
+            (!Array.isArray(node.restrictions) || node.restrictions.length)))
+            issues.push('This menu has additional access rules. Review it in the navigation workspace before editing this page.');
         if (navigation.length > 1) issues.push('This page has multiple menu entries. Inspect them in the navigation workspace before editing its composition.');
         const draft = {
             catalogCode: scope.catalogCode, siteCode: scope.siteCode, templateCode: page.template,
@@ -121,12 +128,83 @@ module.exports = {
             sections, ...(routes.length === 1 ? { route: _.pick(routes[0], ['code', 'path', 'locale', 'channel',
                 'routeType', 'redirectPath', 'deliveryState', 'accessMode']) } : {}),
             ...(navigation.length === 1 ? { navigation: _.pick(navigation[0], ['code', 'site', 'parent',
-                'name', 'title', 'nodeType', 'targetPage', 'position', 'status', 'locale', 'channel', 'restrictions']) } : {})
+                'name', 'title', 'nodeType', 'targetPage', 'targetRoute', 'position', 'status', 'locale', 'channel', 'restrictions']) } : {})
         };
+        const impact = await this.sharedPlacements(request, draft, scope);
+        if (impact.length) {
+            evidence.push(['placements', impact]);
+            if (input.sharedEdit === 'COPY') {
+                draft.sharedEdit = 'COPY';
+                const composer = SERVICE.DefaultCmsDesignerCompositionService;
+                const targets = new Set(impact.map(row => row.target));
+                for (const entry of composer.compositionEntries(draft)) {
+                    if (!targets.has(entry.component.code)) continue;
+                    await this.copyBlock(request, scope, entry.component, page.code, composer);
+                }
+            } else if (input.sharedEdit === 'ALL') {
+                await this.verifySharedPages(request, scope, impact);
+                draft.sharedEdit = 'ALL';
+            } else issues.push('A content block is used outside this draft. Review its placements or use a separate block before saving.');
+        }
+        if (draft.sharedEdit) evidence.push(['editScope', draft.sharedEdit]);
         this.access().authorize(request, 'cms.backoffice.view');
         const sourceVersion = crypto.createHash('sha256').update(this.stable(evidence)).digest('hex');
         return { result: { draft: Object.assign(draft, { sourceVersion }), editable: issues.length === 0,
-            issues: [...new Set(issues)], sourceVersion } };
+            issues: [...new Set(issues)], additionalPlacements: impact.length, sourceVersion } };
+    },
+
+    /** Check shared content on open and again at save. Reveal no foreign page identifiers. */
+    sharedPlacements: async function (request, draft, scope) {
+        const planned = SERVICE.DefaultCmsDesignerCompositionService.compositionEntries(draft).map(entry => entry.placement);
+        if (!planned.length) return [];
+        const targets = [...new Set(planned.map(item => item.target))];
+        const rows = await this.currentHeads('DefaultCmsComponentDetailService', request, { target: { $in: targets } }, scope);
+        return rows.filter(row => row.active === true && !planned.some(item =>
+            item.code === row.code && item.source === row.source && item.target === row.target))
+            .sort((a, b) => a.code.localeCompare(b.code));
+    },
+
+    /** Reuse only logical Media links, regenerating all copied child identities. */
+    copyBlock: async function (request, scope, block, page, composer) {
+        const code = composer.derivedCode('copy', [page, block.code]);
+        if ((await this.access().assertIdentity('DefaultCmsComponentService', request, code, scope)).length)
+            this.fail('The page copy already exists. Reopen the page before editing.');
+        block.code = code;
+        for (const row of block.localizations || []) {
+            delete row.code;
+            row.code = composer.localizationModel(block, row).code;
+        }
+        for (const [index, row] of (block.media || []).entries()) {
+            delete row.code;
+            delete row.componentMediaCode;
+            row.code = composer.mediaModel(block, row, index).code;
+        }
+        for (const section of block.sections || []) {
+            for (const child of section.components) await this.copyBlock(request, scope, child, page, composer);
+            section.code = composer.sectionCode(code, section, section.components[0]);
+        }
+    },
+
+    /** Editing everywhere requires write access to every direct page in the same site. */
+    verifySharedPages: async function (request, scope, rows) {
+        this.access().authorize(request, 'cms.authoring.write');
+        for (const row of rows) {
+            const pages = await this.access().assertIdentity('DefaultCmsPageService', request, row.source, scope, true);
+            if (this.heads(pages)[0]?.active !== true) this.access().deny();
+        }
+    },
+
+    /** Never infer shared-write intent from a submitted component identity. */
+    placementIssue: async function (request, draft, scope) {
+        const rows = await this.sharedPlacements(request, draft, scope);
+        if (!rows.length) return;
+        if (draft.sharedEdit === 'ALL' && draft.sourceVersion) {
+            const current = (await this.getDraft(request)).result;
+            if (current.editable && current.sourceVersion === draft.sourceVersion &&
+                current.draft.sharedEdit === 'ALL' && this.stable(rows) ===
+                this.stable(await this.sharedPlacements(request, current.draft, scope))) return;
+        }
+        return 'A content block is used outside this draft. Review its placements or use a separate block before saving.';
     },
 
     /** Resolves candidate identities globally before relationship filters, so moved or retired history cannot reappear. */

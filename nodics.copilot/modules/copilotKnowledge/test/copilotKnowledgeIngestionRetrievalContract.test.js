@@ -421,9 +421,10 @@ test("retrieval filters before Discovery and reauthorizes every returned result"
       version: item.version,
       title: item.code,
       content: "Evidence for " + item.code,
-      contentDigest: "a".repeat(64),
+      contentDigest: chunks.digest("Evidence for " + item.code),
     },
   }));
+  records.push({ payload: { ...records[0].payload, content: "altered after indexing" } });
   const searches = [];
   const publicationChecks = [];
   const dependencies = {
@@ -516,6 +517,25 @@ test("retrieval filters before Discovery and reauthorizes every returned result"
     ),
     true,
   );
+
+  const query = {
+    query: "What is Nodics?", indexTenant: "default", registry,
+    securityContext: publicContext, policyConfiguration, configuration: retrievalConfig,
+    indexConfiguration: { indexName: "copilotKnowledge" },
+  };
+  const mismatched = await retrieval.search(query, {
+    ...dependencies, discoveryRuntimeService: { search: async () => [
+      { ...records[0], indexConfigurationCode: "foreign" },
+      { ...records[0], tenant: "other" },
+    ] },
+  });
+  assert.equal(mismatched.evidence.length, 0);
+  await assert.rejects(retrieval.search(query, {
+    ...dependencies, discoveryRuntimeService: { search: async () => {
+      query.securityContext = { ...publicContext, enterprise: "another" };
+      return records;
+    } },
+  }), /COPILOT_KNOWLEDGE_QUERY_INVALID/);
 });
 
 test("retrieval does not call Discovery when no source is authorized", async () => {

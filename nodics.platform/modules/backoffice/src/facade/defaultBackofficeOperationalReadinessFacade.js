@@ -17,6 +17,10 @@
  * @override A later active module can extend DefaultBackofficeOperationalReadinessFacade through the facade loader using the same artifact name.
  */
 module.exports = {
+    /** Reuse the owner's scoped repair handoff. */
+    acceptRepairHandoff: async function (request) {
+        return SERVICE.DefaultBackofficeRepairEvidenceService.acceptHandoff(request);
+    },
     /** Initializes the operational readiness facade. */
     init: function () { return Promise.resolve(true); },
     /** Finalizes operational readiness facade initialization. */

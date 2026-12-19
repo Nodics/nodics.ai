@@ -12,18 +12,12 @@
   implement, review, or operate before acting. Role language does not authorize
   edits, runtime/data mutation, publishing, deployment, commits, or risk
   acceptance by itself.
-- Pre-Implementation Study Gate: for non-trivial changes, record compact
-  evidence of the business outcome, owning module/layer, studied sources,
-  current behavior, reuse/extension path, affected contracts, security/tenant/
-  data/UX/API/release impact, assumptions, intended files, and validation
-  route.
-- AI tools must work as a Nodics delivery expert council, not a generic coding
-  assistant.
-- Design every module for partial discovery. Critical ownership, dependency,
-  security, persistence, extension, and testing rules must exist in the nearest
-  `AGENTS.md`, README, `llm/contracts`, `llm/examples`, generated context, and
-  focused tests. Do not hide a mandatory rule only in a distant guide, prompt,
-  temporary plan, or prior conversation.
+- Pre-Implementation Study Gate: apply the Nodics delivery expert council
+  perspectives in the [one change assessment](modules/nSetup/llm/playbooks/daily-change-checklist.md#one-change-assessment).
+- Design every module for partial discovery. State the local owner and critical
+  safeguards, then link to the authoritative procedure. Do not hide a mandatory rule only
+  in a distant prompt, temporary plan or prior conversation.
+
 - Preserve the nearest `AGENTS.md`, README, `llm/contracts`, `llm/examples`, generated
   context route so partial discovery works for both humans and AI tools.
 - Significant capability documentation must include successful, rejected,

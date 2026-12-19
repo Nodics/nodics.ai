@@ -93,7 +93,7 @@ async function fixture({ seed = true } = {}) {
     return state.onWrite ? state.onWrite(name, value, r) : value;
   } });
   global.CONFIG = { get: key => ({ runtimeRole: state.role, environment: { class: state.environment },
-    order: { disputes: { enabled: true, orderCodePrefixes: ["ORDER_"] }, refunds: { enabled: state.refundsEnabled, orderCodePrefixes: ["ORDER_"],
+    order: { disputes: { enabled: true }, refunds: { enabled: state.refundsEnabled,
       policyExceptions: state.retiredProperties } },
     promotion: { purchasedRights: { enabled: true, qualified: true } } })[key] };
   global.NODICS = { getSelectedEnvironmentName: () => state.environmentName };
@@ -101,7 +101,8 @@ async function fixture({ seed = true } = {}) {
   global.SERVICE = {
     DefaultOrderRefundExceptionService: exception, DefaultOrderRefundExceptionApprovalGovernanceService: approvals,
     DefaultOrderRefundExceptionApprovalService: store("approvals"), DefaultOrderRefundRecoveryService: recovery, DefaultOrderDisputeService: dispute,
-    DefaultOrderReviewAdmissionService: { decision: async () => undefined },
+    DefaultOrderReviewAdmissionService: { decision: async (_request, original) =>
+      state.refundsEnabled && original.code === order.code ? { storeAllowed: false, physicalAllowed: false, ownerPort: null } : undefined },
     DefaultOrderReviewPolicyService: { firstUse: async (_request, _operation, policy) => ({ policy, governed: false }) },
     DefaultOrderLifecycleService: require("../src/service/defaultOrderLifecycleService"),
     DefaultOrderLifecycleOperationService: require("../src/service/defaultOrderLifecycleOperationService"),

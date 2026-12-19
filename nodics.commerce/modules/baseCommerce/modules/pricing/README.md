@@ -57,7 +57,7 @@ See [Store-scoped delivery](llm/contracts/pricing-lifecycle-and-publication.md#i
 PriceRow native create receipts are default-disabled and preserve Pricing's
 existing authoring checks. See [original results and continuation](data/docs-v001/records/documentation/pricingDocumentationComponentData.js).
 
-Pricing owns exact, tenant-scoped price books, quantity tiers, validity windows, deterministic row selection, conflict explanations, and immutable price-decision evidence. Customer-group and channel specificity may be added by later-loaded modules without changing the stable selection and evidence boundary. Archived gComm is reference-only.
+Pricing owns exact, tenant-scoped price books, quantity tiers, validity windows, unique highest-tier selection, refusal with all conflicting row codes on a tie, and immutable price-decision evidence. Customer-group and channel specificity may be added by later-loaded modules without changing the stable selection and evidence boundary. Archived gComm is reference-only.
 
 Private checkout quotes follow [the negotiated price contract](llm/contracts/negotiated-price-contract.md).
 
@@ -99,3 +99,17 @@ Workflow receiver can also discover Process definitions for admitted peer action
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Importing price rows
+
+A published catalogue Sample can author each price row with its `priceBookCode`, product and price. Include its Price Book in the same release. nImport verifies the manifest and the child’s book reference, then Pricing reads the current book through its generated service in the import tenant. The persisted row inherits the book’s Enterprise and tenant before property admission and write selection. Pricing publication continues to use those persisted fields.
+
+A release that adds rows to a previously imported book can use the signed employee’s Enterprise or an explicitly admitted Enterprise. A different Enterprise requires the matching reviewed source or header scope. Earlier releases can retain explicit row ownership. Supplied values must agree with the evidence. A confirmed missing book uses the existing dependency retry. Ambiguous books, foreign tenants, unverified scopes and inconsistent generated reads fail. PriceRow `saveAll` accepts the compact source shape. Other generated import mutations require one explicit scoped record.
+
+### Customer price visibility
+
+A bounded direct read requests one extra candidate to detect overflow. A partial
+book or price row page, conflicting totals or duplicate identities suppress the
+summary. Check the applicable books, rows and quantity tiers before retrying.
+The activated Store path continues to require its existing publication receipts.
+Cart remains responsible for a fresh price decision before checkout.

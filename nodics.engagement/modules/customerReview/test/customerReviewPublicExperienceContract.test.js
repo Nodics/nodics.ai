@@ -87,6 +87,16 @@ async function run() {
     }
 
     const approved = { code: 'r1', tenant: 't1', targetType: 'PRODUCT', targetCode: 'p1', site: 'main', locale: 'en', channel: 'WEB', status: 'APPROVED', correlationId: 'corr' };
+    await assert.rejects(experience.projection(approved, { reviewVersion: 2 }), { code: 'ERR_REVIEW_00014' });
+    await assert.rejects(experience.projection(approved, { reviewVersion: 1, reviewHash: 'different' }), { code: 'ERR_REVIEW_00014' });
+    for (const type of ['customerReviewVersion', 'customerReviewAuthenticityEvidence', 'customerReviewResponse']) {
+        const original = records[type];
+        const row = original[0] || { tenant: 't1', reviewCode: 'r1', status: 'PUBLISHED' };
+        records[type] = [{ ...row, code: 'one' }, { ...row, code: 'two' }];
+        await assert.rejects(experience.projection(approved), { code: 'ERR_REVIEW_00001' });
+        records[type] = original;
+    }
+    assert.equal(records.customerReviewProjection.length, 0);
     let published = await experience.reconcile(approved, { now: new Date('2026-08-10T03:00:00Z') });
     assert.strictEqual(published.projection.status, 'PUBLISHED');
     assert.strictEqual(published.aggregate.count, 1);
@@ -107,12 +117,45 @@ async function run() {
     Object.assign(global.SERVICE, {
         DefaultCustomerReviewGovernanceService: governance,
         DefaultEngagementCapabilityActivationService: activation,
-        DefaultRuntimeReceiverApprovalService: {
-            scope: (tenant, owner, kind) => ({ code: [tenant, owner, kind].join('/') }),
+        DefaultCustomerReviewOperationControlService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) },
+      DefaultIdentityGovernanceService: { getSystemAuthData: () => ({}) },
+      DefaultRuntimeReceiverApprovalService: {
+            digest: () => 'absent',
+      scope: (tenant, owner, kind) => ({ tenant, receiver: { moduleName: owner }, scopeCode:kind, code: [tenant, owner, kind].join('/') }),
             read: async () => ({ status: 'APPROVED', entries: ['ENABLED'] }),
         },
     });
-    const signed = { tenant: 't1', authData: { tenant: 't1', tokenType: 'access', principalId: 'member' }, payload: { targetType: 'PRODUCT', overallRating: 2 } };
+    const signed = { tenant: 't1', authData: { tenant: 't1', tokenType: 'access', principalId: 'member' }, payload: { targetType: 'PRODUCT', targetCode:'dress', site:'store', locale:'en',channel:'web', overallRating: 2 } };
+    const sample = {...signed, principalId:'other',authData:{customerCode:'buyer'},payload:{...signed.payload,body:'Good fit'}};
+    assert.equal(operations.customerSubmission(sample).ownerId,'buyer');
+    for(const field of ['code','revision','ownerId','authenticity','status','moderationMode','tenant'])
+        assert.throws(()=>operations.customerSubmission({...sample,payload:{...sample.payload,[field]:'other'}}));
+    const savedRecords = [];
+    const review = { ...approved, status: 'PENDING_MODERATION', revision: 2 };
+    const originalRepository = SERVICE.DefaultCustomerReviewRepositoryService;
+    SERVICE.DefaultCustomerReviewLifecycleService = require('../src/service/defaultCustomerReviewLifecycleService');
+    SERVICE.DefaultCustomerReviewPublicExperienceService = experience;
+    SERVICE.DefaultCustomerReviewRepositoryService = {
+        ...repository,
+        get: async () => review,
+        save: async (type, tenant, value) => { savedRecords.push([type, value]); return value; },
+    };
+    const approval = { tenant: 't1', reviewCode: review.code, actionCode: 'APPROVE',
+        authData: { tenant: 't1', tokenType: 'access', principalType: 'human', principalId: 'moderator' },
+        payload: { expectedRevision: 2 } };
+    try {
+        await assert.rejects(operations.moderate({ ...approval, payload: { ...approval.payload, reviewVersion: 3 } }),
+            error => error.code === 'ERR_REVIEW_00014');
+        assert.equal(savedRecords.length, 0);
+        records.customerReviewVersion[0].version = 2;
+        await operations.moderate(approval);
+        assert.equal(savedRecords[0][0], 'customerReviewModeration');
+        assert.equal(savedRecords[0][1].reviewVersion, 2);
+        assert.equal(savedRecords.find(([type]) => type === 'customerReviewProjection')[1].reviewVersion, 2);
+    } finally {
+        records.customerReviewVersion[0].version = 1;
+        SERVICE.DefaultCustomerReviewRepositoryService = originalRepository;
+    }
     await assert.rejects(operations.submit(signed), error => error.code === 'ERR_REVIEW_00002');
     const routed = { tenant: 't1', entCode: 'ent', enterprise: { code: 'ent', tenant: { code: 't1' } }, router: { secured: false, apiExposure: 'engagementPublic', operation: 'listReviews' } };
     const disabledStatus = require('../src/utils/statusDefinitions').ERR_REVIEW_00012;

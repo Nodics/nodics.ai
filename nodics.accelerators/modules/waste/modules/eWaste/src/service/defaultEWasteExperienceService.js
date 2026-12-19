@@ -370,10 +370,17 @@ module.exports = {
         sourceRevision: submission.revision,
         idempotencyKey: (request.idempotencyKey || submission.code) + ":estimated-reward",
       });
-      if (!assessment || !assessment.code) return submission;
+      // A prior attempt can have an immutable receipt for an earlier draft revision.
+      if (!assessment?.code || assessment.active === false || assessment.assessmentType !== "ESTIMATED" ||
+          [assessment.tenant, assessment.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
+          !assessment.policyCode || !Number.isSafeInteger(assessment.policyVersion) || assessment.policyVersion < 0 ||
+          assessment.submissionCode !== submission.code || assessment.sourceRevision !== submission.revision)
+        return { ...submission, rewardAssessmentStatus: "UNAVAILABLE" };
       const summary = {
         assessmentCode: assessment.code,
         assessmentType: assessment.assessmentType,
+        advisory: true,
+        sourceRevision: assessment.sourceRevision,
         rewardScore: assessment.finalScore,
         scoreBandCode: assessment.scoreBandCode,
         rewardTypeCode: assessment.rewardTypeCode,

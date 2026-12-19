@@ -12,6 +12,8 @@ requires a nonblank reason. Generic completion payloads fail validation.
 Existing Process permissions and callback authority remain unchanged; this
 presentation/decision declaration grants no reviewer access or activation.
 
+Retry an interrupted submission with its original Product, Store, version and publication code. Product reuses the sealed root and checks its Enterprise. nPublish resumes validation at the recorded revision. If Process did not acknowledge a pending employee review, retry the same Workflow reference. Process must recognize the same requester and input. A retry cannot approve a review, reopen a rejection or activate the Product. Automatic bundles retain their own admission checks.
+
 Install the selected contribution through the existing Process definition owner. Preserve its signed files, installed versions and pending task policy.
 An existing version-1 instance remains bound to its original graph and does not
 gain approval controls from a source update. Reconcile those pending instances
@@ -581,10 +583,13 @@ catalogue must also match the retained authoring receipt and exact SOURCE
 Product version before publication or target receipt handling. Existing
 configured deployments continue using Store placement version 1. Direct
 private create has no Store selector. When it inherits an empty catalogue
-override, it reads Product's governed-only `directListingCatalogue` approval
-through the existing signed EXPLICIT nImport adoption. Each entry carries one
-exact `{enterpriseCode, catalogVersion}` pair. Product matches the signed caller's
-original Enterprise in the receiver's tenant, and rechecks the adopted proof
+override, it reads the signed Enterprise's direct listing assignment. In Axis
+Commerce settings an administrator with nAuth operator permissions and
+`commerce.product.write` selects or withdraws the Staged catalogue identifier
+for that Enterprise. A Store, another Enterprise's choice or a recent Product
+cannot identify a Store-less default. Product checks Profile placement, retains
+the exact historic `directListingCatalogue` approval when no individual choice
+exists and respects revocation. Product rechecks the choice and revision
 before every graph write and before returning. Missing, malformed, foreign,
 ambiguous or revoked evidence refuses. An explicit deployment override keeps
 its existing behavior. These selections confer no Product publishing grants.

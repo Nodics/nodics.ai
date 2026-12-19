@@ -111,3 +111,21 @@ test("schema import requires the selected operation receipt before reporting row
   ordinary.request.header.options.insertOnly = true;
   await assert.rejects(ordinary.owner.insertLocalSchemaModel(ordinary.request, models));
 });
+
+test("failed or contradictory write receipts never establish a successful import", async () => {
+  const models = [{ code: "original", failed: true, errors: ["business field"] }];
+  const update = { matchedCount: 1, modifiedCount: 1, models };
+  for (const result of [
+    { ...update, writeConcernError: { code: 64 } }, { ...update, writeErrors: [{}] },
+    { ...update, modifiedCount: 2 }, { ...update, matchedCount: 2 },
+  ]) {
+    const f = fixture("update", async () => ({ code: "SUC_UPD_00000", result }));
+    await assert.rejects(f.owner.insertLocalSchemaModel(f.request, models), { code: "ERR_IMP_00001" });
+  }
+  for (const evidence of [{ data: [] }, { writeConcernErrors: [{}] }]) {
+    const f = fixture("saveAll", async () => ({ code: "SUC_SAVE_00000", result: models, ...evidence }));
+    await assert.rejects(f.owner.insertLocalSchemaModel(f.request, models), { code: "ERR_IMP_00001" });
+  }
+  const success = fixture("saveAll", async () => ({ code: "SUC_SAVE_00000", result: models }));
+  assert.deepEqual(await success.owner.insertLocalSchemaModel(success.request, models), models);
+});

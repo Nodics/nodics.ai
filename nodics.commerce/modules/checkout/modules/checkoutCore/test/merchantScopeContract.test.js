@@ -368,3 +368,17 @@ test('Inventory rechecks the original Customer and retained merchant before stoc
     await assert.rejects(inventory.resolveContext(admitted));
     assert.equal(f.payments.length, 0);
 });
+
+test('restricted shopper reads use the retained Store and original participant, including command recovery', async t => {
+    const f = fixture(t, 'customer');
+    await f.create(); await f.add(); await f.place();
+    const scope = store => require('node:crypto').createHash('sha256')
+        .update(JSON.stringify(['t', 'buyer-enterprise', store])).digest('hex').slice(0, 32);
+    f.auth.accessRestriction = { purpose: 'PHYSICAL_PURCHASE', scope: scope('another') };
+    await assert.rejects(cartController.read(f.request(undefined, { cartCode: 'cart' })), /Original purchase Store/);
+    await assert.rejects(f.command(), /ERR_CHECKOUT_COMPENSATION_UNCONFIRMED/);
+    f.auth.accessRestriction.scope = scope('shop');
+    await cartController.read(f.request(undefined, { cartCode: 'cart' }));
+    assert.equal((await f.command()).data.orderCode, 'order');
+    await assert.rejects(checkoutController.commandStatus(f.request(undefined, { commandCode: 'unknown' })), /ERR_CHECKOUT_COMPENSATION_UNCONFIRMED/);
+});

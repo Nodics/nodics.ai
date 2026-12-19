@@ -384,10 +384,27 @@ module.exports = {
         // startup quarantine or authorization to relocate it.
         if (tenant.code !== defaultTenant && !provenance && enterprises.some(row => row.setupRequestKey || row.setupRequestHash)) this.fail();
         if (tenant.code !== defaultTenant && !original) continue;
-        if (tenant.code !== defaultTenant && (!isDeepStrictEqual(original.scope, {
-          projectCode: scope.projectCode, environmentCode: scope.environmentCode, serverCode: scope.serverCode
-        }) || !enterprises.some(row => row.code === provenance.enterpriseCode &&
-          row.setupRequestKey === provenance.setupRequestKey && row.setupRequestHash === provenance.setupRequestHash))) this.fail();
+        if (tenant.code !== defaultTenant) {
+          if (!isDeepStrictEqual(original.scope, {
+            projectCode: scope.projectCode, environmentCode: scope.environmentCode, serverCode: scope.serverCode
+          })) this.fail();
+          const matchesOriginal = row => row.code === provenance.enterpriseCode &&
+            row.setupRequestKey === provenance.setupRequestKey && row.setupRequestHash === provenance.setupRequestHash;
+          if (!enterprises.length) {
+            // An empty page is never authority to retire a receiver. Re-read the exact original owner.
+            const code = provenance.enterpriseCode;
+            if (tenant.active !== true || provenance.version !== 1 || typeof code !== "string" || !code.trim() ||
+                !/^[a-f0-9]{64}$/.test(provenance.setupRequestKey || "") ||
+                !/^[a-f0-9]{64}$/.test(provenance.setupRequestHash || "") || ++inspected > 256) this.fail();
+            const inactive = await this.rows("DefaultEnterpriseService", { code, tenant: tenant.code, active: false }, 2, true);
+            if (inactive.length !== 1 || inactive[0]?.active !== false || !matchesOriginal(inactive[0]) ||
+                (inactive[0].tenant?.code || inactive[0].tenant) !== tenant.code ||
+                (await this.inventoryEnterpriseRows(tenant.code, 1)).length) this.fail();
+            result.push({ code, active: false, tenant: { code: tenant.code, active: true } });
+            continue;
+          }
+          if (!enterprises.some(matchesOriginal)) this.fail();
+        }
         const properties = structuredClone(tenant.properties || {}); delete properties.enterpriseProvisioning;
         for (const enterprise of enterprises) {
           if (tenant.code === defaultTenant && enterprise.code !== request.authData.entCode) continue;

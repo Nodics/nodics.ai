@@ -105,7 +105,10 @@ module.exports = {
         !reviewOwner.validReview(row.review) ||
         !isDeepStrictEqual(row.pins, this.pins(request, order, storeCode)) ||
         !facts || typeof facts.storeAllowed !== "boolean" || typeof facts.physicalAllowed !== "boolean" ||
-        facts.basis !== (facts.storeAllowed ? "RETAINED_STORE" : "LEGACY_ORDER") ||
+        (facts.basis === "APPLICATION_STORE"
+          ? facts.storeAllowed || facts.physicalAllowed || facts.ownerPort !== null || !facts.origin ||
+            !isDeepStrictEqual(facts.origin, SERVICE.DefaultOrderDisputeService.reviewOrigin(order, storeCode))
+          : facts.basis !== (facts.storeAllowed ? "RETAINED_STORE" : "LEGACY_ORDER")) ||
         facts.ownerPort !== null && (typeof facts.ownerPort !== "string" || !facts.ownerPort) ||
         facts.storeAllowed && !storeCode ||
         facts.physicalAllowed && (!facts.storeAllowed || !storeCode || order.evidence?.storeCode !== storeCode ||

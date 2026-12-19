@@ -419,6 +419,7 @@ module.exports = {
         },
       ],
       metadata: Object.assign({}, current.metadata, {
+        ...SERVICE.DefaultWasteSubmissionOperationService.invalidateDraftEstimate(),
         evidenceReview,
         suggestion: {
           recognition,

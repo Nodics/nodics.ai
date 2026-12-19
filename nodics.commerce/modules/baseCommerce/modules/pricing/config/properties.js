@@ -77,7 +77,12 @@ module.exports = {
           "definitionCode": "pricingPublicationApproval",
           "ownerModule": "pricing",
           "actionKey": "pricing.applyPublicationDecision",
-          "sourcePublication": "STAGED"
+          "sourcePublication": "STAGED",
+          "employeeReview": {
+            "definitionCode": "pricingEmployeePublicationApproval",
+            "reviewNodeCode": "policyReview",
+            "reviewPermission": "publish.lifecycle.approve"
+          }
         }
       }
     }
@@ -272,7 +277,8 @@ module.exports = {
           processDefinitions: {
             "$config": "replace",
             "value": [
-              "pricingPublicationWorkflow"
+              "pricingPublicationWorkflow",
+              "pricingEmployeePublicationWorkflow"
             ]
           },
         },

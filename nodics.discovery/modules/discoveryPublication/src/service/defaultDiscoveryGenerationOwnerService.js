@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
+const { isDeepStrictEqual } = require('node:util');
 /**
  * @module discoveryPublication/service/defaultDiscoveryGenerationOwnerService
  * @description Owns exact manifest reads, canonical initialization and validated revision CAS through generated persistence.
@@ -54,6 +55,38 @@ module.exports = {
             obsoleteGenerations: [], publishedObsoleteGenerations: [], updatedAt: new Date()
         }});
     },
+    /** Compare a writer or activation with the persisted claim before the existing revision CAS.
+     * @param {Object} current Verified scope and original manifest.
+     * @param {Object} model Bounded transition patch.
+     * @returns {void} Returns only for an unchanged generation identity and an admissible writer transition.
+     * @throws {Error} An unsealed, substituted or incomplete generation cannot become current.
+     */
+    verifyClaim: function (current, model) {
+        const pending = current.pendingGeneration;
+        if (Object.hasOwn(model, 'currentGeneration')) {
+            const retired = current.currentGeneration ? [current.currentGeneration.token] : [];
+            if (!pending || (pending.writer && pending.writer.state !== 'SEALED') ||
+                !isDeepStrictEqual(model.currentGeneration, pending) || model.pendingGeneration !== null ||
+                !isDeepStrictEqual(model.obsoleteGenerations, [...current.obsoleteGenerations, ...retired]) ||
+                !isDeepStrictEqual(model.publishedObsoleteGenerations, [...(current.publishedObsoleteGenerations || []), ...retired]) ||
+                Object.hasOwn(model, 'retiredWriters')) throw new Error('DISCOVERY_GENERATION_WRITE_REFUSED');
+            return;
+        }
+        if (!model.pendingGeneration) return;
+        const next = model.pendingGeneration.writer;
+        if (!pending) {
+            if (next && (next.state !== 'IDLE' || next.completed !== 0)) throw new Error('DISCOVERY_GENERATION_WRITE_REFUSED');
+            return;
+        }
+        const prior = pending.writer;
+        if (!prior || !next || !isDeepStrictEqual(model.pendingGeneration, {...pending, writer: next}))
+            throw new Error('DISCOVERY_GENERATION_WRITE_REFUSED');
+        // validateWriter already bounds count, state, and the in-flight claim.
+        const dispatch = prior.state === 'IDLE' && next.state === 'WRITING' && next.completed === prior.completed;
+        const complete = prior.state === 'WRITING' && next.state === 'IDLE' && next.completed === prior.completed + 1;
+        const seal = prior.state === 'IDLE' && next.state === 'SEALED' && prior.completed === pending.count;
+        if (!dispatch && !complete && !seal) throw new Error('DISCOVERY_GENERATION_WRITE_REFUSED');
+    },
     /** Rereads current evidence and applies a bounded, validated patch under exact revision CAS.
      * @param {Object} request Expected revision and domain-produced transition.
      * @returns {Promise<Object>} Original CAS acknowledgement.
@@ -74,6 +107,7 @@ module.exports = {
         const model = {...patch, updatedAt: new Date()};
         const next = validator.validate({...current, ...model}, scope);
         validator.assertGuarded(domain, next);
+        this.verifyClaim(current, model);
         return SERVICE.DefaultDiscoveryGenerationService.update({...persistence, query: {...scope, revision: request.expectedRevision}, model, options: {upsert: false}});
     }
 };

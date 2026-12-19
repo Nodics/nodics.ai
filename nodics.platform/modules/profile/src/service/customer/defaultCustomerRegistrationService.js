@@ -36,7 +36,15 @@ module.exports = {
     return policy;
   },
   /** Admits browser signup only in the configured default placement using the existing origin, rate, normalization and signup owners. @param {Object} request Original browser request. @returns {Promise<Object>} Credential-free completion, separate from sign-in and contact verification. */
-  registerBrowserForm: async function (request) {
+  registerBrowserForm: function (request) {
+    return this.processBrowserForm(request, false);
+  },
+  /** Returns only the current site's explicit eligibility, without reading a customer or granting a session. */
+  registrationAvailability: function (request) {
+    return this.processBrowserForm(request, true);
+  },
+  /** Shares browser admission. Only the handler selects inspection, never the submitted form. */
+  processBrowserForm: async function (request, inspectOnly, guest = false) {
     const policy = structuredClone(this.browserFormPolicy());
     const sessions = SERVICE.DefaultBrowserSessionService;
     const browserRequest = { ...request, browserSessionPrincipalType: "Customer" };
@@ -48,10 +56,16 @@ module.exports = {
         !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) ||
         typeof ip !== "string" || !ip || ip.length > 128)
       throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
-    if (request.tenant !== tenant ||
-        [request.entCode, request.enterprise?.code, request.httpRequest?.headers?.["x-enterprise-code"]]
-          .some((value) => value !== undefined && value !== enterpriseCode))
-      throw new CLASSES.NodicsError("ERR_AUTH_00003");
+    const origin = request.httpRequest?.headers?.origin;
+    const checkScope = () => {
+      const headers = request.httpRequest?.headers;
+      if (request.tenant !== tenant || request.httpRequest?.ip !== ip || headers?.origin !== origin ||
+          [headers?.tenant, headers?.["x-tenant-code"]].some(value => value !== undefined && value !== tenant) ||
+          [request.entCode, request.enterpriseCode, request.enterprise?.code, headers?.["x-enterprise-code"]]
+            .some(value => value !== undefined && value !== enterpriseCode))
+        throw new CLASSES.NodicsError("ERR_AUTH_00003");
+    };
+    checkScope();
     const rate = async (operation, identity) => {
       if (typeof SERVICE.DefaultRateLimitService?.enforce !== "function")
         throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
@@ -62,27 +76,50 @@ module.exports = {
       });
     };
     await rate("request", [ip]);
-    const origin = request.httpRequest?.headers?.origin;
+    checkScope();
     const admissionOwner = SERVICE.DefaultCustomerBrowserSignupAdmissionService;
     if (typeof admissionOwner?.resolve !== "function")
       throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
     const admission = await admissionOwner.resolve(tenant, enterpriseCode, origin);
+    if (inspectOnly && admission?.active !== true) return { available: false };
     if (!(admission ? admission.active === true : policy.enabled === true))
       throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
-    const model = this.formModel(request.httpRequest?.body || {});
-    await rate("identity", [model.loginId]);
+    let ticket;
+    const form=request.httpRequest?.body || {};
+    if (guest) {
+      SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+      if (request.httpRequest.secure!==true || admission?.active!==true || form.consent!==true ||
+          Object.keys(form).sort().join()!=="consent,storeCode" ||
+          typeof form.storeCode!=="string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(form.storeCode))
+        throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_FORM");
+      // The opaque owner handle is never a delivery address. No shared guest or existing customer can be selected.
+      const crypto=require("node:crypto");
+      const binding=crypto.createHash("sha256").update(JSON.stringify([tenant,enterpriseCode,form.storeCode])).digest("hex").slice(0,32);
+      const loginId=crypto.randomBytes(16).toString("hex")+"@"+binding+".guest.invalid";
+      ticket={loginId,password:crypto.randomBytes(32).toString("base64url")+"!aA1"};
+    } else if (typeof form.email==="string" && form.email.trim().toLowerCase().endsWith(".guest.invalid")) {
+      throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_FORM");
+    }
+    const model = inspectOnly ? undefined : this.formModel(ticket ?
+      {email:ticket.loginId,name:"Guest",password:ticket.password}:form);
+    if (model) await rate("identity", [model.loginId]);
     await this.readActiveRegistrationPlacement(tenant, enterpriseCode);
     // Recheck admission after awaited owner reads before entering the normal pipeline.
     const current = await admissionOwner.resolve(tenant, enterpriseCode, origin);
     if (!isDeepStrictEqual(this.browserFormPolicy(), policy) || !isDeepStrictEqual(current, admission) ||
         request.httpRequest?.headers?.origin !== origin || CONFIG.get("defaultTenant") !== tenant || CONFIG.get("defaultEnterprise") !== enterpriseCode)
       throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
+    checkScope();
     sessions.validateOrigin(browserRequest, sessions.config(browserRequest));
+    if (inspectOnly) {
+      const { minimumPasswordCharacters, maximumPasswordCharacters } = this.formLimits();
+      return { available: true, minimumPasswordCharacters, maximumPasswordCharacters };
+    }
     await FACADE.DefaultCustomerFacade.signUp({
       tenant, entCode: enterpriseCode, enterprise: { code: enterpriseCode }, model,
       authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
     });
-    return { registered: true };
+    return ticket ? {guestProof:ticket.loginId+":"+ticket.password} : { registered: true };
   },
   /** Reads fresh active placement for the explicit Customer import target, never inferring an enterprise from its tenant. @param {Object} metadata Governed operation metadata. @returns {Promise<Object>} Existing Enterprise/Tenant owner result. */
   readImportRegistrationPlacement: async function (metadata) {
@@ -1313,18 +1350,9 @@ module.exports = {
         people.map((person) => String(person._id)),
       );
   },
-  /** Maps a public account form into the existing signup pipeline. Rejects invalid fields and ignores caller-supplied identity, roles and verification flags; later layers customize limits through Profile properties. */
-  formModel: function (payload) {
+  /** Validates registration form limits at discovery and submission. */
+  formLimits: function () {
     const policy = CONFIG.get("profileCustomerRegistrationForm") || {};
-    const email =
-      typeof payload.email === "string"
-        ? payload.email.trim().toLowerCase()
-        : "";
-    const name =
-      typeof payload.name === "string"
-        ? payload.name.trim().replace(/\s+/gu, " ")
-        : "";
-    const password = payload.password;
     if (
       !Number.isSafeInteger(policy.minimumPasswordCharacters) ||
       policy.minimumPasswordCharacters < 1 ||
@@ -1336,6 +1364,20 @@ module.exports = {
     ) {
       throw new CLASSES.NodicsError("ERR_PROFILE_REGISTRATION_POLICY");
     }
+    return policy;
+  },
+  /** Maps a public account form into the existing signup pipeline. Rejects invalid fields and ignores caller-supplied identity, roles and verification flags; later layers customize limits through Profile properties. */
+  formModel: function (payload) {
+    const policy = this.formLimits();
+    const email =
+      typeof payload.email === "string"
+        ? payload.email.trim().toLowerCase()
+        : "";
+    const name =
+      typeof payload.name === "string"
+        ? payload.name.trim().replace(/\s+/gu, " ")
+        : "";
+    const password = payload.password;
     if (
       !email ||
       email.length > policy.maximumEmailCharacters ||

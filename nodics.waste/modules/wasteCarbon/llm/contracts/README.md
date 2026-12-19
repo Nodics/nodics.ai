@@ -56,7 +56,7 @@ readLot is cumulative: issued quantity may grow, existing allocation identities 
 
 ## Permissions and composition
 
-The forward transferFinalizationPermission section (init-v001, version 0.0.2) adds carbon.holdings.finalize. Existing permissionCatalogue bytes and hashes remain unchanged. Import and coordinator assignment are separate explicit actions; no user/service grant is made by source configuration. Grant finalization only to the authorized whole-bundle coordinator.
+The [Init manifest](../../data/manifest.json) section `transferFinalizationPermission` adds `carbon.holdings.finalize`. Use its exact observed version and checksum. Existing permissionCatalogue bytes and hashes remain unchanged. Import and coordinator assignment are separate explicit actions; no user/service grant is made by source configuration. Grant finalization only to the authorized whole-bundle coordinator.
 The standard Waste group Platform contribution exposes this existing section
 alongside participantAccessGroups when Carbon is an inactive source owner. Keep
 that placement in `nodics.waste/config/properties.js`; customers select source
@@ -79,8 +79,10 @@ Override the configured provider through a later module's registered service, wi
 The private Carbon receiver approval has two scopes, `mockEvidenceProvider` for
 the permanent mock adapter and `syntheticEvidence` for synthetic evidence.
 Each scope contains one exact provider service and qualification reference.
-Use the existing reviewed nImport receiver approval installer for the
-admitted tenant and deployed receiver. The permanent mock needs both scopes
+Import the evidence through Axis, then use **Carbon simulation** to check the
+unique active self-qualified record and manage the two choices separately.
+Historical receiver decisions remain readable. A revoked scope blocks fresh
+use even when an individual decision is enabled. The permanent mock needs both scopes
 and an active, owner-local, self-qualified evidence row in a Local receiver.
 A qualified custom synthetic adapter needs the synthetic evidence scope for
 its configured provider and qualification.

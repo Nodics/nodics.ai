@@ -20,6 +20,13 @@
  * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
  */
 module.exports = {
+    /** Simulate unchanged owner choices for isolated receivers without a database. */
+    selectionDecision: async function (...args) {
+        const proof = await this.open(...args);
+        return { entries: proof.entries, current: {}, verify: async () => {
+            if (!await this.assertCurrent(proof)) throw new CLASSES.NodicsError("ERR_DIGITAL_MERCHANT_INVALID");
+        } };
+    },
     /**
      * Supplies a detached legacy caller snapshot for an isolated Digital owner test.
      * @param {Object} request Original fixture request.

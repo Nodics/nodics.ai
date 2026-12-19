@@ -351,6 +351,7 @@ test("multiple contact emails require an explicit administrator, not the first r
       code: name,
       type: "EMAIL",
       value: name + "@example.test",
+      active: true,
     });
   await assert.rejects(
     f.owner.createFromModel(f.request({ contacts: ["a", "b"] })),
@@ -685,4 +686,20 @@ test("default administrator setup rejects non-human/system/service-account claim
   assert.equal(f.count.tenants, 0);
   assert.equal(f.count.assignments, 0);
   assert.equal(f.hierarchyReads.length, 0);
+});
+
+test("blank administrator email accepts only a current active business email and never creates a credential", async () => {
+  const f = fixture();
+  const business = { code: "business", type: "EMAIL", value: "Owner@Example.test" };
+  for (const row of [business, { ...business, active: false }, { ...business, active: true, type: "PHONE" }]) {
+    f.contacts.set("business", row);
+    await assert.rejects(f.owner.createFromModel(f.request({ adminEmail: "", contacts: ["business"] })), /unique email/);
+    assert.equal(f.count.enterprises, 0);
+  }
+  f.contacts.set("business", { ...business, active: true });
+  const saved = await f.owner.createFromModel(f.request({ adminEmail: "  ", contacts: ["business"] }));
+  assert.equal(saved.adminEmail, "owner@example.test");
+  assert.deepEqual(saved.contacts, ["business"]);
+  assert.equal(f.assignments.size, 1);
+  assert.equal([...f.assignments.values()][0].status, "PENDING");
 });

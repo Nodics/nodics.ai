@@ -1,5 +1,8 @@
 # media Contracts
 
+Determine whether the original owner or existing reuse decision already covers the item.
+Apply the [Media use checks](media-library-publication.md#staged-publication-use-inspection).
+
 This index routes developers to Media's storage, preparation, retained publication and readiness contracts.
 
 The [governed library and publication initiation contract](media-library-publication.md)
@@ -136,29 +139,58 @@ rejected, narrowing/removal and no-execution examples.
 
 ## Customer upload intake
 
-The Media owner keeps direct customer intake and delegated byte storage in
-separate private deployment decisions. Those records admit the operation for
-an exact tenant and receiver. Existing customer identity, Profile verification,
-service permission, file checks and folder policy still apply. Current
-revocation closes new storage. An exact already-stored encoded photo keeps
-its existing checksum and owner-bound replay without writing bytes again.
+In Axis, open Media Management, then Media. Under Customer photo access,
+check direct or delegated uploads independently for the signed Enterprise.
+A signed administrator needs `media.folder.policy.manage`, `profile.enterpriseAccess.assign`
+and `import.sample.run`. Record a reason to allow or block one path. Staged
+checks Profile placement and the observed revision, saves the change and
+verifies the result. Check again after an uncertain reply.
+
+Both paths start closed without an existing decision. Direct uploads still
+require Profile identity and photo ownership. A service needs internal route
+admission, `media.customer.upload` and the delegated customer identity.
+The signed service Enterprise determines which operator control applies.
+Each change applies only to that Enterprise, partition and receiver.
+A block stops new bytes even after an earlier grant. No control can override
+a prior receiver revocation or explicit denial. Keep folder and file checks.
+An exact code, content type, checksum and owner match can return the existing
+photo without a second write. Return the stored checksum algorithm with the
+digest so the submitting service can verify the analyzed bytes.
 
 ## Retained publication selection
 
-For first adoption on Staged or Online, Media accepts exactly one `RETAINED` entry
-in the reviewed receiver Sample. The retained source and digest continue to
-govern replay and revocation.
-Media's existing signed receiver approval chooses retained publication
-independently on the Staged and Online hosts. Each operation still proves its
-role, tenant, immutable source or target identity, exact authorization and
-atomic storage where required. Missing approval keeps the existing explicit
-mode during adoption. Revocation and an unavailable decision close retained
-operation and physical cleanup. They never move delivery to mutable bytes. An active Staged or Online Media
-receiver requires its selected decision service for reads, transfer and cleanup.
-An absent service cannot establish that the deployment uses ordinary Media.
+Staged and Online require retained publication from their local role.
+A confirmed absence of historical approval leaves this protection in force,
+including in a new partition. A historical `RETAINED` selection keeps its
+original scope and replay. Revocation, inconsistent role, explicit denial and
+unavailable evidence block operation and cleanup. Mutable delivery is never
+a fallback. Continue to require exact storage, transfer, rights and hold checks.
 
 ### Staged public image set Samples
 
 An explicitly selected REFERENCE Sample may contribute one sealed `mediaImageSet.json` through `MEDIA_PUBLIC_IMAGE_SET`. Media checks the signed Enterprise and `media.set.manage`, then rechecks the current READY public image, original source checksum, purpose and format for every entry. Tenant-shared sets can reference only public images with no Enterprise restriction. Existing exact members are replayable. An unavailable, private, changed or conflicting member blocks adoption. The Sample cannot bind rights, create versions or publish.
 
 The original signed employee may complete a proven partial image set through its existing nImport execution. Media re-reads the original set, an exhaustive set-membership page and each current authorized source image. It binds the set identity, retained member identities, source rights and filesystem-provider byte hashes to the offer. Only entries proved missing may be inserted. The owner rechecks that same binding and the completed membership before acknowledging installation.
+
+## Retained Media delivery
+
+Status reports a missing pointer as absent. An existing malformed, inactive
+or mismatched pointer cannot act as readiness evidence. Resolve the same
+Online placement revision, operation, publication, asset checksum and retained
+manifest across the byte read. Hold delivery on change, including a rollback
+to the same bytes. Keep the original access checks and existing publication
+authority. Delivery failures use `ERR_MED_00012`. No new route is required.
+
+## Rights, transfers and cleanup
+
+Compare the reviewed use with a detached lookup. Recheck each storage binding after reading the bytes. Require complete read-only cleanup evidence with consistent counts.
+
+## Asset intake and repair review
+
+Keep intake rights checks separate from publication. An optional provider inspection must confirm the exact clean bytes. Keep cleanup notices, holds and readiness plans distinct from execution.
+
+After a confirmed removal, an uncertain metadata update requires an uncached read of the exact checksum, partition, active flag, hold and deleted state. Failed attempts without proof that storage was never called stay held for owner reconciliation. Retained or versioned Media stays protected.
+
+## Staged image inspection and repair
+
+Keep intake scoped to the exact human, owner, asset, use and current version. PNG upload checks framing, dimensions and CRC. Staged draft previews use the active thumbnail format and verify original bytes, access and unchanged version. Only noninterlaced 8-bit RGB and RGBA without a transparency key are rendered. This does not establish scanner clearance. A Media intervention requires a signed Staged employee, current owner permission, one target and an unchanged proposal. Reference suspension and activation require distinct reviews. Cleanup acknowledgement is internal review only. Never infer delivery, approval or disposal.

@@ -43,6 +43,11 @@ assert.strictEqual(routes.dataReleases.validateInitializationProfile.key, '/init
 assert.strictEqual(routes.dataReleases.validateInitializationProfile.permission, 'import.release.validate');
 assert.deepStrictEqual(routes.dataReleases.validateInitializationProfile.permissions, ['import.core.run']);
 assert.strictEqual(routes.dataReleases.installInitializationProfile.key, '/initialization-profiles/:profileCode/install');
+assert.deepStrictEqual(
+    Object.values(routes.dataReleases).map(route => route.key)
+        .filter(key => key?.startsWith('/initialization-profiles/:profileCode/')).sort(),
+    ['/initialization-profiles/:profileCode/install', '/initialization-profiles/:profileCode/validate'],
+);
 assert.strictEqual(routes.dataReleases.installInitializationProfile.permission, 'import.core.run');
 assert.strictEqual(routes.dataReleases.preflightInit.key, '/init/validate');
 assert.strictEqual(routes.dataReleases.preflightCore.key, '/core/validate');

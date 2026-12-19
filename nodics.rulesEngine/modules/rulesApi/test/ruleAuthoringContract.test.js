@@ -253,3 +253,40 @@ test('Rules use the authenticated tenant for authoring and reject a mismatched b
     }
     assert.deepEqual(lifecycle.modelOf({ ...dedicated, model: { tenant: 'dedicated' } }), { tenant: 'dedicated' });
 });
+
+test('first use derives the consumer and Enterprise, and only links bands to its editable definition', async () => {
+  const previous = global.SERVICE;
+  let saved;
+  global.SERVICE = {
+    DefaultRuleDefinitionLifecycleService: { ...lifecycle, findBandSet:async()=>undefined,
+      createRuleSet:async ({model}) => (saved = {...model,status:'DRAFT'}),
+      requireRuleSet:async()=>saved, createBandSet:async ({model})=>model },
+    DefaultRulePropertyCatalogueRegistryService: { providers:{choice:{},other:{}},
+      getProvider:code=>code==='choice'?{authoringChoice:()=>({label:'Score',policyType:'SCORE',bandOutcome:'POINTS'})}:{},
+      getCatalogue:()=>({providerCode:'choice',consumerModule:'sample'}) },
+    DefaultSecuredRequestPipelineService: { hasAcceptedTokenType:()=>true,hasAccessGroup:()=>true,
+      hasRoutePermission:req=>req.authData.permissions.includes(req.router.permission) },
+  };
+  try {
+    const authData={tenant:'one',tokenType:'access',principalType:'human',principalId:'employee',entCode:'ONE',permissions:['rules.definition.create']};
+    const model={code:'policy',name:'Policy',scopeCode:'ONE',draftProvider:'choice',policyType:'SCORE'};
+    const request={tenant:'one',authData,model};
+    assert.equal(management.authoringChoices(request).length,1);
+    for(const patch of [{scopeCode:'OTHER'},{draftProvider:'other'},{status:'ACTIVE'},{policyType:'OTHER'}])
+      await assert.rejects(management.startDraft({...request,model:{...model,...patch}},false));
+    assert.equal(saved,undefined);
+    await management.startDraft(request,false);
+    assert.equal(saved.consumerModule,'sample');
+    assert.equal(saved.scoreBandSetCode,'policy');
+    assert.deepEqual(saved.definition,{groups:[]});
+    await assert.rejects(management.startDraft(request,true));
+    authData.permissions=['rules.band.create'];
+    const bands=await management.startDraft(request,true);
+    assert.deepEqual(bands.bands,[]);
+    assert.equal(bands.outcomeType,'POINTS');
+    saved.status='APPROVED';
+    await assert.rejects(management.startDraft(request,true));
+    authData.runtimeScope={};
+    assert.deepEqual(management.authoringChoices(request),[]);
+  } finally { global.SERVICE=previous; }
+});

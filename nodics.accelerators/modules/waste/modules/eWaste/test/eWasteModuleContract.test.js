@@ -33,7 +33,10 @@ assert.deepEqual(pkg.nodics.extends, [
 ]);
 assert.equal(pkg.nodics.owns.includes("schema"), false,
   "eWaste application records share the existing runtime database namespace");
+assert.equal(schemas.eWasteDelegationControl.super, "runtimeDelegationControl");
+assert.equal(schemas.eWasteDelegationControl.router.enabled, false);
 assert.deepEqual(Object.keys(schemas).sort(), [
+  "eWasteDelegationControl",
   "eWasteJourneyPolicy",
   "eWasteMarketplaceBinding",
   "eWasteRuntimeReceiverApproval",

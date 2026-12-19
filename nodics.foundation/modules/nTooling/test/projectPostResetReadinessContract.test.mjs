@@ -97,7 +97,7 @@ test('post-reset readiness report derives recovery evidence from environment top
       browserValidationEvidence: {
         state: 'PASSED',
         checkedAt: '2026-09-24T00:00:00.000Z',
-        runId: 'browser-smoke-1',
+        projectCode: report.projectCode, environment: report.environment, runId: 'browser-smoke-1',
         command: 'npm run acceptance:local',
         urls: ['http://localhost:3100/dashboard', 'http://localhost:3600'],
         message: 'Axis and Circa browser smoke passed.',
@@ -111,7 +111,7 @@ test('post-reset readiness report derives recovery evidence from environment top
     writeJson(path.join(projectRoot, 'envs', 'recoveryLocal', 'generated', 'acceptance', 'browser-validation-evidence.json'), {
       state: 'PASSED',
       checkedAt: '2026-09-24T00:00:00.000Z',
-      runId: 'auto-discovered-browser-smoke',
+      projectCode: report.projectCode, environment: report.environment, runId: 'auto-discovered-browser-smoke',
       urls: ['http://localhost:3100/dashboard'],
     });
     const discoveredReport = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal', {
@@ -122,6 +122,15 @@ test('post-reset readiness report derives recovery evidence from environment top
     assert.equal(discoveredSection.evidence.latestEvidence.runId, 'auto-discovered-browser-smoke');
     assert.match(discoveredSection.evidence.evidenceFile, /browser-validation-evidence\.json$/);
 
+    for (const change of [{ projectCode: 'foreign' }, { environment: 'other' }, { fixture: true }, { dryRun: true },
+      { runId: '' }, { checkedAt: '2026-09-24T01:00:00.000Z' }]) {
+      const mismatched = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal', {
+        now: new Date('2026-09-24T00:10:00.000Z'),
+        browserValidationEvidence: { state: 'PASSED', checkedAt: '2026-09-24T00:00:00.000Z', runId: 'run',
+          projectCode: report.projectCode, environment: report.environment, ...change },
+      });
+      assert.equal(mismatched.sections.find(section => section.id === 'browserValidation').state, 'NOT_READY');
+    }
     const staleReport = await buildPostResetReadinessReport(projectRoot, 'recoveryLocal', {
       now: new Date('2026-09-24T02:30:00.000Z'),
     });

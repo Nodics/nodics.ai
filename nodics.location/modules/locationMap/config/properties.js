@@ -35,6 +35,12 @@ module.exports = {
 
   data: {
     dataReleases: {
+      // Profile discovers vocabulary from deployed Map peers.
+      contributionDefaults: {
+        locationMap: {
+          accessDefinitions: { $config: "replace", value: ["permissionCatalogue"] },
+        },
+      },
       installers: { LOCATION_MAP_USAGE_TENANT_PIN: "DefaultLocationMapUsageTenantPinService" },
     },
   },

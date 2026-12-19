@@ -249,3 +249,18 @@ test('Commerce publisher setup still requires the domain grant and original sign
     await assert.rejects(f.service.status({ ...f.request, enterpriseCode: 'foreign' }, f.input), { code: 'ERR_PUB_SETUP_INVALID' });
     assert.deepEqual(f.writes, []);
 });
+
+test('dependency batches wait for the original Online receipt and reject cycles before writes', async t => {
+    const f = fixture(t);
+    f.input.items[1].dependsOn = [f.input.items[0].code];
+    f.input.items[0].dependsOn = [f.input.items[1].code];
+    await assert.rejects(f.service.submit(f.request, f.input));
+    assert.equal(f.writes.length, 0);
+    delete f.input.items[0].dependsOn;
+    const result = await f.service.submit(f.request, f.input);
+    assert.deepEqual(result.items[1].waitingFor, [f.input.items[0].code]);
+    assert.equal(result.items[1].status, 'NOT_REQUESTED');
+    f.rows.length = 0;
+    f.online(0);
+    assert.equal((await f.service.submit(f.request, f.input)).items[1].status, 'PENDING_APPROVAL');
+});

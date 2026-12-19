@@ -30,6 +30,15 @@ module.exports = function searchPublication({ priceBooks = [], priceRows = [], i
     searchIndexReceipt.install();
     global.UTILS = { ...global.UTILS, ...require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils') };
     global.CONFIG = { get: key => ({ product: product.product, pricing: pricing.pricing, inventory: inventory.inventory })[key] };
+    // Reproduce the owner query before applying its page bound, including competing tiers for one Product.
+    const reader = rows => ({ get: async ({tenant, query, searchOptions}) => {
+        const matches = rows.filter(row => row.tenant === tenant &&
+            Object.entries(query).every(([key, value]) => Array.isArray(value?.$in)
+                ? value.$in.includes(row[key]) : row[key] === value));
+        const {pageNumber, pageSize} = searchOptions;
+        const result = matches.slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
+        return { code: 'SUC_FIND_00000', count: matches.length, result: structuredClone(result) };
+    } });
     const search = {
         doSave: async request => searchIndexReceipt.save(indexed, request),
         doRefresh: async () => searchIndexReceipt.refresh(),
@@ -43,11 +52,11 @@ module.exports = function searchPublication({ priceBooks = [], priceRows = [], i
         DefaultCustomerPriceSummaryService: require('../../../pricing/src/service/defaultCustomerPriceSummaryService'),
         DefaultPriceSelectionService: require('../../../pricing/src/service/defaultPriceSelectionService'),
         DefaultExactAmountService: require('../../../pricing/src/service/defaultExactAmountService'),
-        DefaultPriceBookService: { get: async () => ({ result: priceBooks }) },
-        DefaultPriceRowService: { get: async () => ({ result: priceRows }) },
+        DefaultPriceBookService: reader(priceBooks),
+        DefaultPriceRowService: reader(priceRows),
         DefaultCustomerAvailabilitySummaryService: require('../../../inventory/src/service/defaultCustomerAvailabilitySummaryService'),
         DefaultInventorySourcingService: require('../../../inventory/src/service/defaultInventorySourcingService'),
-        DefaultInventoryBalanceService: { get: async () => ({ result: inventoryBalances }) },
+        DefaultInventoryBalanceService: reader(inventoryBalances),
         DefaultProductSearchProjectionService: {
             get: async request => searchIndexReceipt.read(persisted, request),
             save: async request => persisted.push(request),

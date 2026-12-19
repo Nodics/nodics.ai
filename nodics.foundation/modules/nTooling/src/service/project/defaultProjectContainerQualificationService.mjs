@@ -22,7 +22,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readContainerEnvironmentConfiguration } from './defaultProjectContainerConfigurationService.mjs';
+import { readContainerEnvironmentConfiguration, resolveProjectCode } from './defaultProjectContainerConfigurationService.mjs';
 
 const projectRoot = process.cwd();
 const workspaceRoot = path.resolve(projectRoot, '..');
@@ -32,6 +32,7 @@ function profile(code) {
   return {
     code: selected.code,
     ...selected,
+    projectCode: resolveProjectCode(projectRoot),
     generatedRoot: selected.generatedRoot,
     environmentPath: selected.environmentPath,
     qualification: selected.qualification || {},
@@ -206,6 +207,8 @@ export function platformAcceptanceEvidence(selected, result, acceptanceArguments
     contractVersion: 1,
     state,
     checkedAt: new Date().toISOString(),
+    projectCode: selected.projectCode,
+    environment: selected.environment,
     runId: `platform-acceptance-${startedAt.toISOString()}`,
     command: redactEvidenceString(['npm'].concat(acceptanceArguments).join(' ')),
     urls: Object.values(urls).filter(Boolean).map(redactEvidenceString),

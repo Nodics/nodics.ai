@@ -25,6 +25,7 @@ const owner = require('../src/service/registry/defaultBackofficeRegistryService'
 let service, request, baseline, audits;
 beforeEach(() => {
     global.NODICS = {};
+    global.SERVICE = { DefaultBackofficeContractService: require('../src/service/contract/defaultBackofficeContractService') };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     baseline = { groups: [], navigation: [{ moduleName: 'records', id: 'list', label: 'Records', route: '/records', order: 1, availability: 'UP', featureState: 'PREVIEW' }] };
     audits = [];
@@ -119,4 +120,60 @@ test('navigation write stages require the existing Axis administration authority
     }
     for (const operation of ['effectiveNavigationComposition', 'navigationCompositionAuthoringStatus', 'previewNavigationComposition', 'getNavigationCompositionSnapshot'])
         assert.equal(flattened.find(value => value.operation === operation).permission, 'backoffice.bootstrap.view');
+});
+
+test('a pending audit or returned receipt cannot change the recorded decision', async () => {
+    await command('createNavigationCompositionDraft', { candidate: baseline });
+    let release;
+    service.audit = async event => {
+        if (event.outcome === 'submitted') await new Promise(resolve => { release = resolve; });
+    };
+    const pending = service.submitNavigationCompositionDraft({ ...request, body: await observed() });
+    const approval = await command('approveNavigationCompositionDraft');
+    release();
+    const submission = await pending;
+    assert.equal(submission.data.lifecycleState, 'SUBMITTED');
+    assert.equal(submission.data.version, 2);
+    approval.data.composition.navigation[0].label = 'Changed after approval';
+    const published = await command('publishNavigationCompositionDraft');
+    assert.equal(published.data.composition.navigation[0].label, 'Records');
+    published.data.lifecycleState = 'SUPERSEDED';
+    assert.equal(service.getNavigationCompositionState(request).published.lifecycleState, 'PUBLISHED');
+});
+test('malformed lists and foreign scopes fail import validation, preview and draft creation without mutation', async () => {
+    for (const candidate of [{}, { navigation: {} }, { ...baseline, groups: {} }, { ...baseline, groups: [null] },
+        { navigation: [{ ...baseline.navigation[0], help: { script: 'invalid' } }] },
+        { ...baseline, scope: { tenantCode: 'other', enterpriseCode: 'business' } }]) {
+        for (const operation of ['validateNavigationCompositionImport', 'previewNavigationComposition']) {
+            const reply = await command(operation, { candidate });
+            assert.equal(reply.data.validation.valid, false);
+            assert.equal(reply.data.persisted, false);
+        }
+        await assert.rejects(command('createNavigationCompositionDraft', { candidate }), /invalid/);
+        assert.equal(service.getNavigationCompositionState(request).version, 0);
+    }
+});
+test('a changed approved composition cannot use the original checksum to publish', async () => {
+    await command('createNavigationCompositionDraft', { candidate: baseline });
+    await command('submitNavigationCompositionDraft');
+    await command('approveNavigationCompositionDraft');
+    service.getNavigationCompositionState(request).draft.composition.navigation[0].label = 'Other';
+    await assert.rejects(command('publishNavigationCompositionDraft'), /invalid/);
+    assert.equal(service.getNavigationCompositionState(request).published, undefined);
+});
+
+test('one prepared route snapshot drives both operation lists and respects plural permissions', async () => {
+    let reads = 0;
+    NODICS.getRouters = () => {
+        reads++;
+        return { preview: { controller: 'DefaultBackofficeRegistryController', operation: 'previewNavigationComposition',
+            permission: 'read', permissions: ['inspect'] } };
+    };
+    request.authData.permissions = ['read'];
+    const reply = await service.navigationCompositionAuthoringStatus(request);
+    assert.equal(reads, 1);
+    assert.ok(reply.data.blockedOperations.includes('preview'));
+    assert.deepEqual(reply.data.availableOperations, []);
+    request.authData.permissions.push('inspect');
+    assert.deepEqual(service.navigationCompositionAllowedOperations(request), ['preview']);
 });

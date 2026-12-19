@@ -27,8 +27,21 @@ for (const item of ['digitalBundleOwnerPolicy', 'digitalParticipationCommand']) 
 for (const [trigger, guard] of [
     ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
 ]) {
+    module.exports['digitalCoreOperationControl' + trigger] = {
+        type: 'schema', item: 'digitalCoreOperationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
     module.exports['digitalCoreRuntimeReceiverApproval' + trigger] = {
         type: 'schema', item: 'digitalCoreRuntimeReceiverApproval', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['digitalCoreDelegationControl' + trigger] = {
+        type: 'schema', item: 'digitalCoreDelegationControl', trigger, active: 'true', index: -80,
         handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
     };
 }

@@ -11,6 +11,20 @@
 'use strict';
 /** @module engagementApi/src/facade/defaultEngagementApiFacade @description Governs domain gateway calls through policy checks and DTO projection. @layer facade @owner engagementApi @override Later facades may enrich DTOs without bypassing policy or directly accessing persistence. */
 module.exports = {
+    /** Dispatch the secured approveTestimonial command through the Testimonial owner. */
+    approveTestimonial: function (request) { return this.invoke('approveTestimonial', request, 'testimonialEdition', 'operator'); },
+    /** Dispatch the secured proposeTestimonial command through the Testimonial owner. */
+    proposeTestimonial: function (request) { return this.invoke('proposeTestimonial', request, 'testimonialEdition', 'operator'); },
+    /** Dispatch the secured inspectTestimonial command through the Testimonial owner. */
+    inspectTestimonial: function (request) { return this.invoke('inspectTestimonial', request, 'testimonialEdition', 'operator'); },
+    /** Dispatch the secured selectTestimonials command through the Testimonial owner. */
+    selectTestimonials: function (request) { return this.invoke('selectTestimonials', request, 'testimonialSelection', 'operator'); },
+    /** Dispatch the secured decideOwnTestimonial command through the Testimonial owner. */
+    decideOwnTestimonial: function (request) { return this.invoke('decideOwnTestimonial', request, 'testimonialEdition', 'customer'); },
+    /** Dispatch the secured inspectOwnTestimonial command through the Testimonial owner. */
+    inspectOwnTestimonial: function (request) { return this.invoke('inspectOwnTestimonial', request, 'testimonialEdition', 'customer'); },
+    /** Dispatch the secured submitOwnTestimonial command through the Testimonial owner. */
+    submitOwnTestimonial: function (request) { return this.invoke('submitOwnTestimonial', request, 'testimonialAcknowledgement', 'customer'); },
     /** Handles context within the module-owned contract. */
     context: function (request) { let configuration = CONFIG.get('engagementApi', request?.tenant || request?.authData?.tenant) || {}; return { configuration: configuration, policy: SERVICE.DefaultEngagementApiPolicyService, projection: SERVICE.DefaultEngagementApiProjectionService, gateway: SERVICE.DefaultEngagementDomainGatewayService }; },
     /** Handles invoke within the module-owned contract. */
@@ -52,7 +66,7 @@ module.exports = {
     /** Gets one customer-owned testimonial consent DTO. */
     getOwnTestimonialConsent: function (request) { return this.invoke('getOwnTestimonialConsent', request, 'testimonialConsent', 'customer'); },
     /** Withdraws one customer-owned testimonial consent. */
-    withdrawOwnTestimonialConsent: function (request) { return this.invoke('withdrawOwnTestimonialConsent', request, 'testimonialAction'); },
+    withdrawOwnTestimonialConsent: function (request) { return this.invoke('withdrawOwnTestimonialConsent', request, 'testimonialAction', 'customer'); },
     /** Executes one secured testimonial operator action. */
     actOnTestimonial: function (request) { return this.invoke('actOnTestimonial', request, 'testimonialAction', 'operator'); },
     /** Submits one customer review. */

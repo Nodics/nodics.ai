@@ -59,7 +59,10 @@ function generatedService() {
 }
 
 function matches(row, query) {
-    return Object.entries(query).every(([key, value]) => key === '$and' ? value.every(part => matches(row, part)) :
+    return Object.entries(query).every(([key, value]) =>
+        key === 'productRelations.code' ? row.productRelations?.some(entry => entry.code === value) :
+        key === 'alternateIdentifiers' && value.$elemMatch ? row.alternateIdentifiers?.some(entry => matches(entry, value.$elemMatch)) :
+        key === '$and' ? value.every(part => matches(row, part)) :
         key === '$or' ? value.some(part => matches(row, part)) : value && typeof value === 'object' ?
             value.$regex !== undefined ? new RegExp(value.$regex, value.$options).test(row[key]) :
                 value.$in ? value.$in.includes(row[key]) : value.$ne !== undefined ? row[key] !== value.$ne : false : row[key] === value);
@@ -628,8 +631,9 @@ for (const operation of ['create', 'update', 'archive']) test(operation + ' refu
         await assert.rejects(command(f, operation, operation === 'create' ? create : operation === 'update' ? update : archive),
             { code: 'ERR_PRODUCT_AUTHORING_CONFLICT' }, name);
         assert.equal(f.inserted.length, 1, name);
-        assert.equal(f.calls.filter(call => call.pipeline === 'modelsGetInitializerPipeline').length, 1, name + ': no automatic reconciliation read');
-        assert.equal(f.calls.length, 2, name + ': no retries');
+        assert.equal(f.calls.filter(call => call.pipeline === 'modelsGetInitializerPipeline').length, operation === 'create' ? 1 : 2, name + ': only reads before write');
+        if (operation !== 'create') assert.deepEqual(f.calls[1].query.$or, [{ 'productRelations.code': 'root-a' }]);
+        assert.equal(f.calls.length, operation === 'create' ? 2 : 3, name + ': no retries');
         f.setGeneratedResponse(response => response);
         f.request.httpRequest.params.productCode = 'root-a';
         const reloaded = (await controller.read(f.request)).data;
@@ -663,7 +667,7 @@ test('versioned update requires an affirmative single-insert provider result and
         f.history.length = 0; f.calls.length = 0; f.seed();
         f.setGeneratedResponse((response, pipeline) => pipeline === 'modelsUpdateInitializerPipeline' ? { ...response, result } : response);
         await assert.rejects(command(f, 'update', update), { code: 'ERR_PRODUCT_AUTHORING_CONFLICT' });
-        assert.equal(f.calls.length, 2);
+        assert.equal(f.calls.length, 3);
     }
     f.setGeneratedResponse(response => response);
     for (const changes of [{ enterpriseCode: 'foreign' }, { tenant: 'foreign' }, { code: 'other' },
@@ -685,7 +689,7 @@ test('explicitly refused update cannot adopt a concurrent newer row as its succe
     };
     await assert.rejects(command(f, 'update', update), { code: 'ERR_PRODUCT_AUTHORING_CONFLICT' });
     assert.equal(attempts, 1); assert.equal(f.inserted.length, 0);
-    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls.length, 2);
     f.request.httpRequest.params.productCode = 'root-a';
     assert.equal((await controller.read(f.request)).data.versionId, 1);
 });
@@ -703,7 +707,34 @@ test('affirmative writes still require successful exact readback and do not retr
             ? corrupt(response) : response);
         await assert.rejects(command(f, operation, operation === 'create' ? create : operation === 'update' ? update : archive),
             { code: 'ERR_PRODUCT_AUTHORING_CONFLICT' }, operation + ': ' + name);
-        assert.equal(f.inserted.length, 1); assert.equal(f.calls.length, 3);
+        assert.equal(f.inserted.length, 1); assert.equal(f.calls.length, operation === 'create' ? 3 : 4);
         assert.equal(f.history.length, operation === 'create' ? 1 : 2);
     }
+});
+
+test('typed Product metadata uses scoped versions and checks inbound dependencies before retirement', async t => {
+    const f = fixture(t, 'fullControl'), run = nativeFixture(f);
+    const extra = { alternateIdentifiers: [{ type: 'GTIN', value: '4006381333931' }],
+        classifications: [{ code: 'weight', type: 'number', value: 2, minimum: 1, unit: 'kilogram' }],
+        variantAxes: [{ code: 'sizeCode', values: ['S', 'M'] }] };
+    const saved = await run('Create', { ...create, ...extra, status: 'ACTIVE' });
+    assert.deepEqual(saved.result.classifications, extra.classifications);
+    await assert.rejects(run('Create', { ...create, ...extra, code: 'collision' }));
+    const relation = { code: 'root-a', versionId: 0, kind: 'BUNDLE_COMPONENT', quantity: 2 };
+    await assert.rejects(run('Create', { ...create, code: 'bundle', productRelations: [{ ...relation, versionId: 1 }] }));
+    await run('Create', { ...create, code: 'bundle', productRelations: [relation] });
+    await assert.rejects(run('Archive', archive));
+    const details = require('../src/utils/utils');
+    const validate = (changes, sizes = ['S', 'M']) => details.validateProductDetails({ ...extra, ...changes },
+        sizes.map(sizeCode => ({ attributes: { sizeCode } })));
+    validate({});
+    assert.throws(() => validate({}, ['S', 'S']));
+    assert.throws(() => validate({}, ['XL']));
+    assert.throws(() => validate({ alternateIdentifiers: [{ type: 'GTIN', value: '4006381333932' }] }));
+    for (const changes of [{ unit: 'bogus' }, { value: true }, { value: 0 }, { $set: 'x' }])
+        assert.throws(() => validate({ classifications: [{ ...extra.classifications[0], ...changes }] }));
+    const target = { ...saved.result, enterpriseCode: 'org', tenant: 'customer', publicationReferences: { storeCode: 'shop' } };
+    details.assertProductRelation({ ...target, code: 'bundle' }, relation, target, 'shop');
+    assert.throws(() => details.assertProductRelation(target, relation, target, 'other'));
+    assert.throws(() => details.assertProductRelation(target, relation, { ...target, tenant: 'other' }, 'shop'));
 });

@@ -111,6 +111,7 @@ module.exports = {
     /** Projects business eligibility for existing operator commands without granting route permission or changing the stored request. */
     inspect: async function (request) {
         const publication = await this.get(request);
+        let deliveryEvidence;
         let operatorOperations = [], operatorGuidance = 'Continue review and publishing from the source workspace. Recorded history remains available here.';
         try {
             const provider = this.getVersionProvider(publication.domain);
@@ -140,6 +141,14 @@ module.exports = {
                         operatorGuidance = 'A different version or no copy is currently deployed. Inspect current delivery in the source workspace; this historical request cannot replace it.';
                     }
                 }
+                if (typeof provider.inspectDelivery === 'function') {
+                    deliveryEvidence = { status: 'UNVERIFIED' };
+                    deliveryEvidence = await provider.inspectDelivery(publication, { ...request, repairEvidence: false });
+                    if (deliveryEvidence && deliveryEvidence.status !== 'CONSISTENT') {
+                        operatorOperations = [];
+                        operatorGuidance = 'Check the current delivery with its owner before attempting recovery.';
+                    }
+                }
                 if (operatorOperations.includes('rollback') && provider.assertRollbackTarget) {
                     try {
                         await provider.assertRollbackTarget(publication, request);
@@ -159,7 +168,77 @@ module.exports = {
             operatorOperations = [];
             operatorGuidance = 'Original operation evidence or its domain provider is unverified. Review the recorded history with the owning administrator; no recovery command is offered.';
         }
-        return Object.assign({}, publication, { operatorOperations, operatorGuidance });
+        const result = Object.assign({}, publication, { operatorOperations, operatorGuidance });
+        delete result.deliveryEvidence;
+        delete result.supportEvidence;
+        if (deliveryEvidence) {
+            result.deliveryEvidence = deliveryEvidence;
+            // The optional projection is never persisted or accepted from a caller.
+            try {
+                const evidence = await this.supportEvidence(request, publication, deliveryEvidence);
+                if (evidence) result.supportEvidence = evidence;
+            } catch (_) {
+                // A missing domain grant or an inconclusive observation cannot disable ordinary inspection.
+            }
+        }
+        return result;
+    },
+    /** Combine a scoped journal and its verified delivery observation without releasing raw owner fields. */
+    supportEvidence: async function (request, publication, delivery) {
+        const auth = request.authData, security = SERVICE.DefaultSecuredRequestPipelineService;
+        const enterprise = auth?.enterpriseCode ?? auth?.entCode;
+        if (!security || !auth || auth.tokenType !== 'access' || auth.principalType !== 'human' ||
+            auth.runtimeScope || auth.isSystem || typeof auth.loginId !== 'string' || !auth.loginId.trim() ||
+            typeof auth.tenant !== 'string' || !auth.tenant.trim() || auth.tenant !== request.tenant ||
+            typeof enterprise !== 'string' || !enterprise.trim() ||
+            [auth.entCode, auth.enterpriseCode, request.entCode, request.enterpriseCode, publication.enterpriseCode, publication.entCode]
+                .some(value => value !== undefined && value !== enterprise) ||
+            [auth.tenantCode, request.tenantCode, publication.tenantCode, publication.tenant]
+                .some(value => value !== undefined && value !== auth.tenant) ||
+            request.publicationCode !== publication.code || publication.state !== 'ONLINE') return;
+        const granted = security.getGrantedPermissions(request);
+        if (!['publish.lifecycle.view', 'publish.operations.view', 'export.run']
+            .every(permission => security.isPermissionGranted(permission, granted))) return;
+        const adapter = this.getDomainAdapter(publication.domain);
+        if (typeof adapter.authorizeScopedOperator !== 'function') return;
+        if (await adapter.authorizeScopedOperator('get', publication, request) === false) return;
+        const trail = publication.auditTrail;
+        const dependencies = publication.dependencies ?? [];
+        const text = value => typeof value === 'string' && value.length > 0 && value.trim() === value;
+        if (!Array.isArray(trail) || !trail.length || trail.length > 10000 ||
+            !Number.isSafeInteger(publication.revision) || publication.revision < 0 ||
+            !Array.isArray(dependencies) || dependencies.length > 10000 ||
+            ![publication.code, publication.domain, publication.rootType, publication.rootCode, publication.sourceVersion,
+                publication.targetVersion, delivery.receiptCode].every(text) ||
+            delivery.status !== 'CONSISTENT' || delivery.publicationCode !== publication.code ||
+            delivery.rootCode !== publication.rootCode || delivery.sourceVersion !== publication.sourceVersion ||
+            delivery.manifestCode !== publication.targetVersion || !Array.isArray(delivery.routes) ||
+            !delivery.routes.length || delivery.routes.length > 10000) return;
+        const routes = new Set();
+        for (const route of delivery.routes) {
+            const key = [route.site, route.path, route.locale, route.channel, route.accessMode];
+            if (!text(route.pageCode) || !key.every(text) || routes.has(JSON.stringify(key)) ||
+                (publication.siteCode !== undefined && route.site !== publication.siteCode)) return;
+            routes.add(JSON.stringify(key));
+        }
+        const initial = require('../schemas/schemas').publish.publicationRequest.definition.state.default;
+        if (trail.length !== publication.revision + 1 || trail[0].toState !== initial ||
+            trail.at(-1).toState !== publication.state || trail.at(-1).revision !== publication.revision ||
+            trail.some((entry, i) => entry.publicationCode !== publication.code || !Number.isSafeInteger(entry.revision) ||
+                entry.revision < 0 || !text(entry.toState) ||
+                (i && (trail[i - 1].revision + 1 !== entry.revision || trail[i - 1].toState !== entry.fromState)))) return;
+        const current = await this.get(request);
+        if (!require('node:util').isDeepStrictEqual(current, publication)) return;
+        const digest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+        const identity = [auth.tenant, enterprise, publication.domain, publication.code,
+            publication.rootType, publication.rootCode, publication.sourceVersion, publication.targetVersion];
+        return Object.freeze({
+            contractVersion: 1, revision: publication.revision, deliveryStatus: delivery.status,
+            publicationDigest: digest(identity), receiptDigest: digest([identity, delivery.receiptCode, [...routes].sort()]),
+            auditDigest: digest(trail.map(entry => [entry.revision, entry.fromState, entry.toState])),
+            auditEntries: trail.length, routeCount: routes.size, dependencyCount: dependencies.length,
+            workflowLinked: text(publication.workflowRef)
+        });
     },
     /** Validates and returns the expected optimistic revision. */
     requireExpectedRevision: function (request, publication) {
@@ -316,12 +395,13 @@ module.exports = {
         let publication = await this.getRepository().get(request.publicationCode, request);
         let workflow = this.getWorkflowProvider(publication && publication.domain);
         if (publication && publication.state === 'PENDING_APPROVAL') {
+            this.requireExpectedRevision(request, publication);
             if (workflow && workflow.requestApproval) await workflow.requestApproval(publication, request);
             return publication;
         }
         let pending = Object.assign({}, publication, { revision: Number(publication.revision || 0) + 1 });
-        let workflowRef = workflow && workflow.reference ? workflow.reference(pending) : undefined;
         let requesterEvidence = workflow && workflow.approvalEvidence ? await workflow.approvalEvidence(pending, request) : {};
+        let workflowRef = workflow && workflow.reference ? workflow.reference(pending, requesterEvidence) : undefined;
         let updated = await this.transition(publication, 'PENDING_APPROVAL', request,
             workflowRef ? { workflowRef: workflowRef } : {},
             workflowRef ? { workflow: Object.assign({}, requesterEvidence, { instanceCode: workflowRef }) } : undefined);

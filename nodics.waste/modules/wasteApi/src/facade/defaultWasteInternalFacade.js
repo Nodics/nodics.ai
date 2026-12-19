@@ -24,6 +24,14 @@ const donationTransferService = require('../../../wasteCore/src/service/defaultW
 
 /** @module wasteApi/src/facade/defaultWasteInternalFacade @description Coordinates generic Waste internal API operations with owner services. @layer facade @owner wasteApi @override Later modules may route to generated persistence services while preserving capability ownership. */
 module.exports = {
+    /** Keeps the authenticated employee and delegates the fixed opening command. */
+    inspectOpeningControl: async function (request) {
+        return SERVICE.DefaultWasteOpeningSampleContributionService.openingControl(request, false);
+    },
+    /** Keeps the authenticated employee and delegates the fixed opening command. */
+    changeOpeningControl: async function (request) {
+        return SERVICE.DefaultWasteOpeningSampleContributionService.openingControl(request, true);
+    },
     /** Uses the effective owner service; absence cannot fall back to ungoverned reads. */
     inspectInstalledData: async function (request) {
         if (typeof SERVICE === 'undefined' || !SERVICE.DefaultWasteInstalledDataInspectionService) {

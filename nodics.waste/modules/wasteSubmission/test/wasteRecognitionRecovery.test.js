@@ -29,7 +29,7 @@ const items = [
 global.CONFIG = { get: key => key === 'wasteSubmission' ? { metadataSuggestion: settings } : { providers: {} } };
 global.SERVICE = {
   DefaultWasteItemDescriptorService: require("../../wasteMaterial/src/service/defaultWasteItemDescriptorService"),
-  DefaultWasteSubmissionOperationService: { read: async () => ({ code: 'DRAFT', revision: 3, submissionStatus: 'MEDIA_STAGED', metadata: { photo: { code: 'PHOTO' } } }) },
+  DefaultWasteSubmissionOperationService: { ...require("../src/service/defaultWasteSubmissionOperationService"), read: async () => ({ code: 'DRAFT', revision: 3, submissionStatus: 'MEDIA_STAGED', metadata: { photo: { code: 'PHOTO' } } }) },
   DefaultWastePersistenceService: {
     revision() {},
     fail(code, message) { throw Object.assign(new Error(message), { code }); },

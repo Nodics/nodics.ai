@@ -385,3 +385,13 @@ Preserve the exact nPublish descriptor digest and complete setup stage
 sequence. See [governed application setup](llm/contracts/governed-application-setup.md).
 
 A capability provider can omit a workbench or native workspace on a receiver whose registered runtime role does not match its declared owner selector. Every matching provider must supply the same workspace, permissions, route and actions. A missing unscoped item or divergent owner contract invalidates the catalogue. Axis routes the workspace operation through the same selector. Expired leases and revoked permissions remove the corresponding access.
+
+Preserve [per-node configuration and communication](llm/contracts/README.md#per-node-configuration-and-communication). Derive expected instances from the nConfig topology, excluding remote-only System dependencies.
+
+## Repair authorization at dispatch
+
+Follow the [owner contract](llm/contracts/README.md#repair-authorization-at-dispatch). Cache capability observations by registered provider, operation and action.
+
+- [Incident repair binding](llm/contracts/README.md#incident-repair-binding). Bind the incident blocker and signed Enterprise to the existing durable repair intent.
+
+- [Owner proposal checks](llm/contracts/README.md#owner-proposal-checks). Pass a single reviewed Media target and digest through the existing readiness contract.

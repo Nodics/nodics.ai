@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "code": "MEDIA_RIGHTS_REMINDER_V1",
+  "ownerModule": "media",
+  "channel": "IN_APP",
+  "version": 1,
+  "status": "ACTIVE",
+  "requiresSelection": true,
+  "purpose": "MEDIA_RIGHTS_REMINDER",
+  "sourceModules": [
+    "media"
+  ],
+  "defaultLocale": "en",
+  "parameters": {
+    "referenceCode": {
+      "type": "string",
+      "required": true,
+      "maximumLength": 192
+    }
+  }
+}

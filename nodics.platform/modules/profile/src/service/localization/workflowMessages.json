@@ -39,6 +39,1506 @@
       "overrideScopes": [
         "STANDARD"
       ]
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.sendlabel",
+      "defaultMessage": "Send verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "إرسال رمز التحقق"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.sendlabel.source",
+      "defaultMessage": "Send verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Send verification code"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.codelabel",
+      "defaultMessage": "Verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "رمز التحقق"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.codelabel.source",
+      "defaultMessage": "Verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verification code"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.verifylabel",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تأكيد البريد الإلكتروني"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.verifylabel.source",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verify email"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.resendlabel",
+      "defaultMessage": "Send a new code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "إرسال رمز جديد"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.resendlabel.source",
+      "defaultMessage": "Send a new code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Send a new code"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.statuslabel",
+      "defaultMessage": "Check progress",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "التحقق من التقدم"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.statuslabel.source",
+      "defaultMessage": "Check progress",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Check progress"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.restartlabel",
+      "defaultMessage": "Start again",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "البدء من جديد"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.restartlabel.source",
+      "defaultMessage": "Start again",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Start again"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.enterpriselabel",
+      "defaultMessage": "Enterprise",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "المؤسسة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.enterpriselabel.source",
+      "defaultMessage": "Enterprise",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Enterprise"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.firstnamelabel",
+      "defaultMessage": "First name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "الاسم الأول"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.firstnamelabel.source",
+      "defaultMessage": "First name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "First name"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.lastnamelabel",
+      "defaultMessage": "Last name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "اسم العائلة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.lastnamelabel.source",
+      "defaultMessage": "Last name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Last name"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.workinglabel",
+      "defaultMessage": "Working…",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "جارٍ التنفيذ…"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.workinglabel.source",
+      "defaultMessage": "Working…",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Working…"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.emailstep",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تأكيد البريد الإلكتروني"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.emailstep.source",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verify email"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.subtitle",
+      "defaultMessage": "Verify your work email, then complete your employee account.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أكّد بريدك الإلكتروني للعمل ثم أكمل إنشاء حساب الموظف."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.subtitle.source",
+      "defaultMessage": "Verify your work email, then complete your employee account.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verify your work email, then complete your employee account."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.emaillabel",
+      "defaultMessage": "Email address",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "عنوان البريد الإلكتروني"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.emaillabel.source",
+      "defaultMessage": "Email address",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Email address"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.emailhelp",
+      "defaultMessage": "Use the address your enterprise administrator invited.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استخدم العنوان الذي أرسل إليه مسؤول مؤسستك الدعوة."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.emailhelp.source",
+      "defaultMessage": "Use the address your enterprise administrator invited.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Use the address your enterprise administrator invited."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.codehelp",
+      "defaultMessage": "Enter the code from your email. You can paste the complete code.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أدخل الرمز الذي وصلك بالبريد الإلكتروني. يمكنك لصق الرمز كاملاً."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.codehelp.source",
+      "defaultMessage": "Enter the code from your email. You can paste the complete code.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Enter the code from your email. You can paste the complete code."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.passwordlabel",
+      "defaultMessage": "Password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة المرور"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.passwordlabel.source",
+      "defaultMessage": "Password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Password"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverypasswordlabel",
+      "defaultMessage": "Password you chose",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة المرور التي اخترتها"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverypasswordlabel.source",
+      "defaultMessage": "Password you chose",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Password you chose"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverypasswordhelp",
+      "defaultMessage": "Enter the password from your original registration. Resuming setup does not change it.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أدخل كلمة مرور التسجيل الأصلي. لن يؤدي استئناف الإعداد إلى تغييرها."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverypasswordhelp.source",
+      "defaultMessage": "Enter the password from your original registration. Resuming setup does not change it.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Enter the password from your original registration. Resuming setup does not change it."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.passwordhelp",
+      "defaultMessage": "Use at least 12 characters. When resuming, use the password you first submitted.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استخدم 12 حرفًا على الأقل. عند الاستئناف استخدم كلمة المرور التي أرسلتها أول مرة."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.passwordhelp.source",
+      "defaultMessage": "Use at least 12 characters. When resuming, use the password you first submitted.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Use at least 12 characters. When resuming, use the password you first submitted."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingaccountmessage",
+      "defaultMessage": "Use your existing account password to accept this enterprise invitation. Your account and password will stay unchanged.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استخدم كلمة مرور حسابك الحالي لقبول دعوة المؤسسة. سيبقى حسابك وكلمة مرورك دون تغيير."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingaccountmessage.source",
+      "defaultMessage": "Use your existing account password to accept this enterprise invitation. Your account and password will stay unchanged.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Use your existing account password to accept this enterprise invitation. Your account and password will stay unchanged."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingpasswordlabel",
+      "defaultMessage": "Existing account password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة مرور الحساب الحالي"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingpasswordlabel.source",
+      "defaultMessage": "Existing account password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Existing account password"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingpasswordhelp",
+      "defaultMessage": "Enter the password used for your original account.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أدخل كلمة مرور حسابك الأصلي."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingpasswordhelp.source",
+      "defaultMessage": "Enter the password used for your original account.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Enter the password used for your original account."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.acceptmembershiplabel",
+      "defaultMessage": "Accept enterprise invitation",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "قبول دعوة المؤسسة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.acceptmembershiplabel.source",
+      "defaultMessage": "Accept enterprise invitation",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Accept enterprise invitation"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.completelabel",
+      "defaultMessage": "Complete registration",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "إكمال التسجيل"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.completelabel.source",
+      "defaultMessage": "Complete registration",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Complete registration"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.retrylabel",
+      "defaultMessage": "Resume registration",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استئناف التسجيل"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.retrylabel.source",
+      "defaultMessage": "Resume registration",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Resume registration"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.signinlabel",
+      "defaultMessage": "Sign in",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تسجيل الدخول"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.signinlabel.source",
+      "defaultMessage": "Sign in",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Sign in"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverylabel",
+      "defaultMessage": "Forgot password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "نسيت كلمة المرور"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverylabel.source",
+      "defaultMessage": "Forgot password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Forgot password"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.detailsstep",
+      "defaultMessage": "Your details",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "بياناتك"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.detailsstep.source",
+      "defaultMessage": "Your details",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Your details"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.completestep",
+      "defaultMessage": "Access ready",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "الوصول متاح"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.completestep.source",
+      "defaultMessage": "Access ready",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Access ready"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.sentmessage",
+      "defaultMessage": "Your verification request has been accepted. Check your email; delivery may take a moment.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تم قبول طلب التحقق. راجع بريدك الإلكتروني، فقد يستغرق التسليم بعض الوقت."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.sentmessage.source",
+      "defaultMessage": "Your verification request has been accepted. Check your email; delivery may take a moment.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Your verification request has been accepted. Check your email; delivery may take a moment."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.deliverymessage",
+      "defaultMessage": "We could not confirm delivery. Use Send a new code when the resend period has passed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تعذر تأكيد التسليم. اختر إرسال رمز جديد بعد انتهاء فترة الانتظار."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.deliverymessage.source",
+      "defaultMessage": "We could not confirm delivery. Use Send a new code when the resend period has passed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "We could not confirm delivery. Use Send a new code when the resend period has passed."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.invalidcodemessage",
+      "defaultMessage": "That code was not accepted. Check the code and try again.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "لم يتم قبول الرمز. تحقّق منه وحاول مجددًا."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.invalidcodemessage.source",
+      "defaultMessage": "That code was not accepted. Check the code and try again.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "That code was not accepted. Check the code and try again."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.lockedcodemessage",
+      "defaultMessage": "This code can no longer be used. Request a new code when available.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "لم يعد هذا الرمز صالحًا. اطلب رمزًا جديدًا عندما يصبح ذلك متاحًا."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.lockedcodemessage.source",
+      "defaultMessage": "This code can no longer be used. Request a new code when available.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "This code can no longer be used. Request a new code when available."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.resolvingmessage",
+      "defaultMessage": "Email verified. Checking your enterprise invitation.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تم تأكيد بريدك الإلكتروني. جارٍ التحقق من دعوة المؤسسة."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.resolvingmessage.source",
+      "defaultMessage": "Email verified. Checking your enterprise invitation.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Email verified. Checking your enterprise invitation."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingmessage",
+      "defaultMessage": "You already have an account. Sign in rather than registering again. Enterprise membership remains separately authorised.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "لديك حساب بالفعل. سجّل الدخول بدلًا من التسجيل مجددًا. تبقى عضوية المؤسسة خاضعة لإذن منفصل."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.existingmessage.source",
+      "defaultMessage": "You already have an account. Sign in rather than registering again. Enterprise membership remains separately authorised.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "You already have an account. Sign in rather than registering again. Enterprise membership remains separately authorised."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.noinvitationmessage",
+      "defaultMessage": "Your email is verified, but no eligible invitation is available. Ask your enterprise administrator to invite you.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تم تأكيد بريدك الإلكتروني، ولكن لا توجد دعوة صالحة. اطلب من مسؤول مؤسستك إرسال دعوة إليك."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.noinvitationmessage.source",
+      "defaultMessage": "Your email is verified, but no eligible invitation is available. Ask your enterprise administrator to invite you.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Your email is verified, but no eligible invitation is available. Ask your enterprise administrator to invite you."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.completemessage",
+      "defaultMessage": "Registration is complete. Sign in to use your assigned enterprise access.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "اكتمل التسجيل. سجّل الدخول لاستخدام الصلاحيات الممنوحة لك في المؤسسة."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.completemessage.source",
+      "defaultMessage": "Registration is complete. Sign in to use your assigned enterprise access.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Registration is complete. Sign in to use your assigned enterprise access."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverymessage",
+      "defaultMessage": "Registration needs to finish. Your saved account will not be duplicated. Re-enter your original details and password to resume.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "يجب إكمال التسجيل. لن يُنشأ حساب مكرر. أعد إدخال بياناتك الأصلية وكلمة المرور للاستئناف."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.recoverymessage.source",
+      "defaultMessage": "Registration needs to finish. Your saved account will not be duplicated. Re-enter your original details and password to resume.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Registration needs to finish. Your saved account will not be duplicated. Re-enter your original details and password to resume."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.statuserrormessage",
+      "defaultMessage": "Progress could not be confirmed. Keep this page open and check again.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تعذر تأكيد التقدم. أبقِ هذه الصفحة مفتوحة وتحقق مجددًا."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-registration.statuserrormessage.source",
+      "defaultMessage": "Progress could not be confirmed. Keep this page open and check again.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Progress could not be confirmed. Keep this page open and check again."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.sendlabel",
+      "defaultMessage": "Send verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "إرسال رمز التحقق"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.sendlabel.source",
+      "defaultMessage": "Send verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Send verification code"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.codelabel",
+      "defaultMessage": "Verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "رمز التحقق"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.codelabel.source",
+      "defaultMessage": "Verification code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verification code"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.verifylabel",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تأكيد البريد الإلكتروني"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.verifylabel.source",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verify email"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.resendlabel",
+      "defaultMessage": "Send a new code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "إرسال رمز جديد"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.resendlabel.source",
+      "defaultMessage": "Send a new code",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Send a new code"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.statuslabel",
+      "defaultMessage": "Check progress",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "التحقق من التقدم"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.statuslabel.source",
+      "defaultMessage": "Check progress",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Check progress"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.restartlabel",
+      "defaultMessage": "Start again",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "البدء من جديد"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.restartlabel.source",
+      "defaultMessage": "Start again",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Start again"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.enterpriselabel",
+      "defaultMessage": "Enterprise",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "المؤسسة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.enterpriselabel.source",
+      "defaultMessage": "Enterprise",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Enterprise"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.firstnamelabel",
+      "defaultMessage": "First name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "الاسم الأول"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.firstnamelabel.source",
+      "defaultMessage": "First name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "First name"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.lastnamelabel",
+      "defaultMessage": "Last name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "اسم العائلة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.lastnamelabel.source",
+      "defaultMessage": "Last name",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Last name"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.workinglabel",
+      "defaultMessage": "Working…",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "جارٍ التنفيذ…"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.workinglabel.source",
+      "defaultMessage": "Working…",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Working…"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.emailstep",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تأكيد البريد الإلكتروني"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.emailstep.source",
+      "defaultMessage": "Verify email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verify email"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.subtitle",
+      "defaultMessage": "Verify your email and choose a new password. This does not change enterprise approval or permissions.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أكّد بريدك الإلكتروني واختر كلمة مرور جديدة. لن يتغير اعتماد المؤسسة أو الصلاحيات."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.subtitle.source",
+      "defaultMessage": "Verify your email and choose a new password. This does not change enterprise approval or permissions.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Verify your email and choose a new password. This does not change enterprise approval or permissions."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.emaillabel",
+      "defaultMessage": "Email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "البريد الإلكتروني"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.emaillabel.source",
+      "defaultMessage": "Email",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Email"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.emailhelp",
+      "defaultMessage": "Use the email associated with your employee account.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استخدم البريد الإلكتروني المرتبط بحساب الموظف."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.emailhelp.source",
+      "defaultMessage": "Use the email associated with your employee account.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Use the email associated with your employee account."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.codehelp",
+      "defaultMessage": "Enter the newest code from your email.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أدخل أحدث رمز وصلك بالبريد الإلكتروني."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.codehelp.source",
+      "defaultMessage": "Enter the newest code from your email.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Enter the newest code from your email."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.passwordlabel",
+      "defaultMessage": "New password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة المرور الجديدة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.passwordlabel.source",
+      "defaultMessage": "New password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "New password"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.passwordhelp",
+      "defaultMessage": "Use between 12 and 128 characters.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استخدم ما بين 12 و128 حرفًا."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.passwordhelp.source",
+      "defaultMessage": "Use between 12 and 128 characters.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Use between 12 and 128 characters."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverypasswordlabel",
+      "defaultMessage": "New password you just submitted",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة المرور الجديدة التي أرسلتها للتو"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverypasswordlabel.source",
+      "defaultMessage": "New password you just submitted",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "New password you just submitted"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverypasswordhelp",
+      "defaultMessage": "Re-enter that same password to check the result. A different value requires fresh verification.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "أعد إدخال كلمة المرور نفسها للتحقق من النتيجة. يتطلب إدخال كلمة مختلفة التحقق من جديد."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverypasswordhelp.source",
+      "defaultMessage": "Re-enter that same password to check the result. A different value requires fresh verification.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Re-enter that same password to check the result. A different value requires fresh verification."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.completelabel",
+      "defaultMessage": "Reset password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "إعادة تعيين كلمة المرور"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.completelabel.source",
+      "defaultMessage": "Reset password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Reset password"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.retrylabel",
+      "defaultMessage": "Check reset result",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "التحقق من نتيجة إعادة التعيين"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.retrylabel.source",
+      "defaultMessage": "Check reset result",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Check reset result"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.signinlabel",
+      "defaultMessage": "Return to sign in",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "العودة لتسجيل الدخول"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.signinlabel.source",
+      "defaultMessage": "Return to sign in",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Return to sign in"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverylabel",
+      "defaultMessage": "Account recovery",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استرداد الحساب"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverylabel.source",
+      "defaultMessage": "Account recovery",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Account recovery"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.detailsstep",
+      "defaultMessage": "New password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "كلمة مرور جديدة"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.detailsstep.source",
+      "defaultMessage": "New password",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "New password"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.completestep",
+      "defaultMessage": "Complete",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "الإكمال"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.completestep.source",
+      "defaultMessage": "Complete",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Complete"
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.sentmessage",
+      "defaultMessage": "A verification email was requested. Use the newest code when it arrives.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تم طلب رسالة تحقق. استخدم أحدث رمز عند وصوله."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.sentmessage.source",
+      "defaultMessage": "A verification email was requested. Use the newest code when it arrives.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "A verification email was requested. Use the newest code when it arrives."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.deliverymessage",
+      "defaultMessage": "We could not confirm email delivery. Try the permitted resend after the waiting period.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تعذر تأكيد تسليم البريد الإلكتروني. أعد طلب الإرسال بعد انتهاء فترة الانتظار."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.deliverymessage.source",
+      "defaultMessage": "We could not confirm email delivery. Try the permitted resend after the waiting period.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "We could not confirm email delivery. Try the permitted resend after the waiting period."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.invalidcodemessage",
+      "defaultMessage": "That code is not valid. Check your latest email and try again.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "الرمز غير صالح. راجع أحدث رسالة بريد إلكتروني ثم حاول مجددًا."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.invalidcodemessage.source",
+      "defaultMessage": "That code is not valid. Check your latest email and try again.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "That code is not valid. Check your latest email and try again."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.lockedcodemessage",
+      "defaultMessage": "This code is no longer usable. Request a new code when available.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "لم يعد بالإمكان استخدام هذا الرمز. اطلب رمزًا جديدًا عندما يصبح ذلك متاحًا."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.lockedcodemessage.source",
+      "defaultMessage": "This code is no longer usable. Request a new code when available.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "This code is no longer usable. Request a new code when available."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.resolvingmessage",
+      "defaultMessage": "Email verified. Checking the supported account-recovery method.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تم تأكيد البريد الإلكتروني. جارٍ التحقق من طريقة استرداد الحساب المتاحة."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.resolvingmessage.source",
+      "defaultMessage": "Email verified. Checking the supported account-recovery method.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Email verified. Checking the supported account-recovery method."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.existingmessage",
+      "defaultMessage": "Use your supported account sign-in method.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استخدم طريقة تسجيل الدخول المعتمدة لحسابك."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.existingmessage.source",
+      "defaultMessage": "Use your supported account sign-in method.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Use your supported account sign-in method."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.noinvitationmessage",
+      "defaultMessage": "Password recovery is not available for this account. Contact your enterprise administrator or use your identity provider’s recovery process.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "استرداد كلمة المرور غير متاح لهذا الحساب. تواصل مع مسؤول مؤسستك أو استخدم إجراءات الاسترداد لدى مزوّد الهوية."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.noinvitationmessage.source",
+      "defaultMessage": "Password recovery is not available for this account. Contact your enterprise administrator or use your identity provider’s recovery process.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Password recovery is not available for this account. Contact your enterprise administrator or use your identity provider’s recovery process."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.completemessage",
+      "defaultMessage": "Your password was reset. Return to normal sign-in. Enterprise access and approval status have not changed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تمت إعادة تعيين كلمة المرور. عُد إلى تسجيل الدخول المعتاد. لم تتغير صلاحيات المؤسسة أو حالة الاعتماد."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.completemessage.source",
+      "defaultMessage": "Your password was reset. Return to normal sign-in. Enterprise access and approval status have not changed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Your password was reset. Return to normal sign-in. Enterprise access and approval status have not changed."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverymessage",
+      "defaultMessage": "The reset response was interrupted. Re-enter the same new password to confirm the saved result.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "انقطع الاتصال أثناء استلام نتيجة إعادة التعيين. أعد إدخال كلمة المرور الجديدة نفسها لتأكيد النتيجة المحفوظة."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.recoverymessage.source",
+      "defaultMessage": "The reset response was interrupted. Re-enter the same new password to confirm the saved result.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "The reset response was interrupted. Re-enter the same new password to confirm the saved result."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.statuserrormessage",
+      "defaultMessage": "Recovery progress could not be confirmed. Do not assume your password changed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تعذر تأكيد تقدم استرداد الحساب. لا تفترض أن كلمة مرورك قد تغيرت."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.statuserrormessage.source",
+      "defaultMessage": "Recovery progress could not be confirmed. Do not assume your password changed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Recovery progress could not be confirmed. Do not assume your password changed."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.confirmationunavailablemessage",
+      "defaultMessage": "Your password was reset, but the confirmation email could not be confirmed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "تمت إعادة تعيين كلمة المرور، لكن تعذّر تأكيد إرسال رسالة التأكيد بالبريد الإلكتروني."
+      }
+    },
+    {
+      "namespace": "profile",
+      "key": "employee-recovery.confirmationunavailablemessage.source",
+      "defaultMessage": "Your password was reset, but the confirmation email could not be confirmed.",
+      "parameters": [],
+      "exposure": "PUBLIC",
+      "translations": {
+        "ar": "Your password was reset, but the confirmation email could not be confirmed."
+      }
     }
   ]
 }

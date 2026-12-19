@@ -937,20 +937,161 @@ module.exports = {
     const placement = await management.retrieveEnterpriseForAccess(
       metadata.current.enterpriseCode,
     );
-    if (placement.tenantCode !== request.tenant) this.fail("FORBIDDEN");
+    if (placement?.tenantCode !== request.tenant || placement.enterprise?.active !== true ||
+        placement.enterprise.code !== metadata.current.enterpriseCode) this.fail("FORBIDDEN");
     return { input, person, actor };
+  },
+  /**
+   * Verify the original onboarding policy, consent and private contact evidence with their existing owners.
+   * @param {Object} person Retained scoped Customer.
+   * @param {string} tenant Profile-resolved tenant.
+   * @returns {Promise<string>} A review instruction only. Never use this to grant onboarding or identity status.
+   */
+  onboardingReview: async function (person, tenant) {
+    const metadata = person.customerEligibilityDecision;
+    if (metadata.invalidation?.phase === "PENDING") return "REVIEW_SOURCE_CHANGE";
+    if (person.active !== true || person.disabled || person.registrationSuspended ||
+        metadata.current.outcome !== "ALLOW") return "REVIEW_ELIGIBILITY";
+    const context = { tenant, action:"ONBOARDING", subjectType:"CUSTOMER", subjectCode:person.loginId,
+      enterpriseCode:metadata.current.enterpriseCode,
+      ...(person.authenticationIdentity ? { identity:person.authenticationIdentity } : {}) };
+    try {
+      const owner = SERVICE.DefaultCustomerEligibilityRulePropertyService;
+      await this.assertPolicyCurrent(context, metadata.current);
+      const instruction = await owner.withContext(context, async snapshot => {
+        const confirms = (propertyCode, quality) => {
+          const fact = owner.resolveProperty({ context:snapshot, propertyCode });
+          return fact?.available === true && fact.value === true && fact.quality === quality;
+        };
+        if (!confirms("consent.currentTerms", "CUSTOMER_CONFIRMED")) return "REVIEW_PARTICIPATION";
+        if (!confirms("contact.emailVerified", "CONTACT_VERIFIED")) return "REVIEW_CONTACT";
+        return "NONE";
+      });
+      await this.assertPolicyCurrent(context, metadata.current);
+      return instruction;
+    } catch {
+      return "REVIEW_CURRENT_EVIDENCE";
+    }
+  },
+
+  /** Bind a voluntary contact and participation review to this exact person and Rules observation. */
+  reviewBasis: function (person) {
+    const data = person.customerEligibilityDecision;
+    return this.digest([String(person._id),person.authenticationIdentity || null,person.customerParticipation || null,
+      data.current,data.invalidation || null]);
+  },
+  /** Return only a valid status. Review never changes an eligibility outcome or certifies individual KYC. */
+  reviewState: function (person, nextAction) {
+    const review = person.customerEligibilityDecision?.onboardingReview;
+    if (!review) return "NOT_REQUESTED";
+    if (review.status === "WITHDRAWN" || review.status === "REVOKED") return review.status;
+    if (review.purpose !== "ONBOARDING_CONTACT" || this.reviewBasis(person) !== review.basis ||
+        nextAction !== "NONE") return "STALE";
+    if (!(Date.parse(review.expiresAt) > Date.now())) return "EXPIRED";
+    return ["REQUESTED","REVIEWED","DECLINED"].includes(review.status) ? review.status : "STALE";
+  },
+  /** Keep non-secret case changes under the existing full Customer CAS and security stamp hooks. */
+  saveReview: async function (person, tenant, review) {
+    const metadata = person.customerEligibilityDecision;
+    const history = metadata.reviewHistory || [];
+    if (!Array.isArray(history) || history.length >= this.policy().maximumDecisionHistory && review.status === "REQUESTED")
+      this.fail("CONFLICT");
+    const previous = metadata.onboardingReview;
+    const next = { ...metadata, onboardingReview:review };
+    if (previous && review.status === "REQUESTED") next.reviewHistory = [...history,previous];
+    const saved = await this.update(person,tenant,next);
+    return { status:this.reviewState(saved,await this.onboardingReview(saved,tenant)), expiresAt:review.expiresAt };
+  },
+  /** A customer selects the scope and expiry explicitly. Terms acceptance alone never opens a case. */
+  reviewConsent: async function (request,identity) {
+    this.policy();
+    const input = structuredClone(request.httpRequest?.body || {});
+    const action = input.action;
+    const keys = { INSPECT:"action", REQUEST:"action,consent,expiresAt,purpose,version", WITHDRAW:"action,version" };
+    if (typeof action !== "string" || !Object.hasOwn(keys,action) ||
+        Object.getPrototypeOf(input) !== Object.prototype || Object.keys(input).sort().join() !== keys[action])
+      this.fail("FORBIDDEN");
+    const actor = structuredClone(request.authData);
+    const tenant = request.tenant;
+    const verify = () => {
+      if (!require("node:util").isDeepStrictEqual(actor,request.authData) || tenant !== request.tenant ||
+          !require("node:util").isDeepStrictEqual(input,request.httpRequest?.body) ||
+          actor.principalType !== "customer" || actor.tokenType !== "access" || actor.isSystem || actor.runtimeScope ||
+          !actor.entCode || actor.tenant !== tenant || identity.tenant !== tenant ||
+          identity.enterpriseCode !== actor.entCode || identity.customer.loginId !== actor.loginId) this.fail("FORBIDDEN");
+    };
+    verify();
+    const person = this.customer(await this.inventory(tenant,{loginId:actor.loginId}),actor.loginId);
+    const data = person?.customerEligibilityDecision, original = data?.onboardingReview;
+    if (!data?.current || person.code !== identity.customer.code || data.current.tenantCode !== tenant ||
+        data.current.enterpriseCode !== actor.entCode || person.authVersion !== actor.authVersion) this.fail("FORBIDDEN");
+    const basis = this.reviewBasis(person);
+    const version = this.digest([basis,person.authVersion,original || null]);
+    const next = await this.onboardingReview(person,tenant);
+    verify();
+    const status = this.reviewState(person,next);
+    if (action === "INSPECT") return {status,version,purpose:"ONBOARDING_CONTACT",expiresAt:original?.expiresAt,
+      description:"Allow an authorized employee to review current participation and verified contact for onboarding."};
+    if (input.version !== version) this.fail("CONFLICT");
+    const now = new Date();
+    if (action === "WITHDRAW") {
+      if (!original || ["WITHDRAWN","REVOKED"].includes(status)) this.fail("CONFLICT");
+      return this.saveReview(person,tenant,{...original,priorStatus:original.status,status:"WITHDRAWN",endedAt:now.toISOString()});
+    }
+    if (this.policy().recoveryQualified !== true || input.consent !== true ||
+        input.purpose !== "ONBOARDING_CONTACT" || next !== "NONE" ||
+        ["REQUESTED","REVIEWED"].includes(status) || typeof input.expiresAt !== "string" ||
+        !(Date.parse(input.expiresAt) > now.getTime()) || new Date(input.expiresAt).toISOString() !== input.expiresAt)
+      this.fail("CONFLICT");
+    return this.saveReview(person,tenant,{purpose:input.purpose,status:"REQUESTED",requestedAt:now.toISOString(),
+      expiresAt:input.expiresAt,basis,caseId:crypto.randomUUID()});
+  },
+  /** Private operator action acknowledges the exact current observation. It confers no registration or access right. */
+  reviewOnboardingContact: async function (request, action) {
+    if (!["REVIEWED","DECLINED","REVOKED"].includes(action)) this.fail("FORBIDDEN");
+    const read = () => this.operatorCustomer(request,"profile.customerEligibility.reconcile");
+    const {person,actor,input} = await read();
+    const review = person.customerEligibilityDecision.onboardingReview;
+    if (!review || !review.caseId || review.caseId !== input.changeId || input.authVersion !== person.authVersion)
+      this.fail("CONFLICT");
+    const status = this.reviewState(person,await this.onboardingReview(person,request.tenant));
+    if (action === "REVOKED" ? !["REVIEWED","REQUESTED"].includes(review.status) : status !== "REQUESTED")
+      this.fail("CONFLICT");
+    const current = await read();
+    if (this.digest([current.person.customerEligibilityDecision,current.person.authVersion,current.actor.identity,current.input]) !==
+        this.digest([person.customerEligibilityDecision,person.authVersion,actor.identity,input])) this.fail("CONFLICT");
+    const evidence = { employee:actor.identity,at:new Date().toISOString() };
+    return this.saveReview(person,request.tenant,{...review,status:action,
+      ...(action === "REVOKED" ? {revocation:evidence,priorStatus:review.status} : {reviewer:evidence})});
   },
   /** Projects retained fence/history-capacity status only; never returns facts, policy graphs or private source proof. Exhaustion requires reviewed configuration-bound retention governance, never truncation or a fabricated archive. @param {Object} request Human operator. @returns {Promise<Object>} Redacted status. */
   inspect: async function (request) {
-    const { person } = await this.operatorCustomer(
-      request,
-      "profile.customerEligibility.inspect",
-    );
+    const permission = "profile.customerEligibility.inspect";
+    const { person, actor } = await this.operatorCustomer(request, permission);
     const metadata = person.customerEligibilityDecision;
+    const pin = value => this.digest([String(value.person._id), value.person.loginId, value.person.authVersion || 1,
+      value.person.customerEligibilityDecision, value.person.customerParticipation || null,
+      value.person.authenticationIdentity || null, value.actor.identity, request.tenant]);
+    const original = pin({ person, actor });
+    const nextAction = await this.onboardingReview(person, request.tenant);
+    const recoveryStatus = metadata.recoveryReview ? await SERVICE.DefaultCustomerRecoveryService.state(person,request.tenant) : undefined;
+    if (pin(await this.operatorCustomer(request, permission)) !== original) this.fail("CONFLICT");
     return {
       customerId: String(person._id),
       authVersion: person.authVersion || 1,
       phase: metadata.invalidation?.phase || "CURRENT",
+      review: {
+        operation: "ONBOARDING",
+        decisionId: metadata.current.decisionId,
+        evaluatedAt: metadata.current.evaluatedAt,
+        nextAction,
+        ...(metadata.recoveryReview ? {recoveryReview:{caseId:metadata.recoveryReview.caseId,
+          purpose:metadata.recoveryReview.purpose, expiresAt:metadata.recoveryReview.expiresAt,
+          status:recoveryStatus}} : {}),
+        manualOverrideAllowed: false,
+        ...(metadata.onboardingReview ? { contactReview:{caseId:metadata.onboardingReview.caseId,
+          status:this.reviewState(person,nextAction),expiresAt:metadata.onboardingReview.expiresAt} } : {}),
+      },
       changeId: metadata.invalidation?.changeId,
       sourceKind: metadata.invalidation?.source?.kind,
       historyCount: metadata.history?.length || 0,

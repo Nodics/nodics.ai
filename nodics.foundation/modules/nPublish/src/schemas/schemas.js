@@ -177,6 +177,10 @@ module.exports = {
 };
 
 // Model-purpose presentation belongs to this schema owner; it grants no operations.
+module.exports.publish.publishOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true },
+};
+
 module.exports.publish.publishRuntimeReceiverApproval = {
     super: 'runtimeReceiverApprovalRecord',
     model: true,

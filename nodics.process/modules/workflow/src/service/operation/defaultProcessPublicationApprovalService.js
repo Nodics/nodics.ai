@@ -12,6 +12,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { isCompleteGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const fixedStartRequests = new WeakMap();
 const employeeStartCredentials = new WeakMap();
 
@@ -63,6 +64,13 @@ module.exports = {
             (version.policy?.actorPolicy !== undefined ||
                 version.graph?.nodes?.some(node => node.type === 'TASK' && node.policy?.actorPolicy !== undefined) === true);
     },
+    /** Confirms the fixed CMS review instance and its owner permission at continuation. */
+    matchesEmployeeDecision: function (version, instance, actor) {
+        const context = instance.context;
+        return this.requiresEmployeeStart(version) && actor.permission === 'cms.publication.approve' &&
+            instance.code === this.instanceCode(context.publicationCode, context.publicationRevision);
+    },
+
     /** Requires the fixed private CMS path, signed Staged owner and live employee scope before Process persists a new governed start. */
     assertEmployeeStart: async function (command) {
         const request = fixedStartRequests.get(command);
@@ -174,14 +182,10 @@ module.exports = {
     /** Diagnoses an existing publication approval instance and task without repairing or installing anything. */
     diagnose: async function (request) {
         let input = this.diagnosticInput(request);
-        let definition = await SERVICE.DefaultProcessDefinitionService.get({ tenant: request.tenant,
-            query: { code: 'cmsPublicationApproval' }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData })
-            .then(response => response && response.result && response.result[0]);
+        const definition = await this.currentDefinition(request);
         if (!definition) return { code: 'SUC_PROCESS_00008',
             data: this.diagnostic('WORKFLOW_DEFINITION_MISSING', input) };
-        let instance = await SERVICE.DefaultProcessInstanceService.get({ tenant: request.tenant,
-            query: { code: input.workflowRef }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData })
-            .then(response => response && response.result && response.result[0]);
+        const instance = await this.approvalRecord(request, SERVICE.DefaultProcessInstanceService, { code: input.workflowRef });
         if (!instance) return { code: 'SUC_PROCESS_00008',
             data: this.diagnostic('TASK_REFERENCE_MISSING', input) };
         const context = instance.context || {};
@@ -192,15 +196,7 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Publication approval diagnostic identity does not match its workflow');
         input.publicationCode = context.publicationCode;
         input.publicationRevision = context.publicationRevision;
-        let taskResponse = await SERVICE.DefaultProcessTaskService.get({ tenant: request.tenant,
-            query: { instanceCode: instance.code, status: { $in: ['OPEN', 'CLAIMED', 'ESCALATED'] } },
-            searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData });
-        let task = taskResponse && taskResponse.result && taskResponse.result[0];
-        if (!task) {
-            let fallback = await SERVICE.DefaultProcessTaskService.get({ tenant: request.tenant,
-                query: { instanceCode: instance.code }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData });
-            task = fallback && fallback.result && fallback.result[0];
-        }
+        const task = await this.approvalRecord(request, SERVICE.DefaultProcessTaskService, { instanceCode: instance.code });
         const completedDecision = task?.status === 'COMPLETED' && typeof task.decision?.approved === 'boolean';
         if (['COMPLETED', 'APPROVED', 'REJECTED'].includes(String(instance.status || '').toUpperCase())) {
             const status = completedDecision ? (task.decision.approved ? 'APPROVED' : 'REJECTED') : 'DECISION_EVIDENCE_MISSING';
@@ -218,14 +214,19 @@ module.exports = {
         }
         return { code: 'SUC_PROCESS_00008', data: this.diagnostic('WAITING_REVIEWER', input, instance, task) };
     },
-    /** Looks up only the fixed definition and distinguishes a confirmed absence from an invalid read. */
-    currentDefinition: async function (request) {
-        const read = await SERVICE.DefaultProcessDefinitionService.get({tenant: request.tenant,
-            query: {code: 'cmsPublicationApproval'}, searchOptions: {pageSize: 2, pageNumber: 1}, authData: request.authData});
-        if (!Array.isArray(read?.result) || read.result.length > 1 ||
-            (read.result.length && read.result[0]?.code !== 'cmsPublicationApproval'))
-            throw new CLASSES.NodicsError('ERR_PROCESS_00028');
-        return read.result[0];
+    /** Confirm a single fixed-review owner read. Unavailable, foreign or ambiguous results never prove absence. */
+    approvalRecord: async function (request, service, query) {
+        const result = await service.get({ tenant: request.tenant, authData: request.authData, query,
+            options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+        if (!isCompleteGeneratedFind(result, 1)) throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+        const row = result.result[0];
+        if (row && (row.active === false || (row.tenant !== undefined && row.tenant !== request.tenant) ||
+            Object.keys(query).some(key => row[key] !== query[key]))) throw new CLASSES.NodicsError('ERR_PROCESS_00028');
+        return row;
+    },
+    /** Reads only the fixed CMS definition. */
+    currentDefinition: function (request) {
+        return this.approvalRecord(request, SERVICE.DefaultProcessDefinitionService, { code: 'cmsPublicationApproval' });
     },
     /** Ensures the framework-owned approval definition through the governed nImport contribution installer. */
     ensureDefinition: async function (request) {
@@ -242,19 +243,15 @@ module.exports = {
         await SERVICE.DefaultDataReleaseService.execute({ tenant: request.tenant, authData: request.authData,
             releaseRequest: { dataType: 'init', releaseCodes: [releaseCode],
                 expectedReleases: { [releaseCode]: releases[0].version } } });
-        definition = await SERVICE.DefaultProcessDefinitionService.get({ tenant: request.tenant,
-            query: { code: 'cmsPublicationApproval' }, searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData })
-            .then(response => response && response.result && response.result[0]);
+        definition = await this.currentDefinition(request);
         if (!definition) throw new CLASSES.NodicsError('ERR_PROCESS_00002', 'CMS publication approval definition installation failed');
         return definition;
     },
     /** Repairs only a missing human task for an existing waiting publication instance. */
     repairWaitingTask: async function (request, instance) {
         let lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
-        let taskResponse = await SERVICE.DefaultProcessTaskService.get({ tenant: request.tenant,
-            query: { instanceCode: instance.code, status: { $in: ['OPEN', 'CLAIMED', 'ESCALATED'] } },
-            searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData });
-        let existingTask = taskResponse && taskResponse.result && taskResponse.result[0];
+        // The fixed approval has one human task. A closed task still belongs to this decision.
+        const existingTask = await this.approvalRecord(request, SERVICE.DefaultProcessTaskService, { instanceCode: instance.code });
         if (existingTask || instance.status !== 'WAITING' || !instance.currentNode) return existingTask;
         let version = await lifecycle.requireVersion(request, instance.definitionCode, instance.version);
         let node = lifecycle.findNode(version.graph || {}, instance.currentNode);
@@ -263,7 +260,7 @@ module.exports = {
         }
         return lifecycle.createTaskForNode(request, instance, node, {
             taskCode: (instance.code + '-' + node.code).slice(0, 128)
-        });
+        }, version);
     },
     /** Starts or returns the existing approval instance for one immutable publication request. */
     start: async function (request) {
@@ -273,8 +270,7 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Publication approval request is invalid');
         }
         let instanceCode = this.instanceCode(input.publicationCode, Number(input.publicationRevision));
-        let existing = await SERVICE.DefaultProcessInstanceService.get({ tenant: request.tenant, query: { code: instanceCode },
-            searchOptions: { pageSize: 1, pageNumber: 1 }, authData: request.authData }).then(response => response && response.result && response.result[0]);
+        const existing = await this.approvalRecord(request, SERVICE.DefaultProcessInstanceService, { code: instanceCode });
         let context = {
             publicationCode: input.publicationCode,
             publicationRevision: Number(input.publicationRevision),
@@ -300,15 +296,19 @@ module.exports = {
         fixedStartRequests.set(command, request);
         try {
             if (existing) {
-                if (existing.definitionCode !== 'cmsPublicationApproval' || !Number.isSafeInteger(existing.version) || existing.version < 1)
+                if (existing.definitionCode !== 'cmsPublicationApproval' || !Number.isSafeInteger(existing.version) || existing.version < 1 ||
+                    existing.context?.publicationCode !== context.publicationCode ||
+                    existing.context?.publicationRevision !== context.publicationRevision ||
+                    (existing.context.sourceVersion !== undefined && existing.context.sourceVersion !== context.sourceVersion) ||
+                    (existing.context.tenantCode !== undefined && existing.context.tenantCode !== context.tenantCode) ||
+                    (existing.context.enterpriseCode !== undefined && existing.context.enterpriseCode !== context.enterpriseCode))
                     throw new CLASSES.NodicsError('ERR_PROCESS_00028');
                 const pinned = await lifecycle.requireVersion(request, existing.definitionCode, existing.version);
                 if (!pinned || pinned.definitionCode !== existing.definitionCode || pinned.version !== existing.version)
                     throw new CLASSES.NodicsError('ERR_PROCESS_00028');
                 if (this.requiresEmployeeStart(pinned)) {
-                    if (existing.context?.publicationCode !== context.publicationCode || existing.context?.publicationRevision !== context.publicationRevision ||
-                        existing.context?.sourceVersion !== context.sourceVersion || existing.context?.tenantCode !== context.tenantCode ||
-                        existing.context?.enterpriseCode !== context.enterpriseCode || existing.context?.requestedBy !== context.requestedBy)
+                    if (existing.context.sourceVersion !== context.sourceVersion || existing.context.tenantCode !== context.tenantCode ||
+                        existing.context.enterpriseCode !== context.enterpriseCode || existing.context.requestedBy !== context.requestedBy)
                         throw new CLASSES.NodicsError('ERR_PROCESS_00028');
                     await this.assertEmployeeStart(command);
                 }

@@ -44,3 +44,7 @@ module.exports.customerFeedback.customerFeedbackRuntimeReceiverApproval = {
         signedActivation: null,
     },
 };
+
+module.exports.customerFeedback.customerFeedbackOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+};

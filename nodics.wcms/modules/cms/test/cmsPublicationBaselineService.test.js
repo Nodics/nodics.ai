@@ -104,19 +104,20 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
     assert.strictEqual(replay.publication.state, 'PENDING_APPROVAL');
     assert.strictEqual(replay.publication.workflowRef, 'workflow-cmsBaseline_axis_0_0_0-2');
     assert.strictEqual(operations.filter(item => item[0] === 'install').length, 1);
-    assert.strictEqual(operations.filter(item => item[0] === 'requestApproval').length, 2);
+    assert.strictEqual(operations.filter(item => item[0] === 'requestApproval').length, 1);
     lifecycle = Object.assign({}, lifecycle, { state: 'FAILED', revision: 3 });
     const retried = await service.initiate('axis', request);
     assert.strictEqual(retried.publication.state, 'PENDING_APPROVAL');
     assert.strictEqual(operations.filter(item => item[0] === 'retry').length, 1);
-    assert.strictEqual(operations.filter(item => item[0] === 'requestApproval').length, 3);
+    assert.strictEqual(operations.filter(item => item[0] === 'requestApproval').length, 2);
     releaseStatus = 'UPDATE_AVAILABLE';
     lifecycle = Object.assign({}, lifecycle, { state: 'ONLINE', revision: 5, targetVersion: 'previous-online' });
+    targetLineage = { status: 'CONSISTENT', manifest: { code: lifecycle.targetVersion } };
     const refresh = await service.initiate('axis', request);
     assert.strictEqual(refresh.publication.state, 'PENDING_APPROVAL');
     assert.strictEqual(operations.filter(item => item[0] === 'install').length, 2);
     assert.strictEqual(operations.filter(item => item[0] === 'validate').length, 2);
-    assert.strictEqual(operations.filter(item => item[0] === 'requestApproval').length, 4);
+    assert.strictEqual(operations.filter(item => item[0] === 'requestApproval').length, 3);
     const status = await service.status('axis', request);
     assert.strictEqual(status.readiness, 'PUBLICATION_PENDING');
     assert.strictEqual(status.publicationDiagnostic.status, 'PUBLICATION_APPROVAL_PENDING');
@@ -147,11 +148,31 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
         previousOnlineVersion: 'axis-manifest-0' });
     targetLineageError = new NodicsError('TARGET_RECEIPT_MISSING', 'target evidence missing');
     const receiptMissing = await service.status('axis', request);
-    assert.strictEqual(receiptMissing.publicationDiagnostic.status, 'ONLINE_RECEIPT_MISSING');
+    assert.strictEqual(receiptMissing.publicationDiagnostic.status, 'ONLINE_EVIDENCE_UNAVAILABLE');
+    assert.strictEqual(receiptMissing.readiness, 'BLOCKED');
     targetLineageError = undefined;
-    targetLineage = { status: 'POINTER_DRIFT', manifest: { code: 'axis-manifest-2' } };
+    const operationsBeforeHold = operations.length;
+    for (const [evidence, expected] of [
+        [undefined, 'ONLINE_EVIDENCE_UNAVAILABLE'],
+        [{ status: 'MANIFEST_MISSING' }, 'ONLINE_PAYLOAD_UNAVAILABLE'],
+        [{ status: 'PAYLOAD_UNAVAILABLE' }, 'ONLINE_PAYLOAD_UNAVAILABLE'],
+        [{ status: 'RECEIPT_MISMATCH' }, 'ONLINE_EVIDENCE_CONFLICT'],
+        [{ status: 'EVIDENCE_GAP' }, 'ONLINE_RECEIPT_MISSING'],
+        [{ status: 'CONSISTENT', manifest: { code: 'another-route' } }, 'ONLINE_EVIDENCE_UNAVAILABLE']
+    ]) {
+        targetLineage = evidence;
+        const blocked = await service.status('axis', request);
+        assert.strictEqual(blocked.readiness, 'BLOCKED');
+        assert.strictEqual(blocked.publicationDiagnostic.status, expected);
+        assert.strictEqual((await service.initiate('axis', request)).readiness, 'BLOCKED');
+        assert.strictEqual(operations.length, operationsBeforeHold);
+    }
+    targetLineage = { status: 'POINTER_DRIFT', drift: [{state:'DIFFERENT_MANIFEST'}], manifest: { code: 'axis-manifest-2' } };
     const pointerDrift = await service.status('axis', request);
     assert.strictEqual(pointerDrift.publicationDiagnostic.status, 'ONLINE_POINTER_STALE');
+    assert.strictEqual(pointerDrift.readiness, 'BLOCKED');
+    assert.match(pointerDrift.publicationDiagnostic.message, /different publication is active/);
+    assert.strictEqual(pointerDrift.publicationDiagnostic.repair.available, false);
     targetLineage = { status: 'CONSISTENT', manifest: { code: 'axis-manifest-1' } };
     const online = await service.status('axis', request);
     assert.strictEqual(online.publicationDiagnostic.status, 'PUBLICATION_ONLINE');
@@ -178,13 +199,28 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
         workflowRef: lifecycle.workflowRef } } };
     await signedOperator(repairRequest);
     let diagnosticStatus = 'TASK_REFERENCE_MISSING';
-    SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async () => ({ data: { status: diagnosticStatus } });
+    SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async value => ({ data: { source: 'PUBLICATION_APPROVAL',
+        status: diagnosticStatus, publicationCode: value.code, publicationRevision: value.revision, workflowRef: value.workflowRef } });
     SERVICE.DefaultPublicationLifecycleService.requestApproval = async input => {
         operations.push(['recoverApproval', input.publicationCode, input.expectedRevision]);
         diagnosticStatus = 'WAITING_REVIEWER';
         return lifecycle;
     };
     operations = [];
+    const diagnose = SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval;
+    for (const mismatch of [{workflowRef:'another'}, {publicationRevision:12}, {publicationCode:'another'},
+        {source:'other'}, {status:'DECISION_CALLBACK_PENDING'}, {status:'DECISION_EVIDENCE_MISSING'}]) {
+        SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async value =>
+            ({ data: { ...(await diagnose(value)).data, ...mismatch } });
+        await assert.rejects(service.reconcileApproval('axis', repairRequest), /not eligible/);
+    }
+    SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async () => { throw new Error('private endpoint'); };
+    const unavailable = await service.initiate('axis', repairRequest);
+    assert.strictEqual(unavailable.publication.approvalDiagnostic.status, 'PROVIDER_UNAVAILABLE');
+    assert(!JSON.stringify(unavailable).includes('private endpoint'));
+    await assert.rejects(service.reconcileApproval('axis', repairRequest), /not eligible/);
+    assert.deepStrictEqual(operations, []);
+    SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = diagnose;
     await service.reconcileApproval('axis', repairRequest);
     assert.deepStrictEqual(operations, [['recoverApproval', lifecycle.code, 2]]);
     assert.strictEqual(JSON.stringify(lifecycle), retained, 'Recovery preserves the retained publication');
@@ -195,7 +231,8 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
         await assert.rejects(service.reconcileApproval('axis', repairRequest), /not eligible/);
     }
     diagnosticStatus = 'TASK_REFERENCE_MISSING';
-    for (const binding of [undefined, { ...repairRequest.baseline.approvalRepairBinding, publicationRevision: 1 },
+    for (const binding of [undefined, { ...repairRequest.baseline.approvalRepairBinding, workflowRef: undefined },
+        { ...repairRequest.baseline.approvalRepairBinding, publicationRevision: 1 },
         { ...repairRequest.baseline.approvalRepairBinding, publicationCode: 'foreign' },
         { ...repairRequest.baseline.approvalRepairBinding, workflowRef: 'foreign' }]) {
         const changed = await signedOperator({ ...repairRequest,

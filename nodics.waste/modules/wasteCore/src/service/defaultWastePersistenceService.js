@@ -164,6 +164,12 @@ module.exports = {
     if (!current || !Number.isSafeInteger(current.revision) || current.revision < 0)
       this.fail("ERR_WASTE_REVISION_CONFLICT", "Reload the record before making changes");
     const { code, revision } = current;
+    // The same revision serializes release review with confirmation, replacement and promotion.
+    if (schema==="wasteSubmission" && current.metadata?.photoRelease?.status==="FENCED" &&
+        !(Object.keys(patch).length===1 && patch.metadata?.photoRelease?.status==="CANCELLED" &&
+          patch.metadata.photoRelease.digest===current.metadata.photoRelease.digest &&
+          require("node:util").isDeepStrictEqual({...patch.metadata,photoRelease:current.metadata.photoRelease},current.metadata)))
+      this.fail("ERR_WASTE_REVISION_CONFLICT","The photo is in retention review");
     const submitted = JSON.parse(JSON.stringify({ ...patch, code, revision }));
     const repository = this.repository(schema);
     const context = this.context(request);

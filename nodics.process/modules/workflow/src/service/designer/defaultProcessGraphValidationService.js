@@ -22,6 +22,34 @@ const designerDefaults = require('../../../config/properties').process.designer;
 
 module.exports = {
     /**
+     * Resolves a reviewed one-shot delay using UTC weekdays and calendar exceptions.
+     * @param {Object} timer Pinned definition member.
+     * @param {number} now Owner clock in milliseconds.
+     * @returns {Date|null} Exact deadline or an invalid definition.
+     */
+    timerDeadline: function (timer, now) {
+        if (!timer || typeof timer !== 'object' || Array.isArray(timer) ||
+            Object.keys(timer).some(key => !['delayMs', 'autoContinue', 'weekdays', 'closedDates'].includes(key)) ||
+            !Number.isSafeInteger(timer.delayMs) || timer.delayMs < 0 ||
+            (timer.autoContinue !== undefined && timer.autoContinue !== true)) return null;
+        const { weekdays = [0, 1, 2, 3, 4, 5, 6], closedDates = [] } = timer;
+        if (!Array.isArray(weekdays) || !weekdays.length || weekdays.length > 7 ||
+            new Set(weekdays).size !== weekdays.length ||
+            !Array.from(weekdays).every(day => Number.isInteger(day) && day >= 0 && day <= 6) ||
+            !Array.isArray(closedDates) || closedDates.length > 366 ||
+            !Array.from(closedDates).every(day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+                Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day)) return null;
+        const closed = new Set(closedDates);
+        if (closed.size !== closedDates.length) return null;
+        const due = new Date(now + timer.delayMs);
+        for (let i = 0; i < (closed.size + 1) * 7 && Number.isFinite(due.getTime()); i++) {
+            if (weekdays.includes(due.getUTCDay()) && !closed.has(due.toISOString().slice(0, 10))) return due;
+            due.setUTCDate(due.getUTCDate() + 1);
+        }
+        return null;
+    },
+
+    /**
      * Returns configurable designer and graph validation policy.
      *
      * @returns {Object} Effective process designer policy.
@@ -111,12 +139,16 @@ module.exports = {
                 this.addIssue(issues, 'NODE_ACTION_EXECUTABLE', 'Domain action references must not store executable code, URLs, or file paths', { nodeCode: node.code });
             }
         }
-        if (node.type === 'TIMER' && !this.isObject(node.timer)) {
-            this.addIssue(issues, 'NODE_TIMER_REQUIRED', 'TIMER nodes must declare timer metadata such as duration, delayMs, or cronExpression', { nodeCode: node.code });
+        if (node.type === 'TIMER' && !this.timerDeadline(node.timer, Date.now())) {
+            this.addIssue(issues, 'NODE_TIMER_REQUIRED', 'Use a non-negative whole delay in milliseconds. Use Cron for recurring schedules.', { nodeCode: node.code });
         }
         if (node.type === 'SUB_PROCESS') {
             let subProcessDefinitionCode = node.subProcessDefinitionCode || (node.subProcess && node.subProcess.definitionCode);
-            if (!this.isCode(subProcessDefinitionCode)) {
+            if (!this.isCode(subProcessDefinitionCode) ||
+                (node.subProcessDefinitionCode && node.subProcess?.definitionCode &&
+                    node.subProcessDefinitionCode !== node.subProcess.definitionCode) ||
+                (node.subProcess?.version !== undefined &&
+                    (!Number.isSafeInteger(node.subProcess.version) || node.subProcess.version < 1))) {
                 this.addIssue(issues, 'NODE_SUB_PROCESS_REQUIRED', 'SUB_PROCESS nodes must reference a governed process definition code', { nodeCode: node.code });
             }
         }
@@ -179,6 +211,13 @@ module.exports = {
             if (targetNode && targetNode.type === 'START') this.addIssue(issues, 'TRANSITION_TO_START_INVALID', 'A start step cannot follow another step.', { transitionCode: transition.code });
             if (sourceNode && sourceNode.type === 'DECISION' && !transition.default && !this.isObject(transition.condition)) {
                 this.addIssue(issues, 'DECISION_CONDITION_REQUIRED', 'DECISION transitions must declare a condition object or be marked as the default path', { transitionCode: transition.code, source: transition.source });
+            }
+        });
+
+        nodes.filter(node => node && ['TIMER', 'SUB_PROCESS'].includes(node.type)).forEach(node => {
+            const outgoing = transitions.filter(item => item && item.source === node.code);
+            if (outgoing.length !== 1 || outgoing[0].condition || outgoing[0].target === node.code) {
+                this.addIssue(issues, 'WAIT_TRANSITION_REQUIRED', 'A wait must have one unconditional exit. Use a Decision for branching.', { nodeCode: node.code });
             }
         });
 

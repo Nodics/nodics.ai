@@ -1284,6 +1284,28 @@ const registration = {
       },
     },
     backoffice: backofficeMetadata,
+    peerObservations: {
+      type: "array", maxItems: 512,
+      items: {
+        type: "object", additionalProperties: false,
+        required: ["instanceId", "moduleName", "outcome", "checkedAt"],
+        properties: {
+          instanceId: { type: "string", minLength: 1, maxLength: 160 },
+          moduleName: { type: "string", minLength: 1, maxLength: 160 },
+          outcome: { enum: ["RESPONDED", "DENIED", "FAILED"] },
+          checkedAt: { type: "integer", minimum: 1 },
+        },
+      },
+    },
+    configurationObservation: {
+      type: "object", additionalProperties: false, required: ["state", "checkedAt"],
+      properties: {
+        state: { enum: ["CURRENT", "NOT_CONFIGURED", "STALE", "RESTART_REQUIRED", "UNAVAILABLE"] },
+        checkedAt: { type: "integer", minimum: 1 },
+        expected: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        applied: { type: "string", pattern: "^[a-f0-9]{64}$" },
+      },
+    },
     localReset: {
       type: "object",
       additionalProperties: false,

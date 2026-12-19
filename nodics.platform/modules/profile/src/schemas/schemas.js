@@ -16,10 +16,21 @@
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const referenceOperations = {
+  ensureReferenceAll: { preview: "DefaultIdentityCatalogueService.previewReferences" },
+};
+const privateActorOperations = {
+  ensurePrivateSampleActors: {
+    preflight: "DefaultProfileSampleActorService.preflightActors",
+    preparation: "Profile Sample actors need individual credentials prepared with profile:prepare-sample-actors or owner reconciliation",
+  },
+};
+
 module.exports = {
   profile: {
     permission: {
       super: "base",
+      dataReleaseOperations: referenceOperations,
       model: true,
       schemaPolicies: ["administrative"],
       service: { enabled: true },
@@ -34,6 +45,7 @@ module.exports = {
     },
     enterpriseRole: {
       super: "base",
+      dataReleaseOperations: referenceOperations,
       model: true,
       schemaPolicies: ["administrative"],
       service: { enabled: true },
@@ -709,6 +721,7 @@ module.exports = {
 
     userGroup: {
       super: "base",
+      dataReleaseOperations: referenceOperations,
       schemaPolicies: ["administrative"],
       model: true,
       service: {
@@ -775,7 +788,14 @@ module.exports = {
         evidenceField: "identityLinkRetirement",
         ownerService: "DefaultCanonicalHistoricalIdentityLinkService",
       },
+      indexes: { individual: {
+        firstUseLogin: { name: "loginId", enabled: true, options: { unique: true, partialFilterExpression: { sampleFirstUse: true } } },
+        firstUseBusinessCode: { name: "sampleActorCode", enabled: true, options: { unique: true, partialFilterExpression: { sampleFirstUse: true } } },
+      } },
       definition: {
+        sampleFirstUse: { type: "bool", required: false, description: "Marks the insert-only credential claim shared across Employee and Customer Sample imports." },
+        sampleActorCode: { type: "string", required: false, description: "Exact business actor whose private first-use import claimed this credential." },
+        sampleActorBinding: { type: "string", required: false, description: "Receiver and owner scope selected during the first-use import." },
         revision: {
           type: "long",
           required: false,
@@ -937,6 +957,7 @@ module.exports = {
 
     employee: {
       super: "user",
+      dataReleaseOperations: privateActorOperations,
       readProtection: {
         owner: "DefaultProfileVerifiedContactInterceptorService",
         qualified: false,
@@ -1034,6 +1055,7 @@ module.exports = {
 
     customer: {
       super: "user",
+      dataReleaseOperations: privateActorOperations,
       readProtection: {
         owner: "DefaultProfileVerifiedContactInterceptorService",
         qualified: false,

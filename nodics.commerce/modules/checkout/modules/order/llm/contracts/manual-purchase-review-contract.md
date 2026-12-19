@@ -18,7 +18,7 @@ financial authority. Store admission and bounded owner-scoped Digital reads run
 server-side. Owner-bound Digital finality is projected before manual-review Store
 admission, so an unadmitted `purchase-` identity still reports its final-sale
 reason. Admission remains mandatory before granting any review intent and on
-the existing customer case operations; finality never enables a Store or prefix.
+the existing customer case operations; only the owner decision admits first use.
 Digital's retained v2 `DIGITAL_COUPON_PURCHASE_FINAL` decision exposes
 no customer review action, regardless of browser status strings. Other coupon
 financial review types require the current Digital revocation decision to be
@@ -34,9 +34,11 @@ COMPLETED, purchase terms or a generic lifecycle preview.
 On the operational receiver that owns Order, an authorized moderator can preview
 a full refund within the adopted Order or first-use policy scope. An explicit
 `order.refunds.enabled: false` denies the operation. When the owner confirms the
-absence of an adopted decision, compatible retained Store or legacy prefix
-selection can apply. Store admission checks the original owner-bound Cart and
-the Store pinned by Checkout. An adopted decision supplies the retained owner
+absence of an individual decision, the reviewed Store policy can admit first use.
+The application-specific path requires the exact approved Store and application, the
+original shopper Cart Store, and Checkout's immutable application and channel
+on the Order. The original SalesChannel record identity, when present, is also pinned. An Order code or today's channel default supplies
+no original placement evidence. The application path grants digital review only. An adopted decision supplies the retained owner
 port. Legacy Store selection reads the matching `ownerByStore` entry.
 
 ## Retained review admission
@@ -51,7 +53,8 @@ and a fresh exact Profile scope. Refund admission also requires the existing
 `commerce.refund.execute` permission. As with the other Order review paths,
 separate the operator from the retained buyer. The owner reloads the Order and
 its exact Cart Store and rechecks current admission before inserting the private
-record. A prefix-only approval binds the individual historical Order. A Store
+record. An existing prefix-only approval binds its individual historical Order.
+New application approvals pin the original application, channel and available SalesChannel record identity. A Store
 approval also pins the original retained Store and physical owner selection.
 The record grants eligibility only. Existing customer ownership, Digital sale
 finality, refund review, original capture, Fulfillment and financial checks
@@ -68,7 +71,7 @@ same approved receipt. `POST /orders/:code/review-admission/:kind/revoke` takes
 the retained approval revision with the same command shape. Revocation is
 permanent for that operation. Mismatched, ambiguous or revoked records refuse
 without falling back to a legacy selector. An acknowledged absent record uses
-the existing policy. An unavailable owner or malformed decision refuses. Private
+the existing first-use Store or application decision. An unavailable owner or malformed decision refuses. Private
 owner guards bind generated reads, inserts and acknowledged revision writes.
 The generated schema has no public mutation surfaces.
 
@@ -78,8 +81,8 @@ A signed Platform operator or a password-authenticated administrator in the
 selected dedicated tenant needs import and dispute-review permission, with
 refund execution permission for a refund policy. The dedicated administrator
 must hold the tenant's existing Enterprise access assignment permission. The
-first adoption compares any configured legacy operation's prefixes, current Store set
-and refund owner choice against the owner policy. The policy can narrow each Store to
+first adoption compares any existing Store selection and refund owner choice against
+the owner policy. Historical prefix lists can be verified for replay only. The policy can narrow each Store to
 the existing active module that supplies its capability. A disabled
 operation remains disabled. With no operation flag, the existing governed record
 selects eligible operations. An absent or rejected record denies new use. Staged
@@ -107,6 +110,34 @@ command can finish a matching FAILED attempt without another policy write.
 A still-RUNNING claim requires nImport reconciliation. Preflight reports a
 committed handoff only after the exact new receipt and policy both read CURRENT.
 
+For a Store/application successor, use the same signed validate and adopt routes
+on the physical Operational or Staged Order receiver. The version-3 Sample's
+manifest declares its destination role. At import, deployment metadata must
+resolve one logical server running Order in that role, matching the current
+runtime. A reviewed tenant or tenant set is still required. The persisted
+decision and the import receipts retain the exact physical receiver. A successor
+Sample declares its one previous release family. Its existing installation receipt
+requires the signed handoff, including after a restart with a missing private policy.
+
+The handoff signs `previousReleaseCode` and `releaseCode` for distinct families
+in the same module, both `{version, checksum}` pins in `previous` and
+`successor`, the single `replacePrefix`, its exact
+`applicationStore: {storeCode, applicationCode}`, and `confirmed: true`.
+All prior operations, other Store selectors, active-module conditions and refund
+owner ports must match. The old family's CURRENT receipt and original execution
+remain available. nImport creates an independent receipt for the successor.
+If the owner decision commits before nImport acknowledges completion, retry
+the same signed adoption through the original receiver and tenant. A conflicting
+claim or a missing, changed or revoked decision stays held. First-use eligibility
+never derives from order numbering.
+
+An original reviewer may also read back their previously completed refund command
+when new reviews are outside the current application policy. Order rechecks the
+signed Enterprise, tenant, buyer, case, original command and reason, captured
+amount and currency, all four completed checkpoints, the matching refunded
+Order and any revocation. This readback never selects a new refund or physical
+operation. Payment retains its existing independent execution authority.
+
 Each unadopted case reads that policy and the original scoped Order and Cart
 before review. An individual approved or revoked decision takes precedence.
 A missing operation in an adopted policy refuses. Exact unchanged Sample
@@ -116,7 +147,7 @@ confirms a refund or physical action.
 No original Order, Cart, case, approval, Inventory, payment or recovery receipt
 is rewritten. Retire the old selectors only after exact installed coverage and
 readback for each admitted operation and each owning publication context.
-Existing legacy prefixes and external `defaultOwnerPort` remain independent.
+Retained individual decisions and the external `defaultOwnerPort` remain independent.
 The framework defines no external owner selection and defaults `ownerPorts` to
 an empty map. Accelerator endpoints are not standard Commerce dependencies.
 Retained plans for an unavailable owner remain historical evidence and fail

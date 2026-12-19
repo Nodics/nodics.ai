@@ -68,6 +68,16 @@ module.exports = {
         return result;
     },
 
+    /** Confirms that a firing came from the active scheduler-owned wrapper for this exact node and tenant. */
+    ownsFiring: function (job, tenant, code, firedAt) {
+        const binding = ownedJobs.get(job);
+        const definition = job?.getDefinition?.();
+        return Boolean(binding && this.jobPool[tenant]?.[code] === job && !retiringJobs.has(job) &&
+            binding.tenant === tenant && binding.code === code && binding.runOnNode === CONFIG.get('nodeId') &&
+            job.isActive() && job.isRunning() && definition?.startTime instanceof Date &&
+            Number.isFinite(definition.startTime.getTime()) && definition.startTime.toISOString() === firedAt);
+    },
+
     /** Checks the immutable owner binding before adopting or releasing a failover wrapper. */
     isTemporaryJob: function (tenant, code, remoteNode) {
         const job = this.jobPool[tenant]?.[code];

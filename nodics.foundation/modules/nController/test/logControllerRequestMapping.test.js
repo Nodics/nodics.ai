@@ -38,7 +38,7 @@ const controller = require('../src/controller/log/defaultLogController');
         httpRequest: {
             body: {
                 entityName: 'DefaultImportService',
-                logLevel: 'debug'
+                logLevel: 'debug', durationMs: 30000, requestReason: 'INC-1234'
             }
         }
     };
@@ -47,6 +47,8 @@ const controller = require('../src/controller/log/defaultLogController');
     assert.strictEqual(response.code, 'SUC_SYS_00000');
     assert.strictEqual(request.entityName, 'DefaultImportService');
     assert.strictEqual(request.logLevel, 'debug');
+    assert.strictEqual(request.durationMs, 30000);
+    assert.strictEqual(request.requestReason, 'INC-1234');
     assert.strictEqual(calls.length, 1);
     assert.strictEqual(calls[0], request);
 

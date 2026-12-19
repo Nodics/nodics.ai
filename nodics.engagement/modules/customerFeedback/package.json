@@ -14,6 +14,7 @@
     "owns": [
       "configuration",
       "schema",
+      "interceptor",
       "service",
       "test",
       "llm",

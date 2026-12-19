@@ -57,6 +57,7 @@ module.exports = {
         kind: { type: "string", required: true, enum: ["BASE", "MIGRATION"], description: "Authored base or migrated source catalogue." },
         revision: { type: "int", required: true, description: "Compare-and-set version of this record." },
         draft: { type: "object", description: "Proposed base name and exact source and field selections." },
+        previousApproval: { type: "object", description: "One prior approved selection for a fresh draft review, without content or serving rights." },
         approved: { type: "object", description: "Reviewed definition, approving principal and build evidence." },
         activation: { type: "object", description: "The latest approved serving decision and its administrator." },
         legacy: { type: "object", description: "Lossless snapshot of the migrated source and group policy." },
@@ -147,3 +148,14 @@ module.exports = {
 
 // Model-purpose presentation belongs to this schema owner; it grants no operations.
 module.exports.copilotKnowledge.copilotKnowledgeMaintenance.backoffice = Object.assign({ description: "Private Knowledge maintenance authorisation and completion evidence. Use Knowledge inspection and reviewed owner commands; generic record operations are unavailable." }, module.exports.copilotKnowledge.copilotKnowledgeMaintenance.backoffice);
+
+module.exports.copilotKnowledge.copilotKnowledgeDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Knowledge', permission: 'copilot.knowledge.source.manage', category: 'runtimeConfiguration', order: 1862, perRole: true },
+    delegationActions: {
+        workflowSourceRefresh: { receiver: 'OPERATIONAL', choices: [{
+            label: 'Refresh an eligible Knowledge source', field: 'Source code', versioned: true, currentEnterprise: true,
+            resolver: 'DefaultCopilotKnowledgeWorkflowService.reviewSourceRefresh',
+        }] },
+    },
+};

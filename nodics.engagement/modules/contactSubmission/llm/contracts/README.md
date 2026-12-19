@@ -26,4 +26,13 @@ Communication renders and transports; this domain retains business decisions.
 - Only allow-listed contact fields survive validation. Guest owner references are irreversible email digests; raw credentials and unknown fields are never persisted.
 - Internal correspondence is excluded from customer views. Operator mutation requires tenant scope, permission, and expected revision.
 - Process, Communication, CRM/helpdesk, and calendar outcomes are content-free references; missing providers defer and failures enter retry state without losing the contact.
-- Contact Submission owns `engagement.capabilities.contactSubmission`. The current source supplies `true` when this capability loads. An explicit tenant or deployment value of `false` disables the guarded contact operations. The first-use contract requires a false default and explicit deployment or tenant opt-in. Reconciling the current implementation with that requirement needs a decision for the existing Process receiver.
+- Contact Submission owns `engagement.capabilities.contactSubmission`. Explicit true or false takes precedence. Without an override the capability is off unless the receiver directly selects the Engagement assembly and both Contact Submission and Engagement API are active. Transitive discovery alone cannot opt in. nRouter exposure and anonymous route admission remain independent.
+- A named form sends both its definition code and positive integer version. A new submission must resolve the current active definition and version within the tenant and match the requested channel and any supplied site and locale. Preserve the original decision and request hash on an identical retry, even after a form changes. Inline clients without a named selection keep their existing contract.
+
+## Scoped contact forms
+
+Apply site, channel and locale restrictions to the current definition and its version. Reject scope drift during lookup.
+
+## Restricted form participation
+
+Apply authenticatedOnly on the selected form version before first use. Require a signed customer in the original partition.

@@ -16,7 +16,16 @@ const UTILS = require('../utils/utils');
 module.exports = {
     /** Resolves the capability on the tenant already admitted by the Engagement gateway. */
     assertEnabled: function (tenant) {
-        if (CONFIG.get('engagement', tenant)?.capabilities?.contactSubmission !== true) {
+        const override = CONFIG.get('engagement', tenant)?.capabilities?.contactSubmission;
+        if (override === true) return;
+        // Direct selection of the Engagement assembly is the receiver's opt-in. Discovery alone grants nothing.
+        const registry = typeof NODICS === 'undefined' ? undefined : NODICS;
+        const name = registry?.getServerName?.();
+        const server = override === undefined && name && registry.resolveTopologyModule?.(
+            name, 'server', registry.getSelectedEnvironmentName?.());
+        const selected = server?.metaData?.nodics?.extends;
+        if (!Array.isArray(selected) || !selected.some(item => item === 'engagement' || item === 'nodics.engagement') ||
+            registry?.isModuleActive?.('contactSubmission') !== true || registry.isModuleActive('engagementApi') !== true) {
             throw Object.assign(new Error('contact submission is disabled'), { code: 'ERR_CONTACT_00006' });
         }
     },
@@ -101,12 +110,26 @@ module.exports = {
         }
         return record;
     },
+    /** Bind a named form to its imported current version. Inline clients have no definition identity. */
+    validateFormSelection: async function (request, data) {
+        const form = await SERVICE.DefaultContactFormQueryService.getActiveForm({
+            tenant: request.tenant, definitionCode: data.formDefinitionCode, channel: request.channel || 'WEB',
+            site: request.site, locale: request.locale });
+        if (form?.structure?.authenticatedOnly === true && (!engagement.customerOwnerId(request) ||
+            request.authData?.isSystem || request.authData?.principalType !== 'customer' ||
+            request.authData?.tokenType !== 'access' || request.authData?.tenant !== request.tenant))
+            throw Object.assign(new Error('Customer sign-in is required for this form.'), { code: 'ERR_CONTACT_00000' });
+        if (form?.definitionCode !== data.formDefinitionCode || form.version !== data.formVersion)
+            throw Object.assign(new Error('The contact form has changed. Reload the form.'), { code: 'ERR_CONTACT_00000' });
+    },
     /** Admits the original Core request and resumes only acknowledged, owner-linked records. */
     submit: async function (request, context) {
         context = context || this.context(request.tenant);
         if (context.enabled !== true) throw Object.assign(new Error('contact submission is disabled'), { code: 'ERR_CONTACT_00006' });
         const data = context.validation.validate(request, context.configuration);
-        const ownerId = request.authData && (request.authData.principalId || request.authData.customerCode) ||
+        if (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant)
+            throw Object.assign(new Error('Contact identity is unavailable.'), { code: 'ERR_CONTACT_00000' });
+        const ownerId = engagement.customerOwnerId(request) ||
             'guest:' + crypto.createHash('sha256').update(data.contactEmail).digest('hex').slice(0, 24);
         const core = await context.coreIntake.submit({ ...request, submissionType: 'CONTACT', domainType: 'CONTACT',
             domainCode: request.contactCode || crypto.randomUUID(), channel: request.channel || 'WEB', source: request.source || 'CONTACT_FORM',
@@ -114,6 +137,7 @@ module.exports = {
             retentionPolicyCode: request.retentionPolicyCode || context.configuration.retentionPolicyCode, payload: data, ownerId },
         { validationService: context.coreValidation, protectionService: context.coreProtection,
             configuration: CONFIG.get('engagementCore', request.tenant) || {}, repository: context.engagementRepository,
+            beforeFirstSubmission: data.formDefinitionCode ? () => this.validateFormSelection(request, data) : undefined,
             riskAdapter: context.riskAdapter, domainDecisionHash: row => this.decisionHash(this.decision(data, row, context)) });
         const contact = await this.ensureContact(core, request, data, context, ownerId);
         const result = { contact, duplicate: core.duplicate, referenceCode: contact.code, verificationRequired: contact.verificationStatus === 'PENDING' };

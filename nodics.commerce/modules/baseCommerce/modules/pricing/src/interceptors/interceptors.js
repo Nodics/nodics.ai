@@ -35,3 +35,12 @@ for (const [trigger, guard] of [
         handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
     };
 }
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['pricingDelegationControl' + trigger] = {
+        type: 'schema', item: 'pricingDelegationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}

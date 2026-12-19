@@ -27,3 +27,7 @@ and failure cleanup with:
 ```sh
 node --test nodics.foundation/modules/nDynamo/test/governanceReportMaturityMatrix.test.js
 ```
+
+## Committed revision recovery
+
+If one replica was offline at commit, check its original summary after it rejoins. Its expected and applied revision and sequence should match without another save. Investigate missing or inconsistent storage with the owner before any further activation.

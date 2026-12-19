@@ -3,8 +3,8 @@
 nDynamo lets an authorized operator preview, approve, activate, audit and roll back supported changes to effective runtime definitions.
 
 An active nDynamo owner persists approved properties and restores them at startup.
-Its secured summary reports this node’s expected and applied revision. Each replica
-requires its own verification. [Durable property activation](llm/examples/durable-property-activation.md)
+Its secured summary reports this node’s expected and applied revision. BackOffice
+compares the current observations for the selected replicas. [Durable property activation](llm/examples/durable-property-activation.md)
 
 A private property read fence holds one committed revision for an admitted owner
 operation. It requires enabled persistence, `persistence.requireDurableJournal: true`,
@@ -82,22 +82,18 @@ Runtime property governance rejects secret-bearing paths and prototype-mutating
 keys. Secrets remain owned by external layered configuration or a customer
 secret-manager integration. All control-plane routes are secured and carry
 action permissions defined by the profile runtime-configuration groups.
-Dynamic class inspection, snapshot, update, and execute routes use
-`dynamo.class.view`, `dynamo.class.snapshot.view`, `dynamo.class.update`, and
-`dynamo.class.execute`. They also declare the `dynamicClass` `apiExposure`
-category so local or support topologies can enable them deliberately while
-production-like servers keep them unavailable by default. Sensitive paths are
-matched by the layer-overridable `runtimePropertyGovernance.sensitivePathPatterns`
-property.
+Class definition inspection and runtime snapshots remain behind the disabled-by-default
+dynamicClass exposure and their existing permissions. Update and execute are
+inactive. Stored class text is historical evidence. Generic writes, direct saves,
+compilation, invocation and event activation are refused. Startup checks the
+original tenant and complete page sequence and warns only about the count of
+active records. It cannot replace a loaded registry entry. A failed read remains
+an error. Preserve the stored text and the last reviewed module source.
 
-The Framework denies generic method invocation through the execute route. Its action
-permission controls access to that route. The shipped class schema has no reviewed
-operation binding that would authorize a call to a particular method. The route and
-service extension point retain their identities. Inspection and save accept the four
-registry types declared by the existing class schema. Reading an authored definition
-returns its original text, including quotes and newlines.
-
-Persisted class reads require the generated find receipt and unique record codes in the requested tenant. Startup reads every fresh page before applying any definition. Selected event and single-class reads must report a complete result. A rejected or malformed read stops restoration before applying the returned definitions. Startup and event restoration select explicitly active records. A provider response that returns a disabled or unqualified record stops before any definition in that response is applied. A successful empty result has no definitions to restore. A runtime without a generated class model skips this optional source.
+For a required customization, identify the original registry, class and active
+module. Review the extension in that owner’s normal source hierarchy. Deploy
+the reviewed module and restore the previous reviewed build if necessary.
+A property rollback, an event or a database restore cannot promote source text.
 
 ## Customization contract
 
@@ -173,3 +169,7 @@ Deployment selection, environment and tenant checks, confirmation and required s
 
 Route-category defaults belong to this capability; deployments supply only intentional overrides.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+## Committed revision recovery
+
+The secured runtime summary compares the committed property revision with the responding process. A repeated read of the same sequence and revision leaves effective properties unchanged. To recover a missed notification, restore the original runtime access and let registration reconcile the committed record.

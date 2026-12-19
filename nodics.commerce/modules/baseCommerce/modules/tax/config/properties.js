@@ -77,7 +77,12 @@ module.exports = {
           "definitionCode": "taxPublicationApproval",
           "ownerModule": "tax",
           "actionKey": "tax.applyPublicationDecision",
-          "sourcePublication": "STAGED"
+          "sourcePublication": "STAGED",
+          "employeeReview": {
+            "definitionCode": "taxEmployeePublicationApproval",
+            "reviewNodeCode": "policyReview",
+            "reviewPermission": "publish.lifecycle.approve"
+          }
         }
       }
     }
@@ -232,7 +237,8 @@ module.exports = {
           processDefinitions: {
             "$config": "replace",
             "value": [
-              "taxPublicationWorkflow"
+              "taxPublicationWorkflow",
+              "taxEmployeePublicationWorkflow"
             ]
           },
         },

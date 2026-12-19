@@ -227,6 +227,10 @@ by their implementing module and purpose. The receiver can explicitly select a
 bounded owner list through contributions. A selected owner Init profile can discover access
 recipes from eligible peers in the same deployment. Explicit receiver entries
 take precedence. Access and Process-definition recipes apply only to Init.
+For employee-selected deployed Workflow definitions, use the signed typed Init
+route and the owner's native lifecycle permissions. Keep activation of remote
+actions, triggers and schedules with their execution owners. See the explicit
+release selection section in `llm/contracts/import-release-contracts.md`.
 On an operational Workflow receiver, use admitted action owners on enabled
 peers and require the current manifest's Process or installed Cron destination.
 On Staged CMS use the selected employee-site baseline, its authoritative manifest and the active deployed domain to discover only Core sections explicitly designated for that baseline. Preserve EXPLICIT operator selection, receiver denials and the independent publication lifecycle.
@@ -238,3 +242,15 @@ including later narrowing/removal and atomic replacement. See
 [receiver contribution defaults](llm/contracts/import-release-contracts.md#receiver-contribution-defaults)
 and test/receiverContributionDefaults.test.js. No source activation or import
 follows from making a default available.
+
+## Partial reference preview coverage
+
+Keep record previews optional. Resolve only declared owner operations, preserve signed scope and suppress overlapping counts regardless of release order. See [the owner contract](llm/contracts/import-release-contracts.md).
+
+## Read-only record estimates
+
+Follow the [owner contract](llm/contracts/README.md#read-only-record-estimates). Use the active schema operation’s own preview method and the signed groups in the same tenant.
+
+- [Record preview integrity](llm/contracts/README.md#record-preview-integrity). Accept counts only from declared owner previews that cover all inputs without changing the submitted models.
+
+- [Keyed record preview](llm/contracts/README.md#keyed-record-preview). Count keyed saves only through the target schema preview declaration and authorized signed manifest selection.

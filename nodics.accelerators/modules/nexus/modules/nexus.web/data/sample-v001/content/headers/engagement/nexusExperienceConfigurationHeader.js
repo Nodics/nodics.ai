@@ -19,13 +19,10 @@
  * @override Customer projects may extend or replace this artifact in their own project layer.
  */
 
-/** @description Versioned operational Nexus form definitions and sanitized testimonial projections installed only through Engagement services. */
+/** @description Imports the Nexus Contact form. Only Testimonial may derive public quotations from participant decisions. */
 module.exports = {
     engagementCore: {
         nexusContactFormDefinitionData: { options: { enabled: true, schemaName: 'engagementFormDefinition', operation: 'saveAll', dataFilePrefix: 'nexusContactFormDefinitionData', userGroups: ['adminGroup'] }, query: { code: '$code' } },
         nexusContactFormVersionData: { options: { enabled: true, schemaName: 'engagementFormVersion', operation: 'saveAll', dataFilePrefix: 'nexusContactFormVersionData', userGroups: ['adminGroup'] }, query: { code: '$code' } }
-    },
-    testimonial: {
-        nexusTestimonialProjectionData: { options: { enabled: true, schemaName: 'testimonialProjection', operation: 'saveAll', dataFilePrefix: 'nexusTestimonialProjectionData', userGroups: ['adminGroup'] }, query: { code: '$code' } }
     }
 };

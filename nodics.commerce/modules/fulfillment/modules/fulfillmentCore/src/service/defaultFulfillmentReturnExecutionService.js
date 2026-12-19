@@ -42,8 +42,8 @@ module.exports = {
     },
     /** Normalizes one supported customer return method. @param {string} method Return method. @returns {string} Method. */
     returnMethod: function (method) {
-        const value = method || 'DROP_OFF';
-        if (!['PICKUP', 'DROP_OFF', 'STORE_RETURN'].includes(value)) throw new Error('Unsupported return method');
+        const value = method;
+        if (!require('./defaultFulfillmentMethodReviewService').returns().some(item => item.code === value)) throw new Error('Unsupported return method');
         return value;
     },
     /** Persists a Fulfillment Return intent and optional carrier return shipment evidence. @param {Object} request Return request. @returns {Promise<Object>} Return record. */

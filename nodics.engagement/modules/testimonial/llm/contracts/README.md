@@ -20,7 +20,7 @@ Communication renders and transports; this domain retains business decisions.
 - Dependency boundary: engagementCore, nPublish through an adapter, WCMS placement references, Media codes, and engagementComms.
 - Archived sources are read-only migration evidence and never current authority.
 - Original source wording is immutable; every editorial change is a new version and public DTOs never expose source evidence or owner identifiers.
-- Publication requires an approved version and active channel/region consent. Media references additionally require media rights.
+- Publication requires an approved version and active channel/region consent. The candidate owner’s consent evidence identifies the immutable editorial version by `evidence.versionCode` and `evidence.locale`. The consent revision has a separate lifecycle. Preparation, restoration, nPublish validation and public reads must agree with the approved wording and attribution. Unbound decisions remain available for review and withdrawal but cannot authorize delivery. Media references additionally require media rights.
 - Consent withdrawal and emergency hide synchronously remove every active domain projection; recovery reconciles drift and expiry.
 - nPublish owns generic publication state, WCMS owns placement, and Media owns binaries; this module stores references only.
 - Later layers customize through governed configuration and loader-visible overrides without editing this framework package.
@@ -52,3 +52,28 @@ rejected, narrowing/removal and no-execution examples.
 The deployed Testimonial module and its registered Engagement routes establish
 the available surfaces. Route exposure, recipient access, publication consent
 and editorial approval retain their existing independent checks.
+
+## Publication calendar and participant acknowledgements
+
+The calendar displays a projection. Its candidateCode selects the exact
+candidate for emergency hide and reconciliation across all placements. The
+projection code, a submitted model and a contact address cannot select that
+candidate. Preserve the routed tenant and original reviewer in the operation.
+Check the tenant on the internal outcome before returning bounded counts.
+Withdrawal uses the same signed customer owner as consent read. A login-only
+match cannot withdraw. Keep the original withdrawal timestamp across retries.
+A guest submission or Sample is never a publication decision.
+
+## Signed quotation review
+
+An authenticated customer submits plain text and any material relationship under one idempotency key. Use the signed principal, routed tenant and matching Enterprise. Never claim a guest submission by email, reference or login name. The employee queue exposes only scoped references and capture times. The selected original stays private.
+
+Each short text edition occupies a unique slot for its candidate and sequence. The digest binds the original, owner, Enterprise, editor, version, exact wording, disclosure, public credit, locale, single channel, region, expiry and exclusion of media and likeness. Treat the digest as a comparison against stored evidence, never as authorization. Rewording, another locale or a different use requires another edition and decision. The participant reads the current edition and chooses GRANTED or DENIED. Insert the decision once and reuse its time on recovery. Withdrawal remains authoritative. A declined proposal cannot cancel a separate earlier grant.
+
+Only a different authorized reviewer may approve and prepare the same preview. An interrupted acknowledgement reuses its slot. Neither confirmation nor review makes the quotation public. nPublish checks the Enterprise and fresh evidence, and the public reader rechecks consent and scope. Keep generic routing closed. Never expose the original through a public DTO.
+
+The explicit Release 0 participantPermissions section supplies vocabulary to Platform through the existing access definitions contribution. Profile decides assignments. Keep the original permissionCatalogue pin intact. Run the moderation and withdrawal contract tests in this module.
+
+## Quotation actor continuity
+
+Recheck the participant or reviewer, tenant, Enterprise and exact candidate across candidate, edition and consent reads. Verify continuity before advancing a receipt or exposing a preview. A changed request after an insert leaves that evidence with the owner for the normal exact retry. Keep channel consent, independent approval, withdrawal and anonymous intake separate.

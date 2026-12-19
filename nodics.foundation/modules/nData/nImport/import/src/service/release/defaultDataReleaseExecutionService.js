@@ -123,6 +123,15 @@ module.exports = {
       throw this.fail("Import execution readback is unconfirmed");
     return response.result;
   },
+  /** A single intent may follow the confirmed prefix. Already current dependencies may occur anywhere. */
+  consistentProgress: function (steps, status) {
+    if (!steps.length || new Set(steps.map(step => step.releaseCode)).size !== steps.length) return false;
+    const work = steps.filter(step => step.status !== "SKIPPED");
+    const next = work.findIndex(step => step.status !== "COMPLETED");
+    if (next < 0) return status === "COMPLETED";
+    if (work.slice(next + 1).some(step => step.status !== "PENDING")) return false;
+    return work[next].status === "RUNNING" ? ["RUNNING", "UNCERTAIN"].includes(status) : status === "READY";
+  },
   /** Reads and validates one execution in the exact actor and runtime scope. */
   load: async function (scope, code, required = true) {
     if (!/^releaseExecution_[a-f0-9]{64}$/.test(code || ""))
@@ -149,7 +158,7 @@ module.exports = {
       !Array.isArray(row.plan.releases) || row.steps.length !== row.plan.releases.length ||
       row.steps.some((step, index) => !step || !["PENDING", "RUNNING", "COMPLETED", "SKIPPED"].includes(step.status) ||
         ["releaseCode", "version", "checksum"].some(key => step[key] !== row.plan.releases[index]?.[key])) ||
-      !["READY", "RUNNING", "COMPLETED", "UNCERTAIN"].includes(row.status)
+      row.active === false || !this.consistentProgress(row.steps, row.status)
     )
       throw this.fail(
         "Import execution is unavailable in the current actor and destination scope",
@@ -214,10 +223,17 @@ module.exports = {
       );
     const existing = await this.load(scope, code, false);
     if (existing) return { scope, row: existing };
+    if (request.releaseRequest?.executionCode)
+      throw this.fail("Recorded import execution is missing. Inspect the original receipt before continuing.");
     const preview = await owner.preflight(request, plan);
     if (preview.data?.validation?.ready !== true)
       throw this.fail("Import preview is blocked; review the owner findings");
     const releases = preview.data.releases;
+    if (!Array.isArray(releases) || !releases.length || releases.length !== identity.releases.length ||
+        new Set(releases.map(item => item?.releaseCode)).size !== releases.length ||
+        releases.some((item, index) => !item || ["releaseCode", "version", "checksum"].some(
+          field => item[field] !== identity.releases[index][field])))
+      throw this.fail("Import preview does not match the ordered release plan");
     if (
       releases.some(
         (item) =>
@@ -541,20 +557,37 @@ module.exports = {
     const claimed = await this.checkpoint(scope, row, { status: "RUNNING", steps: [{ ...step, recovery: evidence }] });
     return this.dispatchStep(request, scope, claimed, plan, release, evidence);
   },
+  /** Recheck settled members before advancing. A historical execution cannot certify a changed installation. */
+  verifyDependencies: function (scope, row, plan, receipts) {
+    const owner = SERVICE.DefaultDataReleaseService;
+    for (const [index, step] of row.steps.entries()) {
+      if (!["COMPLETED", "SKIPPED"].includes(step.status)) continue;
+      const code = owner.installationCode(scope.tenant, plan.releases[index]);
+      const matching = receipts.filter(receipt => receipt.code === code);
+      const [receipt] = matching;
+      if (matching.length !== 1 || receipt.status !== "CURRENT" || receipt.active === false ||
+          (receipt.tenant !== undefined && receipt.tenant !== scope.tenant) ||
+          receipt.version !== step.version || receipt.checksum !== step.checksum ||
+          (step.status === "COMPLETED" && receipt.executionId !== row.code) ||
+          (step.runId && step.runId !== receipt.runId))
+        throw this.fail("Recorded dependency changed. Inspect the owner receipt before continuing.");
+    }
+  },
   /** Reconciles only exact successful installation receipts. Unknown writes never become retries. */
   reconcile: async function (scope, row, plan) {
     const owner = SERVICE.DefaultDataReleaseService,
       receipts = await owner.getInstallations(scope.tenant);
+    if (row.status !== "COMPLETED") this.verifyDependencies(scope, row, plan, receipts);
     const current = row.steps.find((step) => step.status === "RUNNING");
     if (!current) return row;
     const release = plan.releases.find(
       (item) => item.releaseCode === current.releaseCode,
     );
-    const receipt = receipts.find(
-      (item) => item.code === owner.installationCode(scope.tenant, release),
-    );
+    const matches = receipts.filter(item => item.code === owner.installationCode(scope.tenant, release));
+    const [receipt] = matches;
     if (
-      !receipt ||
+      matches.length !== 1 || receipt.active === false ||
+      (receipt.tenant !== undefined && receipt.tenant !== scope.tenant) ||
       receipt.status !== "CURRENT" ||
       receipt.executionId !== row.code ||
       receipt.version !== current.version ||
@@ -595,6 +628,11 @@ module.exports = {
     const release = plan.releases.find(
       (item) => item.releaseCode === step.releaseCode,
     );
+    const before = await SERVICE.DefaultDataReleaseService.operationReleases({ ...plan, releases: [release] }, "AVAILABLE");
+    if (before.length !== 1 || before[0]?.releaseCode !== step.releaseCode ||
+        before[0].version !== step.version || before[0].checksum !== step.checksum ||
+        !["NOT_INSTALLED", "UPDATE_AVAILABLE"].includes(before[0].status))
+      throw this.fail("Pending release changed. Inspect the installation before continuing.");
     const steps = row.steps.map((item) =>
       item === step ? { ...item, status: "RUNNING" } : item,
     );

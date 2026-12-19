@@ -60,3 +60,5 @@ EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 New intents and delivery retries resolve policy for the authenticated tenant, including allowed channels, rendering and retry limits, and the selected provider. Historical replay keeps the original rendered content. The ordinary authenticated callback acknowledges submitted provider metadata. The durable owner and its provider-specific receipt checks determine delivery state. This module has no automatic retention or expiry job for delivery evidence and inbox records.
+
+- [Owner replay for inbox delivery](llm/contracts/durable-outcome-delivery.md#owner-replay-for-inbox-delivery). Allow only a due in-app retry on exact command replay with required live source eligibility.

@@ -193,22 +193,26 @@ module.exports = {
     const scope = this.scope(request, source);
     const manifest = await owner.read(scope);
     const current = manifest?.currentGeneration;
-    const matching = current?.digest === source.sourcePolicyDigest;
-    const intact =
-      matching && (await owner.count(scope, current.token)) === current.count;
+    const matching = current && typeof current.token === "string" && current.token &&
+      current.digest === source.sourcePolicyDigest && Number.isSafeInteger(current.count) && current.count >= 0;
+    const counted = matching && (await owner.count(scope, current.token)) === current.count;
+    const fresh = counted ? await owner.read(scope) : manifest;
+    const intact = counted && require("node:util").isDeepStrictEqual(fresh?.currentGeneration, current);
+
     return {
       state: !current ? "UNKNOWN" : intact ? "PROJECTED" : "STALE",
       indexedVersion: intact ? source.version : null,
+      emptyGeneration: Boolean(intact && current.count === 0),
       refreshedAt: current?.at || null,
       evidence: "DURABLE_GENERATION",
-      inspectionRequired: !!manifest?.pendingGeneration,
-      cleanupPending: !!manifest?.obsoleteGenerations.length,
-      ...(manifest?.pendingGeneration?.writer
+      inspectionRequired: !!fresh?.pendingGeneration,
+      cleanupPending: !!fresh?.obsoleteGenerations?.length,
+      ...(fresh?.pendingGeneration?.writer
         ? {
             progress: {
-              phase: manifest.pendingGeneration.writer.state,
-              acknowledgedChunks: manifest.pendingGeneration.writer.completed,
-              expectedChunks: manifest.pendingGeneration.count,
+              phase: fresh.pendingGeneration.writer.state,
+              acknowledgedChunks: fresh.pendingGeneration.writer.completed,
+              expectedChunks: fresh.pendingGeneration.count,
             },
           }
         : {}),

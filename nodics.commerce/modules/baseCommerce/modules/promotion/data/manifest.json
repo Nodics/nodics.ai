@@ -91,6 +91,30 @@
         }
       ]
     },
+    "promotionEmployeePublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Promotion Publication Employee Review",
+      "description": "Employee review of the exact Staged publication for this Enterprise.",
+      "owningDomain": "promotion",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/promotionEmployeePublicationWorkflowDefinitionData.js": "be88636af805553724b864b9688db6e0f146fc8e22d0dc5d31a9ae429020e0ec"
+      }
+    },
     "promotionPublicationWorkflow": {
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",

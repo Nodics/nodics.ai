@@ -268,12 +268,9 @@ module.exports = {
             !Number.isSafeInteger(current.revision) || current.revision < 0 || current.revision === Number.MAX_SAFE_INTEGER ||
             current.revision !== command.query.revision) this.fail();
         const now = new Date(), timestamp = now.toISOString();
-        const expiry = current.couponOffer?.expiry;
-        if (!['SUSPEND','ARCHIVE'].includes(command.action) && (current.validTo && new Date(current.validTo) <= now ||
-            expiry?.mode === 'FIXED' && new Date(expiry.at) <= now)) this.fail();
         const operation = SERVICE.DefaultPromotionOperationService;
         const status = operation.lifecycleTargetStatus(current, command.action, now);
-        const approval = { ...current.approval, lastAction: command.action, lastActionBy: scope.actorId,
+        const approval = { ...operation.lifecycleEvidence(current, command.action), lastAction: command.action, lastActionBy: scope.actorId,
             lastActionAt: timestamp, reasonCode: command.reason };
         operation.assertLifecycleApproval(current, command.action, scope.actorId);
         if (command.action === 'SUBMIT') {
@@ -348,7 +345,7 @@ module.exports = {
             current.revision === Number.MAX_SAFE_INTEGER || current.budgetAdmission !== undefined || current.sellerAuthorizations !== undefined ||
             command.model.code !== undefined && command.model.code !== code) this.fail();
         if (operation === 'transition') command.model = this.lifecycleModel(current, command, scope);
-        if (administrative) command.model.approval = { ...current?.approval, ...command.model.approval,
+        if (administrative) command.model.approval = { ...(operation === 'transition' ? command.model.approval : current?.approval),
             [administrative.authoring ? 'administrativeAuthoring' : 'administrativeReview']: structuredClone(administrative.audit) };
         const model = creating ? { ...command.model, tenant: scope.tenant, enterpriseCode: scope.enterpriseCode, status: "DRAFT",
             active: false, conditions: command.model.conditions || {}, actions: command.model.actions || {}, priority: command.model.priority ?? 0,

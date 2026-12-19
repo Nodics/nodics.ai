@@ -23,3 +23,5 @@ CMS `ONLINE` plus incomplete asset evidence remains
 `MEDIA_DEPENDENCIES_PENDING`. Explicit coordinated publication may submit only
 the missing exact Media operations through their existing authorization and
 Process approvals. Re-read readiness after those owner operations finish.
+
+For a page whose current snapshot uses image A and previous version uses image B, keep both images protected. If the pointer read is incomplete, the predecessor is missing or a different publication enters the protected set during inspection, stop before calling the collector. Use the retained owner records to investigate.

@@ -53,14 +53,15 @@ module.exports = {
             Promise.all([
                 this.getActivationRequests(request),
                 this.getActivationLogs(request),
-                SERVICE.DefaultRuntimePropertyPersistenceService.acknowledgement(request)
+                SERVICE.DefaultRuntimePropertyPersistenceService.acknowledgement(request),
+                SERVICE.DefaultRuntimeConfigurationSchemaService?.schemaAcknowledgements?.(request)
             ]).then(results => {
                 let activationRequests = results[0] || [];
                 let activationLogs = results[1] || [];
                 resolve({
                     code: 'SUC_SYS_00000',
                     message: 'Runtime configuration governance summary fetched successfully',
-                    data: { ...this.createSummary(request, activationRequests, activationLogs), propertyAcknowledgement: results[2] },
+                    data: { ...this.createSummary(request, activationRequests, activationLogs), propertyAcknowledgement: results[2], schemaAcknowledgements: results[3] },
                     metadata: {
                         tenant: this.getTenant(request),
                         requestQuery: this.prepareActivationRequestQuery(request),

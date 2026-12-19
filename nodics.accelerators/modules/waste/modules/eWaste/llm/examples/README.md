@@ -86,3 +86,15 @@ Telegram detail link inherits `startapp`. A customized browser experience can
 override `detailLinks.IN_APP.url` and its parameter when its actual route differs.
 Either destination requires a fresh session and authorized Waste record access. See the
 [link contract](../contracts/e-waste-domain.md#review-notification-detail-links).
+
+## Draft retention and estimates
+
+Keep a missing period visible to the operator. A previous policy version cannot provide a fresh estimate.
+
+## Evidence review and reward estimates
+
+A review deadline never removes an image. Verification and actual reward posting remain separate.
+
+## Detached photo review
+
+With inspection enabled, inspect one replaced draft whose original evidence is absent. The record remains protected. A mismatched old photo must fail the read. See eWasteDraftMediaRetention.

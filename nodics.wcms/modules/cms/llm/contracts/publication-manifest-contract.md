@@ -126,7 +126,16 @@ manifest. Absent proof yields an unavailable comparison. Media references remain
 subject to Media's publication controls. CMS does not assemble an activation
 package, export asset bytes, change a task or write a lifecycle record.
 
+## Manifest confirmation and recovery
+
+Staged capture and Online import use the same confirmed manifest save. Inspect the exact code with an uncached, bounded read. Reuse only the same active publication, root, version, digest and retained content. A refused, ambiguous or unacknowledged response cannot substitute the proposed model. Retry the original operation after inspecting its receipt. Transfer bytes stay outside the stored manifest.
+
+For new Staged snapshots and retained readiness, check each component and image pair with Media, including nested and shared components. Repeated renderings of one pair need only one use check per snapshot. Check route identity and that route's own asset set before trusting a site index. Online import and historical rollback must keep the original content and scope.
+
 ## Retained Media Dependency Readiness
+
+Keep each required layout reference and verify the retained version and bytes before activation.
+Apply the [Media use checks](../../../media/llm/contracts/media-library-publication.md#staged-publication-use-inspection).
 
 `DefaultCmsMediaDependencyReadinessService` reads the exact persisted CMS target
 manifest, including bounded SITE_INDEX child manifests. It does not rebuild a
@@ -294,15 +303,47 @@ Placements are frozen as hashed values in the existing publication dependency jo
 
 ## Immutable delivery selection
 
-For first adoption on Staged or Online, CMS accepts exactly one `IMMUTABLE` entry
-in the reviewed receiver Sample. The retained source and digest continue to
-govern replay and revocation.
-CMS reads the exact receiver approval in the request's routed tenant. A
-selected immutable receiver never returns mutable authoring content after
-revocation, explicit disablement or an unavailable decision. Unadopted
-deployments retain their existing explicit mode. Public page lookups and
+CMS derives immutable delivery from the local Staged or Online publication role.
+A confirmed absence of historical approval requires no import or other tenant
+lookup. Historical `IMMUTABLE` selections retain their exact scope. Revocation,
+inconsistent role, explicit disablement and unreadable decisions stop delivery
+without exposing mutable authoring content. Public page lookups and
 authenticated page lookups cross the current decision instead of being served
 from the router cache. Page, employee and Storefront access checks remain
 independent of the mode. On an active Staged or Online Media receiver,
 dependency readiness stays unavailable when the Media selection service cannot
 read the current decision.
+
+## Retained delivery evidence
+
+The Staged owner obtains retained content from the exact publication and activation revision, including the original index when the Site was chunked. A missing target acknowledgement is inspectable through that operation. No new draft, current editor selection or replacement workflow supplies recovery authority.
+
+Staged sends the existing authenticated CMS reconciliation operation a digest of retained manifest identity, original content hash, retained content and ordered child proofs. The retained projection excludes transient Media bytes on both sides. The original hash still covers the transfer and Media still qualifies its own physical evidence. Compare each indexed route's exact dimensions, child identity and hash. A missing proof, altered content or unreadable child cannot qualify the release. A mixed-version receiver without the required evidence must hold repair.
+
+Online reads only the unique DEPLOY receipt and event for the requested manifest. Verify operation identity, publication, source and target, active scope and the original activation. Missing evidence can be repaired only under the existing authorized command and transaction-local revision fences. Recheck the result before commit. No reconciliation writes a delivery selection. An incomplete query, a contradictory record or another active publication holds the operation. A transport replay cannot activate the same deployment over a different publication. Explicit withdrawal or rollback recovery remains separate.
+
+Baseline reads perform observation only. Unverified delivery is BLOCKED even if the lifecycle is ONLINE. Reopening a pending review never reinstalls data. The explicit reconciliation command rechecks publication code, revision and Workflow reference. Process unavailability and completed decisions cannot be interpreted as missing tasks. Verify with the baseline, manifest, Media readiness and callback tests.
+
+## Inspecting an Online page route
+
+Use the selected request and retained source, including version zero. CMS reads the matching activation through reconciliation with repair disabled. A consistent result requires the same retained proof on Online, every scoped pointer active on the expected manifest, one matching deployment receipt and the corresponding event. The event proves the deployment journal exists. Its arrival at a downstream consumer needs separate evidence.
+
+Only a consistent result returns the deployment receipt code and route identities for inspection. Staged projects the site, path, channel, locale, access mode and page code from the exact snapshot compared with Online. Missing records, pointer drift and an unavailable observation keep their own outcomes. Never return page content, private provider errors or a constructed URL through this projection. Current reader access remains a separate CMS delivery check.
+
+## Documentation management and publication
+
+The CMS migration preview, apply and rollback commands accept an explicit documentation kind with siteCode and catalogCode. Use the same signed employee and Staged site and deployment throughout. Select the active documentation product through CMS. Never submit page bodies or a tenant. Only active STAGED generated pages with exact source evidence and required review triggers qualify.
+
+Preview returns the page identities, source checksums, current state, auditCode and checksum. Confirm using those exact references and confirmed set to true. Reopen preview after a timeout. An interrupted operation compares the recorded before and after state of each page and resumes the outstanding conditional writes. A reversal requires the applied receipt. Any source or scope mismatch holds that operation for owner review. The marker records management only. This operation changes neither the release files nor the Online pointer.
+
+The page-route adapter freezes the selected page template at its exact version. Unbound template or route inputs and missing review triggers block a documentation handoff. An authorization to manage generated records grants no publication decision. Existing Process review, nPublish snapshots and the original retained rollback graph govern delivery.
+
+## Saved menu and placement boundaries
+
+A top-level PAGE node must name the exact page. A ROUTE node must name its saved route. Resolve the matching node from current Site, language and channel records. Keep the existing entry with the route audience. Reject an ambiguous node or unsupported access rules in the page editor. Use the navigation owner to manage additional restrictions. Page editing cannot discard them. Before submission confirm the current route code, page, Site, path, locale, channel, audience and saved composition stamp. Never substitute another route by path or revive an older active version.
+
+A whole-page edit also saves its components, translations and Media associations. Before saving, inspect current incoming placements, including nested blocks. An active placement outside this edit requires a separate owner review. The check uses bounded reads and confers no lock or permission to update other pages. Viewing and publication of previously saved content retain their existing owner checks. Embedded compositions remain outside this editor.
+
+## Online Media protection
+
+Read all current and recoverable pointers through the bounded generated service. Resolve each current and previous manifest exactly. Protect the union of recorded asset codes and concrete snapshot references. Reject partial reads, unknown manifests, malformed pages, unusable asset identities and a changed set of manifest codes before delegating to Media. Site index deployments activate child page manifests. An unexpected index pointer must stop cleanup. Preserve the existing default preview and the separate Media eligibility check. This preflight provides no atomic storage guarantee.

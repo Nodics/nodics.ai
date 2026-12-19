@@ -65,6 +65,36 @@ module.exports = {
       facets: { categories: response.facets.categories || [], conditions: response.facets.conditions || [], issuers: response.facets.issuers || [] },
       pagination: response.pagination };
   },
+  /**
+   * Read one bounded Store discovery response for the page. No fallback to an authored
+   * Product ID or seller label. Recheck the current asset owner and revision through the offer.
+   * @param {Object} request Signed customer request.
+   * @param {Object[]} assets Already authorized Waste records.
+   * @returns {Promise<Map>} Unambiguous available navigation targets only.
+   */
+  listedProducts: async function (request, assets) {
+    const linked = new Map();
+    const marketplace = SERVICE.DefaultEWasteMarketplaceService;
+    const binding = await marketplace.settingsFor(request);
+    const q = assets.length === 1 ? assets[0].code : undefined;
+    const result = await this.products(request, "/products/discovery", this.query({ kind: "ASSET", q }));
+    if (!result || result.tenant !== request.tenant || result.storeCode !== binding.storeCode ||
+        result.locale !== binding.locale || result.page !== 1 || result.pagination?.hasNextPage !== false ||
+        !Array.isArray(result.products) || result.total !== result.products.length ||
+        result.pagination.total !== result.total) return linked;
+    const catalogue = await SERVICE.DefaultWasteItemDescriptorService.catalogue(request);
+    for (const asset of assets) {
+      if (asset.assetStatus !== "LISTED" || asset.active === false || !asset.ownerRef?.code ||
+          !Number.isSafeInteger(asset.revision)) continue;
+      const matches = result.products.filter(product => product.localizedAttributes?.kind === "ASSET" &&
+        product.localizedAttributes.assetCode === asset.code);
+      if (matches.length !== 1 || !/^[A-Za-z][A-Za-z0-9._:-]{0,191}$/.test(matches[0].productCode || "")) continue;
+      const offer = await this.offer(request, matches[0], catalogue);
+      if (offer?.available === true && offer.assetCode === asset.code && offer.revision === asset.revision &&
+          offer.ownerCode === asset.ownerRef.code && offer.code === matches[0].productCode) linked.set(asset.code, offer.code);
+    }
+    return linked;
+  },
   /** Reads an exact Product independently of browse filters or current page; stale details remain non-reserving. */
   product: async function (request) {
     if (!/^[A-Za-z][A-Za-z0-9._:-]{0,191}$/.test(request.code || "")) this.fail("Invalid product reference");

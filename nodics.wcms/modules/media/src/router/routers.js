@@ -33,7 +33,8 @@ module.exports = {
                 key: '/library/:mediaCode/draft-image', method: 'GET',
                 controller: 'DefaultMediaStorageController', operation: 'previewDraftImage',
                 responseHandler: 'mediaContentResponseHandler',
-                parameters: [{ name: 'mediaCode', in: 'path', required: true, schema: { type: 'string' } }],
+                parameters: [{ name: 'mediaCode', in: 'path', required: true, schema: { type: 'string' } },
+                    { name: 'formatCode', in: 'query', schema: { type: 'string', enum: ['thumbnail'] } }],
                 responses: { '200': { description: 'Authorized Staged image for authoring preview' } }
             },
             reviewPublication: { secured: true, authTokenTypes: ['access'],
@@ -56,7 +57,10 @@ module.exports = {
                 key: '/library', method: 'GET', controller: 'DefaultMediaLibraryController', operation: 'list' },
             inspect: { secured: true, authTokenTypes: ['access'], accessGroups: ['userGroup'],
                 permission: 'media.storage.policy.view', apiExposure: 'mediaManagement',
-                key: '/library/:mediaCode', method: 'GET', controller: 'DefaultMediaLibraryController', operation: 'inspect' },
+                key: '/library/:mediaCode', method: 'GET', controller: 'DefaultMediaLibraryController', operation: 'inspect',
+                parameters: [{ name: 'mediaCode', in: 'path', required: true, schema: { type: 'string' } },
+                    { name: 'use', in: 'query', schema: { type: 'string', enum: ['publication', 'intake'] } },
+                    ...['ownerModule', 'ownerSchema', 'ownerCode'].map(name => ({ name, in: 'query', schema: { type: 'string' } }))] },
             requestPublication: { secured: true, authTokenTypes: ['access'], accessGroups: ['runtimeConfigAdminUserGroup'],
                 permission: 'publish.lifecycle.create', apiExposure: 'mediaManagement',
                 key: '/library/publications', method: 'POST', controller: 'DefaultMediaLibraryController', operation: 'requestPublication' }
@@ -321,6 +325,18 @@ module.exports = {
                 controller: 'DefaultMediaStorageController',
                 operation: 'setPrimaryMediaSetEntry'
             },
+            dueRightsNotices: {
+                secured:true, accessGroups:['userGroup'], permission:'media.reference.lifecycle.manage',
+                authTokenTypes:['access'], apiExposure:'mediaManagement', cache:{enabled:false}, requestPrivacy:{sensitive:true},
+                key:'/rights-notices', method:'GET',
+                controller:'DefaultMediaStorageController', operation:'dueRightsNotices'
+            },
+            rightsNotice: {
+                secured:true, accessGroups:['userGroup'], permission:'media.reference.lifecycle.manage',
+                authTokenTypes:['access'], apiExposure:'mediaManagement', cache:{enabled:false},
+                key:'/references/:referenceCode/notice', method:'POST', requestPrivacy:{sensitive:true},
+                controller:'DefaultMediaStorageController', operation:'rightsNotice'
+            },
             approveMediaReference: {
                 secured: true,
                 accessGroups: ['userGroup'],
@@ -370,6 +386,16 @@ module.exports = {
                         sizeBytes: 20480
                     }
                 }
+            },
+            inspectIntake: {
+                secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+                permission: 'media.folder.policy.manage', apiExposure: 'mediaManagement', cache: { enabled: false },
+                key: '/customer-upload-access/:scopeCode', method: 'GET', controller: 'DefaultCustomerMediaController', operation: 'inspectIntake',
+            },
+            changeIntake: {
+                secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+                permission: 'media.folder.policy.manage', apiExposure: 'mediaManagement', cache: { enabled: false },
+                key: '/customer-upload-access/:scopeCode', method: 'POST', controller: 'DefaultCustomerMediaController', operation: 'changeIntake',
             },
             uploadCustomerPhoto: {
                 secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'],
@@ -575,6 +601,19 @@ module.exports = {
                 operation: 'previewCleanupCandidates',
                 help: { requestType: 'secured', message: 'Previews unused or expired media cleanup candidates without persisting records or deleting physical media.' },
                 responses: { '200': { description: 'Dry-run media cleanup candidate result' } }
+            },
+            receiveRepair: {
+                requestPrivacy: { sensitive:true },
+                secured:true, accessGroups:['userGroup'], authTokenTypes:['access'], permission:'backoffice.operationalReadiness.repair',
+                apiExposure:'mediaManagement', key:'/operations/readiness/receive', method:'POST', cache:{enabled:false},
+                controller:'DefaultMediaStorageController', operation:'receiveRepair',
+                responses:{200:{description:'Signed owner repair acknowledgement'}}
+            },
+            customerReleaseDecision: {
+                secured:true,accessGroups:['userGroup'],authTokenTypes:['access'],permission:'media.cleanup.manage',
+                apiExposure:'mediaManagement',key:'/cleanup/customer/review',method:'POST',
+                requestPrivacy:{sensitive:true},cache:{enabled:false},controller:'DefaultMediaStorageController',
+                operation:'customerReleaseDecision',responses:{200:{description:'Private upload protection decision'}}
             },
             scanCleanupCandidates: {
                 secured: true,

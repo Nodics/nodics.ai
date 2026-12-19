@@ -16,47 +16,47 @@ only to customer-owned repositories. Send reusable framework or accelerator
 proposals through the separate Nodics contribution/request and release channel.
 A need for framework work does not authorize partner edits to its source.
 
-Before editing, answer the Nodics **what / where / how** gate. This is
-mandatory because many refactor mistakes start when an AI tool understands the
-requested outcome but writes the right idea into the wrong artifact.
+## One change assessment
 
-1. **What:** What exact capability, behavior, data, documentation, or
-   governance rule is changing? Is it an existing capability customization or
-   a genuinely new implementation?
-2. **Where:** Which repository, functional module, child module, layer, folder,
-   and file type owns it? Is the artifact metadata, properties, status
-   definitions, schema, router, controller, facade, service, provider,
-   pipeline, interceptor, event, job, data, generated source definition, test,
-   documentation, AGENTS guidance, contract, standard, playbook, template, or
-   example?
-3. **How:** How should it be expressed so Nodics can merge, load, override,
-   configure, test, document, and operate it? Which export style, property
-   namespace, status definition, generated source, test, and customization path
-   proves the implementation?
+Use the existing task, change description or action entry. One assessment
+serves readiness, implementation and completion. Reuse it when scopes match.
+For a routine correction, a sentence and a focused check can be enough.
+For non-trivial work, classify the artifact owner before coding and record
+the applicable decisions below. Include unresolved assumptions and residual
+risks explicitly for shared behavior, security, data, operations and release.
 
-Then answer briefly:
+- **Outcome:** What must the user be able to do? Identify the actor, authorized
+  scope and the difference from current behavior.
+- **Owner:** Where does the change belong? Name the module, layer, artifact
+  type, intended files and working mode.
+- **Study:** Follow the [study gate](../contracts/nodics-principles.md#pre-implementation-framework-study-gate)
+  from repository guidance to the affected code, contracts, tests and relevant
+  nodics.docs material. Record conflicts and the evidence used to resolve them.
+- **Reuse:** How does the current loader, owner service, registry, workflow
+  or data model already support the outcome?
+- **Override:** Show the supported later-layer extension and invariants.
+- **Impact:** Identify affected callers, tenants, permissions, data, generated
+  artifacts, customer experience, operating risks and recovery. Make one
+  [documentation decision](../contracts/documentation-impact-contract.md#impact-decision).
+- **Proof:** Choose focused checks for the affected risks. On completion add
+  results, omissions and remaining concerns to the same assessment. Preserve
+  the full gate for a release.
 
-1. **Owner:** Which capability, module, and layer own the change?
-2. **Reuse:** Which existing loader, registry, generator, service, pipeline, or governance path handles it?
-3. **Override:** How can a later project/environment/server/node module customize it without editing core?
-4. **Impact:** Which layers are mandatory, conditional, generated, runtime-merged, or unaffected?
-5. **Proof:** Which focused behavior and override/customization tests will prove it?
-6. **Study:** Which root-to-leaf README/AGENTS chain, module LLM guidance,
-   source/comments/tests, related module patterns, tooling, generated context,
-   and relevant nodics.docs documentation project material were studied?
+The [review perspectives](../contracts/ai-role-and-responsibility-contract.md)
+help identify omissions. No separate role reports or repeated preambles are
+required. A material conflict holds only the affected decision. Continue
+independent authorized work. Never guess ownership or accept risk for a user.
 
-For non-trivial changes, also classify the artifact owner before coding:
-metadata, properties, status definitions, schema, router, controller, facade,
-service, pipeline, handler, interceptor, generated artifact, test, or
-documentation. Also record the business outcome, authorization mode,
-security/tenant/data/UX/API/release impact, assumptions, stale documentation
-risk, intended files, and validation route. Use
-`contracts/nodics-expert-decision-contract.md` when the correct layer is
-unclear.
+### Examples
 
-Stop and redesign if ownership is unclear, a parallel mechanism is being added,
-the code would be placed in an arbitrary folder, the artifact type is guessed,
-or the customization path cannot be explained.
+A corrected label in an existing owner guide needs its source and rendering
+or link check. An unchanged API requires no independent live exercise for
+that correction. Regenerate any derived output that consumes the changed file.
+
+A shared permission change must name its callers, allowed and denied actors,
+tenant and Enterprise boundaries, revocation behavior, migration, rollback and
+proof. These details belong in the same record even when several owners are
+involved.
 
 During implementation:
 

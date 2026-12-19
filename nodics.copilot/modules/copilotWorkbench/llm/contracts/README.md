@@ -134,9 +134,15 @@ connections; framework-owned publication defaults are inherited.
 
 ## Review copy and execution guarantees
 
+The action journal uses the nDatabase revision check for claims and progress. A match without the committed revision change cannot release the next write. An ambiguous domain reply requires inspection of the original result before proceeding.
+
 Workbench owns its receipt captions, trigger review, coupon and collection-centre form
 captions in `data/backoffice/workbenchPresentation.json`. Its existing configuration
 paths extend individual labels before projection. Permission, validation, reviewed
 confirmation and submission through the owning API are enforced in the execution
 path. The Product preparer admits at most 100 products with their corresponding
 price rows. The shared review supports at most 200 rows.
+
+## Recovery inspection identity
+
+Keep the employee, tenant, Enterprise, original action, revision, arguments digest and complete native inspection request fixed across each owner call. Recheck current employee permissions. Reconcile only acknowledged native evidence and retain approval for any unstarted work.

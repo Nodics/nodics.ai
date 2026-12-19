@@ -17,6 +17,7 @@
  * @override Replace persistence only through generated owner services while preserving actor, tenant, deployment and build bindings.
  */
 const crypto = require('node:crypto');
+const { confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 module.exports = {
   _acknowledgements: new WeakMap(),
   /** Initializes the readiness evidence owner without provider effects. */
@@ -55,11 +56,22 @@ module.exports = {
     const auth = request && request.authData || {};
     const principal = auth.principalId || auth.loginId || auth.userId || auth.code;
     const tenant = request && request.tenant;
-    if (!principal || !tenant || auth.principalType === 'service' || auth.isSystem === true) throw new Error('READINESS_HUMAN_CONTEXT_REQUIRED');
+    if (!principal || !tenant || (auth.tenant !== undefined && auth.tenant !== tenant) ||
+        (auth.entCode && auth.enterpriseCode && auth.entCode !== auth.enterpriseCode) ||
+        [auth.principalType, auth.tokenType].some(kind => String(kind).toLowerCase() === 'service') || auth.isSystem === true) throw new Error('READINESS_HUMAN_CONTEXT_REQUIRED');
     const identity = this.buildIdentity();
     const binding = [tenant, identity.project, identity.environment, identity.server];
+    const runtime = CONFIG.get('runtimeIdentity') || {};
+    for (const field of ['project', 'environment', 'server']) {
+      if (!identity[field] || (runtime[field + 'Code'] !== undefined && runtime[field + 'Code'] !== identity[field]))
+        throw new Error('READINESS_DEPLOYMENT_MISMATCH');
+    }
+    const node = global.NODICS?.getNodeName?.();
+    if (runtime.nodeCode && node && runtime.nodeCode !== node) throw new Error('READINESS_DEPLOYMENT_MISMATCH');
+    if (node || runtime.nodeCode || runtime.instanceCode) binding.push(node || runtime.nodeCode || '', runtime.instanceCode || '');
     if (actorBound) binding.push(principal, auth.userGroups || [], auth.permissions || [],
-      auth.scope || auth.scopes || {}, auth.enterprise || auth.enterpriseCode || '', auth.securityStamp || '');
+      auth.scope || auth.scopes || {}, auth.entCode || auth.enterpriseCode || auth.enterprise || '', auth.securityStamp || '');
+    if (actorBound && auth.allUserGroupCodes?.length) binding.push(auth.allUserGroupCodes);
     return { tenant, principal: String(principal), key: this.hash(binding), buildIdentity: identity };
   },
   /** Constrains internal persistence to an already admitted, owner-created observation. */
@@ -75,10 +87,30 @@ module.exports = {
     return owner;
   },
   /** Reads generated-service rows without accepting malformed provider acknowledgements. */
-  rows: function (response) {
-    if (!response || !Array.isArray(response.result) || response.success === false || response.error ||
-        response.acknowledged === false || (response.code !== undefined && response.code !== 'SUC_FIND_00000')) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
-    return response.result;
+  rows: function (response, scope, limit) {
+    const rows = response?.result;
+    if (!isAcknowledgedGeneratedFind(response) || response.code !== 'SUC_FIND_00000' || !Array.isArray(rows) ||
+        [response.total, response.totalCount].some(value => value !== undefined && value !== response.count) ||
+        !Number.isSafeInteger(response.count) || response.count < rows.length || rows.length !== Math.min(limit, response.count) ||
+        rows.some(row => !row?.code || row.scopeKey !== scope.key || (row.tenant !== undefined && row.tenant !== scope.tenant) ||
+          !(new Date(row.expiresAt).getTime() > Date.now())) || new Set(rows.map(row => row.code)).size !== rows.length)
+      throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
+    return rows;
+  },
+  /** Require the generated insert and a unique, uncached read of every owner field before certifying persistence. */
+  confirm: async function (store, scope, model, error) {
+    const request = this.persistenceRequest(scope);
+    const inserted = confirmedGeneratedInsertRow(await store.save({ ...request, model: structuredClone(model) }));
+    if (!inserted || inserted.code !== model.code || inserted.scopeKey !== scope.key ||
+        (inserted.tenant !== undefined && inserted.tenant !== scope.tenant)) throw new Error(error);
+    const response = await store.get({ ...this.persistenceRequest(scope), query: { code: model.code, scopeKey: scope.key },
+      searchOptions: { pageSize: 2, pageNumber: 1 } });
+    const [row] = this.rows(response, scope, 2);
+    if (response.count !== 1 || Object.entries(model).some(([field, expected]) =>
+      ['expiresAt', 'acknowledgedAt', 'observedAt'].includes(field)
+        ? new Date(row[field]).getTime() !== new Date(expected).getTime()
+        : typeof expected === 'object' ? !row[field] || this.hash(row[field]) !== this.hash(expected) : row[field] !== expected))
+      throw new Error(error);
   },
   /** Generates a binding from the active warning contract, never from a secret value. */
   findingIdentity: function (scope, finding) {
@@ -93,8 +125,7 @@ module.exports = {
       ...this.persistenceRequest(scope), query: { scopeKey: scope.key, expiresAt: { $gt: new Date() } },
       searchOptions: { pageNumber: 1, pageSize: policy.maximumAcknowledgements, sort: { acknowledgedAt: -1 } }
     });
-    const rows = this.rows(response);
-    if (rows.length > policy.maximumAcknowledgements) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
+    const rows = this.rows(response, scope, policy.maximumAcknowledgements);
     this._acknowledgements.set(request, { scope, rows });
     return true;
   },
@@ -102,8 +133,13 @@ module.exports = {
   findAcknowledgement: function (request, finding) {
     const observation = request && this._acknowledgements.get(request);
     if (!observation) return undefined;
+    const current = this.scope(request, false);
+    if (current.key !== observation.scope.key || current.buildIdentity.inputDigest !== observation.scope.buildIdentity.inputDigest)
+      return undefined;
     const identity = this.findingIdentity(observation.scope, finding);
-    const row = observation.rows.find(item => item.findingIdentity === identity && new Date(item.expiresAt).getTime() > Date.now());
+    const row = observation.rows.find(item => item.findingIdentity === identity && item.findingCode === finding.code &&
+      item.propertyPath === finding.propertyPath && item.buildIdentity?.inputDigest === observation.scope.buildIdentity.inputDigest &&
+      item.acknowledgedBy && item.reasonCode && Number.isFinite(new Date(item.acknowledgedAt).getTime()) && new Date(item.expiresAt).getTime() > Date.now());
     return row ? { acknowledged: true, acknowledgedAt: new Date(row.acknowledgedAt).toISOString(),
       acknowledgedBy: row.acknowledgedBy, reasonCode: row.reasonCode, evidenceCode: row.code,
       expiresAt: new Date(row.expiresAt).toISOString() } : undefined;
@@ -117,26 +153,23 @@ module.exports = {
       propertyPath: finding.propertyPath, acknowledgedAt: record.acknowledgedAt, acknowledgedBy: scope.principal,
       reasonCode: record.reasonCode, reason: record.reason,
       expiresAt: new Date(Date.now() + policy.acknowledgementValidityMs).toISOString(), buildIdentity: scope.buildIdentity };
-    await store.save({ ...this.persistenceRequest(scope), model });
-    const read = this.rows(await store.get({ ...this.persistenceRequest(scope), query: { code: model.code, scopeKey: scope.key }, searchOptions: { pageSize: 1, pageNumber: 1 } }))[0];
-    if (!read || read.findingIdentity !== model.findingIdentity || read.acknowledgedBy !== model.acknowledgedBy || read.reasonCode !== model.reasonCode || read.reason !== model.reason || new Date(read.expiresAt).getTime() !== new Date(model.expiresAt).getTime()) throw new Error('READINESS_ACKNOWLEDGEMENT_UNCONFIRMED');
+    await this.confirm(store, scope, model, 'READINESS_ACKNOWLEDGEMENT_UNCONFIRMED');
     await this.loadAcknowledgements(request);
-    return { ...record, evidenceCode: model.code, expiresAt: model.expiresAt, buildIdentity: scope.buildIdentity };
+    return { ...record, acknowledgedBy: scope.principal, evidenceCode: model.code, expiresAt: model.expiresAt, buildIdentity: scope.buildIdentity };
   },
   /** Stores the current compact observation and returns a same-authority predecessor. */
   recordSnapshot: async function (request, snapshot) {
     const scope = this.scope(request, true), policy = this.getConfiguration();
     const store = this.store('DefaultBackofficeReadinessSnapshotService'), persistence = this.persistenceRequest(scope);
     const history = this.rows(await store.get({ ...persistence,
-      query: { scopeKey: scope.key, expiresAt: { $gt: new Date() } }, searchOptions: { pageNumber: 1, pageSize: policy.timelineLimit, sort: { observedAt: -1 } } }));
-    if (history.length > policy.timelineLimit) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
+      query: { scopeKey: scope.key, expiresAt: { $gt: new Date() } }, searchOptions: { pageNumber: 1, pageSize: policy.timelineLimit, sort: { observedAt: -1 } } }), scope, policy.timelineLimit);
+    if (history.some(row => row.snapshot?.evidenceCode !== row.code ||
+        new Date(row.observedAt).getTime() !== new Date(row.snapshot.checkedAt).getTime())) throw new Error('READINESS_PERSISTENCE_RESPONSE_INVALID');
     const previous = history[0];
     const code = 'readinessSnapshot:' + crypto.randomUUID();
     const stored = { ...snapshot, evidenceCode: code, buildIdentity: scope.buildIdentity };
-    await store.save({ ...persistence, model: { code, scopeKey: scope.key, observedAt: snapshot.checkedAt,
-      expiresAt: new Date(Date.now() + policy.snapshotRetentionMs).toISOString(), snapshot: stored } });
-    const persisted = this.rows(await store.get({ ...persistence, query: { code, scopeKey: scope.key }, searchOptions: { pageSize: 1, pageNumber: 1 } }))[0];
-    if (!persisted || this.hash(persisted.snapshot) !== this.hash(stored)) throw new Error('READINESS_SNAPSHOT_UNCONFIRMED');
+    await this.confirm(store, scope, { code, scopeKey: scope.key, observedAt: snapshot.checkedAt,
+      expiresAt: new Date(Date.now() + policy.snapshotRetentionMs).toISOString(), snapshot: stored }, 'READINESS_SNAPSHOT_UNCONFIRMED');
     return { ...stored, durable: true, history: history.map(row => ({ evidenceCode: row.code, checkedAt: row.snapshot.checkedAt, state: row.snapshot.state, blockerCount: row.snapshot.blockerCount, historical: true })), previousSnapshot: previous ? {
       evidenceCode: previous.code, checkedAt: previous.snapshot.checkedAt, state: previous.snapshot.state,
       blockerCount: previous.snapshot.blockerCount, buildIdentity: previous.snapshot.buildIdentity,

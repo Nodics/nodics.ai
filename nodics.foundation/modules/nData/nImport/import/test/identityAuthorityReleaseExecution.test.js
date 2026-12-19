@@ -21,13 +21,13 @@ const crypto = require('node:crypto');
 const dispatcher = require('../src/service/process/model/defaultModelImportProcessService');
 
 /** Builds a canonical one-header Init release without any live service or Profile persistence. */
-function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll', dataType = 'init', tenant = 'default', installer } = {}) {
+function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll', dataType = 'init', tenant = 'default', installer, privateSample = false, destination = 'profile' } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-identity-authority-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const sourceRoot = dataType + '-v001';
-    const options = { enabled: true, schemaName, operation, dataFilePrefix: 'seed' };
+    const options = { enabled: true, schemaName, operation, dataFilePrefix: privateSample ? 'seedData' : 'seed' };
     const sources = installer ? { [sourceRoot + '/referenceAssignments.json']: '{"contractVersion":1}' } : {
-        [sourceRoot + '/headers/seedHeader.js']: 'module.exports = ' + JSON.stringify({ profile: { seed: { options } } }) + ';',
+        [sourceRoot + '/headers/seedHeader.js']: 'module.exports = ' + JSON.stringify({ [destination]: { seed: { options } } }) + ';',
         [sourceRoot + '/records/seedData.js']: 'module.exports = { record0: { code: "seed" } };'
     };
     for (const [file, source] of Object.entries(sources)) {
@@ -39,11 +39,13 @@ function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll
             owningDomain: 'seedOwner', lifecycle: 'REFERENCE', environmentScope: ['ALL'], sensitivity: 'INTERNAL',
             versioningPolicy: 'NONE', publicationPolicy: 'NONE', initialPublicationPolicy: 'NONE', removalPolicy: 'RETAIN',
             files: Object.fromEntries(Object.entries(sources).map(([file, source]) => [file, crypto.createHash('sha256').update(source).digest('hex')])),
-            ...(installer ? { installer, selectionPolicy: 'EXPLICIT' } : {}) }
+            ...(installer ? { installer, selectionPolicy: 'EXPLICIT' } : privateSample ? { selectionPolicy: 'EXPLICIT' } : {}) }
     } }));
     const modules = {
         seedOwner: { name: 'seedOwner', path: root },
-        profile: { name: 'profile', path: path.join(root, 'profile'), rawSchema: { [schemaName]: { model: true } } }
+        [destination]: { name: destination, path: path.join(root, destination), rawSchema: { [schemaName]: { model: true, ...(privateSample ? { dataReleaseOperations: {
+          [operation]: { preflight: 'DefaultFixtureSampleService.checkReadiness', preparation: 'Prepare fixture input' }
+        } } : {}) } } }
     };
     const state = require('./helpers/releaseExecution')({ modules, runtimeRole: 'PLATFORM' });
     state.publication = 'OPERATIONAL';
@@ -55,10 +57,10 @@ function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll
         { tenant, authData: { isSystem: true }, ...op }, target);
     const request = { tenant, authData: { isSystem: true }, releaseRequest: { dataType, releaseCodes: ['seedOwner:seed'] } };
     const install = callback => {
-        SERVICE.DefaultImportService[dataType === 'init' ? 'importInitData' : 'importCoreData'] = async input => {
+        SERVICE.DefaultImportService[dataType === 'init' ? 'importInitData' : dataType === 'sample' ? 'importSampleData' : 'importCoreData'] = async input => {
             input.importRun = { runId: 'test-run', status: 'COMPLETED', summary: { recordsSucceeded: 1, recordsFailed: 0 } };
             service.bindOperationMetadataRun(input);
-            const model = { tenant, importRun: input.importRun, header: { options: { ...options, moduleName: 'profile' } } };
+            const model = { tenant, importRun: input.importRun, header: { options: { ...options, moduleName: destination } } };
             await callback(model, input);
             return { code: 'SUC_IMP_00000' };
         };
@@ -66,6 +68,67 @@ function fixture(t, { schemaName = 'permission', operation = 'ensureReferenceAll
     };
     return { ...state, root, service, targetName, options, tenant, request, dispatch, install };
 }
+
+test('the private Sample actor operation admits only the signed, checksum-matched source and original request', async t => {
+    const f = fixture(t, { schemaName: 'employee', operation: 'ensurePrivateSampleActors', dataType: 'sample', privateSample: true });
+    NODICS.getEnvironmentName = () => 'testProject';
+    f.request.authData = { tenant: f.tenant, entCode: 'owner', principalType: 'human', tokenType: 'access', loginId: 'reviewer' };
+    let completed, ready = false;
+    SERVICE.DefaultFixtureSampleService = { checkReadiness: async (request, schema, namespace) => {
+        assert.equal(schema, 'employee'); assert(namespace instanceof Map);
+        assert.deepEqual(request.models, [{ code: 'seed' }]);
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', schema, 'ensurePrivateSampleActors', true), true);
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', schema, 'ensurePrivateSampleActors'), false);
+        return { ready };
+    } };
+    assert.equal((await f.service.preflight(f.request)).data.validation.ready, false);
+    await assert.rejects(f.install(() => { throw Error('operator prerequisites must block before any import'); }));
+    assert.equal(f.installations.length, 0);
+    ready = true;
+    assert.equal((await f.service.preflight(f.request)).data.validation.ready, true);
+    SERVICE[f.targetName] = { ensurePrivateSampleActors: async request => {
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', 'employee', 'ensurePrivateSampleActors'), true);
+        assert.equal(f.service.isIdentityAuthorityReleaseExecution(f.tenant), false);
+        assert.equal(f.service.isOwnerSampleOperation({ ...request }, 'profile', 'employee', 'ensurePrivateSampleActors'), false);
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', 'customer', 'ensurePrivateSampleActors'), false);
+        f.request.authData.entCode = 'other';
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', 'employee', 'ensurePrivateSampleActors'), false);
+        f.request.authData.entCode = 'owner';
+        NODICS.getEnvironmentName = () => 'otherProject';
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', 'employee', 'ensurePrivateSampleActors'), false);
+        NODICS.getEnvironmentName = () => 'testProject';
+        request.models[0].code = 'another';
+        assert.equal(f.service.isOwnerSampleOperation(request, 'profile', 'employee', 'ensurePrivateSampleActors'), false);
+        completed = request;
+    } };
+    await f.install(async original => f.dispatch(original, SERVICE[f.targetName], { models: [{ code: 'seed' }] }));
+    assert.ok(completed);
+    assert.equal(f.service.isOwnerSampleOperation(completed, 'profile', 'employee', 'ensurePrivateSampleActors'), false);
+});
+
+test('a different schema owner declares its own preflight and undeclared operations confer no authority', async t => {
+    const options = { destination: 'assetOwner', schemaName: 'asset', operation: 'ensureAssets', dataType: 'sample', privateSample: true };
+    const f = fixture(t, options);
+    NODICS.getEnvironmentName = () => 'testProject';
+    f.request.authData = { tenant: f.tenant, entCode: 'owner', principalType: 'human', tokenType: 'access', loginId: 'reviewer' };
+    let count = 0;
+    SERVICE.DefaultFixtureSampleService = { checkReadiness: async req => {
+        assert.equal(f.service.isOwnerSampleOperation(req, 'assetOwner', 'asset', 'ensureAssets', true), true);
+        assert.equal(f.service.isOwnerSampleOperation(req, 'profile', 'asset', 'ensureAssets', true), false);
+        count++;
+        return { ready: true };
+    } };
+    assert.equal((await f.service.preflight(f.request)).data.validation.ready, true);
+    assert.equal(count, 1);
+    delete NODICS.getModule('assetOwner').rawSchema.asset.dataReleaseOperations;
+    assert.equal((await f.service.preflight(f.request)).data.validation.ready, true);
+    assert.equal(count, 1);
+    SERVICE[f.targetName] = { ensureAssets: async req => {
+        assert.equal(f.service.isOwnerSampleOperation(req, 'assetOwner', 'asset', 'ensureAssets'), false);
+    } };
+    await f.install(model => f.dispatch(model, SERVICE[f.targetName], { models: [{ code: 'seed' }] }));
+    assert.equal(count, 1);
+});
 
 test('explicit operator Init admits only the bound Profile operation; expires on completion', async t => {
     const f = fixture(t); let deferredCheck, releaseDeferred;
@@ -215,7 +278,7 @@ test('direct system dispatch and public flags outside a claimed release have no 
 test('only the exact claimed contribution request has short-lived installer authority', async t => {
     const installer = 'EXACT_REFERENCE_ASSIGNMENTS';
     const f = fixture(t, { installer });
-    const auth = { tenant: 'default', principalType: 'human', tokenType: 'access', loginId: 'operator@example.test' };
+    const auth = { tenant: 'default', entCode: 'enterprise', principalType: 'human', tokenType: 'access', loginId: 'operator@example.test' };
     f.request.authData = auth;
     let finish;
     const afterOwner = new Promise(resolve => { finish = resolve; });
@@ -231,6 +294,8 @@ test('only the exact claimed contribution request has short-lived installer auth
             assert.equal(f.service.isContributionExecution({ ...request }, installer), false);
             assert.equal(f.service.isContributionExecution(request, 'UNRELATED_ASSIGNMENTS'), false);
             const qualified = f.service.isContributionExecution(request, installer);
+            assert.equal(f.service.confirmedContribution(request, installer), qualified);
+            assert.equal(f.service.confirmedContribution({ ...request }, installer), false);
             claims.push(qualified);
             if (qualified) {
                 request.tenant = 'other-tenant';
@@ -245,6 +310,10 @@ test('only the exact claimed contribution request has short-lived installer auth
         },
     };
     const plan = await f.service.preparePlan(f.request);
+    const { releaseCode, checksum } = plan.releases[0];
+    f.request.releaseRequest.expectedChecksums = { [releaseCode]: '0'.repeat(64) };
+    await assert.rejects(f.service.preparePlan(f.request), /Release contents changed/);
+    f.request.releaseRequest.expectedChecksums = { [releaseCode]: checksum };
     await f.service.preflight(f.request, plan);
     const forged = f.service.createImportRequest(f.request, plan, false);
     forged.options.contributionExecution = true;

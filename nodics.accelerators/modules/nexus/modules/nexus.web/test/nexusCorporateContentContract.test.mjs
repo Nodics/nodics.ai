@@ -123,12 +123,6 @@ const editorialOnlineArticles = require(
     "test/expectedOnlineProjections/nexusEditorialOnlineArticleData.js",
   ),
 );
-const testimonials = require(
-  resolve(
-    moduleRoot,
-    "data/sample-v001/content/records/engagement/nexusTestimonialProjectionData.js",
-  ),
-);
 const mediaReferences = require(
   resolve(
     moduleRoot,
@@ -849,7 +843,6 @@ const collectMediaCodes = (value, mediaCodes = new Set()) => {
 const referencedMediaCodes = collectMediaCodes({
   components: Object.values(components).filter(component => component.active !== false),
   editorialArticles,
-  testimonials,
 });
 const assetMediaCodes = new Set(
   mediaAssetManifest.map((asset) => asset.mediaCode),

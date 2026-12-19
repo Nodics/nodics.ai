@@ -513,12 +513,20 @@ module.exports = {
       tenants: { service: "DefaultTenantService", fields: [] },
       enterprises: {
         service: "DefaultEnterpriseService",
-        fields: ["tenant"],
+        fields: ["tenant", "adminEmail", "defaultAdminAssignmentCode", "contacts"],
+      },
+      businessContacts: {
+        service: "DefaultContactService",
+        fields: ["type", "value"],
       },
       assignments: {
         service: "DefaultEnterpriseAccessAssignmentService",
         fields: [
           "normalizedEmail",
+          "roleCode",
+          "scopeType",
+          "scopeCode",
+          "expiresAt",
           "enterpriseCode",
           "tenantCode",
           "status",
@@ -587,6 +595,10 @@ module.exports = {
    * @returns {Promise<Object[]>} Complete observed collection metadata.
    */
   assessmentInventory: async function (context, tenant, source, budget) {
+    const linked = source.service === "DefaultContactService";
+    if (linked && (!Array.isArray(source.codes) || !source.codes.length ||
+        source.codes.length > context.policy.pageSize)) this.rejectAssessment();
+    const selected = linked ? new Set(source.codes) : undefined;
     const fields = [
       "_id",
       "code",
@@ -601,11 +613,12 @@ module.exports = {
       codes = new Set();
     let total;
     for (let page = 1; page <= context.policy.maximumPages; page++) {
+      if (linked && ++budget.contactPages > context.policy.maximumPages) this.rejectAssessment();
       const response = await SERVICE[source.service].get(
         this.systemRequest(
           { tenant },
           {
-            query: {},
+            query: source.codes ? { code: { $in: source.codes } } : {},
             searchOptions: {
               projection,
               sort: { _id: 1 },
@@ -635,6 +648,7 @@ module.exports = {
           (!hasCode && source.codeOptional !== true) ||
           (hasCode && (typeof row.code !== "string" || !row.code)) ||
           seen.has(id) ||
+          (selected && !selected.has(row.code)) ||
           (hasCode && codes.has(row.code)) ||
           ++budget.records > context.policy.maximumRecords
         )
@@ -671,7 +685,7 @@ module.exports = {
    */
   assessmentState: async function (context) {
     const sources = this.assessmentSources(),
-      budget = { records: 0 },
+      budget = { records: 0, contactPages: 0 },
       state = { partitions: [] };
     for (const kind of ["tenants", "enterprises", "assignments"]) {
       state[kind] = await this.assessmentInventory(
@@ -680,6 +694,27 @@ module.exports = {
         sources[kind],
         budget,
       );
+    }
+    // Only the selected registry links are in scope. Never enumerate personal contact records.
+    const linked = new Set();
+    const policy = CONFIG.get("enterpriseManagement")?.create?.defaultAdministrator;
+    for (const enterprise of state.enterprises) {
+      const contacts = enterprise.contacts ?? [];
+      if (!Array.isArray(contacts) || (contacts.length && (!Number.isSafeInteger(policy?.maximumContacts) ||
+          policy.maximumContacts < 1 || policy.maximumContacts > 100 || contacts.length > policy.maximumContacts)))
+        this.rejectAssessment();
+      for (const code of contacts) {
+        if (typeof code !== "string" || !code.trim() || code.length > 128) this.rejectAssessment();
+        linked.add(code);
+        if (linked.size > context.policy.maximumRecords) this.rejectAssessment();
+      }
+    }
+    state.businessContacts = [];
+    const codes = [...linked].sort();
+    for (let start = 0; start < codes.length; start += context.policy.pageSize) {
+      const batch = codes.slice(start, start + context.policy.pageSize);
+      state.businessContacts.push(...await this.assessmentInventory(context, context.tenant,
+        { ...sources.businessContacts, codes: batch }, budget));
     }
     const tenants = new Set([
       context.tenant,
@@ -721,6 +756,69 @@ module.exports = {
     } catch (error) {
       return null;
     }
+  },
+  /**
+   * Reports registry links only. A linked invitation cannot certify login, effective permissions or eligibility for repair.
+   * @param {Object} state Two matching observations of Profile records.
+   * @param {Function} reference Existing run-local opaque reference builder.
+   * @returns {Object} Redacted classifications including unresolved business contacts and administrator links.
+   */
+  administratorCoverage: function (state, reference) {
+    const contacts = new Map((state.businessContacts || []).map(row => [row.code, row]));
+    const assignments = new Map(state.assignments.map(row => [row.code, row]));
+    const role = CONFIG.get("enterpriseManagement")?.create?.defaultAdministrator?.roleCode;
+    const primary = CONFIG.get("defaultEnterprise");
+    const registrations = new Map();
+    for (const row of state.assignments) {
+      if (row.active !== true || row.status !== "REGISTERED") continue;
+      const key = JSON.stringify([row.enterpriseCode, row.tenantCode]);
+      registrations.set(key, (registrations.get(key) || 0) + 1);
+    }
+    const now = Date.now();
+    const observations = state.enterprises.map(enterprise => {
+      const refs = enterprise.contacts || [];
+      const emails = new Set();
+      let invalid = new Set(refs).size !== refs.length;
+      for (const code of refs) {
+        const row = contacts.get(code);
+        if (!row) { invalid = true; continue; }
+        if (row.active !== true || row.type !== ENUMS.ContactType.EMAIL.key) continue;
+        const email = this.assessmentEmail(row.value);
+        if (email) emails.add(email);
+        else invalid = true;
+      }
+      const contact = invalid ? "unresolved" : emails.size > 1 ? "ambiguous" : emails.size ? "unique" : "absent";
+      const assignment = assignments.get(enterprise.defaultAdminAssignmentCode);
+      const email = this.assessmentEmail(enterprise.adminEmail);
+      const registeredAssignments = registrations.get(JSON.stringify([enterprise.code, enterprise.tenant])) || 0;
+      let administrator = "unresolved";
+      let disposition = "holdIdentityConflict";
+      if (enterprise.active === false) administrator = "inactive";
+      else if (enterprise.code === primary && !enterprise.defaultAdminAssignmentCode) administrator = "bootstrap";
+      else if (!enterprise.defaultAdminAssignmentCode && !enterprise.adminEmail) administrator = "missing";
+      else if (assignment && typeof role === "string" && role.trim() && email &&
+          assignment.enterpriseCode === enterprise.code && assignment.tenantCode === enterprise.tenant &&
+          assignment.scopeType === "ENTERPRISE" && assignment.scopeCode === enterprise.code &&
+          assignment.roleCode === role && assignment.normalizedEmail === email) {
+        if (assignment.active !== true || ["REVOKED", "SUSPENDED"].includes(assignment.status)) {
+          disposition = "preserveRestriction";
+        } else if (assignment.status === "REGISTERED") administrator = "registeredLink";
+        else if (["PENDING", "ACTIVE"].includes(assignment.status)) {
+          if (assignment.expiresAt == null || new Date(assignment.expiresAt).getTime() > now) administrator = "pending";
+          else disposition = "holdInvitation";
+        }
+      }
+      // Review destinations only. No identity or continuation token may be reconstructed from this inventory.
+      if (administrator === "missing") disposition = "inspectOriginalSetup";
+      else if (administrator === "pending") disposition = "inspectOriginalInvitation";
+      else if (administrator !== "unresolved") disposition = "preserve";
+      const contactReview = administrator !== "inactive" && ["ambiguous", "unresolved"].includes(contact);
+      return { reference: reference(enterprise), administrator, contact, registeredAssignments,
+        remediation: { disposition, contactReview, canApply: false } };
+    });
+    return { observations, reviewRequired: observations.some(item =>
+      ["missing", "unresolved"].includes(item.administrator) ||
+      item.remediation.contactReview) };
   },
   /**
    * Classifies conflicts without deciding canonical identity or modifying any record.
@@ -963,7 +1061,8 @@ module.exports = {
     for (const refs of claims.values())
       if (refs.length > 1) add("DUPLICATE_IDENTITY_CLAIM", refs);
     findings.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-    return { counts, findings, reviewRequired: findings.length > 0 };
+    const administratorCoverage = this.administratorCoverage(state, row => reference(authority, "enterprises", row));
+    return { counts, findings, administratorCoverage, reviewRequired: findings.length > 0 || administratorCoverage.reviewRequired };
   },
   /**
    * Returns two-pass observed evidence only; no writes, indexes, sessions or delivery occur.

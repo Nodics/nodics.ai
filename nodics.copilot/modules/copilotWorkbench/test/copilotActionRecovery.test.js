@@ -138,7 +138,7 @@ function fixture(t) {
                 : action[key]) === value,
           );
         if (matched) action = { ...action, ...structuredClone(r.model) };
-        return { code: "SUC_DB", result: { matchedCount: matched ? 1 : 0 } };
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matched ? 1 : 0, modifiedCount: matched ? 1 : 0 } };
       },
     },
     DefaultModuleService: {
@@ -362,5 +362,18 @@ test("fixed owner routes bind Product, Pricing, Profile and Waste original argum
     assert.equal(selected.apiName, expected);
     if (schema === "enterpriseAccessAssignment")
       assert.equal(selected.input.body.idempotencyKey, selected.key);
+  }
+});
+
+test("a replacement review or inspection body cannot accept the original command proof", async t => {
+  for (const change of ["revision", "body"]) {
+    const f = fixture(t);
+    f.state.tamper = () => {
+      if (change === "revision") f.request.expectedRevision++;
+      else f.calls[0].request.code = "other";
+    };
+    await assert.rejects(recovery.reconcile(f.action(), f.request));
+    assert.equal(f.action().audit.revision, 3);
+    assert.equal(f.action().state, "OUTCOME_UNKNOWN");
   }
 });

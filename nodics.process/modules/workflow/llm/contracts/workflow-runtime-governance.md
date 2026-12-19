@@ -1,5 +1,8 @@
 # workflow AI Contracts
 
+Follow the [Workflow sequence](README.md#manual-and-automatic-steps).
+Use the recorded task for continuation. Check independent execution separately.
+
 ## Completed Decision Action Recovery
 
 Local adapters selected with `requiresCompletedTask: true` recover their execution
@@ -229,11 +232,23 @@ Use it for rules that coordinate workflow schemas, services, APIs, ownership bou
 
 ## Remote action authority
 
+Before a remote human decision, re-read the unique completed task for the original instance without cache. A receiver claim consumes the handle. Only an acknowledged owner response completes it. For an uncertain result, reconcile the original effect before retrying. Automatic nodes keep their declared behavior.
+
+| Reader state | Current behavior |
+| --- | --- |
+| Owned start or remote execution with omitted switch | Check the current control for the source and definition version or destination Enterprise respectively. Require adopted evidence when no positive control exists. A retained list still constrains the exact code. |
+| Legacy `true` | Requires membership even for an empty list, which admits nobody. A current suspension wins. |
+| Explicit false or null, unavailable, duplicate, changed or revoked | Refuse delegation. A completed human callback cannot be borrowed to start another operation. |
+
 ### Service-owned starts and human review
 
 `POST /internal/instances` is a service-only `moduleInternal` capability, separate
-from the employee-only `POST /instances`. The exact adopted `ownedStarts` scope
-selects which definitions can use that route. Workflow owns the explicit
+from the employee-only `POST /instances`. An adopted `ownedStarts` scope restricts
+the definitions that can use that route. On an unconfigured receiver, an
+administrator may enroll an exact published owner review in Axis Workflow
+access. It requires the original Init contribution, callback declaration,
+signed service and requester evidence. Changes cannot defeat an existing
+receiver selection or revocation. Enterprise dispatch is independent. Workflow owns the explicit
 `permission` and bounded `maximumContextBytes`. Deployments can explicitly
 deny with `process.runtime.internalStarts.enabled: false` or select existing
 legacy definition compatibility with `true`. Signed service permissions and
@@ -503,21 +518,25 @@ idempotency against their own committed effects when a response is lost.
 Process instance/task and immutable version schemas expose generic read/search
 only; owning lifecycle and publication services retain their internal writes.
 
-An exhausted incident remains `DEAD_LETTER` by default. A new cycle requires
-the Workflow receiver's `operatorDeadLetterRequeue` approval with exact
-`["deadLetterRequeue"]` entries. The existing EXPLICIT Sample installer binds
-adoption and revocation to the trusted tenant, project, environment, server,
-module, runtime role and publication. The operator still needs the protected
-human retry route and its independent `process.instance.retry` permission.
-Before reading the incident, Workflow requires the request's tenant to match
-the signed employee tenant and rejects conflicting tenant and Enterprise aliases.
-Explicit deployment denial still closes new cycles. During migration, a
-deployment's enabled setting applies only after an acknowledged absent record.
-Workflow rechecks the owner decision, human permission and effective technical
-policy before the incident compare-and-set.
-The request must include `requeueDeadLetter: true`, the exact inspected attempt
-and a bounded operator reason. The compare-and-set also matches the retained
-requeue count, including legacy rows where the count is absent. Workflow
+An exhausted incident remains `DEAD_LETTER` by default. Workflow resolves the
+receiver and tenant from the verified session. An administrator can enroll or
+pause new cycles in Axis through GET and POST `/operations/requeue-admission`.
+The change requires the existing receiver administrator checks as well as
+`process.instance.retry`, a reason, the desired state and the observed revision.
+A new partition with no decision remains closed under the default. An existing
+`operatorDeadLetterRequeue` approval admits its original partition unless paused.
+A previous revocation or an explicit deployment denial cannot be overridden.
+Legacy enablement remains effective only on acknowledged absence.
+
+The retry operator must be a human with `process.instance.retry`. Workflow
+stores the signed employee's Enterprise on new instances independently of
+business context. Historical manual reviews can use the Workflow-owned
+`SIGNED_EMPLOYEE` start contract. Hold unscoped records. Verify the owning
+Enterprise, tenant, failed instance, incident and action node before a new
+cycle or a resumed attempt. The explicit command includes `requeueDeadLetter`,
+`incidentCode`, `expectedAttempt`, `expectedRequeueCount` and a bounded reason.
+The conditional write matches that incident, instance, node, exhausted state,
+attempt and retained count, including a previously absent count. Workflow
 records the requeue and its audit evidence before spending a fresh bounded
 retry budget.
 It never deletes the incident, task, decision or earlier failure history, and it
@@ -533,20 +552,13 @@ loss before retry. Actual distributed provider/HTTP acceptance is separate.
 
 # Explicit Owner Action Contributions
 
-Process consumes domain remote action declarations without activating domain
-runtimes. `process.actionAdapters.allowedActions` remains the explicit execution
-allowlist. For a string key missing from effective `definitions`, the existing
-action registry reads only that key from the discovered owner's
-`config/properties.js` at `process.actionAdapters.definitions`. Owner discovery
-uses `NODICS.getRawModule`; missing discovery or declaration fails closed.
-The deployment's existing `runtimeModuleRoots` metadata must include the selected
-owner group even when that owner remains inactive. A remote identity grant or
-action allowlist does not add a discovery root. Validate the prepared runtime's
-complete selected action inventory before launching approval journeys, and prove
-that discovering the remote owner did not activate its services or data.
-This is a bounded declared contribution, not a merge of inactive module settings.
-Configuration files must remain side-effect-free data exports. No domain services,
-schemas, startup hooks or application defaults are loaded by this lookup.
+Workflow enumerates selected capability metadata by publication and reads each
+owner's existing `process.actionAdapters.definitions` through nConfig. The
+declaration must identify the same owner and a uniquely placed receiver at its
+declared publication to appear as a technical choice. The local CMS decision
+adapter resolves the separately configured Staged CMS destination. Autonomous
+discovery reads no business decisions. The signed deployed-action approval
+limits use. Governed-only actions require their own exact receiver selection.
 
 An authored adapter declaration can name its owner with a short module selector.
 The registry resolves that selector through nConfig before validating and
@@ -556,8 +568,7 @@ signed remote claims keep their exact canonical identities. The built-in
 
 Only owner-matching remote declarations can use this fallback. Effective later
 definitions take precedence, including explicit null denial. The returned owner
-declaration is detached from its module export. Unselected actions are not read
-or allowed. Existing CMS/Editorial declarations and direct-object selections
+declaration is detached from its module export. Discovery covers selected owners and their eligible declarations. Existing CMS/Editorial declarations and direct-object selections
 retain their current behavior. Customers select action keys and remote target
 connections; they do not copy the domain definitions. Process runtime credentials
 must independently permit the remote module. Installing workflow contributions,
@@ -583,3 +594,17 @@ Transport failures retain the recorded decision and surface ERR_PROCESS_00030 wi
 Workflow ships an explicitly selected Process Sample, `workflow:manualWorkReview@0.0.0`. The authenticated administrator selects it through the ordinary nImport Sample catalogue on the Process receiver. Qualification rechecks the registered Workflow owner, destination, type, exact JSON member and full release checksum. The source contains one start, one human task and one end. It defines the reviewer permission already enforced by Process. It supplies no users or assignments.
 
 Installation publishes the first immutable definition version. A signed employee with the existing start permission can start an instance from that version. Process derives the requester and Enterprise from the initiating human principal and checks the resolved tenant. The existing claim and decision routes recheck the reviewer's current rights and Enterprise at action time. Preparing a new draft retains published versions and the original instance pin. Import does not start a process instance, create a trigger, allocate permissions or activate a schedule. The existing Init contributions retain their independent domain-owned source and execution contracts.
+
+
+## Designer action selection
+
+The definitions reader supports `GET /definitions?view=designerActions` for
+employees who can update a Workflow draft. The existing native route guards
+check the effective role, permission and exposure. Workflow returns the
+module and operation of each available deployed action, including the framework
+no-op when declared. Axis saves only the selected reference. The action owner
+verifies execution at run time. A published graph retains its recorded reference.
+
+## Fixed CMS review recovery
+
+Use complete, uncached generated reads for the fixed definition, instance and its single review task. Include terminal tasks in the query. Missing, unacknowledged, duplicate or foreign results cannot be interpreted as an empty selection. Only a confirmed empty result permits the existing missing-task path. Match the publication and revision plus retained source and Enterprise context. Pass the pinned version into task governance when restoring the same human node. Preserve employee qualification, insert-only identity and the existing decision callback. This applies to the fixed CMS workflow. Other workflow graphs keep their own task sequences.

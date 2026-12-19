@@ -985,3 +985,16 @@ test('browser revision strings select the same reviewed basket and empty baskets
     const handle = await service.acquireCheckoutClaim({ ...scope, payload: { ...scope.payload, expectedCartRevision: '1' } }, 'order-1');
     assert.equal(handle.cartRevision, 1);
 });
+
+test('an ambiguous top tier cannot reach a Cart price decision even with a provisional selection', async () => {
+    const original = global.SERVICE;
+    let decisions = 0;
+    global.SERVICE = { DefaultPriceSelectionService:{select:()=>({selected:{code:'first'},conflicts:['second']})},
+        DefaultPricingDecisionService:{decide:()=>{ decisions++; }} };
+    try {
+        const ports = {...calculationPorts,ownerContext:input=>input,activatedDelivery:async()=>false,
+            loadPriceRows:async()=>[],loadPriceBooks:async()=>[]};
+        await assert.rejects(ports.price({}, {}, {}),/Ambiguous eligible price rows/);
+        assert.equal(decisions,0);
+    } finally {global.SERVICE=original;}
+});

@@ -120,14 +120,14 @@
   "featuredMedia": {
     "en": {
       "ready": "The exact featured image is published and its stored bytes are verified.",
-      "pending": "Publish the featured image through Media review and approval before submitting or publishing this article. Then refresh this article.",
+      "pending": "Check that Media permits this image on this article and that the exact image is published. Then refresh the article.",
       "unavailable": "Featured image readiness could not be confirmed. Inspect Media publication, then refresh this article.",
       "open": "Review featured image publication",
       "saveFirst": "Save the selected image with this draft to check its publication readiness."
     },
     "ar": {
       "ready": "الصورة المحددة منشورة وتم التحقق من سلامة ملفها.",
-      "pending": "انشر الصورة عبر مراجعة الوسائط واعتمادها قبل إرسال المقال أو نشره، ثم حدّث المقال.",
+      "pending": "تحقق من السماح باستخدام الصورة في هذا المقال ومن نشر النسخة المحددة، ثم حدّث المقال.",
       "unavailable": "تعذر تأكيد جاهزية الصورة. افحص نشر الوسائط ثم حدّث المقال.",
       "open": "مراجعة نشر الصورة",
       "saveFirst": "احفظ الصورة المحددة مع المسودة للتحقق من جاهزية نشرها."

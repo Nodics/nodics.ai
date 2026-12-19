@@ -11,6 +11,16 @@
 
 /** @module media/controller/defaultCustomerMediaController @description Maps customer media HTTP requests to owner-authorized Media operations. @layer controller @owner media @override Extend mapping without accepting caller storage addresses. */
 module.exports = {
+  /** Inspect the signed Enterprise's current upload decision. */
+  inspectIntake: function (request, callback) {
+    const result = SERVICE.DefaultCustomerMediaService.manageIntake(request, false).then(data => ({ data }));
+    return callback ? result.then(value => callback(null, value), callback) : result;
+  },
+  /** Apply a revision-checked decision without forwarding a caller-selected Enterprise. */
+  changeIntake: function (request, callback) {
+    const result = SERVICE.DefaultCustomerMediaService.manageIntake(request, true).then(data => ({ data }));
+    return callback ? result.then(value => callback(null, value), callback) : result;
+  },
   /** Maps trusted transport context and invokes the selected media operation. */
   invoke: function (operation, request, callback) {
     const http = request.httpRequest || {};

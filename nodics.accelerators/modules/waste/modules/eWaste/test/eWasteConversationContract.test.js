@@ -31,10 +31,11 @@ test.beforeEach(() => {
     revision: 2,
     submissionStatus: "MEDIA_STAGED",
     submittedFacts: { preferredCollectionPointCode: "centre" },
-    metadata: { estimate: { carbonKg: 3 }, confirmationRevision: 2 },
+    metadata: { estimatedReward: { rewardAmount: "5" }, estimate: { carbonKg: 3 }, confirmationRevision: 2 },
   };
   global.SERVICE = {
     DefaultWasteSubmissionOperationService: {
+      ...require("../../../../../../nodics.waste/modules/wasteSubmission/src/service/defaultWasteSubmissionOperationService"),
       read: async () => draft,
       facts: (value) => value,
     },
@@ -81,6 +82,7 @@ test("customer classification requests preserve authoritative analysis and exist
     "centre",
   );
   assert.deepEqual(result.draft.metadata.estimate, {carbonKg:3});
+  assert.equal(result.draft.metadata.estimatedReward.rewardAmount, "5");
   assert.equal(result.draft.metadata.confirmationRevision, 2);
   assert.equal(result.changed, false);
 });
@@ -175,6 +177,7 @@ test("draft corrections reuse owner guidance admission without opening remote in
     payload: { message: "Change the name to Corrected name", adapter: "openai" } };
   const result = await conversation.message(request);
   assert.equal(result.changed, true);
+  assert.equal(result.draft.metadata.estimatedReward, null);
   assert.deepEqual(result.draft.submittedFacts, { ...draft.submittedFacts, name: "Corrected name" });
   assert.equal(result.draft.metadata.confirmationRevision, null);
   assert.equal(calls, 1);

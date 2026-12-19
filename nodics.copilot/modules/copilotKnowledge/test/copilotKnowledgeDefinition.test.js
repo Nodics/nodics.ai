@@ -117,7 +117,8 @@ function fixture(t) {
           return {
             state: "PROJECTED", sourceCode: request.source.code,
             sourcePolicyDigest: request.source.sourcePolicyDigest,
-            publication: { evidence: "DURABLE_GENERATION" },
+            sourceVersion: request.source.version, indexTenant: request.indexTenant,
+            publication: { evidence: "DURABLE_GENERATION", generation: require("node:crypto").randomUUID() },
           };
         },
       },
@@ -195,6 +196,109 @@ test("approval CAS dispatches one guarded build and scopes evidence by enterpris
   assert.deepEqual(builds[1].documents, []);
   assert.equal(builds[1].source.code, builds[0].source.code);
   assert.deepEqual(await definition.evidenceSources(request, request.securityContext), []);
+});
+
+test("rebuilding an earlier field selection uses a fresh approval and preserves the other base", async t => {
+  const { request, builds, records: bases } = fixture(t);
+  const save = (draft, base) => definition.saveDraft({
+    ...request, body: { code: base?.code, revision: base?.revision, draft },
+  });
+  const approve = base => definition.approve({
+    ...request, body: { code: base.code, revision: base.revision, confirmed: true },
+  });
+  const original = await approve(await save({ name: "Catalogue", sources: [{ ...source, fields: ["name"] }] }));
+  const other = await approve(await save({ name: "Independent", sources: [source] }));
+  const successor = await approve(await save({ name: original.draft.name, sources: [source] }, original));
+  assert.equal(successor.previousApprovedRevision, original.approvedRevision);
+  const restoreDraft = changes => definition.saveDraft({ ...request, body: {
+    code: successor.code, revision: successor.revision, restoreApprovedRevision: original.approvedRevision, ...changes,
+  } });
+  await assert.rejects(restoreDraft({ draft: original.draft }), /ERR_CPK_00027/);
+  await assert.rejects(restoreDraft({ restoreApprovedRevision: successor.approvedRevision }), /ERR_CPK_00028/);
+  await assert.rejects(restoreDraft({ code: other.code, revision: other.revision }), /ERR_CPK_00028/);
+  const models = SERVICE.DefaultCopilotKnowledgeModelService;
+  const descriptor = models.readDescriptor;
+  models.readDescriptor = async () => { throw new Error("access lost"); };
+  await assert.rejects(restoreDraft(), /access lost/);
+  models.readDescriptor = descriptor;
+  const prior = bases.get(successor.code).previousApproval;
+  const originalName = prior.definition.name;
+  prior.definition.name = "Changed";
+  await assert.rejects(restoreDraft(), /ERR_CPK_00028/);
+  prior.definition.name = originalName;
+  await assert.rejects(definition.saveDraft({
+    ...request, authData: { ...request.authData, entCode: "another" },
+    securityContext: { ...request.securityContext, enterprise: "another" },
+    body: { code: successor.code, revision: successor.revision, restoreApprovedRevision: original.approvedRevision },
+  }), /ERR_CPK_00028/);
+  const restore = await restoreDraft();
+  assert.deepEqual(restore.draft, original.draft);
+  assert.equal(restore.approvedRevision, successor.approvedRevision);
+  assert.equal(restore.hasDraftChanges, true);
+  await assert.rejects(restoreDraft(), /ERR_CPK_00028/);
+  await assert.rejects(restoreDraft({ revision: restore.revision }), /ERR_CPK_00028/);
+  const resolve = () => definition.evidenceSources(request, request.securityContext);
+  const [first, independent, changed] = builds;
+  assert.equal(changed.source.code, first.source.code);
+  assert.deepEqual((await resolve()).find(item => item.code === changed.source.code), changed.source);
+  const owner = SERVICE.DefaultCopilotKnowledgeModelService;
+  const read = owner.readDescriptor;
+  owner.readDescriptor = async () => { throw new Error("no current access"); };
+  await assert.rejects(approve(restore), /no current access/);
+  assert.equal(builds.length, 3);
+  owner.readDescriptor = read;
+  const restored = await approve(restore);
+  assert.equal(restored.state, "READY");
+  assert(restored.approvedRevision > successor.approvedRevision);
+  assert.equal(restored.previousApprovedRevision, successor.approvedRevision);
+  const sources = await resolve();
+  const active = sources.find(item => item.code === first.source.code);
+  assert.deepEqual(active.fields, ["name"]);
+  assert.notEqual(active.sourcePolicyDigest, changed.source.sourcePolicyDigest);
+  assert.notEqual(active.sourcePolicyDigest, first.source.sourcePolicyDigest);
+  assert.deepEqual(sources.find(item => item.code === independent.source.code), independent.source);
+  assert.deepEqual((await definition.list({ ...request, query: { code: other.code } })).items, [other]);
+  const chunks = require("../src/service/defaultCopilotKnowledgeChunkService");
+  const retrieval = require("../src/service/defaultCopilotKnowledgeRetrievalService");
+  const settings = require("../config/properties").copilot.knowledge;
+  CONFIG.get("copilot").knowledge.maximumEvidenceItems = settings.maximumEvidenceItems;
+  const records = [first.source, changed.source, active, independent.source].map(item => ({
+    payload: chunks.chunk({ relativePath: "category/one", content: item.fields.join(" ") },
+      item, settings.ingestion)[0],
+  }));
+  const query = securityContext => retrieval.search({
+    indexTenant: request.indexTenant, securityContext, query: "name", registry: { sources },
+    configuration: { ...settings.retrieval, enabled: true },
+    policyConfiguration: require("../../copilotPolicy/config/properties").copilot.policy,
+  }, {
+    registryService: registry, policyService: policy,
+    knowledgeService: require("../src/service/defaultCopilotKnowledgeService"),
+    discoveryRuntimeService: { search: async () => records },
+  });
+  const result = await query(request.securityContext);
+  assert.deepEqual(result.citations.map(item => item.provenance.version), [active.version, independent.source.version]);
+  assert.deepEqual(result.evidence.map(item => item.excerpt), ["name", "description name"]);
+  assert.deepEqual((await query({ ...request.securityContext, enterprise: "another" })).citations, []);
+  await assert.rejects(approve(restore), /ERR_CPK_00028/);
+});
+
+for (const change of [
+  { sourceVersion: "earlier" },
+  { indexTenant: "outside" },
+  { publication: { evidence: "DURABLE_GENERATION" } },
+]) test("incomplete or mismatched build evidence cannot serve a base: " + Object.keys(change)[0], async t => {
+  const { request } = fixture(t);
+  const ingestion = SERVICE.DefaultCopilotKnowledgeIngestionService;
+  const ingest = ingestion.ingestSource;
+  ingestion.ingestSource = async (...args) => ({ ...await ingest(...args), ...change });
+  const saved = await definition.saveDraft({ ...request, body: { draft: { name: "Catalogue", sources: [source] } } });
+  const approve = () => definition.approve({
+    ...request, body: { code: saved.code, revision: saved.revision, confirmed: true },
+  });
+  const result = await approve();
+  assert.equal(result.state, "UNCONFIRMED");
+  assert.deepEqual(await definition.evidenceSources(request, request.securityContext), []);
+  await assert.rejects(approve(), /ERR_CPK_00028/);
 });
 
 test("each base can be deactivated and reactivated independently without another build", async t => {

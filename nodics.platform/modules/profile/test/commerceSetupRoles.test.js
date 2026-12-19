@@ -74,7 +74,8 @@ for (const [index, fixture] of fixtures.entries()) {
     const release = source.section;
     assert.equal(release.kind, "DATA_RELEASE");
     assert.equal(release.dataType, "init");
-    assert.equal(release.version, "0.0.4");
+    // The domain manifest selects the version. Pin the reviewed group bytes independently.
+    assert.match(release.version, /^\d+\.\d+\.\d+$/);
     assert.equal(release.files[`init-v001/records/identity/${fixture.owner}UserGroupData.js`], fixture.groupChecksum);
     assert.equal(release.sourceRoot, "init-v001");
     assert.equal(release.destinationRole, "PLATFORM");

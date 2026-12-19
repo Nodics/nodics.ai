@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 
 const mediaPolicy = require('../../utils/utils');
+const { isCompleteGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 /**
  * @module media/service/publication/DefaultMediaPublicationTransferService
@@ -77,26 +78,54 @@ module.exports = {
             correlationId: request && request.correlationId
         }, extension || {});
     },
+    /** Bind the original publication and partition before consulting asynchronous receiver policy. */
+    transferScope: function (request) {
+        const { tenant, publicationCode, manifestCode } = request;
+        const verify = () => {
+            if (!tenant || request.tenant !== tenant || request.publicationCode !== publicationCode ||
+                request.manifestCode !== manifestCode || [request.authData?.tenant, request.authData?.tenantCode]
+                    .some(value => value !== undefined && value !== tenant))
+                throw new CLASSES.NodicsError('ERR_MED_00013', 'Media transfer scope is unavailable');
+        };
+        verify();
+        return verify;
+    },
+    /** Both publication paths require one acknowledged, fresh READY record before accessing storage. */
+    exportRecord: async function (code, request, verify) {
+        verify();
+        const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
+            query: { code, active: true, status: 'READY' }, options: { recursive: false, skipItemCache: true },
+            skipcache: true, searchOptions: { limit: 2, pageSize: 2, pageNumber: 1 } });
+        verify();
+        const row = response?.result?.[0];
+        if (!isCompleteGeneratedFind(response, 1) || !row || row.code !== code || row.active !== true ||
+            row.status !== 'READY' || [row.tenant, row.tenantCode].some(value => value !== undefined && value !== request.tenant))
+            throw new CLASSES.NodicsError('ERR_MED_00013', 'Exact referenced Media is unavailable');
+        return row;
+    },
     /** Exports only explicitly referenced READY media without provider paths or credentials. */
     exportReferenced: async function (mediaCodes, request) {
+        const verify = this.transferScope(request);
+        const codes = Array.from(new Set([].concat(mediaCodes || []).filter(Boolean)));
+        if (codes.some(code => typeof code !== 'string' || !code.trim()))
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Invalid Media publication asset selection');
         const policy = this.policy();
         const retained = SERVICE.DefaultMediaRetainedPublicationService;
-        if (await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, retained))
-            return this.exportCurrentReferenced(mediaCodes, request);
+        const current = await mediaPolicy.mediaRetainedPublicationEnabled(request, policy, retained);
+        verify();
+        if (current) return this.exportCurrentReferenced(codes, request);
         this.transferPolicy(policy);
-        let codes = Array.from(new Set([].concat(mediaCodes || []).filter(Boolean))).sort();
+        codes.sort();
         if (codes.length > policy.maximumAssets) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication asset boundary exceeded');
         let assets = [];
         let total = 0;
         for (let code of codes) {
-            let media = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: code, active: true, status: 'READY' }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
-            if (media.length !== 1) throw new CLASSES.NodicsError('ERR_MED_00013', 'Referenced media is unavailable or ambiguous: ' + code);
-            media = media[0];
+            const media = await this.exportRecord(code, request, verify);
             const maximumAsset = Math.min(policy.maximumAssetBytes, policy.maximumTotalBytes - total);
             if (maximumAsset < 1) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total boundary exceeded');
-            let buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ providerCode: media.providerCode,
-                storageKey: media.storageKey, maximumBytes: maximumAsset });
+            let buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ tenant: request.tenant,
+                providerCode: media.providerCode, storageKey: media.storageKey, maximumBytes: maximumAsset });
+            verify();
             if (!Buffer.isBuffer(buffer) || buffer.length > maximumAsset) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication byte boundary exceeded');
             let algorithm = media.checksumAlgorithm || 'sha256';
             if (!media.checksum || this.checksum(buffer, algorithm) !== media.checksum) {
@@ -107,7 +136,7 @@ module.exports = {
                 formatCode: media.formatCode, originalFileName: media.originalFileName, mimeType: media.mimeType,
                 sizeBytes: buffer.length, checksum: media.checksum, checksumAlgorithm: algorithm, access: media.access,
                 businessPurpose: media.businessPurpose, ownerType: media.ownerType, enterpriseCode: media.enterpriseCode,
-                ownerReference: media.ownerReference, reusable: media.reusable !== false,
+                ownerReference: media.ownerReference, reusable: media.reusable === true,
                 publicationCode: request.publicationCode, manifestCode: request.manifestCode,
                 contentBase64: buffer.toString('base64') });
         }
@@ -115,6 +144,7 @@ module.exports = {
     },
     /** Pins qualified CURRENT metadata and verifies exact bytes plus unchanged full retained projection without fabricating legacy versions. */
     exportCurrentReferenced: async function (mediaCodes, request) {
+        const verify = this.transferScope(request);
         const retained = SERVICE.DefaultMediaRetainedPublicationService;
         if (!retained) throw new CLASSES.NodicsError('ERR_MED_00014', 'Qualified Media export owner is unavailable');
         await retained.assertScope(request, 'STAGED');
@@ -128,28 +158,19 @@ module.exports = {
         const assets = [];
         let total = 0;
         for (const code of codes) {
-            const read = async () => {
-                const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                    query: { code, active: true, status: 'READY' }, skipcache: true,
-                    searchOptions: { limit: 2, pageSize: 2, pageNumber: 1 } });
-                if (!response || !Array.isArray(response.result) || response.result.length !== 1 ||
-                    response.result[0].code !== code || response.result[0].active !== true || response.result[0].status !== 'READY') {
-                    throw new CLASSES.NodicsError('ERR_MED_00013', 'Exact current referenced Media is unavailable');
-                }
-                return response.result[0];
-            };
-            const media = await read();
+            const media = await this.exportRecord(code, request, verify);
             const asset = retained.project(media);
             if (!Number.isSafeInteger(asset.versionId) || asset.versionId < 0) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Exact current referenced Media version is unavailable');
             }
             const remaining = Math.min(policy.maximumAssetBytes, policy.maximumTotalBytes - total);
             if (remaining < 1) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total boundary exceeded');
-            const buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ providerCode: media.providerCode,
-                storageKey: media.storageKey, maximumBytes: remaining });
+            const buffer = await SERVICE.DefaultMediaStorageProviderRegistryService.read({ tenant: request.tenant,
+                providerCode: media.providerCode, storageKey: media.storageKey, maximumBytes: remaining });
+            verify();
             if (!Buffer.isBuffer(buffer) || buffer.length > remaining) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication total or asset boundary exceeded');
             retained.validateBytes(asset, buffer);
-            const fresh = await read();
+            const fresh = await this.exportRecord(code, request, verify);
             if (fresh.providerCode !== media.providerCode || fresh.storageKey !== media.storageKey ||
                 retained.digest(retained.project(fresh)) !== retained.digest(asset)) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Referenced Media changed during exact export');
@@ -272,16 +293,50 @@ module.exports = {
         return Object.assign({ code: asset.code, checksum: asset.checksum, checksumAlgorithm: asset.checksumAlgorithm,
             folderCode: asset.folderCode, formatCode: asset.formatCode }, storage);
     },
+    /** Keep legacy CMS attribution deterministic without granting cross-owner reuse by omission. */
+    publicationOwnership: function (asset) {
+        return {
+            enterpriseCode: asset.enterpriseCode,
+            businessPurpose: asset.businessPurpose || 'CMS_PUBLICATION',
+            ownerType: asset.ownerType || 'CMS_PUBLICATION_ASSET',
+            ownerReference: asset.ownerReference || asset.checksum,
+            reusable: asset.reusable === true
+        };
+    },
+    /** Require the same Online owner before reusing bytes or refreshing an existing locator. */
+    onlineAsset: async function (asset, request, verify) {
+        verify();
+        const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
+            query: { code: asset.code }, options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageSize: 2, pageNumber: 1 } });
+        verify();
+        if (!isCompleteGeneratedFind(response, 1))
+            throw new CLASSES.NodicsError('ERR_MED_00015', 'Online media identity conflict');
+        const row = response.result[0];
+        if (!row) return;
+        const owner = this.publicationOwnership(asset);
+        // Older unversioned CMS assets use the checksum of their own version as the owner reference.
+        if (!asset.ownerReference && owner.ownerType === 'CMS_PUBLICATION_ASSET') owner.ownerReference = row.checksum;
+        if (row.code !== asset.code || row.active !== true || row.status !== 'READY' ||
+            [row.tenant, row.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
+            Object.entries(owner).some(([key, value]) => row[key] !== value))
+            throw new CLASSES.NodicsError('ERR_MED_00015', 'Online Media ownership conflict');
+        if (row.checksum !== asset.checksum && row.legalHold === true)
+            throw new CLASSES.NodicsError('ERR_MED_00019', 'Media legal hold blocks re-upload');
+        return row;
+    },
     /** Imports path-free assets idempotently; Online generates its own provider locator. */
     importReferenced: async function (assets, request) {
         let policy = this.transferPolicy();
         assets = [].concat(assets || []);
         if (assets.length > policy.maximumAssets) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media publication asset boundary exceeded');
-        let imported = [];
+        const verify = this.transferScope(request);
+        const selected = assets.map(asset => ({ ...asset }));
+        const imported = [];
         let total = 0;
-        for (let asset of assets) {
+        for (const asset of selected) {
             const remaining = Math.min(policy.maximumAssetBytes, policy.maximumTotalBytes - total);
-            if (!asset || typeof asset.contentBase64 !== 'string' || asset.contentBase64.length > 4 * Math.ceil(remaining / 3) ||
+            if (typeof asset.code !== 'string' || !asset.code.trim() || typeof asset.contentBase64 !== 'string' || asset.contentBase64.length > 4 * Math.ceil(remaining / 3) ||
                 !Number.isSafeInteger(Number(asset.sizeBytes)) || Number(asset.sizeBytes) < 1 || Number(asset.sizeBytes) > remaining) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Published media payload exceeds its declared boundary');
             }
@@ -293,32 +348,28 @@ module.exports = {
                 this.checksum(buffer, asset.checksumAlgorithm) !== asset.checksum) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Published media payload integrity validation failed');
             }
-            let existing = this.items(await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
-                query: { code: asset.code }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
-            if (existing.length > 1) throw new CLASSES.NodicsError('ERR_MED_00015', 'Online media identity conflict');
-            let activeMedia;
-            if (existing.length === 1 && existing[0].checksum === asset.checksum) {
-                activeMedia = existing[0];
-                imported.push(activeMedia);
-                await this.savePlacement(activeMedia, asset, this.topology().activeLocationRole, request, 'ACTIVE',
-                    { reusedExisting: true });
-                await this.replicateAsset(asset, buffer, activeMedia, request);
-                continue;
-            }
-            activeMedia = await SERVICE.DefaultMediaUploadService.upload({ tenant: request.tenant, authData: request.authData,
+            const existing = await this.onlineAsset(asset, request, verify);
+            verify();
+            const reusedExisting = existing?.checksum === asset.checksum;
+            const owner = this.publicationOwnership(asset);
+            const activeMedia = reusedExisting ? existing : await SERVICE.DefaultMediaUploadService.upload({ tenant: request.tenant, authData: request.authData,
                 providerCode: this.topology().activeProviderCode || request.providerCode,
                 mediaCode: asset.code, name: asset.name,
                 description: asset.description, folderCode: asset.folderCode, formatCode: asset.formatCode,
-                enterpriseCode: asset.enterpriseCode, businessPurpose: asset.businessPurpose || 'CMS_PUBLICATION',
-                ownerType: asset.ownerType || 'CMS_PUBLICATION_ASSET',
-                ownerReference: asset.ownerReference || asset.checksum, reusable: asset.reusable !== false,
+                ...owner,
                 retentionUntil: asset.retentionUntil || new Date(Date.now() + mediaPolicy.mediaPolicyInteger(policy, 'publication', 'retentionDays', 0) * 86400000),
                 files: [{ fieldName: 'publication', originalFileName: asset.originalFileName,
                     mimeType: asset.mimeType, sizeBytes: buffer.length, buffer: buffer }] });
+            verify();
+            if (activeMedia?.code !== asset.code || activeMedia.checksum !== asset.checksum ||
+                [activeMedia.tenant, activeMedia.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
+                Object.entries(owner).some(([key, value]) => activeMedia[key] !== value))
+                throw new CLASSES.NodicsError('ERR_MED_00015', 'Online Media ownership was not confirmed');
             imported.push(activeMedia);
-            await this.savePlacement(activeMedia, asset, this.topology().activeLocationRole, request, 'ACTIVE',
-                { reusedExisting: false });
+            await this.savePlacement(activeMedia, asset, this.topology().activeLocationRole, request, 'ACTIVE', { reusedExisting });
+            verify();
             await this.replicateAsset(asset, buffer, activeMedia, request);
+            verify();
         }
         return imported;
     },
@@ -542,7 +593,7 @@ module.exports = {
             query: { businessPurpose: 'CMS_PUBLICATION', status: 'READY' }, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
         const rows = response?.result;
         if (!mediaPolicy.mediaPageConfirmed(response, rows, maximum, true)) throw new CLASSES.NodicsError('ERR_MED_00020', 'Published media garbage collection batch boundary exceeded');
-        const now = new Date(request.now === undefined ? Date.now() : mediaPolicy.mediaTimestamp(request.now));
+        const now = new Date(mediaPolicy.mediaRetentionClock(request.now));
         let result = { scanned: rows.length, protected: 0, retained: 0, deleted: 0, deletedMediaCodes: [] };
         for (let media of rows) {
             if (protectedCodes.has(media.code)) { result.protected += 1; continue; }
@@ -551,8 +602,11 @@ module.exports = {
                 result.retained += 1; continue;
             }
             if (request.dryRun === true) { result.retained += 1; continue; }
-            await SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired({ tenant: request.tenant,
-                authData: request.authData, mediaCode: media.code, now: now });
+            const receipt = await SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired({ tenant: request.tenant,
+                authData: request.authData, mediaCode: media.code, now: now, businessPurpose: 'CMS_PUBLICATION',
+                version: media.version, checksum: media.checksum });
+            if (receipt?.deleted !== true || receipt.mediaCode !== media.code || receipt.error || receipt.success === false)
+                throw new CLASSES.NodicsError('ERR_MED_00019', 'Published Media removal was not confirmed for the selected asset.');
             result.deleted += 1;
             result.deletedMediaCodes.push(media.code);
         }

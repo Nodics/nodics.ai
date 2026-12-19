@@ -139,6 +139,12 @@ beforeEach(() => {
       assertModuleOperational: async () => {},
     },
     DefaultRuntimeReceiverApprovalService: {
+      async operationControl(_request, moduleName, scopeCode, target) {
+        assert.equal(moduleName, "workflow");
+        assert.equal(scopeCode, "ownedStarts");
+        assert.equal(target.definitionCode, "copilotKnowledgeRefresh");
+        return { revision: 0 };
+      },
       async open(_request, moduleName, scopeCode) {
         assert.equal(moduleName, "workflow");
         assert.equal(scopeCode, "ownedStarts");

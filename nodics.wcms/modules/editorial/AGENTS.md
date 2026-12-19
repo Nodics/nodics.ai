@@ -1,8 +1,7 @@
 # Editorial Agent Contract
 
 Editorial owns neutral process definition authoring through its destination-qualified
-`editorialWorkflows` release. Keep reviewer policy in customer module configuration and retain
-old released payloads as provenance evidence. Follow `llm/contracts/README.md`
+`editorialWorkflows` release. Use existing employee rights for review. Customer modules may override TASK assignments when their queues genuinely differ. Preserve old released payloads as provenance evidence. Follow `llm/contracts/README.md`
 and Workflow's adoption contract before any installed ownership transition.
 
 ## Inheritance
@@ -66,3 +65,9 @@ for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
 
 The public article byline belongs to the reviewed Editorial revision. Resolve the ordered active author records under the original request, retain only their codes and display names in the existing source decision and Process context, and verify those values before approval and first publication. Preserve the exact target bytes and receipts on retry, rollback and withdrawal. Historical projections without an approved byline remain author-code only.
+
+Follow [online series selection](llm/contracts/README.md#online-series-selection). Use the original tenant, site, locale, channel and validated filters throughout the bounded Online read.
+
+- [Public collections](llm/contracts/README.md#public-collections). Intersect supported selectors on the published site and locale.
+
+- [Ordered visible collections](llm/contracts/README.md#ordered-visible-collections). Apply current Online scope, visibility and article filters to every selected slug.

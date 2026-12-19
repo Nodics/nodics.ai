@@ -15,3 +15,7 @@ Unknown/read-only model fields cannot become runtime authority. See
 completion styles and the generated facade/service path with owner/CAS checks.
 
 Pass trusted `update` as the fourth argument to shared mutation normalization on PATCH. Keep create as the create operation. Never infer this choice from request body data; update models must preserve stored tenant/enterprise placement.
+
+## Diagnostic approval transport
+
+The second operator submits the original scope and the owner-issued reference.

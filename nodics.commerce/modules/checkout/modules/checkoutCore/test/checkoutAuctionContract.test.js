@@ -1150,3 +1150,11 @@ test("auction Checkout only treats a complete generated owner read as an empty c
   assert.equal(await checkout.read(request, { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) }, "original"), undefined);
   assert.deepEqual(f.effects, []);
 });
+
+test('a physical purchase session cannot select an existing auction even for its original buyer', async t => {
+  const f = fixture(t), input = await f.bind();
+  const request = await participant.resolveContext(input, 'commerce.checkout.place');
+  request.authData.accessRestriction = { purpose: 'PHYSICAL_PURCHASE', scope: 'a'.repeat(32) };
+  await assert.rejects(checkout.partition(request), /Restricted shoppers/);
+  assert.deepEqual(f.effects, []);
+});

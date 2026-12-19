@@ -258,8 +258,7 @@ module.exports = {
      * Uses the canonical module/tenant resolver; never recomposes role presets.
      * @returns {Object} Credential-free policy summary for operator projections.
      */
-    readSourcePolicy: function () {
-        const tenant = CONFIG.get('defaultTenant') || 'default';
+    readSourcePolicy: function (tenant = CONFIG.get('defaultTenant') || 'default') {
         const search = CONFIG.get('search', tenant) || {};
         const defaultOptions = search.default?.options || {};
         const modules = this.configuredSearchModules(tenant);
@@ -281,11 +280,16 @@ module.exports = {
     },
 
     /** Returns owner-owned search readiness, repair actions, and policy visibility for BackOffice/Axis. */
-    readiness: function () {
-        let policy = this.readSourcePolicy();
+    readiness: function (request = {}) {
+        const tenant = request.tenant;
+        if (tenant !== undefined && (!NODICS.getActiveTenants().includes(tenant) ||
+            (request.authData?.tenant !== undefined && request.authData.tenant !== tenant)))
+            throw new CLASSES.SearchError('ERR_SRCH_00003', 'Search scope is unavailable');
+        let policy = this.readSourcePolicy(tenant);
         let engineEntries = Object.entries(this.searchEngines || {}).reduce((result, entry) => {
             let moduleName = entry[0];
             Object.entries(entry[1] || {}).forEach(tenantEntry => {
+                if (tenant !== undefined && tenantEntry[0] !== tenant) return;
                 let engine = tenantEntry[1];
                 let active = Boolean(engine && typeof engine.isActive === 'function' && engine.isActive() === true);
                 result.push({ moduleName: moduleName, tenant: tenantEntry[0], active: active });
@@ -293,7 +297,12 @@ module.exports = {
             return result;
         }, []);
         let inactive = engineEntries.filter(entry => entry.active !== true);
-        let configuredModules = this.configuredSearchModules();
+        let configuredModules = this.configuredSearchModules(tenant);
+        const selected = [...policy.enabledModuleCodes];
+        if (policy.defaultSearchEnabled) selected.push('default');
+        const missing = selected.filter(name => !engineEntries.some(entry =>
+            entry.moduleName === (this.searchEngines?.[name] ? name : 'default') &&
+            entry.tenant === (tenant ?? CONFIG.get('defaultTenant') ?? 'default')));
         let repairActions = [
             { action: 'REFRESH_SEARCH_ENGINE', operation: 'search.refreshEngines', label: 'Refresh search engine', available: false, reason: 'OWNER_COMMAND_REQUIRED' },
             { action: 'REBUILD_SEARCH_INDEX', operation: 'search.index.rebuild', label: 'Rebuild search index', available: false, reason: 'OWNER_COMMAND_REQUIRED' },
@@ -308,6 +317,11 @@ module.exports = {
             repair: repairActions[0],
             targetIdentifiers: { engines: inactive.map(entry => entry.moduleName + ':' + entry.tenant).slice(0, 25) },
         }] : [];
+        if (missing.length) blockers.push({
+            code: 'SEARCH_ENGINE_NOT_INITIALIZED', severity: 'NEEDS_ATTENTION', source: 'NSEARCH_RUNTIME',
+            action: 'Open Search controls', message: 'The configured reader has no initialized provider for this tenant.',
+            repair: repairActions[0], targetIdentifiers: { modules: missing.slice(0, 25) },
+        });
         return {
             contractVersion: 1,
             businessStatus: blockers.length ? 'NEEDS_ATTENTION' : 'READY',

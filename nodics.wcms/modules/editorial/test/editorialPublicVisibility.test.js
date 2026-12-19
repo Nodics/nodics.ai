@@ -109,3 +109,51 @@ test('duplicate public slug is an explicit ambiguity failure and a confirmed abs
     await assert.rejects(service.detail(f.request), error => error.code === 'ERR_EDT_00008');
     assert.equal(f.calls.at(-1).searchOptions.pageSize, 2);
 });
+
+test('Series membership follows the original selection across the Online read', async t => {
+    const f = setup(t);
+    f.request.delivery.filters = { 'payload.seriesCode': 'series-a' };
+    const row = { code: 'story', siteCode: 'siteA', localeCode: 'ar', active: true, status: 'CURRENT',
+        payload: { seriesCode: 'series-a' } };
+    f.state.result.result = [row];
+    assert.equal((await service.list(f.request)).items[0].seriesCode, 'series-a');
+    for (const change of [{ tenantCode: 'other' }, { payload: { ...row.payload, localeCode: 'en' } },
+        { slug: 'safe', payload: { ...row.payload, slug: '/different' } }]) {
+        f.state.result.result = [{ ...row, ...change }];
+        await assert.rejects(service.list(f.request), { code: 'ERR_EDT_00008' });
+    }
+    SERVICE.DefaultEditorialOnlineArticleService.get = async ({ query }) => {
+        query['payload.seriesCode'] = 'series-b';
+        return { code: 'SUC_FIND_00000', result: [{ ...row, payload: { seriesCode: 'series-b' } }] };
+    };
+    await assert.rejects(service.list(f.request), { code: 'ERR_EDT_00008' });
+    SERVICE.DefaultEditorialOnlineArticleService.get = async () => {
+        f.request.delivery.filters['payload.seriesCode'] = 'series-b';
+        return { code: 'SUC_FIND_00000', result: [row] };
+    };
+    await assert.rejects(service.list(f.request), { code: 'ERR_EDT_00008' });
+});
+
+test('Series, author and taxonomy use one intersection within the saved Site and locale', async t => {
+    const f = setup(t);
+    Object.assign(f.request.delivery, { seriesCode: 'stories', authorCode: 'author', taxonomyCode: 'travel' });
+    await service.list(f.request);
+    const { query } = f.calls[0];
+    assert.equal(query['payload.seriesCode'], 'stories');
+    assert.equal(query['payload.authorCodes'], 'author');
+    assert.equal(query['payload.taxonomyTermCodes'], 'travel');
+    assert.equal(query.localeCode, 'ar');
+    f.request.delivery.filters = { 'payload.seriesCode': 'another' };
+    await assert.rejects(service.list(f.request));
+    assert.equal(f.calls.length, 1);
+});
+
+test('ordered collections respect reader scope and omit withdrawn articles', async t => {
+    const f = setup(t);
+    Object.assign(f.request.delivery, { slugs: 'second,first' });
+    const result = await service.list(f.request);
+    assert.deepEqual(result.items, []);
+    assert.deepEqual(f.calls.map(call => call.query.slug), ['second', 'first']);
+    f.request.delivery.slugs = 'second,second';
+    await assert.rejects(service.list(f.request));
+});

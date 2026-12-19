@@ -32,6 +32,24 @@ module.exports = {
         return UTILS.confirmedGeneratedFindRows(response);
     },
 
+    /** Withhold customer prices when a bounded candidate set may omit a competing tier. */
+    candidates: function (response, maximum) {
+        const rows = this.records(response);
+        const page = response?.result === undefined ? response?.data : undefined;
+        if (rows.length > maximum) return [];
+        for (const envelope of [response, page]) {
+            if (!envelope) continue;
+            if (envelope.hasMore === true || [envelope.count, envelope.total, envelope.totalCount]
+                .some(value => value !== undefined && value !== rows.length)) return [];
+        }
+        const codes = new Set();
+        for (const row of rows) {
+            if (typeof row?.code !== 'string' || !row.code.trim() || codes.has(row.code)) return [];
+            codes.add(row.code);
+        }
+        return rows;
+    },
+
     /** Returns bounded unique Product codes. @param {Array} productCodes Requested Product codes. @returns {Array} Product codes. */
     productCodes: function (productCodes, tenant) {
         const maximum = this.policy(tenant).maximumProductsPerRequest;
@@ -56,12 +74,13 @@ module.exports = {
         if (!SERVICE.DefaultPriceBookService || typeof SERVICE.DefaultPriceBookService.get !== 'function') return [];
         const query = { tenant: request.tenant, currency: currency, status: 'ACTIVE' };
         if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
-        return this.records(await SERVICE.DefaultPriceBookService.get({
+        const maximum = 100;
+        return this.candidates(await SERVICE.DefaultPriceBookService.get({
             tenant: request.tenant,
             authData: this.serviceAuthData(request),
             query,
-            searchOptions: { pageSize: 100, pageNumber: 1 }
-        }));
+            searchOptions: { pageSize: maximum + 1, pageNumber: 1 }
+        }), maximum);
     },
 
     /** Loads Price Rows for requested Product codes. @param {Object} request Request. @param {Array} productCodes Product codes. @param {string} currency Currency. @returns {Promise<Array>} Price rows. */
@@ -69,12 +88,13 @@ module.exports = {
         if (!SERVICE.DefaultPriceRowService || typeof SERVICE.DefaultPriceRowService.get !== 'function' || productCodes.length === 0) return [];
         const query = { tenant: request.tenant, productCode: { $in: productCodes }, currency: currency };
         if (request.enterpriseCode) query.enterpriseCode = request.enterpriseCode;
-        return this.records(await SERVICE.DefaultPriceRowService.get({
+        const maximum = productCodes.length * 20;
+        return this.candidates(await SERVICE.DefaultPriceRowService.get({
             tenant: request.tenant,
             authData: this.serviceAuthData(request),
             query,
-            searchOptions: { pageSize: productCodes.length * 20, pageNumber: 1 }
-        }));
+            searchOptions: { pageSize: maximum + 1, pageNumber: 1 }
+        }), maximum);
     },
 
     /** Summarizes customer-safe Product prices keyed by Product code. @param {Object} request Request. @returns {Promise<Object>} Summary by Product code. */
@@ -112,7 +132,7 @@ module.exports = {
                 currency: currency,
                 quantity: quantity
             }), books, rows, SERVICE.DefaultExactAmountService);
-            if (!decision.selected) continue;
+            if (!decision.selected || decision.conflicts?.length) continue;
             let summary = {
                 currency: decision.selected.currency,
                 unitAmount: SERVICE.DefaultExactAmountService.normalize(decision.selected.unitAmount)

@@ -145,15 +145,15 @@ global.SERVICE = {
       },
     ],
   },
-  DefaultProcessInstanceService: { get: async () => ({ result: instance ? [instance] : [] }) },
+  DefaultProcessInstanceService: { get: async () => ({ code: 'SUC_FIND_00000', result: instance ? [instance] : [] }) },
   DefaultProcessDefinitionService: {
-    get: async () => ({ result: definition ? [definition] : [] }),
+    get: async () => ({ code: 'SUC_FIND_00000', result: definition ? [definition] : [] }),
   },
   DefaultProcessRuntimeLifecycleService: lifecycleFixture,
   DefaultProcessTaskService: {
     get: async () => {
       repairs++;
-      return { result: [{ code: 'retained-task' }] };
+      return { code: 'SUC_FIND_00000', result: [{ code: 'retained-task', instanceCode: instance.code, status: 'OPEN' }] };
     },
   },
   DefaultModuleRegistrationAgentService: { assertModuleOperational: async () => true },

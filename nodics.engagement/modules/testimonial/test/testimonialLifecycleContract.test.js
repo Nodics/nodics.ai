@@ -30,9 +30,10 @@ assert.throws(() => lifecycle.transitionCandidate(candidate, { originalText: 'Re
 assert.throws(() => lifecycle.transitionCandidate(candidate, { status: 'EDITING' }, 1), error => error.code === 'ERR_TESTIMONIAL_00005');
 const version = lifecycle.createVersion(candidate, [], { editorialText: 'A polished quote.', locale: 'en', requireCustomerConfirmation: true });
 assert.strictEqual(version.version, 1); assert.strictEqual(version.status, 'PENDING_CUSTOMER_CONFIRMATION');
+version.code = 'tv1';
 const confirmed = lifecycle.confirmVersion(version, { now: new Date('2026-08-09T10:00:00Z') });
 const approved = lifecycle.approveVersion(confirmed, { actorId: 'legal1', now: new Date('2026-08-09T11:00:00Z') });
-const consent = { status: 'GRANTED', attribution: { displayName: 'A Customer', role: 'Buyer' }, channels: ['WEB'], regions: ['AE'], mediaAllowed: false, expiresAt: '2027-01-01T00:00:00Z' };
+const consent = { tenant: 't1', candidateCode: 'tc1', ownerId: 'c1', evidence: { versionCode: 'tv1', locale: 'en' }, status: 'GRANTED', attribution: { displayName: 'A Customer', role: 'Buyer' }, channels: ['WEB'], regions: ['AE'], mediaAllowed: false, expiresAt: '2027-01-01T00:00:00Z' };
 assert.throws(() => lifecycle.prepareProjection(candidate, approved, consent, { channel: 'SOCIAL', region: 'AE' }), error => error.code === 'ERR_TESTIMONIAL_00003');
 const projection = lifecycle.prepareProjection(candidate, Object.assign({ code: 'tv1' }, approved), consent, { channel: 'WEB', region: 'AE', correlationId: 'corr1' }, '2026-08-09T12:00:00Z');
 assert.strictEqual(projection.publicText, 'A polished quote.'); assert(!('originalText' in projection)); assert(!('ownerId' in projection)); assert.deepStrictEqual(projection.disclosures, ['Employee relationship disclosed']);

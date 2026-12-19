@@ -112,3 +112,17 @@ defaults and required/USER/ACTIVATION policy separate. Unresolved cross-owner
 placement stays unresolved and cannot become a BackOffice-local import. See
 [Optional release projection](llm/contracts/README.md#optional-release-projection)
 and test/activationDataRouting.test.js.
+
+Enterprise activation rechecks placement before registration. A generic
+retirement notice cannot release tenant resources. See the
+[notification contract](llm/contracts/README.md#enterprise-change-notifications).
+
+## Signed registration observations
+
+After registration succeeds, the agent checks local configuration without delaying lease renewal. The next signed System lease can carry the checked time and two revision digests. Recent authenticated HTTPS module calls contribute bounded receiver outcomes without extra requests.
+
+## Temporary diagnostic scope
+
+Check trusted routing aliases against the authenticated Enterprise and tenant before changing a logger. Preserve the existing permission, audit and expiry checks. A trusted route carrying a different Enterprise fails before a level change. Ignore identity values in the request body.
+
+- [Independent diagnostics review](llm/contracts/service-runtime-guide.md#independent-diagnostics-review). Require separate signed humans for sensitive or custom levels beyond routine diagnostics.

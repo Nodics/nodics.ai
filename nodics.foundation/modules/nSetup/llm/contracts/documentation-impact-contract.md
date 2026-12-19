@@ -1,38 +1,25 @@
 # Documentation Impact Contract
 
-Every functional change must evaluate documentation and AI-guidance impact.
+## Impact decision
 
-Update the affected artifacts when behavior, extension contracts,
-configuration, API shape, schema behavior, router behavior, service behavior,
-pipeline behavior, security, cache behavior, build behavior, or generated
-artifacts change.
+Make one explicit decision in the [change assessment](../playbooks/daily-change-checklist.md#one-change-assessment).
+Identify the changed fact and who relies on it. Update every affected surface
+below. Leave accurate guidance alone. A reference to current owner evidence
+can satisfy multiple reviewers.
 
-Review:
+| Changed fact | Update and check |
+| --- | --- |
+| Developer procedure, ownership or extension | Maintain the nearest discovery link, owner contract and affected examples. Verify paths and any documented overrides. |
+| Business journey, permissions, error or recovery | Update the affected owner CMS topic, role-specific instructions and relevant translations. Verify the actual steps and any supported customizations. |
+| API, schema, configuration or behavior | Update source definitions, inline documentation, affected callers, examples and focused tests. Check the applicable exposure, isolation and later-layer behavior. |
+| Generator input or inventoried file | Regenerate and validate affected derived documentation and module context through the existing tooling. Never hand-edit output. |
+| Wording alone | Verify the corrected text in context and check links, differences and affected derived outputs. This alone does not require a live deployment. |
 
-- `AGENTS.md` for AI/developer rules and extension boundaries.
-- `README.md` for module purpose, usage, capabilities, and extension points.
-- `data/docs-v001/` for canonical CMS architecture, lifecycle, operations and
-  troubleshooting content, separately selectable from business releases.
-- `llm/` for AI guidance, examples, checklists, generated summaries, and module
-  context.
-- `llm/contracts/` for behavior rules, extension boundaries, override
-  contracts, security expectations, validation rules, testing obligations, and
-  generated-artifact responsibilities.
-- `llm/examples/` for correct customization, extension, configuration, testing,
-  usage, and migration examples that future AI agents should prefer.
-- `test/` for behavior contracts.
-- `config/`, schemas, routers, services, pipelines, and data for layered
-  defaults and override points.
-
-AI-assisted changes must treat AI-facing files as first-class deliverables.
-When an AI tool implements or changes functionality, it must update affected
-module `AGENTS.md`, `llm/contracts/`, `llm/examples/`, and generated LLM context
-where the module behavior, extension path, or recommended implementation pattern
-changes.
-
-Not every change updates every file. Every change must make an explicit
-documentation-impact decision. Generated documentation and generated LLM context
-must be recreated from source definitions.
+Keep the [local discovery chain](#distributed-discovery-contract), inline
+JSDoc and source headers. Apply the full [audience matrix](#capability-documentation-acceptance-matrix)
+when accepting a capability. An unchanged topic need not be reauthored to
+record an unrelated correction. The [verification gates](../playbooks/change-gate-contract.md#proportional-verification)
+and release criteria still apply.
 
 Canonical capability documentation belongs to its owning backend module's
 `data/docs-v001` content pack and is projected into CMS through the existing
@@ -49,8 +36,8 @@ business evaluators, beginners, builders, architects, security reviewers, and
 operators. Public task pages must link to their next useful action and owning
 module detail.
 
-Run Nodics documentation-governance checks for repository links, ownership,
-module coverage, and generated AI context. For canonical public content, use
+Check affected links, ownership, module coverage and generated AI context
+through Nodics documentation governance. Keep full validation for releases. For canonical public content, use
 `npm --prefix nodics.docs run docs:check`, `validate`,
 `audit:source-coverage:check` and `audit:hardening` from the Framework root.
 These commands inspect source content and its evidence.

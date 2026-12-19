@@ -10,7 +10,7 @@
  */
 "use strict";
 
-const nativeRoutes = require("../../router/routers").workflow.processOperations;
+const nativeRoutes = require("../../router/routers").workflow;
 
 /**
  * @module workflow/service/operation/DefaultProcessCommandCapabilityService
@@ -49,15 +49,15 @@ module.exports = {
    * @param {string} name Existing native route identifier.
    * @returns {Promise<string>} Current advisory route authorization.
    */
-  routeAuthorization: async function (request, name) {
+  routeAuthorization: async function (request, name, group = "processOperations") {
     let effective;
     try {
       effective = SERVICE.DefaultRouterConfigurationService.getRawRouters()
-        ?.workflow?.processOperations?.[name];
+        ?.workflow?.[group]?.[name];
     } catch {
       return "UNAVAILABLE";
     }
-    const native = nativeRoutes[name];
+    const native = nativeRoutes[group]?.[name];
     if (
       !native || !effective || effective.active === false ||
       effective.secured !== true ||
@@ -87,6 +87,17 @@ module.exports = {
       "checkAccess",
       selected,
     );
+  },
+
+  /** Lists only declarative node references available on this deployment to an authorized draft author. */
+  designerActions: async function (request) {
+    const authorization = await this.routeAuthorization(request, "updateDraft", "processDefinitions");
+    if (authorization !== "AUTHORIZED")
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Workflow draft authoring is unavailable");
+    const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+    const actions = registry.availableDeployedActions().map(({ moduleName, operation }) => ({ moduleName, operation }));
+    actions.sort((left, right) => left.moduleName.localeCompare(right.moduleName) || left.operation.localeCompare(right.operation));
+    return { code: "SUC_PROCESS_00000", data: { actions } };
   },
 
   /**

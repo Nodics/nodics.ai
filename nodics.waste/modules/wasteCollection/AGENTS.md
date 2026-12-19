@@ -42,3 +42,6 @@ code eligible for scoped Knowledge evidence through the existing schema
 descriptor. These are reference fields. Collection point records, operator
 references and receipt and verification policy fields retain their own access
 and purpose. The Knowledge owner handles selection and approved builds.
+
+Keep [handling decisions](llm/contracts/README.md#handling-decisions) with
+the active rule evaluator. Listing a category never issues that decision.

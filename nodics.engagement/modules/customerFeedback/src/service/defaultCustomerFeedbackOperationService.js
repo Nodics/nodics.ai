@@ -25,7 +25,9 @@ module.exports = {
         if (!enabled)
             throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00008', 'customer feedback is disabled');
     },
-    /** Resolves the authenticated principal when available. */ principal: function (request) { let auth = request.authData || {}; return request.principalId || auth.principalId || auth.code || auth.loginId; },
+    /** Resolves the authenticated principal when available. */ principal: function (request) { let auth = request.authData || {}; if (auth.tenant !== undefined && auth.tenant !== request.tenant)
+            throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00002', 'feedback scope mismatch');
+        return auth.principalId || auth.code || auth.loginId; },
     /** Records the effective retention policy alongside a fresh submission's tenant and owner. */
     submit: async function (request) {
         await this.assertEnabled(request, request.authData?.tokenType ? undefined : "submitFeedback");
@@ -53,8 +55,24 @@ module.exports = {
     /** Removes transport pagination controls before a query reaches persistence. */ filters: function (query) { let value = Object.assign({}, query || {}); ['limit', 'offset', 'page', 'pageSize', 'sort'].forEach(key => delete value[key]); return value; },
     /** Lists operator-scoped feedback. */ list: async function (request) { await this.assertEnabled(request); return SERVICE.DefaultCustomerFeedbackRepositoryService.list('customerFeedback', request.tenant, this.filters(request.query), request.authData, request.query && request.query.limit); },
     /** Executes one governed lifecycle action. */ act: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let current = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!current) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = SERVICE.DefaultCustomerFeedbackLifecycleService.transition(current, Object.assign({}, request.payload, { action: request.actionCode, actorId: this.principal(request) }), CONFIG.get('customerFeedback', request.tenant) || {}); const changes = { status: value.status, revision: value.revision };
-        if (value.status === 'RESOLVED') changes.resolvedAt = value.resolvedAt;
-        if (value.status === 'CLOSED') changes.closedAt = value.closedAt;
+        if (value.status === 'ASSIGNED') {
+            const actor = this.principal(request);
+            if (typeof actor !== 'string' || !actor.trim() || request.authData?.tokenType !== 'access' ||
+                request.authData.tenant !== request.tenant || request.authData.isSystem ||
+                request.authData.principalType !== 'human' || request.authData.runtimeScope ||
+                (request.payload.assigneeId !== undefined && request.payload.assigneeId !== actor))
+                throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00002', 'Only the current operator can claim feedback');
+            changes.assigneeId = actor;
+        }
+
+        if (current.assigneeId && ['START', 'RESOLVE'].includes(request.actionCode) &&
+            (current.assigneeId !== this.principal(request) || request.authData?.principalType !== 'human' ||
+             request.authData.tokenType !== 'access' || request.authData.tenant !== request.tenant ||
+             request.authData.isSystem || request.authData.runtimeScope))
+            throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00002', 'The assigned operator must perform this step');
+        if (value.status === 'RESOLVED') changes.resolvedAt = new Date();
+
+        if (value.status === 'CLOSED') changes.closedAt = new Date();
         return repository.updateFeedback(request, current, { $set: changes });
     },
     /** Records a manual or advisory classification with correction evidence. */ classify: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let feedback = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!feedback) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = Object.assign({}, request.payload, { tenant: request.tenant, feedbackCode: feedback.code, source: request.payload.source || 'OPERATOR', confidence: policyValues.fraction(request.payload.confidence, 1, 'confidence'), policyVersion: request.payload.policyVersion || '1', correctedBy: this.principal(request), classifiedAt: new Date(), correlationId: feedback.correlationId }); return repository.save('customerFeedbackClassification', request.tenant, value, request.authData); },

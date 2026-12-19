@@ -38,7 +38,10 @@ module.exports = {
         const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(value);
         const seen = new Set(), codes = new Set();
         for (const item of input.items) {
-            if (!item || Object.keys(item).sort().join(',') !== 'code,domain,input,rootCode,rootType,sourceVersion' ||
+            if (!item || !['code,domain,input,rootCode,rootType,sourceVersion',
+                'code,dependsOn,domain,input,rootCode,rootType,sourceVersion'].includes(Object.keys(item).sort().join(',')) ||
+                (Object.hasOwn(item, 'dependsOn') && (!Array.isArray(item.dependsOn) ||
+                    new Set(item.dependsOn).size !== item.dependsOn.length || item.dependsOn.some(code => !codes.has(code)))) ||
                 !['code', 'domain', 'rootCode', 'rootType', 'sourceVersion'].every(key => identifier(item[key])) ||
                 !item.input || typeof item.input !== 'object' || Array.isArray(item.input) ||
                 item.input.publicationCode !== item.code || seen.has(item.domain + ':' + item.rootCode) || codes.has(item.code)) this.fail();
@@ -106,7 +109,19 @@ module.exports = {
         ({ request, input } = this.context(request, input));
         const providers = input.items.map(item => this.provider(request, item, false)), items = [];
         for (let index = 0; index < input.items.length; index++) items.push(await this.inspect(request, input.items[index], providers[index]));
+        for (const [index, item] of input.items.entries()) {
+            this.provider(request, item, false);
+            const waiting = this.blockedBy(input, items, item);
+            if (waiting.length) items[index].waitingFor = waiting;
+        }
         return { contractVersion: 1, ready: items.every(item => item.status === 'CURRENT'), items };
+    },
+    /** Resolve earlier roots only through exact committed Online evidence, including transitive dependencies. */
+    blockedBy: function (input, items, item) {
+        return (item.dependsOn || []).filter(code => {
+            const prior = items[input.items.findIndex(entry => entry.code === code)];
+            return prior?.status !== 'CURRENT' || prior.waitingFor?.length;
+        });
     },
     /** Submits missing roots through domain capture and existing approval requests; never approves, retries failures or restores targets. */
     submit: async function (request, input) {
@@ -115,6 +130,9 @@ module.exports = {
         const before = [];
         for (let index = 0; index < input.items.length; index++) before.push(await this.inspect(request, input.items[index], providers[index]));
         for (let index = 0; index < input.items.length; index++) {
+            const waiting = this.blockedBy(input, before, input.items[index]);
+            if (waiting.length) { before[index].waitingFor = waiting; continue; }
+            if (this.provider(request, input.items[index], true) !== providers[index]) this.fail();
             if (before[index].status !== 'NOT_REQUESTED' && !['STAGED', 'VALIDATED'].includes(before[index].state)) continue;
             let publication = before[index].status === 'NOT_REQUESTED'
                 ? await providers[index].prepareSetup(request, input.items[index])

@@ -67,3 +67,5 @@ getTenantNamespaceBindingScope (project/environment/logical server) plus tenant;
 replica nodes share that identity, different runtimes do not. Missing trusted
 coordinates fail closed. No tenant-only fallback or legacy-row lookup is allowed.
 This source change does not migrate records or rename physical schemas.
+
+Preserve [committed revision recovery](llm/contracts/README.md#committed-revision-recovery). Preserve the logical server and tenant key, sequence checks, tombstones and read fences.

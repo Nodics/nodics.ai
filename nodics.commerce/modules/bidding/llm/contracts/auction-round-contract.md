@@ -515,8 +515,7 @@ private Store policy or migration evidence. Accelerators can reuse the
 projection over HTTPS for that exact Store.
 
 Staged uses the same private Store policy owner and a separate EXPLICIT Sample.
-The payload binds the exact project, environment, server and tenant. Its entries
-supply only the approved Store, merchant, currency and optional locale. Stage
+The manifest declares the destination role. For a version 3 Sample, Bidding resolves that role and the active local Bidding owner to one logical server in the current deployment. The signed adoption records the physical project, environment, server and exact tenant. Historical version 1 Samples retain their original placement check. Each entry supplies the approved Store, merchant, currency and optional locale. Stage
 requires the Product owner's explicit seller reference. The adoption rejects
 an Operational seller-owner fallback and cannot provide checkout terms. The
 Staged receiver reads its original compatibility entries only while the owner

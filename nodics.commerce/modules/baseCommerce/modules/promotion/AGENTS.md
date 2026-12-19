@@ -458,3 +458,17 @@ Workflow receiver can also discover Process definitions for admitted peer action
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Operational promotion transition receipts
+
+Require an exact current revision, scoped conditional update and confirmed readback for a live promotion transition. Never upsert a missing or stale decision. See [the owner contract](llm/contracts/promotion-lifecycle-and-publication.md).
+
+Use the [campaign review rules](llm/contracts/promotion-lifecycle-and-publication.md#campaign-review-and-measurement).
+Retain author provenance through resubmission and keep audience evidence bound
+to the original customer. Do not derive marketing consent from a permission.
+
+- [Acquisition channel access](llm/contracts/README.md#acquisition-channel-access). Verify the operational publication role throughout report channel discovery alongside the original human scope and owner proof.
+
+- [Compatibility and report evidence](llm/contracts/README.md#compatibility-and-report-evidence). Both promotions must declare compatiblePromotionCodes for combined simulation.
+
+- [Combination preview](llm/contracts/README.md#combination-preview). Calculate allocations only for mutually eligible promotions selected by the existing simulation.

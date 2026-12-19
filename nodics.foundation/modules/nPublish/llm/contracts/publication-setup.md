@@ -1,5 +1,10 @@
 # Coordinated Publication Setup
 
+Start with the [owner recipe](../../../nData/nImport/import/llm/contracts/import-release-contracts.md#from-an-owner-manifest-to-execution).
+Use the signed setup operations below when publication is requested.
+Only a claim about an exact reviewed composition needs the separate
+[reviewed plan](setup-observation.md#reviewed-plan).
+
 Secured human/access-token `POST /publications/setup/status` and `/submit`
 operate on Staged only. Input is `{contractVersion:1,items}`; each item declares
 `code`, `domain`, `rootType`, `rootCode`, `sourceVersion` and domain-owned `input`

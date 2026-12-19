@@ -31,6 +31,7 @@ const bcrypt = require("bcryptjs");
 const recoverySource = require("../src/service/employee/defaultEmployeeRecoveryService");
 const authenticationSource = require("../src/service/authentication/defaultAuthenticationProviderService");
 const registrationSource = require("../src/service/enterprise/defaultEnterpriseRegistrationService");
+const { intentCode } = require('../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService');
 const managementSource = require("../src/service/enterprise/defaultEnterpriseManagementService");
 const verificationSource = require("../../../../nodics.communication/modules/commsVerification/src/service/defaultCommunicationVerificationService");
 const verificationApi = require("../../../../nodics.communication/modules/commsApi/src/service/defaultCommunicationVerificationOperationService");
@@ -433,7 +434,7 @@ function fixture(managed = false) {
         )
           throw Error("mail unavailable");
         return {
-          data: { intentCode: "mail_" + f.outbox.length, status: "QUEUED" },
+          data: { intentCode: intentCode(options.tenant, f.faults.otherIntent ? "unrelated" : options.requestBody.idempotencyKey), status: "QUEUED" },
         };
       },
     },
@@ -826,6 +827,17 @@ test("a failed pre-write cannot replay the consumed reset command as a new passw
     1,
   );
   assert(bcrypt.compareSync(oldPassword, f.passwords[0].password));
+});
+
+test("a queued reply for another intent cannot confirm a completed reset", async () => {
+  const f = fixture();
+  await f.verify();
+  f.faults.otherIntent = true;
+  const result = await f.reset();
+  assert.equal(result.stage, "COMPLETE");
+  assert.equal(result.notificationStatus, "UNAVAILABLE");
+  await f.reset();
+  assert.equal(f.calls.filter(value => value === "password.update").length, 1);
 });
 
 test("confirmation delivery failure does not undo reset or reset again", async () => {

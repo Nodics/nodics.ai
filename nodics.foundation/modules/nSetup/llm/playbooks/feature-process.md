@@ -109,17 +109,13 @@ For service-only changes, run focused tests plus `npm run test:basic` when share
 
 ## 7. Keep Documentation Current
 
-Update:
-
-- the designated change tracker for findings, evidence and outstanding work
-- relevant `nodics.foundation/modules/nSetup/llm/*` files
-- module-level documentation where applicable
-- governance/openapi docs when affected
-
-When module schemas, tests, source layout, or ownership metadata changes, run:
+Apply the [impact decision](../contracts/documentation-impact-contract.md#impact-decision)
+from the existing assessment. Record findings, proof and open work once.
+For any change to the module context inputs, including guidance and tests, run:
 
 ```bash
 npm run llm:generate
+npm run llm:validate
 ```
 
 Generated module LLM context belongs under each module's `llm/generated` folder. Do not manually edit generated module context.

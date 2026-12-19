@@ -288,7 +288,7 @@ function fixture(t) {
         if (input.apiName === "/identity/scopes/me") {
           state.scopeCalls++;
           assert.equal(input.header.Authorization, "Bearer isolated-operator");
-          return { data: state.scopeReply };
+          return { data: { ...state.scopeReply, enterprise: { code: input.header["X-Enterprise-Code"] } } };
         }
         assert.equal(input.header, undefined);
         assert.deepEqual(input.request, { tenant: "t" });

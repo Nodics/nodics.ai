@@ -72,8 +72,9 @@ module.exports = {
                     };
                 }
                 if (
-                    (operation !== 'list' &&
-                        Object.keys(http.query || {}).length) ||
+                    (operation !== 'list' && Object.keys(http.query || {}).length &&
+                        !(operation === 'inspect' && ['publication', 'intake'].includes(http.query?.use) &&
+                          Object.keys(http.query).every(key => ['use', 'ownerModule', 'ownerSchema', 'ownerCode'].includes(key)))) ||
                     (operation !== 'requestPublication' &&
                         Object.keys(http.body || {}).length)
                 )
@@ -82,7 +83,7 @@ module.exports = {
                     operation === 'list'
                         ? http.query || {}
                         : operation === 'inspect'
-                          ? { mediaCode: (http.params || {}).mediaCode }
+                          ? { mediaCode: (http.params || {}).mediaCode, ...http.query }
                           : http.body || {};
                 return FACADE.DefaultMediaLibraryFacade[operation](
                     input,

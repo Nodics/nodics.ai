@@ -35,19 +35,53 @@ permission names still reject.
 
 ## Private receiver approval sources
 
-Declare each approved operation in its implementing capability's private
-`runtimeReceiverApprovalScopes` schema. A configuration path is reserved for
-an adopted exact legacy list. A declared `null` scope is governed-only and
-resolves to an empty selection until the existing signed EXPLICIT nImport
-adoption. Deployment properties and discovery cannot populate it. Both forms
-retain tenant, exact receiver, permissions, verified operator, complete
-digest and revocation checks. Each operation still validates its own entries
-and original signed principal. Adoption and revocation require a human access
-token for the same tenant and Enterprise, both `import.sample.run` and
-`profile.enterpriseAccess.assign`, and either verified native administrator
-membership (including active inheritance) or nRouter's full Platform access.
-nAuth declares the signed native group identity in `src/utils/enums.js`.
-Changes to general administrative groups cannot mint a receiver approval.
+Declare the operation in its owner's private `runtimeReceiverApprovalScopes`.
+A configuration path identifies an existing legacy source. A `null` mapping
+has no legacy entries. It says nothing about which of these paths the owner
+supports. See [employee access and receiver selection](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
+
+- **Ordinary action.** Use the existing exposed command, verified actor and
+  resource checks. Do not introduce an approval record for an operation that
+  needs only these checks. An operation requiring adoption must still prove it.
+- **Exact snapshot.** Where supported, signed EXPLICIT nImport invokes
+  `preflightContribution` and `installContribution` for adoption or revocation.
+  Resolve the destination and declared caller roles against the selected
+  deployment. Persist the exact receiver, scope, resolved callers and digest.
+  Preserve the original decision for replay. Never expand it to newly
+  discovered tenants, callers or receivers.
+- **Owner control.** A supported Axis command can start without a Sample.
+  The owner resolves the subject, reads the current decision and writes
+  only that subject. Per-target selections use `manageSelection`. A declared
+  delegation uses the separate delegation control and binds its source digest.
+  Recheck the original signed principal, target and decision before effects.
+  A missing decision grants nothing by discovery. Preserve explicit refusal,
+  revocation, mandatory adoption and each owner's stricter checks.
+
+The [receiver service](../../src/service/identity/defaultRuntimeReceiverApprovalService.js)
+owns these checks. General administrative group changes cannot mint a grant.
+nAuth declares the native administrator identity in `src/utils/enums.js`.
+
+### Selection access and effects
+
+The current `operator` check requires a human access token for the same
+tenant and Enterprise, native administrator membership (including active
+inheritance) or full Platform access, and **both** `import.sample.run` and
+`profile.enterpriseAccess.assign`. It protects snapshot changes and both
+branches of `manageSelection`. Keep it in force. Neither operation assigns
+groups to the employee. Never add these grants to a role for convenience.
+
+| Operation | Additional checks and effect |
+| --- | --- |
+| Inspect an owner selection | Check category exposure and owner permission, verify the target and return the observed revision. No write. |
+| Change an owner selection | Repeat the checks, require the observed code and revision, a reason and valid change. Recheck the actor and owner evidence at the write and verify readback. Read permission alone cannot authorize delegation. |
+| Import or revoke a snapshot | Use the separate signed installer with its exact release, receiver, scope, source and owner checks. A selection change cannot replace this receipt. |
+| Perform the business operation | Recheck the current owner decision, actual action permission and independent business gates. Selection management cannot fund a wallet, qualify a provider or publish an item. |
+
+A narrower access path must prove the permission covers that precise effect
+and retain the same isolation, refusal and revocation behavior. A read-level
+route label cannot establish write authority.
+
+### Snapshot validation and history
 
 For a new snapshot, an owner may declare its scope's `Service.method` in
 `runtimeReceiverApprovalValidators` on the same private schema. nAuth checks
@@ -195,3 +229,7 @@ Scoped runtime route admission recognizes `userGroup` and
 groups or expand permissions. nRouter still enforces the approved module, explicit
 action permission, accepted token type and deployment exposure. Administrator and
 human-only groups remain ineligible; later deployment policy may narrow the list.
+
+## Restricted access
+
+Carry a validated accessRestriction purpose and scope in the signed identity. The identity owner must reapply the restriction when issuing or refreshing access. Keep this constraint independent of normal signed permissions. No purpose grants a permission.

@@ -1,5 +1,34 @@
 # Canonical Identity And Enterprise Membership
 
+## First Enterprise and employee sign-in
+
+1. In Axis, prepare the [Enterprise role definitions](account-access-journeys.md#application-tasks)
+   through nImport on Platform. Check the existing receipt and exact prerequisites
+   for `profile:enterpriseRoles`. Use the current definitions once available.
+   Import supplies roles. It cannot create a signed-in person.
+2. An authorized Platform administrator creates the Enterprise and nominates
+   its first administrator through Profile. Resolve the tenant through Profile.
+   If setup stops, [inspect the original intent](enterprise-setup-continuation.md)
+   before continuing. An uncertain invitation or activation requires evidence
+   before another effect.
+3. The nominee proves mailbox access, completes the applicable registration or
+   existing-account flow and signs in to the selected Enterprise. The authorized
+   administrator invites the Operator with the intended role and scope.
+   The invitee completes personal verification and sign-in independently.
+   Never import a shared password or assume an invitation is enrollment.
+4. Check current membership and access after sign-in. Preserve last-administrator
+   protection, private account responses and stale-session refusal. For normal
+   sign-in or recovery use [account access](account-access-journeys.md).
+   Role and setup receipts alone cannot demonstrate either person's access.
+
+## Operator recovery for pre-existing accounts
+
+Use the historical linking procedure below only when Profile identifies
+separate historical and canonical accounts. For a matching credential issue
+follow [credential migration](identity-access-lifecycle.md#credential-migration).
+Neither procedure is a fresh setup prerequisite. If the evidence conflicts,
+stop and preserve the original accounts, permissions and audit trail.
+
 ## Reviewed Historical Linking Source
 
 `DefaultCanonicalHistoricalIdentityLinkService` adds a narrow staged linking
@@ -9,7 +38,7 @@ a migration of Commerce, Waste, staff responsibilities or customer consent.
 This source is **not callable rollout readiness**: shared configuration, schema,
 generated mutation/read guards, route redaction and owner integration described
 below must be installed and qualified separately. Never enable flags to demonstrate
-the feature. Authored fixtures have not been executed in this batch.
+the feature. Check current owner evidence for fixture and deployment results.
 
 ### Outcome And Admission
 
@@ -942,8 +971,11 @@ installed-owner acceptance. No runtime migration, mail send or switch was run.
   in private assignment lifecycleNotifications. Invitation creation and completed
   registration/membership acceptance request separately qualified events. POST
   `/enterprise-team/retry-notification` takes assignmentCode/revision/kind under
-  current administrator admission. Communication owns delivery. Frozen intent
-  status is not a live provider receipt; see the canonical notification guide.
+  current administrator admission. Profile checks the same revision before freezing
+  a retry and keeps the assignment, Enterprise, tenant, email and responsibility
+  fixed through delivery reconciliation. A withdrawal, changed recipient or
+  stale retry requires fresh inspection. Communication owns delivery.
+  A queued intent alone cannot prove inbox receipt or grant access.
 
 Customize loader-merged framework owners through later Profile policy and existing
 module/project/runtime template overrides. Keep Kickoff declarative. Preserve fresh
@@ -1418,3 +1450,32 @@ establish availability. No API should be enabled merely to repair presentation.
 Tests cover defaults, later-layer qualified opt-in, independent switch policy,
 conflicting evidence, malformed contracts, denied reads and empty successful
 workspaces. Source checks are not installed or live acceptance.
+
+## Linking two existing identities
+
+Use normal invitation acceptance for a new membership. Historical linking is for a reviewed conflict between two existing people records. It does not merge accounts by email. A qualified platform administrator works within the default Enterprise with `identity.migration.apply`. The private Profile owner must first admit inventory, audit uniqueness, protected writes, credential retirement, consumer reconciliation and capture. Keep the operation unavailable if any gate fails.
+
+1. Establish which account will survive and the exact two Profile locators. Obtain fresh proof of both current credentials through the approved private channel. Never collect passwords in a support ticket, sample, URL, log, screen recording or employee note. If either person cannot prove control, stop and use the account owner's ordinary recovery procedure. A registration code, consent checkbox or administrator assertion cannot replace proof.
+2. Call the existing canonical-link prepare operation. Keep the returned audit code and fingerprint in the authorized workflow. Review the exact account pair and affected memberships. Preparing changes no password or principal.
+3. Commit only that fingerprint and audit code with explicit confirmation and both proofs within the allowed age. If still prepared and expired, obtain a new review. A different record, conflicting membership or invalid proof is a refusal. Never edit the audit, disable a guard or relax uniqueness.
+4. On an interrupted response, inspect the same audit code and fingerprint. A completed decision needs no new command. Resume only an eligible in-progress phase through Profile, with the proof required for that phase. Do not retry a retired credential as if it were still active. Escalate conflicting or unverifiable state to Profile without revealing whether another account exists.
+
+The API operations are under `/identity/canonical-link/` with `prepare`, `inspect` and `commit`. Use the current Profile request contract. These routes do not authorize a general employee-facing credential collection form. No new link or change to uniqueness follows from this guide.
+
+## Voluntary onboarding contact review
+
+A signed customer can inspect, request or withdraw ONBOARDING_CONTACT review through POST /customer/account/onboarding-review. INSPECT returns the current version. REQUEST requires qualified recovery, that version, explicit consent, the exact purpose and a future UTC expiry. WITHDRAW requires the current version. The purpose covers participation and verified contact only. Customer evidence stays in private eligibility metadata under the existing guarded write, history limit and session stamp rules.
+
+The qualified private inspection returns case ID, status and expiry. For reviewOnboardingContact use the same signed operator context, customer ID, authVersion, case ID as changeId and the existing reconciliation permission. A reviewer can record REVIEWED, DECLINED or REVOKED. The case becomes stale when the underlying decision, participation, identity or required evidence changes. Check current status on each read. This never overrides Rules, changes access or proves personal identity. No new staff grant is supplied.
+
+## Customer recovery for a native credential
+
+The relying operation is CUSTOMER_PASSWORD_RECOVERY. Profile verifies control of the current native credential, active eligibility, participation, current terms and verified contact. This is account assurance only. Never certify legal identity from contact review. Keep recovery qualification off by default.
+
+Use the private customer POST /customer/account/recovery for inspection, consent with current password and explicit expiry, or withdrawal. Save the random code privately on issuance. Profile retains a keyed fingerprint tied to the case and credential revision. Private eligibility inspection with profile.customerEligibility.inspect returns the case and status without the proof. A qualified operator using profile.customerEligibility.reconcile calls DefaultCustomerRecoveryService.decide with the exact customer, authVersion, case ID as changeId and APPROVED, DECLINED or REVOKED. Keep the existing private operator boundary.
+
+POST /customer/browser/recover accepts loginId, recoveryCode and password under the existing browser controls. Recheck evidence and expiry, consume once conditionally and let Password perform the revision-checked write. An uncertain write leaves the code consumed. Require a new sign-in. No account discovery or automatic session.
+
+## One physical guest purchase
+
+The active site signup policy controls POST /customer/browser/guest. Require HTTPS, approved origin, qualified private capture, rate controls, Store and express consent. Issue an individual Profile customer with a reserved generated login and random password. The login is opaque and cannot become a contact address. Restrict initial and refreshed access to the PHYSICAL_PURCHASE subset of existing permissions and bind the Store to the customer, Enterprise and tenant. A returning purchaser uses the original private proof through normal browser authentication. Never share a customer record.

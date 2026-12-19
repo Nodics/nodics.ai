@@ -280,6 +280,11 @@ test("recorded notification evidence preserves status while source command contr
     false,
   );
   record.metadata.reviewKey = "original-review-command";
+  for (const pointer of [{ status: "RETRY_PENDING" }, { status: "ACCEPTED" },
+    { status: "DELIVERING" }, { status: "PENDING", intentCode: "../bad" }]) {
+    record.metadata.outcomeDelivery = pointer;
+    assert.equal(workspace.project(record).outcomeNotification.retryAllowed, false);
+  }
   record.metadata.outcomeDelivery = {
     status: "UNKNOWN",
     intentCode: "COMM_original",
@@ -716,4 +721,54 @@ test("module-owned view keys bind family and queue semantics without route infer
     JSON.stringify(require("../config/properties")).includes("Electronics"),
     false,
   );
+});
+
+test("point choices and scoped queries cannot lose a denial across page boundaries", async () => {
+  const permission = "waste.review.queue.read";
+  scopes = [{ scopeType: "ENTERPRISE", scopeCode: "operator" }];
+  const rows = Array.from({ length: 501 }, (_, i) => ({
+    code: "centre-" + String(i).padStart(3, "0"), operatorEnterpriseRef: { code: "operator" },
+  }));
+  denied = [{ scopeType: "BUSINESS_UNIT", scopeCode: rows.at(-1).code }];
+  let change = page => page;
+  SERVICE.DefaultWastePersistenceService.page = async (_schema, _req, _query, page, limit) => {
+    const result = { total: rows.length, items: rows.slice((page - 1) * limit, page * limit) };
+    return page === 1 ? result : change(result);
+  };
+  const choices = await access.collectionPoints(request(), permission);
+  assert.equal(choices.length, 500);
+  assert.equal(choices.some(row => row.code === denied[0].scopeCode), false);
+  for (change of [
+    result => ({ ...result, items: [{ ...rows[500], tenantCode: "foreign" }] }),
+    result => ({ ...result, items: [{ ...rows[500], operatorEnterpriseRef: { module: "other", code: "operator" } }] }),
+    result => ({ ...result, items: [rows[499]] }),
+    result => ({ ...result, total: 500, items: [] }),
+    result => ({ ...result, items: [] }),
+    result => ({ ...result, items: [rows[0]] }),
+  ]) {
+    await assert.rejects(access.collectionPoints(request(), permission), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+    await assert.rejects(access.scopeQuery(request(), permission), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  }
+});
+
+test("an absent centre cannot erase its direct denial under an Enterprise-wide view", async () => {
+  scopes = [{ scopeType: "GLOBAL", scopeCode: "*" }];
+  denied = [{ scopeType: "BUSINESS_UNIT", scopeCode: "archived" }];
+  const permission = "waste.review.queue.read";
+  const records = [row("kept"), row("blocked", "archived")];
+  const query = await access.scopeQuery(request(), permission);
+  assert.deepEqual(records.filter(record => matches(record, query)), [records[0]]);
+  assert.deepEqual(await access.visible(request(), permission, records), [records[0]]);
+});
+
+test('network point ownership enforces authored and resolved references together', () => {
+  const access = require('../../wasteCore/src/service/defaultWasteOperationalAccessService');
+  const scope = { scopeType: 'ENTERPRISE', scopeCode: 'operator' };
+  const ref = { moduleName: 'profile', schemaName: 'enterprise', code: 'operator' };
+  const check = value => access.matchesPoint(scope, { operatorEnterpriseRef: value }, {});
+  assert.equal(access.matchesPoint({ scopeType:"GLOBAL", scopeCode:"*" }, { code:"unowned" }, {}), false);
+  assert.equal(access.matchesPoint({ scopeType:"GLOBAL", scopeCode:"*" }, null, {}), true);
+  assert.equal(check(ref), true);
+  assert.equal(check({ ...ref, moduleName: 'wrong', module: 'profile' }), false);
+  assert.equal(check({ ...ref, schemaName: 'store', schema: 'enterprise' }), false);
 });

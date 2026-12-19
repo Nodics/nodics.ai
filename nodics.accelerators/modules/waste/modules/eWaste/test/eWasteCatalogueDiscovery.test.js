@@ -285,3 +285,23 @@ test("available Shop excludes sold-out and unknown availability before counts an
   assert.deepEqual(result.items.map(row => row.code), ['available']);
   assert.equal(result.facets.categories[0].count, 1);
 });
+
+test("a listed asset links only to its unique available product in the selected Store", async () => {
+  const asset = {code:"ASSET_1",revision:0,assetStatus:"LISTED",ownerRef:{code:"buyer"},metadata:{commerceProductRef:{code:"retired"}}};
+  const match = product("PRODUCT_A","ASSET");
+  match.localizedAttributes.ownerCode = "former-owner";
+  const calls = setup([match], { ASSET_1:asset });
+  const linked = async () => (await service.listedProducts({...request},[asset])).get(asset.code);
+  assert.equal(await linked(),"PRODUCT_A");
+  assert.equal(calls[0].params.get("q"),"ASSET_1");
+  for(const products of [[match,product("PRODUCT_B","ASSET")],
+    [{...match,availability:{available:false}}],
+    [{...match,localizedAttributes:{...match.localizedAttributes,assetCode:"ASSET_10"}}]]) {
+    setup(products, { ASSET_1:asset });
+    assert.equal(await linked(),undefined);
+  }
+  for (const patch of [{ownerRef:{code:"other"}},{revision:1},{assetStatus:"SOLD"}]) {
+    setup([match], { ASSET_1:{...asset,...patch} });
+    assert.equal(await linked(),undefined);
+  }
+});

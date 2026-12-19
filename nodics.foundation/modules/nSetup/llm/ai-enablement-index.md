@@ -190,34 +190,11 @@ behavior without modifying out-of-the-box Nodics code.
 
 ## AI Role And Study Gate
 
-AI tools must not act as generic Node.js assistants when working on Nodics. The
-canonical role contract is
-`contracts/ai-role-and-responsibility-contract.md`: every significant task must
-be reasoned through expert business analyst, enterprise architect, Nodics
-framework/domain specialist, senior engineer, QA leader, tester, and
-TechOps/DevOps responsibilities. Visible detail should be proportional to risk,
-but those responsibilities remain active in the reasoning.
-
-Before implementation, build context from Nodics itself:
-
-- the root-to-leaf README/AGENTS chain;
-- relevant module `llm/contracts`, `llm/examples`, and generated context;
-- source code, tests, schemas, routers, services, providers, interceptors,
-  pipelines, configuration, metadata, data files, topology, and generated
-  artifact definitions;
-- class-level and function-level comments/JSDoc in the affected capability and
-  direct dependencies;
-- sibling and related module patterns;
-- nTooling generators, validators, and command contracts;
-- online or offline Nodics documentation from the documentation project when
-  available.
-
-For non-trivial implementation, record compact pre-action evidence: working
-mode, business outcome, owning module/layer, studied sources, current behavior,
-extension path, affected contracts, security/tenant/data/UX/API/release
-impact, assumptions or contradictions, intended files, and validation route.
-If the documentation project or source comments are stale or contradicted by current code,
-report the drift and resolve through repository authority instead of guessing.
+Follow the root-to-leaf README/AGENTS chain and the
+[Framework study gate](contracts/nodics-principles.md#pre-implementation-framework-study-gate).
+Use the [review perspectives](contracts/ai-role-and-responsibility-contract.md)
+in the [one change assessment](playbooks/daily-change-checklist.md#one-change-assessment).
+Refresh stale evidence before depending on it.
 
 ## What This Pack Covers
 

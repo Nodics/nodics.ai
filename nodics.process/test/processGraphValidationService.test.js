@@ -113,6 +113,11 @@ const advancedNodeResult = validationService.validateGraph({
     ]
 });
 assert.strictEqual(advancedNodeResult.valid, true);
+for (const timer of [{}, {delayMs:-1}, {delayMs:0.5}, {cronExpression:"* * * * *"}, {delayMs:"5"}]) {
+    const issues = [];
+    validationService.validateNode({code:'invalidTimer', type:'TIMER', timer}, issues);
+    assert(issues.some(issue => issue.code === 'NODE_TIMER_REQUIRED'));
+}
 
 const unsafeDecisionResult = validationService.validateGraph({
     nodes: [

@@ -43,6 +43,8 @@ module.exports = {
             return { submission: context.validationService.assertReplay(existing, existing.domainDecisionHash ? domainInputHash : riskEvidenceHash), duplicate: true, reasonCode: 'ENG_DUPLICATE' };
         };
         if (existing) return replay(existing);
+        // Domain admission runs only for new work. Exact prior receipts retain the original validated input digest.
+        if (context.beforeFirstSubmission) await context.beforeFirstSubmission();
         let timestamp = UTILS.now(normalized);
         let submission = ['tenant', 'enterprise', 'site', 'channel', 'locale', 'source', 'domainType', 'domainCode', 'correlationId', 'idempotencyKey', 'processDefinitionCode', 'processInstanceCode', 'processTaskCode', 'retentionPolicyCode', 'legalHold', 'closedAt'].reduce((model, key) => {
             if (normalized[key] !== undefined) model[key] = normalized[key];

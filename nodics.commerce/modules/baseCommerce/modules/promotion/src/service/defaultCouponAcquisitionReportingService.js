@@ -12,6 +12,7 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const discoveryPages = new WeakMap();
 /**
  * @module promotion/service/defaultCouponAcquisitionReportingService
  * @description Persists bounded complete-source acquisition projections and returns protected issuer/redeemer aggregates with explicit coverage.
@@ -88,6 +89,7 @@ module.exports = {
             await bound();
             if (!response || !Array.isArray(response.events) || response.events.length > p.pageSize ||
                 response.tenant !== r.tenant || response.historyComplete !== true || typeof response.snapshotId !== 'string' ||
+                !response.snapshotId.trim() || response.snapshotId.length > 512 ||
                 !Number.isFinite(Date.parse(response.coverageThrough)) || Date.parse(response.coverageThrough) > Date.now() ||
                 snapshotId && (snapshotId !== response.snapshotId || coverageThrough !== response.coverageThrough)) this.fail();
             snapshotId = response.snapshotId; coverageThrough = response.coverageThrough;
@@ -112,7 +114,17 @@ module.exports = {
             await bound();
             const code = this.code(r), current = await persistence.read('couponAcquisitionProjection', scoped, code);
             await bound();
-            if (current && Date.parse(current.evidence.coverageThrough) > Date.parse(evidence.coverageThrough)) this.fail();
+            if (current) {
+                const previous = current.evidence;
+                if (!Number.isFinite(Date.parse(previous?.coverageThrough)) ||
+                    Date.parse(previous.coverageThrough) > Date.parse(evidence.coverageThrough)) this.fail();
+                // A repeated Digital snapshot cannot replace or silently correct its history.
+                if (previous.snapshotId === snapshotId) {
+                    if (previous.coverageThrough !== evidence.coverageThrough ||
+                        !isDeepStrictEqual(previous.events, evidence.events)) this.fail();
+                    return;
+                }
+            }
             await persistence.write('couponAcquisitionProjection', scoped, current, { code, tenant: r.tenant,
                 revision: current ? current.revision + 1 : 0, evidence });
             await bound();
@@ -134,10 +146,12 @@ module.exports = {
         return p;
     },
     /** Admits whole UTC days only, so neighboring windows cannot expose sub-day protected activity. End date is exclusive. */
-    filters: function (request, context, p = this.querySettings(context.tenant)) {
+    filters: function (request, context, p = this.querySettings(context.tenant), discovery = false) {
         const input = request.payload || {}, rules = SERVICE.DefaultCouponOfferService;
-        rules.object(input, ['promotionCode', 'channelCode', 'view', 'fromDate', 'toDate', 'scopeType', 'scopeCode', 'breakdown']);
-        rules.identifier(input.channelCode); rules.identifier(context.promotionCode);
+        const fields = ['promotionCode', 'view', 'fromDate', 'toDate', 'scopeType', 'scopeCode'];
+        rules.object(input, discovery ? fields : [...fields, 'channelCode', 'breakdown']);
+        if (!discovery) rules.identifier(input.channelCode);
+        rules.identifier(context.promotionCode);
         const view = input.view === undefined ? p.defaultView : input.view,
             type = input.scopeType === undefined ? p.defaultScope : input.scopeType,
             breakdown = input.breakdown === undefined ? p.defaultBreakdown : input.breakdown;
@@ -231,6 +245,80 @@ module.exports = {
         }
         return { protected: protect, counts, rates, label: protect ? 'PROTECTED' : 'AGGREGATE' };
     },
+    /** Validates the complete projection and applies the selected campaign, perspective, ownership, outlet and dates. */
+    scopedHistory: function (saved, context, filters, proof) {
+        if (!Array.isArray(saved.evidence?.events) || !Number.isFinite(Date.parse(saved.evidence.coverageThrough))) this.fail();
+        const unique = new Map();
+        for (const row of saved.evidence.events) {
+            const { classification, ...source } = row, e = this.event(source);
+            if (e.channel !== filters.channelCode || e.confirmedAt > saved.evidence.coverageThrough ||
+                unique.has(e.sourceId) && !isDeepStrictEqual(unique.get(e.sourceId), e)) this.fail();
+            unique.set(e.sourceId, e);
+        }
+        const all = [...unique.values()], members = new Set(proof.enterpriseCodes);
+        const relevant = e => filters.view === 'ISSUER' ? members.has(e.issuerEnterpriseCode) : members.has(e.redeemerEnterpriseCode);
+        const history = this.classify(all.filter(e => filters.view === 'ISSUER' || members.has(e.redeemerEnterpriseCode)),
+            filters.view === 'REDEEMER' ? filters.scope : undefined);
+        const campaign = history.filter(e => e.promotionCode === context.promotionCode && relevant(e));
+        const period = e => (!filters.period.fromDate || e.confirmedAt.slice(0, 10) >= filters.period.fromDate) &&
+            (!filters.period.toDate || e.confirmedAt.slice(0, 10) < filters.period.toDate);
+        const selected = campaign.filter(e => period(e) && (filters.scope.type !== 'OUTLET' || e.storeCode === filters.scope.code));
+        return { history, campaign, selected };
+    },
+    /** Restricts private paged reads to this exact owner-issued discovery request. */
+    assertDiscoveryPage: function (page) {
+        if (!discoveryPages.has(page) || !isDeepStrictEqual(discoveryPages.get(page), page)) this.fail();
+    },
+    /** Discovers only reportable channels using scoped, paged reads of the original Promotion evidence. */
+    reportChannels: async function (request) {
+        const operation = SERVICE.DefaultPromotionOperationService;
+        const context = operation.analyticsContext(request);
+        const original = structuredClone({ payload: request.payload, authorization: request.authorization });
+        const role = CONFIG.get('runtimeRole');
+        if (context.authData.principalType !== 'human' || role?.publication !== 'OPERATIONAL') this.fail();
+        const settings = structuredClone(this.settings(context.tenant));
+        const querySettings = structuredClone(this.querySettings(context.tenant));
+        const filters = this.filters(request, context, querySettings, true);
+        const bound = () => {
+            if (CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
+                !isDeepStrictEqual(context, operation.analyticsContext(request)) ||
+                !isDeepStrictEqual(original, { payload: request.payload, authorization: request.authorization }) ||
+                !isDeepStrictEqual(settings, this.settings(context.tenant)) ||
+                !isDeepStrictEqual(querySettings, this.querySettings(context.tenant))) this.fail();
+        };
+        const scopeOwner = SERVICE.DefaultCouponAcquisitionReportScopeService;
+        const proof = await scopeOwner.resolve(request, filters.scope);
+        bound();
+        const channels = new Set();
+        let total, previousCode;
+        for (let pageNumber = 1; pageNumber <= settings.maximumPages; pageNumber++) {
+            const pageSize = settings.pageSize;
+            const offset = (pageNumber - 1) * pageSize;
+            const page = { context, filters, proof, pageNumber, pageSize };
+            discoveryPages.set(page, structuredClone(page));
+            let result;
+            try { result = await SERVICE.DefaultCouponAcquisitionPersistenceService.reportProjectionPage(page); }
+            finally { discoveryPages.delete(page); }
+            bound();
+            if (total !== undefined && total !== result.total) this.fail();
+            total = result.total;
+            if (total > settings.maximumPages * pageSize) this.fail();
+            for (const row of result.rows) {
+                const channel = row?.evidence?.events?.[0]?.channel;
+                if (row?.tenant !== context.tenant || row.code !== this.code({ tenant: context.tenant, channelCode: channel }) ||
+                    (previousCode !== undefined && previousCode >= row.code)) this.fail();
+                previousCode = row.code;
+                const { campaign, selected } = this.scopedHistory(row, context, { ...filters, channelCode: channel }, proof);
+                if (selected.some(e => e.kind !== 'ISSUANCE' || row.evidence.issuanceComplete === true) &&
+                    !this.privacy(campaign, settings.minimumDistinctOwners) &&
+                    !this.privacy(selected, settings.minimumDistinctOwners)) channels.add(channel);
+            }
+            if (offset + result.rows.length === total) break;
+        }
+        if (!isDeepStrictEqual(await scopeOwner.resolve(request, filters.scope), proof)) this.fail();
+        bound();
+        return { channels: [...channels].sort().map(code => ({ code, name: code })) };
+    },
     /** Dashboard and exports share this exact server-side aggregate, never raw attribution rows. */
     query: async function (request) {
         const context = SERVICE.DefaultPromotionOperationService.analyticsContext(request);
@@ -253,22 +341,7 @@ module.exports = {
         const base = { contractVersion: 2, ...filters, scope: { ...filters.scope, basis: proof.basis },
             timezone: 'UTC', meaning: 'NEW_OR_RETURNING_THROUGH_CHANNEL' };
         if (!saved) return { ...base, status: 'UNKNOWN', dataUpdatedThrough: null, protected: true, counts: null, rates: null, rows: [] };
-        if (!Array.isArray(saved.evidence?.events) || !Number.isFinite(Date.parse(saved.evidence.coverageThrough))) this.fail();
-        const unique = new Map();
-        for (const row of saved.evidence.events) {
-            const { classification, ...source } = row, e = this.event(source);
-            if (e.channel !== filters.channelCode || e.confirmedAt > saved.evidence.coverageThrough ||
-                unique.has(e.sourceId) && !isDeepStrictEqual(unique.get(e.sourceId), e)) this.fail();
-            unique.set(e.sourceId, e);
-        }
-        const all = [...unique.values()], members = new Set(proof.enterpriseCodes);
-        const relevant = e => filters.view === 'ISSUER' ? members.has(e.issuerEnterpriseCode) : members.has(e.redeemerEnterpriseCode);
-        const history = this.classify(all.filter(e => filters.view === 'ISSUER' || members.has(e.redeemerEnterpriseCode)),
-            filters.view === 'REDEEMER' ? filters.scope : undefined);
-        const campaign = history.filter(e => e.promotionCode === context.promotionCode && relevant(e));
-        const period = e => (!filters.period.fromDate || e.confirmedAt.slice(0, 10) >= filters.period.fromDate) &&
-            (!filters.period.toDate || e.confirmedAt.slice(0, 10) < filters.period.toDate);
-        const selected = campaign.filter(e => period(e) && (filters.scope.type !== 'OUTLET' || e.storeCode === filters.scope.code));
+        const { history, campaign, selected } = this.scopedHistory(saved, context, filters, proof);
         const protect = this.privacy(campaign, p.minimumDistinctOwners);
         const result = this.aggregate(selected, p.minimumDistinctOwners, filters.view, history, protect, saved.evidence.issuanceComplete === true, q.rateScale);
         const buckets = new Map();
@@ -285,6 +358,9 @@ module.exports = {
         if (result.protected) rows = [];
         if (!isDeepStrictEqual(await scopeOwner.resolve(request, filters.scope), proof)) this.fail();
         bound();
-        return { ...base, status: 'AVAILABLE', ...result, rows, dataUpdatedThrough: saved.evidence.coverageThrough };
+        return { ...base, status: 'AVAILABLE', ...result, rows, dataUpdatedThrough: saved.evidence.coverageThrough,
+            lineage: { source: 'DIGITAL_COUPON_ACQUISITION', through: saved.evidence.coverageThrough,
+                issuanceCoverage: saved.evidence.issuanceComplete === true ? 'COMPLETE' : 'UNCONFIRMED',
+                disclosure: result.protected ? 'PROTECTED' : 'AGGREGATE' } };
     },
 };

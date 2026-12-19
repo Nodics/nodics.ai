@@ -60,6 +60,11 @@ module.exports = {
      * @throws {CLASSES.NodicsError} When enterprise records cannot be loaded.
      */
     fetchEnterprise: async function () {
+        return (await this.readRuntimeAssignments()).filter(row => row.active);
+    },
+
+    /** Read the existing authenticated Profile response. Only active entries may reach preparation. */
+    readRuntimeAssignments: async function () {
         let stage = 'ISSUE_RUNTIME_CREDENTIAL';
         try {
             const defaultTenant = CONFIG.get('defaultTenant') || 'default';
@@ -99,18 +104,49 @@ module.exports = {
                 !Array.isArray(rows) || !rows.length || rows.length > 256) throw new Error();
             const enterprises = new Set();
             for (const row of rows) {
-                if (typeof row?.code !== 'string' || !row.code || enterprises.has(row.code) || row.active !== true ||
+                if (typeof row?.code !== 'string' || !row.code || enterprises.has(row.code) || typeof row.active !== 'boolean' ||
                     typeof row.tenant?.code !== 'string' || !row.tenant.code || row.tenant.active !== true) throw new Error();
+                if (!row.active && (!selected || row.tenant.code === defaultTenant ||
+                    Object.keys(row).some(key => !['code', 'active', 'tenant'].includes(key)) ||
+                    Object.keys(row.tenant).some(key => !['code', 'active'].includes(key)) ||
+                    rows.some(peer => peer !== row && peer.tenant?.code === row.tenant.code))) throw new Error();
                 enterprises.add(row.code);
             }
             if (!selected && (rows.length !== 1 || rows[0].code !== legacyRequest.entCode ||
                 rows[0].tenant.code !== defaultTenant)) throw new Error();
+            if (!rows.some(row => row.active) || (rows.some(row => !row.active) &&
+                !rows.some(row => row.active && row.tenant.code === defaultTenant))) throw new Error();
             return rows;
         } catch {
             // Static stage names only: upstream errors can contain credentials or private data.
             try { this.LOG?.error?.('Tenant startup held at ' + stage); } catch {}
             throw new CLASSES.NodicsError('ERR_TNT_PROVISIONING_HELD');
         }
+    },
+
+    /**
+     * Retire only local routing and renewal for an exact inactive original assignment.
+     * The process lifecycle reclaims providers. No remote worker may drop resources
+     * or remove a shared token based on an empty inventory or an event.
+     */
+    reconcileRetirements: async function (tenants) {
+        const initial = new Map(tenants.map(tenant => [tenant, NODICS.getInternalAuthTokens()[tenant]]));
+        const first = (await this.readRuntimeAssignments()).filter(row => !row.active && initial.has(row.tenant.code));
+        const retired = new Set();
+        if (!first.length) return retired;
+        const current = await this.readRuntimeAssignments();
+        for (const row of first) {
+            const tenant = row.tenant.code;
+            if (!current.some(item => item.active === false && item.code === row.code && item.tenant.code === tenant) ||
+                this._tenantPreparations?.has(tenant) || initial.get(tenant) !== NODICS.getInternalAuthTokens()[tenant] ||
+                NODICS.getTenantForEnterprise(row.code) !== tenant ||
+                NODICS.getActiveEnterprises().some(code => code !== row.code && NODICS.getTenantForEnterprise(code) === tenant)) continue;
+            // Synchronous compare and removal. No yield between the last local check and invalidation.
+            NODICS.removeActiveEnterprise(row.code);
+            NODICS.removeInternalAuthToken(tenant);
+            retired.add(tenant);
+        }
+        return retired;
     },
 
     /**
@@ -159,9 +195,10 @@ module.exports = {
      * Provisional tenant addressability is not readiness. Failed preparation is
      * retryable through the same owners without deleting persisted tenant data.
      * @param {Object[]} enterprises Enterprise records to prepare.
+     * @param {Function} [confirmPlacement] Owner readback before an asynchronous event may register its placement.
      * @returns {Promise<boolean>} Completed preparation.
      */
-    buildEnterprise: async function (enterprises) {
+    buildEnterprise: async function (enterprises, confirmPlacement) {
         if (!this._tenantPreparations) this._tenantPreparations = new Map();
         for (const enterprise of enterprises || []) {
             if (!enterprise.active) NODICS.removeActiveEnterprise(enterprise.code);
@@ -174,6 +211,22 @@ module.exports = {
                 this._tenantPreparations.set(tenant, preparation);
                 try { await preparation; }
                 finally { this._tenantPreparations.delete(tenant); }
+            }
+            if (confirmPlacement) await confirmPlacement();
+            if (tenant !== (CONFIG.get('defaultTenant') || 'default') && CONFIG.get('profile')?.tenantProvisioning?.enabled === true &&
+                !NODICS.getInternalAuthTokens()?.[tenant]) {
+                // Recheck placement on both sides of credential issuance. Retained providers alone grant no access.
+                const admitted = (await this.fetchEnterprise()).find(row => row.code === enterprise.code);
+                if (admitted?.tenant.code !== tenant || !NODICS.getActiveTenants().includes(tenant))
+                    throw new CLASSES.NodicsError('ERR_TNT_PROVISIONING_HELD');
+                SERVICE.DefaultDatabaseConfigurationService.assertTenantNamespaceBinding(tenant);
+                const issued = await SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken(tenant);
+                const current = (await this.fetchEnterprise()).find(row => row.code === enterprise.code);
+                if (!NODICS.getActiveTenants().includes(tenant) || current?.tenant.code !== tenant ||
+                    typeof issued?.authToken !== 'string' || !issued.authToken.trim())
+                    throw new CLASSES.NodicsError('ERR_TNT_PROVISIONING_HELD');
+                SERVICE.DefaultDatabaseConfigurationService.assertTenantNamespaceBinding(tenant);
+                if (!NODICS.getInternalAuthTokens()?.[tenant]) NODICS.addInternalAuthToken(tenant, issued.authToken);
             }
             NODICS.addActiveEnterprise(enterprise.code, tenant);
         }

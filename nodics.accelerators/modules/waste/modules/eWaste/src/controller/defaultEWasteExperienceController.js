@@ -11,6 +11,12 @@
 
 /** @module eWaste/controller/defaultEWasteExperienceController @description Maps allowlisted HTTP fields and trusted identity into customer experience operations. @layer controller @owner eWaste @override Later layers may extend customer request mapping. */
 module.exports = {
+  /** Keep the original employee access token for both independent owner checks. */
+  reviewDraftPhoto: function(request,callback) {
+    request.httpResponse?.setHeader?.("Cache-Control","no-store");
+    const promise=SERVICE.DefaultEWasteDraftMediaRetentionService.review(request).then(data=>({data}));
+    return callback ? promise.then(value=>callback(null,value),callback) : promise;
+  },
   /** Removes an owner-authorized empty draft. */
   discardEmptyDraft: function (request, callback) {
     return this.invoke("discardEmptyDraft", request, callback);

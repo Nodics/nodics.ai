@@ -57,3 +57,15 @@ original ledger receipt or changing operation/source/amount refuses without a
 new charge. CLAIMED first use still requires fresh independent pricing. RELEASE
 has no legitimate caller until the canonical original reversal owner supplies
 its identity-bound handoff; a copied receipt or proposed reversal is insufficient.
+
+## Acquisition channel access
+
+Switching to Staged during discovery stops the channel response.
+
+## Compatibility and report evidence
+
+An unchanged refresh does not advance the projection. Exports retain protected counts and the available coverage date.
+
+## Combination preview
+
+Two compatible ten percent offers on 10.55 leave 8.5455 before any currency rounding. Promotion simulation does not issue a financial quote. Check promotionSimulationContract.

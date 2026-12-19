@@ -15,10 +15,9 @@ data or an alternate navigation catalogue. Follow the customer-project authority
 contract before writing to any of these layers.
 
 ## Existing composition mechanism
-
-1. Publish data through the concrete module's existing BackOffice capability
-   provider and authenticated runtime registration. Do not register a composition
-   group as a concrete business provider or create another registry/loader.
+1. Use the [BackOffice registration contract](../../../../../nodics.platform/modules/backoffice/llm/contracts/capability-registry-contract.md#runtime-flow).
+   An ordinary schema needs no extra workspace provider. Never introduce
+   another registry or publish a composition group as a business module.
 2. The parent owner publishes a stable navigation id. A different module attaches
    its subgroup with that `parentId` and explicit `parentModuleName`.
 3. Local descendants use their own contributor's parent identity. The publishing
@@ -54,13 +53,10 @@ confirmation and operation permissions remain enforced by the target API.
 
 ## Native workspace binding
 
-The existing `backendWorkspace` contract supports a bounded native variant:
-`renderer: axis.workspace.native`, `contractVersion: 1`, `workspaceCode`,
-`viewCode`, `title`, and optional `description`. Codes are bounded identifiers,
-never URLs, scripts, component imports, expressions or executable callbacks.
-Axis selects an installed renderer for a recognized workspace code. Unknown
-renderers/views remain unavailable. Native workspaces do not invent fake schema
-targets merely to route to a business screen.
+Use the [registered workspace contract](../../../../../nodics.platform/modules/backoffice/llm/contracts/capability-registry-contract.md#module-owned-subtrees-and-native-workspaces) for
+task-specific decisions. Reuse effective schema fields for routine editing.
+Keep the business command, validation and permissions with the owning API.
+A native view needs no synthetic schema or browser-side field list.
 
 Use the exact authorized navigation route. Route prefixes, labels, schema names
 and keyword matching do not establish ownership or renderer selection. A business
@@ -69,12 +65,10 @@ their URLs share a prefix.
 
 ## Waste ownership example and acceptance
 
-Waste Core owns the Waste Management dashboard anchor and its two generic
-children: All submissions and Review queue. eWaste owns the Electronics
-dashboard anchor and its Submissions and Review queue children. Dashboard anchors
-must not repeat themselves as Overview submenu links. When apparelWaste is implemented, it
-will own Clothing & Textiles with the equivalent children. This is a contribution
-pattern, not authorization to scaffold or activate apparelWaste in advance.
+Waste Core contributes the shared Waste Management anchor. An active
+accelerator such as eWaste attaches its own dashboard and views beneath it.
+Removing that contributor leaves the shared anchor available to entitled
+employees. Never predeclare a placeholder for a future accelerator.
 
 Maintainers test the generic capability alone, each actual accelerator alone
 with its required generic owner, combined contributions, missing/denied parents,

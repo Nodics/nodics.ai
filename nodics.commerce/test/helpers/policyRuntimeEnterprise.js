@@ -33,6 +33,12 @@ function receiverFixture(adoption = {}, pricingScopes = {}, otherScopes = {}) {
   const proofs = new WeakMap();
   const fail = () => { throw new CLASSES.NodicsError("ERR_AUTH_00003"); };
   return {
+    async operationControl() { return { revision: 0 }; },
+    async selectionDecision(request, moduleName, scopeCode) {
+      const proof = await this.open(request, moduleName, scopeCode);
+      return { adopted: proof.entries.length > 0, entries: proof.entries, current: await this.operationControl(),
+        verify: () => this.assertCurrent(proof, request, moduleName, scopeCode) };
+    },
     async open(request, moduleName, scopeCode, { requireAdopted = false } = {}) {
       assert.equal(request.tenant, request.authData.tenant);
       const publish = moduleName === "publish" && scopeCode === "runtimeEnterprises";

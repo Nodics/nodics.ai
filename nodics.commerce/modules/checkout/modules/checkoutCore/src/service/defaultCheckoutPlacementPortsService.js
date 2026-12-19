@@ -1054,6 +1054,8 @@ module.exports = {
           throw new Error("Original Order placement origin changed");
         const discount =
           (calculation.decisions && calculation.decisions.discount) || {};
+        if (original && !require("node:util").isDeepStrictEqual(original.evidence?.promotionAllocation,discount.allocation))
+          throw Error("Original promotion allocation changed");
         const correlationId = request.auctionFunds ? authorization?.correlationId : request.correlationId;
         if (request.auctionFunds && (typeof correlationId !== "string" || !correlationId ||
             authorization.orderCode !== request.payload.orderCode || authorization.cartCode !== request.payload.cartCode ||
@@ -1080,6 +1082,7 @@ module.exports = {
           promotionCode: discount.promotionCode,
           couponCode: discount.couponCode,
           evidence: {
+            ...(discount.allocation ? {promotionAllocation:structuredClone(discount.allocation)} : {}),
             ownerRef: request.ownerRef,
             actorRef: request.actorRef,
             participantEnterpriseCode: request.participantEnterpriseCode,
@@ -1123,6 +1126,8 @@ module.exports = {
                 ownerRef: request.ownerRef,
                 actorRef: request.actorRef,
                 participantEnterpriseCode: request.participantEnterpriseCode,
+                ...(discount.allocation ? {promotionAllocation:structuredClone(
+                  discount.allocation.lines.find(line=>line.code===entry.code))} : {}),
                 lineAmount: entry.priceDecision?.totalAmount,
                 priceDecision: entry.priceDecision,
                 promotionDecisionCode: entry.promotionDecisionCode,
@@ -1178,12 +1183,12 @@ module.exports = {
       commitPromotions: async (request, calculation, order) => {
         const discount =
           (calculation.decisions && calculation.decisions.discount) || {};
-        if (
-          !SERVICE.DefaultPromotionOperationService ||
-          !SERVICE.DefaultPromotionOperationService.apply ||
-          Number(discount.discountAmount || 0) <= 0
-        )
+        const exact = require("../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount");
+        const amount = discount.discountAmount ?? "0";
+        if (exact.compare(amount,"0") === 0 && exact.compare(calculation.discountAmount ?? "0","0") === 0)
           return undefined;
+        if (exact.compare(amount,"0") <= 0 || !SERVICE.DefaultPromotionOperationService?.apply)
+          throw new Error("The reviewed Promotion quote cannot be committed");
         const cart = await SERVICE.DefaultCartOperationService.cartSnapshot({
           ...request,
           cartCode: request.payload.cartCode,
@@ -1191,7 +1196,13 @@ module.exports = {
         if (cart?.code !== request.payload.cartCode ||
             typeof cart.storeCode !== "string" || !cart.storeCode.trim())
           throw new Error("Persisted Cart Store is required for promotion commitment");
+        if (discount.mode !== "QUOTE" || !discount.sourceHash || discount.targetCode !== cart.code ||
+            discount.currency !== calculation.currency || discount.tenant !== request.tenant ||
+            exact.compare(discount.discountAmount,calculation.discountAmount) !== 0)
+          throw new Error("The reviewed Promotion quote is required for checkout");
         const result = await SERVICE.DefaultPromotionOperationService.apply({
+          pricedEntries: structuredClone(calculation.entries),
+          checkoutDecision: structuredClone(discount),
           tenant: request.tenant,
           enterpriseCode: request.enterpriseCode || calculation.enterpriseCode,
           storeCode: cart.storeCode,
@@ -1213,7 +1224,9 @@ module.exports = {
             idempotencyKey: request.idempotencyKey + ":promotion",
           },
         });
-        return result && result.redemption ? result : undefined;
+        if (!result?.redemption?.code || result.applied !== true || result.redemptionStateMutation !== "COMMITTED")
+          throw new Error("The reviewed Promotion commitment was not confirmed");
+        return result;
       },
       confirmDigitalSale: async (request, order, reservations) => {
         if (!reservations?.length) return reservations;
@@ -1448,6 +1461,7 @@ module.exports = {
               authData: self.serviceAuthData(request || checkpoint),
               correlationId: checkpoint.correlationId,
               redemptionCode,
+              originalRedemption: structuredClone(promotionCommit.redemption),
               payload: { reasonCode: "CHECKOUT_COMPENSATION" },
             });
             outcomes.push({

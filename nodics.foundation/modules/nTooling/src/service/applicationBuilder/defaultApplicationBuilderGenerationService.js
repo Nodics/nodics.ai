@@ -63,7 +63,10 @@ module.exports = {
         "Builder approval requires a non-empty approval reference",
       );
     }
-    if (Date.parse(plan.expiresAt) <= Date.parse(approvedAt)) {
+    if (!(Date.parse(plan.createdAt) <= Date.parse(approvedAt))) {
+      throw new Error("Builder approval must follow plan creation");
+    }
+    if (!(Date.parse(approvedAt) < Date.parse(plan.expiresAt))) {
       throw new Error("Builder plan has expired and cannot be approved");
     }
     const approved = this.clone(plan);
@@ -84,7 +87,7 @@ module.exports = {
           approvedStructural.errors.join("\n- "),
       );
     }
-    return Object.freeze(approved);
+    return planningService.freezePlan(approved);
   },
 
   /** Validates that approval still binds the current solution, catalogue, and canonical plan. */
@@ -100,7 +103,11 @@ module.exports = {
     if (plan?.approval?.state !== "APPROVED") {
       errors.push("Builder generation requires an APPROVED plan");
     }
-    if (Date.parse(plan?.expiresAt) <= Date.parse(now)) {
+    const approvalTime = Date.parse(plan?.approval?.approvedAt);
+    if (!(Date.parse(plan?.createdAt) <= approvalTime && approvalTime <= Date.parse(now))) {
+      errors.push("Builder approval is outside the review window");
+    }
+    if (!(Date.parse(now) < Date.parse(plan?.expiresAt))) {
       errors.push("Approved Builder plan has expired");
     }
     if (plan?.catalogueDigest !== catalogue.catalogueDigest) {

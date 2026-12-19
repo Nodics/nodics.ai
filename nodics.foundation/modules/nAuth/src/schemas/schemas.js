@@ -18,6 +18,29 @@
  */
 module.exports = {
     default: {
+        runtimeOperationControl: {
+            super: 'base', model: false,
+            service: { enabled: false }, router: { enabled: false }, backoffice: { enabled: false },
+            cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
+            accessGroups: { serviceAccountUserGroup: 10 },
+            indexes: { individual: { operationIdentity: { name: 'code', enabled: true, options: { unique: true } } } },
+            definition: {
+                revision: { type: 'int', required: true, description: 'Last confirmed owner revision for conditional changes.' },
+                enabled: { type: 'bool', required: true, description: 'Whether the owner allows new operations in this scope.' },
+                changedBy: { type: 'string', required: true, description: 'Administrator recording the last change.' },
+                reason: { type: 'string', required: true, description: 'Reason for changing operation availability.' },
+                subject: { type: 'object', required: true, description: 'Receiver scope and exact business operation controlled here.' },
+            },
+        },
+        runtimeDelegationControl: {
+            super: 'runtimeOperationControl', model: false,
+            service: { enabled: false }, router: { enabled: false }, backoffice: { enabled: false },
+            definition: {
+                grants: { type: 'array', required: true, description: 'Exact authorized entries for one receiving operation.' },
+                sourceDigest: { type: 'string', required: true, description: 'Original receipt or compatibility selection at the first edit.' },
+                grantDigest: { type: 'string', required: true, description: 'Integrity check over the current decision entries.' },
+            },
+        },
         runtimeReceiverApprovalRecord: {
             super: 'base', model: false,
             service: { enabled: false }, router: { enabled: false },

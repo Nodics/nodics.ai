@@ -22,3 +22,12 @@ module.exports = Object.fromEntries([
     type: 'schema', item: 'copilotKnowledgeRuntimeReceiverApproval', trigger, active: 'true', index: -80,
     handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
 }]));
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['copilotKnowledgeDelegationControl' + trigger] = {
+        type: 'schema', item: 'copilotKnowledgeDelegationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}

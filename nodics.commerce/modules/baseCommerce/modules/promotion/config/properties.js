@@ -74,7 +74,8 @@ module.exports = {
           processDefinitions: {
             "$config": "replace",
             "value": [
-              "promotionPublicationWorkflow"
+              "promotionPublicationWorkflow",
+              "promotionEmployeePublicationWorkflow"
             ]
           },
         },
@@ -141,7 +142,12 @@ module.exports = {
           "definitionCode": "promotionPublicationApproval",
           "ownerModule": "promotion",
           "actionKey": "promotion.applyPublicationDecision",
-          "sourcePublication": "STAGED"
+          "sourcePublication": "STAGED",
+          "employeeReview": {
+            "definitionCode": "promotionEmployeePublicationApproval",
+            "reviewNodeCode": "policyReview",
+            "reviewPermission": "publish.lifecycle.approve"
+          }
         }
       }
     }
@@ -212,7 +218,6 @@ module.exports = {
       "maximumReservationSeconds": 3600
     },
     "acquisitionReporting": {
-      "channelOptions": [],
       "pageSize": 200,
       "maximumPages": 100,
       "minimumDistinctOwners": 5,

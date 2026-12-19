@@ -65,6 +65,75 @@ module.exports = {
             row.provenance?.intakeDigest !== intakeDigest) throw receipts.unverified();
         return row;
     },
+    /** Bound private selection by signed Enterprise and cursor. Never expose anonymous provenance. */
+    reviewPage: async function (request, enterpriseCode) {
+        const query = { tenant: request.tenant, enterpriseCode, active: true, sourceRecordType: 'CUSTOMER_TESTIMONIAL', status: 'CANDIDATE' };
+        const after = request.query.after;
+        if (after !== undefined) {
+            if (typeof after !== 'string' || !/^testimonial-[a-f0-9]{64}$/.test(after)) throw receipts.unverified();
+            query.code = { $gt: after };
+        }
+        const pageSize = Math.min(request.query.limit, SERVICE.DefaultTestimonialPolicyService.batchSize(request.tenant));
+        const result = await this.service('testimonialCandidate').get({ tenant: request.tenant, query, authData: request.authData,
+            options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize, sort: { code: 1 } } });
+        const { code, ...scope } = query;
+        const rows = engagement.readRecords(result, scope, pageSize, 'ERR_TESTIMONIAL_00001');
+        let prior = after || '';
+        for (const row of rows) {
+            if (!/^testimonial-[a-f0-9]{64}$/.test(row.code) || row.code <= prior) throw receipts.unverified();
+            prior = row.code;
+        }
+        return rows.filter(row => !row.anonymizedAt);
+    },
+    /** Read the last numbered slot and reject any competing head. */
+    latestEdition: async function (candidate, authData) {
+        const query = { tenant: candidate.tenant, candidateCode: candidate.code, enterpriseCode: candidate.enterpriseCode };
+        const response = await this.service('testimonialVersion').get({ tenant: candidate.tenant, query, authData,
+            internalPersistence: 'DURABLE_JOURNAL', options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageSize: 2, pageNumber: 1, sort: { version: -1 } } });
+        const [head, previous] = engagement.readRecords(response, query, 2, 'ERR_TESTIMONIAL_00001');
+        if (head && (!Number.isSafeInteger(head.version) || head.version < 1 ||
+            head.code !== receipts.receiptCode('quote', [candidate.tenant, candidate.code, head.version]) ||
+            (previous ? previous.version !== head.version - 1 : head.version !== 1))) throw receipts.unverified();
+        return head;
+    },
+    /** Insert a unique slot once, then require the caller to check the exact original business evidence. */
+    insertEvidence: async function (type, value, authData) {
+        this.assertTenant(value.tenant, authData);
+        const service = this.service(type);
+        const { tenant, code, enterpriseCode, candidateCode } = value;
+        const read = () => receipts.readReceipt(service, authData, { tenant, code, enterpriseCode, candidateCode });
+        let row = await read();
+        if (!row) {
+            try { row = await receipts.insertReceipt(service, authData, this.model(value)); }
+            catch (error) {
+                row = await read();
+                if (!row) throw error;
+            }
+        }
+        if (row.enterpriseCode !== enterpriseCode || row.candidateCode !== candidateCode || row.active !== true)
+            throw receipts.unverified();
+        return row;
+    },
+    /** Change status and decision stamps only, with a conditional update and independent readback. */
+    transitionEdition: async function (version, next, authData) {
+        const { code, tenant, enterpriseCode, candidateCode, status } = version;
+        const query = { code, tenant, enterpriseCode, candidateCode, status, 'proposal.digest': version.proposal.digest };
+        const changes = { status: next.status };
+        if (next.status === 'CUSTOMER_CONFIRMED') changes.customerConfirmedAt = next.customerConfirmedAt;
+        else if (next.status === 'APPROVED') Object.assign(changes, { approvedBy: next.approvedBy, approvedAt: next.approvedAt });
+        else if (next.status !== 'REJECTED') throw receipts.unverified();
+        const response = await this.service('testimonialVersion').update({ tenant, authData, query,
+            model: { $set: changes }, options: { upsert: false, returnModified: true } });
+        engagement.updatedRecord(response, 'ERR_TESTIMONIAL_00005', { code, tenant, status: next.status });
+        const stored = await this.get('testimonialVersion', tenant, code, authData);
+        if (stored?.status !== next.status || stored.proposal?.digest !== version.proposal.digest ||
+            stored.candidateCode !== candidateCode || stored.enterpriseCode !== enterpriseCode ||
+            stored.approvedBy !== next.approvedBy || stored.sanitizedText !== version.sanitizedText ||
+            ['customerConfirmedAt', 'approvedAt'].some(field => next[field] &&
+                new Date(stored[field]).getTime() !== new Date(next[field]).getTime())) throw receipts.unverified();
+        return stored;
+    },
     /** Saves only a record owned by the routed tenant. */
     save: async function (type, tenant, value, authData) {
         this.assertTenant(tenant, authData);
@@ -83,6 +152,38 @@ module.exports = {
         if (['WITHDRAWN', 'HIDDEN', 'EXPIRED'].includes(model.status) && !matches(await this.get(type, tenant, model.code, authData)))
             throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00001', 'testimonial visibility change could not be confirmed');
         return record;
+    },
+    /** Resolve private evidence once per candidate and edition within one routed read. */
+    permitsProjection: async function (projection, authData, candidates = new Map()) {
+        const { tenant, candidateCode, versionCode } = projection;
+        const policy = SERVICE.DefaultTestimonialPolicyService;
+        if (typeof versionCode !== 'string' || !versionCode.trim()) return false;
+        if (!candidates.has(candidateCode)) candidates.set(candidateCode, {
+            consents: await this.consentsFor(tenant, candidateCode, authData),
+            versions: new Map(),
+        });
+        const evidence = candidates.get(candidateCode);
+        const consent = policy.currentConsent(projection, evidence.consents, new Date());
+        if (!consent) return false;
+        if (!Object.hasOwn(evidence, 'candidate'))
+            evidence.candidate = await this.get('testimonialCandidate', tenant, candidateCode, authData);
+        if (!policy.ownsConsent(evidence.candidate, consent)) return false;
+        if (!evidence.versions.has(versionCode))
+            evidence.versions.set(versionCode, await this.get('testimonialVersion', tenant, versionCode, authData));
+        try {
+            const version = evidence.versions.get(versionCode);
+            if (version?.proposal || evidence.candidate.enterpriseCode || consent.evidence?.digest) {
+                if (!policy.matchesProposal(evidence.candidate, version, consent) ||
+                    projection.enterpriseCode !== evidence.candidate.enterpriseCode ||
+                    !version.approvedBy || version.approvedBy === version.proposal.editor ||
+                    !require('node:util').isDeepStrictEqual(projection.disclosures,
+                        evidence.candidate.materialRelationship ? [evidence.candidate.materialRelationship] : [])) return false;
+            }
+            return policy.assertProjection(projection, version, consent, new Date());
+        } catch (error) {
+            if (['ERR_TESTIMONIAL_00003', 'ERR_TESTIMONIAL_00004'].includes(error.code)) return false;
+            throw error;
+        }
     },
     /** Gets one exact tenant-scoped record. */
     get: async function (type, tenant, code, authData) {

@@ -9,6 +9,10 @@ qualify a deployment, change a campaign policy, approve a request or activate da
 
 ## Explicit Installation And Assignment
 
+Apply the [shared Profile assignment rule](identity-access-lifecycle.md#participant-definition-and-assignment).
+The table identifies role owners. Resolve applicable releases and their
+exact prerequisites from the selected owner manifests.
+
 Select the relevant Init contributions through nImport on Platform. Check each owner’s selected version and checksum in the preflight result.
 
 | Release | Invitation role | New group |
@@ -91,8 +95,9 @@ acknowledgement after confirmed normal hooks can replay as a no-op; this does no
 claim automatic recovery of a failed stamp provider or publication. Obtain fresh
 normal sessions after a successful membership change.
 
-Circa owns `circa.ewaste:circaCommerceStaffAssignments` sample-v001/0.0.1, not
-framework role-definition packs. Its explicit dependency order includes Product,
+The optional Circa reference selects `circa.ewaste:circaCommerceStaffAssignments`
+from its Sample manifest. Use that section’s version and checksum. The Framework
+owns role definitions. The Sample’s explicit dependency order includes Product,
 Publication, Promotion and Order definitions,
 original operations identities/Enterprise masters and separate exact outlet scopes.
 Only its marketplace administrator receives the Axis refund-reviewer role;

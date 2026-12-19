@@ -16,7 +16,7 @@ bounded to that page and never mutates accounting. Calendar selection is bounded
 by `accounting.historyPeriods` (1-24), not an arbitrary client-supplied date range.
 
 Manual provider checks require an independent `copilot.provider.check` grant and
-the configured default selection. Only qualified adapter health methods perform
+the effective selection for that check. Only qualified adapter health methods perform
 transport. Never accept a browser URL/credential override, generate a prompt on
 check, return raw provider errors or probe automatically on workspace load. See
 the [user and operator guide](../examples/historical-usage-and-provider-checks.md).
@@ -81,17 +81,23 @@ canonical default Enterprise tenant resolver. Missing owner evidence and lookup
 errors fail closed. Manual preflight and installation independently require the
 local Profile owner and the existing authorization checks.
 
-`selectDefaultAdapter(configuration)` preserves an explicit later selector.
-Without one, a single enabled local process can be selected among in-process
-adapters. An in-process-only composition with one enabled adapter retains its
-default. An installed but disabled local process prevents implicit mock
-substitution. Competing transports and external adapters require explicit
-selection. The caller supplies its operation's effective configuration.
-Core derives employee invocation admission from its API selection and keeps
-any explicit denial. Waste Submission binds an exact image adapter and profile
-through its own policy. Direct consumers supply their explicit execution
-selection. Provider preflight validates handlers and credentials, and
-accounted employee invocations require persisted budget admission.
+## Selection by purpose
+
+Use `DefaultCopilotProviderService.selectDefaultAdapter` through the
+existing effective configuration. Keep adapter defaults with the adapter.
+A caller's operation-specific choice wins. Never infer permission from
+an installed module, model name or successful health check.
+
+| Caller | How selection works |
+| --- | --- |
+| Employee Copilot | Respect an explicit default. Otherwise derive the only enabled local process among non-embedded transports. With only in-process adapters, one enabled adapter suffices only if no local process is installed. Never substitute a mock for disabled local inference. External or competing transports need a deliberate choice. |
+| Waste photo | Use [the photo owner](../../../../../../../nodics.waste/modules/wasteSubmission/llm/contracts/README.md#advisory-photo-recognition) for the exact adapter, profile and consent. An employee chat choice cannot authorize image transfer. |
+| Direct invocation | Preserve its explicit execution selection and the provider's preflight. |
+
+Core derives employee invocation admission from the selected API and
+honors explicit denial. Validate the profile, handler, capabilities and
+required credentials before transport. Accounted requests still require
+the applicable Enterprise and Employee budgets and current access.
 
 Trusted customer-guidance callers may set `deriveLocalChatAdapter` on the
 provider invocation when they have no explicit adapter selection. The provider

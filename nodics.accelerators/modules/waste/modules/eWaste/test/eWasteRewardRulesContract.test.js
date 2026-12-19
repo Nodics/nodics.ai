@@ -34,6 +34,13 @@ global.SERVICE = {
 };
 provider.init();
 
+SERVICE.DefaultEWasteRewardAssessmentOperationService = assessmentService;
+global.CONFIG = { get: () => ({}) };
+const choice = provider.authoringChoice('tenant');
+assert.equal(choice.policyType, assessmentService.settings('tenant').policyType);
+global.CONFIG = { get: () => ({rewardRules:{propertyProviderCode:'alternate'}}) };
+assert.equal(provider.authoringChoice('tenant'), undefined);
+global.CONFIG = { get: () => ({}) };
 const catalogue = provider.getCatalogue();
 assert.strictEqual(catalogue.code, 'EWASTE_REWARD_PROPERTIES');
 assert(catalogue.properties.some(property => property.code === 'environment.carbonImpact'));
@@ -221,6 +228,25 @@ SERVICE.DefaultWastePersistenceService = require('../../../../../../nodics.waste
     await assert.rejects(assessmentService.assessEstimated({ tenant:'default', submission, facts:submission.confirmedFacts, impact }), /not confirmed/);
     assert.strictEqual(saved.length, 0);
     SERVICE.DefaultScoreBandSetVersionService.get = originalBandLookup;
+    const input = { tenant: 'default', submission, facts: submission.confirmedFacts, impact };
+    const rulesOwner = SERVICE.DefaultRulePolicyResolutionService;
+    const resolve = rulesOwner.resolveEffective;
+    const savedSource = { ...submission, sourceContext: { enterpriseCode: 'participant', campaignCode: 'season' } };
+    const selection = assessmentService.scope({ ...input, submission: savedSource, enterpriseCode: 'reviewer' });
+    assert.equal(selection.enterpriseCode, 'participant');
+    assert.equal(selection.campaignCode, 'season');
+    for (const scope of [{ enterpriseCode: 'reviewer' }, { domainCode: 'other' }, { campaignCode: 'other' }])
+        await assert.rejects(assessmentService.assessEstimated({ ...input, submission: savedSource, scope }), /scope conflicts/);
+    await assert.rejects(assessmentService.assessEstimated({ ...input, sourceRevision: submission.revision - 1 }), /current submission/);
+    let reads = 0;
+    rulesOwner.resolveEffective = async selection => {
+        assert.equal(selection.now, undefined);
+        const policy = await resolve(selection);
+        return ++reads === 1 ? policy : { ...policy, version: policy.version + 1 };
+    };
+    await assert.rejects(assessmentService.assessEstimated({ ...input, now: new Date(0) }), /policy changed/);
+    assert.equal(saved.length, 0);
+    rulesOwner.resolveEffective = resolve;
     const estimated = await assessmentService.assessEstimated({
         tenant:'default',
         submission,
@@ -228,6 +254,13 @@ SERVICE.DefaultWastePersistenceService = require('../../../../../../nodics.waste
         impact,
         correlationId:'corr-estimated'
     });
+    for (const change of [{ bandSetVersion: 2 }, { sourceRevision: 3 }, { rewardAmount: '999' },
+        { calculatedScore: '999' }, { finalScore: '999' }, { assessmentType: 'CONFIRMED' }, { submissionCode: 'other' }]) {
+        const original = saved[0];
+        saved[0] = { ...original, ...change };
+        await assert.rejects(assessmentService.assessEstimated(input), /replay conflicts/);
+        saved[0] = original;
+    }
     assert.strictEqual(estimated.assessmentType, 'ESTIMATED');
     assert.strictEqual(estimated.finalScore, '60');
     assert.strictEqual(estimated.scoreBandCode, 'HIGH');

@@ -24,6 +24,14 @@ module.exports = {
         const subjectLength = policyValues.integer(limits.subjectLength, ownerLimits.subjectLength, 'subjectLength', 0);
         const messageLength = policyValues.integer(limits.messageLength, ownerLimits.messageLength, 'messageLength', 0);
         if (UTILS.text(payload.subject).length > subjectLength || UTILS.text(payload.message).length > messageLength) { let error = new Error('contact content exceeds configured maximum'); error.code = 'ERR_CONTACT_00000'; throw error; }
-        return { type: type, reasonCode: UTILS.text(payload.reasonCode), subject: UTILS.text(payload.subject), message: UTILS.text(payload.message), contactEmail: UTILS.text(payload.contactEmail).toLowerCase(), contactPhone: UTILS.text(payload.contactPhone), preferredChannel: UTILS.text(payload.preferredChannel || 'EMAIL').toUpperCase() };
+        const selection = {};
+        if (Object.hasOwn(payload, 'formDefinitionCode') || Object.hasOwn(payload, 'formVersion')) {
+            if (typeof payload.formDefinitionCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/.test(payload.formDefinitionCode) ||
+                !Number.isSafeInteger(payload.formVersion) || payload.formVersion < 1)
+                throw Object.assign(new Error('Invalid contact form selection'), { code: 'ERR_CONTACT_00000' });
+            selection.formDefinitionCode = payload.formDefinitionCode;
+            selection.formVersion = payload.formVersion;
+        }
+        return { ...selection, type: type, reasonCode: UTILS.text(payload.reasonCode), subject: UTILS.text(payload.subject), message: UTILS.text(payload.message), contactEmail: UTILS.text(payload.contactEmail).toLowerCase(), contactPhone: UTILS.text(payload.contactPhone), preferredChannel: UTILS.text(payload.preferredChannel || 'EMAIL').toUpperCase() };
     }
 };

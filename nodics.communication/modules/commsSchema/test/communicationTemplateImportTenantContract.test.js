@@ -147,3 +147,26 @@ test('direct imports retain selected scope; unrelated Profile tenant values pres
         assert.equal(hooks[name+'WriteScope'].trigger,'preSave');
     }
 });
+
+test('portable templates require one matching signed destination and never change a retained source', async () => {
+    SERVICE.DefaultSecuredRequestPipelineService = { getGrantedPermissions: () => ['import.sample.run'],
+        isPermissionGranted: (permission, assigned) => assigned.includes(permission) };
+    for (const name of ['commsTemplate', 'commsTemplateVersion']) {
+        const row = Object.freeze({ code: 'portable' });
+        const input = request(name, [row], 'b');
+        input.authData = { principalType: 'human', tokenType: 'access', loginId: 'operator', entCode: 'shop', tenant: 'b' };
+        input.fileData.header.options.useRequestTenant = true;
+        await run(input);
+        assert.deepEqual(writes.splice(0), [['b', 'portable']]);
+        assert.equal(row.tenant, undefined);
+        const direct = { ...input, header: input.fileData.header, models: [row] };
+        scope.selectDirect(direct);
+        assert.deepEqual(direct.models, [{ code:'portable', tenant:'b' }]);
+        for (const tenant of [undefined, 'a']) {
+            await assert.rejects(run({ ...input, tenant }));
+        }
+        assert.throws(() => scope.selectDirect({ ...direct, models: [{...row, tenant:'a'}] }));
+        assert.throws(() => scope.selectDirect({ ...direct, models:[row], authData:undefined }));
+        assert.deepEqual(writes, []);
+    }
+});

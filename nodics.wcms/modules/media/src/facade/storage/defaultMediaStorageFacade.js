@@ -17,6 +17,10 @@
  * @override Later layers may decorate facade behavior while preserving provider-neutral storage service ownership.
  */
 module.exports = {
+    /** Reuse the owner's scoped repair handoff. */
+    receiveRepair: async function (request) {
+        return SERVICE.DefaultMediaReadinessRepairService.receive(request);
+    },
     /** Enforces internal runtime authority before dispatching fixed owner publication operations. */
     retainedPublication: async function (operation, input, request) {
         let result;
@@ -241,6 +245,19 @@ module.exports = {
             code: 'SUC_MED_00017',
             data: SERVICE.DefaultMediaSetEntryManagementService.setPrimaryEntry(request)
         });
+    },
+    /** Read only due references for the authorized recipient. */
+    dueRightsNotices: async function (request) {
+        return {code:'SUC_MED_00019',data:await SERVICE.DefaultMediaLifecycleCoordinationService.dueRightsNotices(request)};
+    },
+    /** Read a customer upload protection decision without changing its lifecycle. */
+    customerReleaseDecision: async function(request) {
+        const data=await SERVICE.DefaultMediaLifecycleCoordinationService.customerReleaseDecision(request,request.httpRequest.body);
+        return {code:'SUC_MED_00019',data};
+    },
+    /** Deliver the named employee's own rights notice. */
+    rightsNotice: async function (request) {
+        return {code:'SUC_MED_00019',data:await SERVICE.DefaultMediaLifecycleCoordinationService.rightsNotice(request)};
     },
     /** Approves one governed media reference through the media lifecycle authority. */
     approveMediaReference: function (request) {

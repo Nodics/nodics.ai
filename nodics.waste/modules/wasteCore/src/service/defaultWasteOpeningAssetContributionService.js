@@ -26,6 +26,12 @@ const opening = Object.freeze({
 });
 
 module.exports = {
+  /** Checks selection before nImport allocates a durable run. Execution still verifies the private claim. */
+  confirmSelection: async function (request, confirmed) {
+    const owner = this.getOpeningSampleService();
+    if (!confirmed) owner.rejectSample("Confirm the exact opening sample contents through import");
+    await owner.plan(request, opening);
+  },
   /**
    * Runs the read-only preflight for this installer's selected release.
    * @param {Object} request Original scoped nImport request and exact release descriptor.

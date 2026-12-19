@@ -326,6 +326,7 @@ module.exports = {
         this.fail("Auction purchase registry is unavailable");
       return request;
     }
+    if (request.authData?.accessRestriction !== undefined) this.fail("Restricted shoppers cannot access auctions");
     const row = rows[0];
     if (row.tenant !== request.tenant || !same(row.terms?.ownerRef, request.ownerRef) || row.terms.ownerId !== request.ownerId ||
         cartCode && row.cartCode !== cartCode || orderCode && row.orderCode !== orderCode ||

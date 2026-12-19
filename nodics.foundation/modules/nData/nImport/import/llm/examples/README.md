@@ -115,3 +115,23 @@ Wrap a reference in { $config: "replace", value: reference } when the receiver
 must replace an earlier section list completely. Missing sources/defaults or an
 empty selected section array fail; no adjacent section, source activation,
 automatic EXPLICIT/Sample import or receipt rewrite is a fallback.
+
+## Estimate paired reference data
+
+Validate a selected group and role release. If the group exists and the role is missing, expect one preserved record and one creation. If either read is unconfirmed, show release impact only. See [preview tests](../../test/dataReleaseRecordPreview.test.js).
+
+## Interrupted middle release
+
+Prepare three ordered releases. Keep the first installation and interrupt the second after the intent is saved. Recreate the service with the same store. Observe the original receipt without dispatch, then check it explicitly. A missing or foreign result leaves the third release untouched. When the owner confirms the exact second installation, reconcile only that result. A later Continue may run the third once. See [the focused owner tests](../../test/dataReleaseExecution.test.js).
+
+## Read-only record estimates
+
+If an owner disappears during a second section, omit its earlier counts too. A section with no declared preview shows only its release information.
+
+## Record preview integrity
+
+If a preview changes a model, withhold its counts. No module-name allowlist is needed.
+
+## Keyed record preview
+
+Preview one existing code and one missing code. A repeated key makes the estimate unavailable.

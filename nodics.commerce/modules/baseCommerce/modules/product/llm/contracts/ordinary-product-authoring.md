@@ -295,3 +295,14 @@ declared Operational owner before dispatch. Both use verified HTTPS. Each caller
 can override the connection for a deployment that supplies its own alias. The automatic bundle operation and its signed
 authority still require their independent existing admission.
 This does not change Product authoring's STAGED context or grant publication.
+
+## Optional catalogue detail on a Product revision
+
+Use the same owner create and conditional update commands. An omitted field on a legacy root stays absent. To adopt detail, read the current scoped root and supply only new arrays and its exact version to the normal successor command. Retain the original code, catalogue, Cart keys and earlier versions. An empty array removes that detail on the successor. Reseal and review before publication.
+
+- `alternateIdentifiers` pairs a unique uppercase scheme with a value. Preserve leading zeros. GTIN includes its check digit. The writer checks current catalogue collisions before writing. This check does not serialize concurrent writes to different roots.
+- `classifications` contains a code, primitive type and matching value. Numeric values may have inclusive minimum and maximum and one supported Intl measurement unit. No conversion, pricing, or separate unit registry is implied.
+- `variantAxes` binds a code to allowed attribute values. Active variants must supply a unique combination before publication. Apparel continues to enforce its domain rules.
+- `productRelations` selects exact active leaf versions in the same Enterprise and catalogue. Use RELATED without quantity or BUNDLE_COMPONENT and PACKAGING with positive whole quantities. Update or release references before changing or retiring a target. Capture checks the Store and seals the version and digest. Historical builds read that version. This describes composition only. Checkout, Inventory and Pricing keep their own authority.
+
+The source editor cannot select a tenant or override sales channel provenance. A catalogue version remains a Product field until an authoritative cross-domain binding exists.

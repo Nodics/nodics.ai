@@ -10,6 +10,8 @@
  */
 /** @module customerReview/src/service/defaultCustomerReviewOperationService @description Implements bounded customer and operator review use cases without exposing generated schema CRUD. @layer service @owner customerReview @override Later modules may extend actions through secured gateway contracts. */
 
+const engagement = require('../../../engagementCore/src/utils/utils');
+
 module.exports = {
 
     /** Enforces the domain owner's rollout decision independently of operation authorization. */
@@ -26,9 +28,25 @@ module.exports = {
             throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00012', 'customer review is disabled');
     },
     /** Resolves the authenticated principal. */
-    principal: function (request) { let auth = request.authData || {}; return request.principalId || auth.principalId || auth.code || auth.loginId; },
+    principal: function (request) {
+        const actor = request.authData?.principalType === 'human'
+            ? engagement.resolvePrincipalId(request) : engagement.customerOwnerId(request);
+        if (!actor) throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00001', 'review actor required');
+        return actor;
+    },
+    /** Accept customer content only. Identity, state, purchase evidence and the review key belong to their owners. */
+    customerSubmission: function (request) {
+        const ownerId = engagement.customerOwnerId(request);
+        const data = request.payload || {};
+        const allowed = ['targetType', 'targetCode', 'overallRating', 'dimensionRatings', 'title', 'body',
+            'advantages', 'disadvantages', 'recommendation', 'mediaCodes', 'site', 'locale', 'channel'];
+        if (!ownerId || Object.keys(data).some(key => !allowed.includes(key)) ||
+            ['targetType', 'targetCode', 'site', 'locale', 'channel'].some(key => typeof data[key] !== 'string' || !data[key].trim()))
+            throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00002', 'invalid customer review');
+        return { ...data, tenant: request.tenant, ownerId, status: 'DRAFT', correlationId: request.correlationId || request.requestId };
+    },
     /** Submits one customer-owned review and immutable first version. */
-    submit: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerReviewRepositoryService; let input = Object.assign({}, request.payload, { tenant: request.tenant, ownerId: this.principal(request), status: 'DRAFT', correlationId: request.correlationId || request.requestId }); let review = SERVICE.DefaultCustomerReviewGovernanceService.validateSubmission(input); review = (await repository.save('customerReview', request.tenant, review, request.authData)); review = Array.isArray(review) ? review[0] : review; let version = SERVICE.DefaultCustomerReviewLifecycleService.version(review, [], 'INITIAL_SUBMISSION'); await repository.save('customerReviewVersion', request.tenant, version); let command = { action: 'SUBMIT', expectedRevision: review.revision, reviewVersion: 1, actorId: this.principal(request), correlationId: review.correlationId }; let result = SERVICE.DefaultCustomerReviewLifecycleService.moderate(review, command, CONFIG.get('customerReview', request.tenant) || {}); await repository.save('customerReviewModeration', request.tenant, result.moderation); return repository.save('customerReview', request.tenant, result.review, request.authData); },
+    submit: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerReviewRepositoryService; const input = this.customerSubmission(request); let review = SERVICE.DefaultCustomerReviewGovernanceService.validateSubmission(input); review = (await repository.save('customerReview', request.tenant, review, request.authData)); review = Array.isArray(review) ? review[0] : review; let version = SERVICE.DefaultCustomerReviewLifecycleService.version(review, [], 'INITIAL_SUBMISSION'); await repository.save('customerReviewVersion', request.tenant, version); let command = { action: 'SUBMIT', expectedRevision: review.revision, reviewVersion: 1, actorId: this.principal(request), correlationId: review.correlationId }; let result = SERVICE.DefaultCustomerReviewLifecycleService.moderate(review, command, CONFIG.get('customerReview', request.tenant) || {}); await repository.save('customerReviewModeration', request.tenant, result.moderation); return repository.save('customerReview', request.tenant, result.review, request.authData); },
     /** Lists reviews owned by the authenticated customer. */
     /** Removes transport pagination controls before persistence filtering. */ filters: function (query) { let value = Object.assign({}, query || {}); ['limit', 'offset', 'page', 'pageSize', 'sort'].forEach(key => delete value[key]); return value; },
     /** Lists reviews owned by the authenticated customer with transport controls removed from persistence filters. */
@@ -40,7 +58,28 @@ module.exports = {
     /** Reports abuse against one review with duplicate-open-report protection. */
     reportAbuse: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerReviewRepositoryService; let review = await repository.get('customerReview', request.tenant, request.reviewCode); if (!review) throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00001', 'review not found'); let existing = await repository.list('customerReviewAbuseReport', request.tenant, { reviewCode: review.code, reporterId: this.principal(request) }, request.authData, 100); let report = SERVICE.DefaultCustomerReviewLifecycleService.abuseReport(review, existing, Object.assign({}, request.payload, { reporterId: this.principal(request) })); return repository.save('customerReviewAbuseReport', request.tenant, report, request.authData); },
     /** Executes one governed operator moderation action. */
-    moderate: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerReviewRepositoryService; let review = await repository.get('customerReview', request.tenant, request.reviewCode, request.authData); if (!review) throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00001', 'review not found'); let command = Object.assign({}, request.payload, { action: request.actionCode, actorId: this.principal(request), correlationId: review.correlationId }); let result = SERVICE.DefaultCustomerReviewLifecycleService.moderate(review, command, CONFIG.get('customerReview', request.tenant) || {}); await repository.save('customerReviewModeration', request.tenant, result.moderation, request.authData); let saved = await repository.save('customerReview', request.tenant, result.review, request.authData); saved = Array.isArray(saved) ? saved[0] : saved; await SERVICE.DefaultCustomerReviewPublicExperienceService.reconcile(saved); return saved; },
+    moderate: async function (request) {
+        await this.assertEnabled(request);
+        const repository = SERVICE.DefaultCustomerReviewRepositoryService;
+        const experience = SERVICE.DefaultCustomerReviewPublicExperienceService;
+        const review = await repository.get('customerReview', request.tenant, request.reviewCode, request.authData);
+        if (!review) throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00001', 'review not found');
+        const command = { ...request.payload, action: request.actionCode, actorId: this.principal(request),
+            correlationId: review.correlationId };
+        const result = SERVICE.DefaultCustomerReviewLifecycleService.moderate(review, command,
+            CONFIG.get('customerReview', request.tenant) || {});
+        let selection;
+        if (result.review.status === 'APPROVED') {
+            const current = await experience.currentVersion(review, command.reviewVersion);
+            result.moderation.reviewVersion = current.version;
+            selection = { reviewVersion: current.version, reviewHash: current.contentHash };
+        }
+        await repository.save('customerReviewModeration', request.tenant, result.moderation, request.authData);
+        const response = await repository.save('customerReview', request.tenant, result.review, request.authData);
+        const saved = Array.isArray(response) ? response[0] : response;
+        await experience.reconcile(saved, selection);
+        return saved;
+    },
     /** Maps one supplied legacy CRES record in dry-run mode for operator review. */
     previewMigration: async function (request) { await this.assertEnabled(request); return Promise.resolve(SERVICE.DefaultCresMigrationService.mapReview(request.payload.legacyRecord, { tenant: request.tenant, dryRun: true, targetCode: request.payload.targetCode, correlationId: request.correlationId || request.requestId, configuration: CONFIG.get('customerReview', request.tenant) || {} })); }
     , /** Lists sanitized published projections through bounded review policy. */

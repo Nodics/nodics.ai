@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
+const { matchesPhysicalPurchaseScope } = require('../../../cart/src/utils/utils');
 const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const emptyCheckoutProofs = new WeakSet();
 const { isDeepStrictEqual } = require('node:util');
@@ -165,7 +166,17 @@ module.exports = {
         const size = request.orderCode ? 2 : this.pageSize(request.query?.limit);
         const rows = await this.scopedRows(request, SERVICE.DefaultCommerceOrderService, query, size, false, true);
         if (request.orderCode && rows.length > 1) throw this.accessDeniedError();
-        return rows;
+        if (request.authData?.accessRestriction === undefined) return rows;
+        // A list can contain purchases from other Stores. Never expand their entries or review eligibility.
+        return rows.filter(order => {
+            const evidence = order.evidence;
+            return matchesPhysicalPurchaseScope(request, evidence?.storeCode) &&
+                evidence.participantEnterpriseCode === request.participantEnterpriseCode &&
+                isDeepStrictEqual(evidence.ownerRef, request.ownerRef) && request.ownerRef?.schema === 'customer' &&
+                evidence.merchantScope?.storeCode === evidence.storeCode &&
+                evidence.merchantScope.enterpriseCode === order.enterpriseCode &&
+                Boolean(order.shippingMethod && order.deliveryReference);
+        });
     },
     /** Reads every entry for one retained Order, including later pages used by refund and physical reversal. */
     entries: function (request, orderCode) {

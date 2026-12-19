@@ -401,3 +401,40 @@ test("non-human invitation claims fail before assignment reads or writes", async
     assert.equal(writes.length, 0);
   }
 });
+
+test("route and body cannot select different invitation Enterprises", async () => {
+  const input = request();
+  input.body.enterpriseCode = "EXAMPLE_B";
+  await assert.rejects(service.preAssignAccess(input), /target is inconsistent/);
+  assert.equal(writes.length, 0);
+});
+test("an invitation cannot refresh a claimed, withdrawn or relocated assignment", async () => {
+  for (const patch of [{ identityClaimed: true }, { invitationWithdrawal: {} }, { tenantCode: "elsewhere" }, { active: false }]) {
+    rows.splice(0, rows.length, assignment(patch));
+    await assert.rejects(service.preAssignAccess(request()), /no longer available/);
+    assert.equal(writes.length, 0);
+  }
+});
+test("a changed saved invitation cannot acknowledge the original administrator command", async () => {
+  for (const patch of [{ expiresAt: past }, { invitedBy: "someone-else" }, { invitationWithdrawal: {} },
+    { invitationAuthority: { version: 1 } }, { identityClaimed: true }, { email: "other@example.test" }]) {
+    SERVICE.DefaultEnterpriseAccessAssignmentService.save = async ({ model }) => ({
+      code: "SUC_SAVE_00000", result: Object.assign(model, patch),
+    });
+    await assert.rejects(service.preAssignAccess(request()), /invitation could not be confirmed/);
+  }
+});
+
+test("an Enterprise switch during role lookup cannot issue an invitation", async () => {
+  const input = request();
+  const owner = {
+    ...service,
+    rolePolicy: async code => {
+      const role = await service.rolePolicy(code);
+      input.authData.entCode = "EXAMPLE_B";
+      return role;
+    },
+  };
+  await assert.rejects(owner.preAssignAccess(input), /changed during authorization/);
+  assert.equal(writes.length, 0);
+});

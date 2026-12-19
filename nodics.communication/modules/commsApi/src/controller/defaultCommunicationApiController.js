@@ -36,9 +36,14 @@ module.exports = {
   executeVerification: function (request, callback) {
     return this.invoke("executeVerification", request, callback);
   },
+  /** Receive only the employee's own pending rights reminder. */
+  receiveRightsNotice: function (request,callback) {
+    return this.invoke("receiveRightsNotice",request,callback);
+  },
   /** Maps bounded HTTP data and invokes a secured owner facade operation. */
   invoke: function (operation, request, callback) {
     const sensitive = [
+      "receiveRightsNotice",
       "executeVerification",
       "requestCommunication",
       "inspectDelivery",
@@ -62,7 +67,7 @@ module.exports = {
         }
         const http = request.httpRequest || {},
           params = http.params || {};
-        if (operation === "listInbox")
+        if (operation === "listInbox" || operation === "receiveRightsNotice")
           request.authorization = http.headers?.authorization;
         request.intentCode = params.intentCode || request.intentCode;
         request.providerCode = params.providerCode || request.providerCode;

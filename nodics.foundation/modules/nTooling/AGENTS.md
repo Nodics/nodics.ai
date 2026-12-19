@@ -319,3 +319,9 @@ Read [acceptance-only inputs](llm/contracts/tooling-governance-contracts.md#acce
 for paths, precedence, rejected inputs, customization and evidence limits.
 Framework defaults remain with capability owners. Never hardcode accelerator
 names or infer approval from input presence.
+
+## Unambiguous plan inputs
+
+Follow the [owner contract](llm/contracts/application-builder.md#unambiguous-plan-inputs). Reject repeated capability codes and repeated pack codes across both pack catalogues before binding selectors.
+
+- [Builder review boundaries](llm/contracts/application-builder.md#builder-review-boundaries). Detach and deeply freeze the planned and approved operations.

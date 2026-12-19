@@ -68,3 +68,30 @@ module.exports = {
     handler: "DefaultProcessRuntimeLifecycleService.protectInstanceRetirement",
   },
 };
+
+for (const trigger of ['preSave', 'preUpdate', 'preRemove']) {
+    module.exports['processTriggerScheduledSubject_' + trigger] = {
+        type: 'schema', item: 'processTrigger', trigger, active: 'true', index: -40,
+        handler: 'DefaultProcessScheduledActionService.protectTriggerSubject',
+    };
+}
+
+for (const item of ["workflowOperationControl", "workflowRuntimeReceiverApproval"]) {
+  for (const [trigger, guard] of [
+    ["preGet", "guardRead"], ["preSave", "guardSave"], ["preUpdate", "guardUpdate"], ["preRemove", "fail"],
+  ]) {
+    module.exports[item + trigger] = {
+      type: "schema", item, trigger, active: "true", index: -80,
+      handler: "DefaultRuntimeReceiverApprovalService." + guard,
+    };
+  }
+}
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['workflowDelegationControl' + trigger] = {
+        type: 'schema', item: 'workflowDelegationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}

@@ -38,6 +38,8 @@ const runtimeFlags = {
     web: false
 };
 
+const projectContainers = ['modules', 'envs'];
+
 const rootFiles = [
     'package.json',
     'nodics.js',
@@ -291,7 +293,9 @@ module.exports = exportedService = {
         '- Read every applicable ancestor `AGENTS.md` from root to this module before editing.',
         '- Read this module `README.md`, `llm/contracts`, `llm/examples`, and generated context.',
         '',
-        'This generated ' + kind + ' boundary must preserve Nodics structure, layering, configuration-first behavior, override/customization contracts, tests, documentation, and generated-artifact discipline.',
+        'Use the Nodics structure matrix for this ' + kind + ' boundary. Keep required extension stubs empty until the boundary owns behavior.',
+        'Trace the consumer first. Reuse module metadata or owner data before defining a technical default. Extend only actual differences.',
+        'Preserve layered overrides, tests, documentation and generated-artifact discipline.',
         '',
         'Before implementing non-trivial behavior here, record the business outcome, owning layer, studied sources, current implementation, extension path, security/tenant/data/API/release impact, intended files, and validation route.',
         ''
@@ -345,6 +349,41 @@ module.exports = exportedService = {
         };
     },
 
+    /** Derives the same structural child index for planning and generation. */
+    containerIndex: function (projectIndex, position) {
+        return projectIndex + '.' + (position + 1);
+    },
+
+    /** Check declared package indices before writing. nConfig still checks the full runtime graph. */
+    validatePlannedIndexes: function (options) {
+        const planned = new Set([options.index]);
+        if (options.kind === 'project') {
+            projectContainers.forEach((directory, position) => {
+                const index = this.containerIndex(options.index, position);
+                if (planned.has(index)) throw new Error('Duplicate module index ' + index + ' for ' + directory);
+                planned.add(index);
+            });
+        }
+        const tooling = require('../defaultToolingCommandService');
+        const roots = new Set([path.resolve(__dirname, '../../../../../..')]);
+        let parent = path.dirname(options.targetPath);
+        while (parent !== path.dirname(parent)) {
+            const manifest = path.join(parent, 'package.json');
+            if (fs.existsSync(manifest)) {
+                const kind = JSON.parse(fs.readFileSync(manifest, 'utf8')).nodics?.kind;
+                if (['project', 'application', 'framework'].includes(kind)) {
+                    roots.add(parent);
+                    break;
+                }
+            }
+            parent = path.dirname(parent);
+        }
+        for (const root of roots) {
+            const conflict = tooling.collectModules(root).find(item => planned.has(String(item.index)));
+            if (conflict) throw new Error('Duplicate module index ' + conflict.index + ' for ' + conflict.name);
+        }
+    },
+
     /**
      * Validates generator options before writing files.
      * @param {Object} options Generator options.
@@ -379,6 +418,7 @@ module.exports = exportedService = {
         if (options.kind === 'project' && !options.groupName) {
             throw new Error('Project generation requires --groupName=<companyOrProjectGroup>.');
         }
+        this.validatePlannedIndexes(options);
         return true;
     },
 
@@ -441,17 +481,19 @@ module.exports = exportedService = {
                 (this.readme || exportedService.readme).call(this, options.name + ' ' + path.basename(path.dirname(relativePath)), 'See the [module guide](../../README.md) for supported behavior and the [module contract](../../AGENTS.md) for ownership and extension rules.'));
         });
         (this.ensureDirectory || exportedService.ensureDirectory).call(this, path.join(options.targetPath, 'llm/generated'));
+        const files = rootFiles.concat(configFiles, guidanceFiles);
+        const children = [];
         if (options.kind === 'project') {
-            ['modules', 'envs'].forEach((directory, position) => {
-                this.generate({
+            projectContainers.forEach((directory, position) => {
+                children.push(this.generate({
                     kind: 'group',
                     name: options.name + '.' + directory,
-                    index: options.index + '.' + (position + 1),
+                    index: this.containerIndex(options.index, position),
                     targetPath: path.join(options.targetPath, directory),
                     runtimeModule: false,
                     owns: ['composition', 'llm'],
                     description: 'Structural container for project ' + directory + '. Runtime discovery traverses its children.',
-                });
+                }));
             });
         }
         if (options.withSource) {
@@ -460,14 +502,17 @@ module.exports = exportedService = {
                 if (!owns.has(registryOwnership[relativePath])) {
                     return;
                 }
+                files.push(this.toPosix(relativePath));
                 (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, relativePath),
                     (this.blankObjectFile || exportedService.blankObjectFile).call(this, options.name + '/' + this.toPosix(relativePath).replace(/\.js$/, ''), registryFiles[relativePath], options.name));
             });
             if (owns.has('service')) {
+                files.push('src/service/defaultSampleService.js');
                 (this.writeFile || exportedService.writeFile).call(this, path.join(options.targetPath, 'src/service/defaultSampleService.js'), this.defaultSampleService(options.name));
             }
         }
         if (options.withData) {
+            files.push('data/manifest.json');
             ['init-v001', 'core-v001', 'sample-v001'].forEach(root => {
                 (this.ensureDirectory || exportedService.ensureDirectory).call(this, path.join(options.targetPath, 'data', root, 'headers'));
                 (this.ensureDirectory || exportedService.ensureDirectory).call(this, path.join(options.targetPath, 'data', root, 'records'));
@@ -481,7 +526,8 @@ module.exports = exportedService = {
             name: options.name,
             kind: options.kind,
             path: options.targetPath,
-            files: rootFiles.concat(configFiles, guidanceFiles)
+            files,
+            ...(children.length ? { children } : {})
         };
     },
 

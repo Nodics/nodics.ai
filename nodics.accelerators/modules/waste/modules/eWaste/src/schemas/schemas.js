@@ -82,3 +82,52 @@ module.exports = {
     },
   },
 };
+
+/** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
+module.exports.eWaste.eWasteDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Marketplace', permission: 'waste.review.approve', category: 'wasteInternal', order: 1860 },
+    delegationActions: {
+        "digitalOwnershipServicePrincipals": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Admit the runtime service identity",
+                    "nativePrincipal": true
+                }
+            ]
+        },
+        "digitalOwnership": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Project marketplace assets",
+                    "callerModule": "digitalCore",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "permissions": [
+                        "waste.asset.marketplace.project"
+                    ]
+                },
+                {
+                    "label": "Transfer a sold asset",
+                    "callerModule": "digitalCore",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "permissions": [
+                        "waste.asset.sale.transfer"
+                    ]
+                },
+                {
+                    "label": "Read listing intent",
+                    "callerModule": "product",
+                    "publication": "STAGED",
+                    "enterprise": true,
+                    "permissions": [
+                        "waste.asset.listing.intent.read"
+                    ]
+                }
+            ]
+        }
+    },
+};

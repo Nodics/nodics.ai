@@ -174,7 +174,12 @@ test('other Sites, non-allowlisted paths and disabled sharing retain tenant scop
         () => { request.delivery.site = 'axisCmsSite'; request.delivery.path = '/customers'; },
         () => { request.delivery.path = '/dashboard'; cms.publication.baselines.axis.employeeCompositionPaths = []; }]) {
         change(); reads.length = 0;
-        await service.resolvePage(request);
+        Object.assign(pointer, request.delivery);
+        Object.assign(manifest.snapshot, request.delivery);
+        const result = await service.resolvePage(request);
+        assert.equal(result.result.site, request.delivery.site);
+        assert.equal(result.result.path, request.delivery.path);
+        assert.equal(reads.length, 2);
         assert(reads.every(read => read.input.tenant === request.tenant && read.input.authData === system));
     }
 });

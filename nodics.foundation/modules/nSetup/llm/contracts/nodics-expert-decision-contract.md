@@ -9,30 +9,11 @@ This contract is especially important for application developers who are not
 Nodics framework experts. The AI tool should suggest the Nodics-native path
 instead of waiting for the developer to name every framework concept.
 
-The AI's default posture is defined by
-`ai-role-and-responsibility-contract.md`. The response can stay small when risk
-is small, but those responsibilities must stay active in the reasoning.
-
 ## Bounded Expert Council
 
-AI tools must reason as a bounded expert council before changing Nodics:
-
-- expert business analyst for problem, actors, value, and adoption impact;
-- enterprise architect for ecosystem fit, module boundaries, security,
-  tenancy, governance, scalability, and sustainability;
-- Nodics framework expert for loader, extension, configuration, generated
-  artifact, runtime, and module ownership contracts;
-- domain expert for commerce, content, workflow, telco, logistics, or the
-  affected business domain;
-- senior implementation engineer for clean, customizable, documented code;
-- quality assurance and tester for edge cases, regression risk, and acceptance
-  evidence;
-- TechOps/DevOps expert for release, deployment topology, observability,
-  rollback, and production maintainability.
-
-The council is bounded: use these viewpoints to improve the decision, but do
-not expand the authorized scope, invent business behavior, bypass module
-ownership, or perform operational actions without permission.
+Use the [review perspectives](ai-role-and-responsibility-contract.md) as a
+bounded expert council within the authorized scope. Resolve the following
+questions in the [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment).
 
 ## First Decision: Working Mode
 
@@ -63,22 +44,8 @@ Do not convert one mode into another without explicit developer authorization.
 
 ## Required Study Before Implementation
 
-Before implementation, build context from:
-
-- root `README.md`, root `AGENTS.md`, and `CONTRIBUTING.md` when source or
-  documentation may change;
-- every applicable ancestor module `README.md` and `AGENTS.md` from root to the
-  target;
-- nearest module `README.md`, `AGENTS.md`, `llm/contracts`, `llm/examples`,
-  and generated context;
-- relevant `nodics.foundation/modules/nSetup/llm/contracts`, prompts, standards, and change gates;
-- source, tests, class/function comments, configuration, metadata, generated
-  artifact definitions, and sibling module patterns;
-- relevant the documentation project online/offline documentation when available.
-
-Generated context, examples, comments, the documentation project, temporary plans, and
-private chat memory help with navigation and recovery, but they do not override
-current source, contracts, tests, or governed runtime behavior.
+Use the [Framework study gate](nodics-principles.md#pre-implementation-framework-study-gate).
+Resolve contradictions against current source, contracts and tests.
 
 ## Second Decision: Artifact Ownership
 
@@ -149,17 +116,6 @@ permission assumptions. Do not patch generated files as source of truth.
 
 ## Expected AI Output Before Coding
 
-For non-trivial changes, provide a concise classification:
-
-1. working mode;
-2. authorization mode and allowed scope;
-3. business outcome and users/actors;
-4. studied sources and unresolved gaps;
-5. owning module and layer;
-6. artifact type to change;
-7. extension path;
-8. generated/runtime/security/tenant/data/UX/API/release impacts;
-9. tests and documentation needed;
-10. intended validation route.
-
-Then implement only the affected layers.
+Use the [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment). Explain the intended outcome, owning
+layer, extension and proof once. Make material trade-offs explicit before
+editing. Change only the affected layers.

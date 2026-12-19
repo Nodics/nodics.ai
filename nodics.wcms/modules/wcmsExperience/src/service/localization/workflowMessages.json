@@ -227,11 +227,11 @@
     {
       "namespace": "experience",
       "key": "priority-help",
-      "defaultMessage": "Higher priority appears first for this target and slot.",
+      "defaultMessage": "More specific placements appear first. Priority orders placements with the same specificity.",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
-        "ar": "تظهر الأولوية الأعلى أولاً لهذا الهدف والمنطقة."
+        "ar": "تظهر المواضع الأكثر تحديدًا أولًا. وتحدد الأولوية ترتيب المواضع المتساوية في درجة التحديد."
       }
     },
     {
@@ -257,11 +257,11 @@
     {
       "namespace": "experience",
       "key": "ordered",
-      "defaultMessage": "The selected priorities define their order.",
+      "defaultMessage": "Check the order in the preview before publishing.",
       "parameters": [],
       "exposure": "PUBLIC",
       "translations": {
-        "ar": "تحدّد الأولويات المختارة ترتيب العرض."
+        "ar": "تحقّق من ترتيب العرض في المعاينة قبل النشر."
       }
     },
     {

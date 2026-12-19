@@ -237,6 +237,7 @@ module.exports = {
             publicationStates: this.records(input.publicationStates),
             searchMetadata: this.records(input.searchMetadata),
             routes: this.records(input.routes),
+            templates: this.records(input.templates),
             cmsPages: this.records(input.cmsPages),
             components: this.records(input.components)
         };
@@ -479,11 +480,24 @@ module.exports = {
             }
             targets.add(target);
         }
+        // Route and template edits travel with the affected page, never as unreviewed independent content.
+        for (const [items, key] of [[records.routes, 'targetRoute'], [records.templates, 'template']]) {
+            for (const item of items) {
+                const affected = records.pages.filter(page => page[key] === item.code);
+                if (!item.code || !affected.length || affected.some(page => key === 'targetRoute' &&
+                    item.page !== undefined && item.page !== page.targetPage))
+                    issues.push({ severity: 'error', rule: 'unbound-page-dependency', target: item.code });
+            }
+        }
         const published = new Set();
         for (const state of records.publicationStates) {
             const target = state.targetType + ':' + state.targetCode;
             if (!targets.has(target)) issues.push({ severity: 'error', rule: 'unknown-publication-target', target });
             if (published.has(target)) issues.push({ severity: 'error', rule: 'duplicate-publication-state', target });
+            const required = WORKFLOW_TRIGGERS[state.targetType];
+            if (Array.isArray(required) && (!Array.isArray(state.workflowTriggers) ||
+                required.some(trigger => !state.workflowTriggers.includes(trigger)) || state.workflowRequired === false))
+                issues.push({ severity: 'error', rule: 'incomplete-review-triggers', target });
             published.add(target);
         }
         for (const target of targets) {

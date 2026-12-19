@@ -963,6 +963,7 @@ module.exports = {
                 visualAssets: { type: 'array', required: false, description: 'Referenced visual assets, screenshots, tables, or schema-model diagrams' },
                 visualRequirements: { type: 'array', required: true, default: [], description: 'Declared page-specific visual authoring requirements that generated metadata and renderers must preserve' },
                 relatedPages: { type: 'array', required: false, description: 'Related documentation page document IDs' },
+                managementReceipt: { type: 'string', required: false, description: 'CMS migration proof for a conditional reversal or interrupted adoption.' },
                 managedInAxis: { type: 'bool', required: true, default: true, description: 'Whether Axis may administer page metadata, content references, visual requirements, and visibility' },
                 axisAuthoringPermissions: { type: 'array', required: false, description: 'Permission codes Axis checks before allowing page edits' },
                 workflowRequired: { type: 'bool', required: true, default: true, description: 'Whether page changes must enter documentation review and publication workflow' },
@@ -1177,7 +1178,7 @@ module.exports = {
             super: 'base',
             model: true,
             service: { enabled: true },
-            router: { groups: { schemaOperations: true }, enabled: true },
+            router: { enabled: false },
             event: { enabled: false },
             definition: {
                 migrationVersion: { type: 'int', required: true , description: 'Stores the numeric migration version used by this record.'},

@@ -85,6 +85,7 @@ function fixture(t, { files, forImpact = false } = {}) {
   global.SERVICE = {
     DefaultWasteOpeningSampleContributionService: { ...shared },
     DefaultRuntimeReceiverApprovalService: {
+      operationControl: () => ({ revision: options.revision || 0, enabled: options.enabled }),
       open: () => {
         if (approval.revoked) throw new Error("revoked");
         return { entries: structuredClone(approval.entries) };
@@ -98,6 +99,7 @@ function fixture(t, { files, forImpact = false } = {}) {
       LOG: { debug() {}, info() {} } },
     DefaultFilesLoaderService: { loadFiles: () => statuses },
     DefaultDataReleaseService: {
+      confirmedContribution: request => request.releaseRequest?.expectedChecksums?.[contribution.releaseCode] === contribution.checksum,
       discoverManifestRelease(reference, type) {
         assert.equal(reference, contribution);
         assert.equal(type, "sample");
@@ -143,6 +145,7 @@ function fixture(t, { files, forImpact = false } = {}) {
   };
   global.NODICS = {
     getServerName: () => "fixture",
+    getTenantForEnterprise: code => code === "business" ? "tenant" : undefined,
     getActiveModules: () => ["wasteCore", "wasteImpact"],
     getModels: () => Object.fromEntries(Object.keys(rows).map(schema => [
       schema, { primaryKey: "code", rawSchema: schema, compareAndSetItem() {} },
@@ -157,6 +160,7 @@ function fixture(t, { files, forImpact = false } = {}) {
   SERVICE.DefaultStatusService.loadStatusDefinitions();
   const request = {
     contribution, tenant: "tenant",
+    releaseRequest: { expectedChecksums: { [contribution.releaseCode]: contribution.checksum } },
     authData: { tenant: "tenant", principalType: "human", loginId: "reviewer", tokenType: "access", entCode: "business" },
   };
   return { provider, request, release, reads, saves, installed, options, approval };
@@ -274,4 +278,46 @@ test("opening Sample refuses false absence and a rejected creation, and reconcil
   owner.repository = original;
   await provider.installContribution(request);
   assert.equal(saves.length, 1);
+});
+
+test("fresh opening confirms exact content, Profile placement, suspension and recovery without a Sample grant", async t => {
+  const { request, provider, saves, options } = fixture(t);
+  const get = CONFIG.get;
+  CONFIG.get = name => name === "wasteOpeningSamples" ? undefined :
+    ({ defaultEnterprise: "business", defaultTenant: "tenant", defaultAuthDetail: { entCode: "business" } })[name] ?? get(name);
+  await assert.rejects(provider.installContribution({ ...request, releaseRequest: {} }), /Confirm the exact/);
+  await assert.rejects(provider.installContribution({ ...request, authData: { ...request.authData, entCode: "foreign" } }), /enterprise/);
+  NODICS.getTenantForEnterprise = () => "elsewhere";
+  await assert.rejects(provider.installContribution(request), /enterprise/);
+  NODICS.getTenantForEnterprise = () => "tenant";
+  options.enabled = false;
+  await assert.rejects(provider.installContribution(request), /suspended/);
+  assert.equal(saves.length, 0);
+  options.enabled = true;
+  const store = SERVICE.DefaultWastePersistenceService;
+  const repo = store.repository;
+  store.repository = schema => {
+    const service = repo(schema);
+    const save = service.save;
+    service.save = input => {
+      const result = save(input);
+      if (schema === "wasteAssetOwnershipEvent") options.enabled = false;
+      return result;
+    };
+    return service;
+  };
+  await assert.rejects(provider.installContribution(request), /approval changed/);
+  assert.equal(saves.length, 1);
+  options.enabled = true;
+  await provider.installContribution(request);
+  assert.deepEqual(saves.map(entry => entry.schema), ["wasteAssetOwnershipEvent", "wasteAsset"]);
+});
+
+test("both opening owners reject an unconfirmed selection before nImport can allocate a run", async t => {
+  for (const forImpact of [true, false]) {
+    const { provider, request, saves } = fixture(t, { forImpact });
+    await assert.rejects(provider.confirmSelection(request, false), /Confirm the exact/);
+    await provider.confirmSelection(request, true);
+    assert.deepEqual(saves, []);
+  }
 });

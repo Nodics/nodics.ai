@@ -28,9 +28,7 @@ module.exports = {
                 enabled: true,
                 type: 'SYNC'
             },
-            router: { groups: { schemaOperations: true },
-                enabled: true
-            },
+            router: { enabled: false },
             tenants: ['default'],
             definition: {
                 type: {
@@ -648,7 +646,7 @@ module.exports = {
 };
 
 // Model-purpose presentation belongs to this schema owner; it grants no operations.
-module.exports.dynamo.classConfiguration.backoffice = Object.assign({ description: "Governed runtime class customizations. Activation is separate from saving a definition." }, module.exports.dynamo.classConfiguration.backoffice);
+module.exports.dynamo.classConfiguration.backoffice = Object.assign({ description: "Historical class records for inspection only." }, module.exports.dynamo.classConfiguration.backoffice);
 module.exports.dynamo.routerConfiguration.backoffice = Object.assign({ description: "Governed runtime route definitions. Exposure, permission and activation checks remain mandatory." }, module.exports.dynamo.routerConfiguration.backoffice);
 module.exports.dynamo.pipeline.backoffice = Object.assign({ description: "Governed runtime pipeline definitions and ordered processing steps." }, module.exports.dynamo.pipeline.backoffice);
 module.exports.dynamo.configurationActivationLog.backoffice = Object.assign({ description: "Recorded runtime configuration activation outcomes and diagnostics." }, module.exports.dynamo.configurationActivationLog.backoffice);

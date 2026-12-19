@@ -135,6 +135,24 @@ async function run() {
     assert.strictEqual(requests.length, 1, 'one bounded runtime batch should register active locally hosted modules');
     assert.deepStrictEqual(requests[0].secureTransport, { required: true });
     assert.strictEqual(requests[0].followRedirects, false);
+    const evidenceAgent = { ...service, _operationalState: {
+        expiresAt: Date.now() + 30000, modules: new Map([['system', true], ['dynamo', true]]) },
+        assertModuleOperational: async () => ({ tenant: 'default', modules: ['system', 'dynamo'] }) };
+    SERVICE.DefaultRuntimeConfigurationSchemaService = { reconcileNode: async authorize => {
+        await authorize('default');
+        return { state: 'CURRENT', applied: 'b'.repeat(64), expected: 'b'.repeat(64) };
+    } };
+    evidenceAgent.observeConfiguration(['system', 'dynamo']);
+    await evidenceAgent._configurationPending;
+    assert.equal(evidenceAgent.buildRegistration('system').configurationObservation.state, 'CURRENT');
+    assert.equal(evidenceAgent.buildRegistration('cms').configurationObservation, undefined);
+    evidenceAgent._operationalState.modules.set('dynamo', false);
+    evidenceAgent.observeConfiguration(['system', 'dynamo']);
+    await evidenceAgent._configurationPending;
+    assert.equal(evidenceAgent.buildRegistration('system').configurationObservation.state, 'UNAVAILABLE');
+    evidenceAgent._configurationObservation.expiresAt = Date.now() - 1;
+    assert.equal(evidenceAgent.buildRegistration('system').configurationObservation, undefined);
+    delete SERVICE.DefaultRuntimeConfigurationSchemaService;
     assert.strictEqual(requests[0].connectionName, 'default',
         'registration agent must honor an explicit BackOffice connection without creating a duplicate server alias');
     assert.strictEqual(requests[0].header.Authorization, 'Bearer service-token');

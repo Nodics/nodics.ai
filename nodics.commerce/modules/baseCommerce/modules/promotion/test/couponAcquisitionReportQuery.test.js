@@ -53,6 +53,121 @@ async function setup(t, events) {
 /** Five distinct people with equivalent disclosure footprints meet the framework privacy default. */
 function five(build) { return Array.from({ length: 5 }, (_, index) => build('owner-' + index, index)).flat(); }
 
+test('discovers historical and web channels through the same scoped evidence and preserves the web aggregate', async t => {
+    const f = await setup(t, []);
+    const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService;
+    const projection = SERVICE.DefaultCouponAcquisitionProjectionService;
+    const originalGet = projection.get;
+    const read = (options = {}, enterprise = 'redeemer') => {
+        const r = f.request(options, enterprise);
+        delete r.payload.channelCode;
+        return report.reportChannels(r);
+    };
+    const mongo = require('../../../../../../nodics.foundation/modules/nDatabase/mongodb/src/schemas/model').default;
+    const initializer = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/get/defaultModelsGetInitializerService');
+    SERVICE.DefaultDatabaseTransactionService.operationOptions = require(
+        '../../../../../../nodics.foundation/modules/nDatabase/database/src/service/transaction/defaultDatabaseTransactionService').operationOptions;
+    UTILS.isBlank = value => Object.keys(value).length === 0;
+    const pages = [];
+    projection.get = async command => {
+        if (command.query.code) return originalGet(command);
+        persistence.providerRead(command, f.models.couponAcquisitionProjection);
+        const { pageNumber, pageSize, sort } = command.searchOptions;
+        assert.deepEqual(sort, { code: 1 });
+        const match = command.query['evidence.events'].$elemMatch;
+        const rows = [...f.tables.get('couponAcquisitionProjection').values()].filter(row => row.tenant === command.query.tenant &&
+            row.evidence.events.some(e => Object.entries(match).every(([key, value]) => value.$in ? value.$in.includes(e[key]) : value === e[key])))
+            .sort((a,b) => a.code.localeCompare(b.code));
+        pages.push(pageNumber);
+        initializer.buildOptions.call({ LOG: { debug() {} } }, command, {}, { nextSuccess() {} });
+        const driver = {
+            ...mongo,
+            ...f.models.couponAcquisitionProjection,
+            guardProtectedRead: input => persistence.providerRead(input, f.models.couponAcquisitionProjection),
+            projectReadResult: (input, result) => {
+                persistence.providerResult(input, result, f.models.couponAcquisitionProjection);
+                return result;
+            },
+            countDocuments: () => rows.length,
+            find: (_query, options) => ({
+                sort() { return this; },
+                toArray: () => structuredClone(rows.slice(options.skip, options.skip + options.limit)),
+            }),
+        };
+        return { code: 'SUC_FIND_00000', ...await mongo.getItems.call(driver, command) };
+    };
+    await assert.rejects(persistence.reportProjectionPage({}), { code: 'ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED' });
+    assert.deepEqual(await read(), { channels: [] });
+    const add = async (channel, day, count, values = {}) => {
+        const events = Array.from({length: count}, (_, i) => event('owner-' + i, 'event-' + i, day, { channel, ...values }));
+        SERVICE.DefaultDigitalCommerceCouponAcquisitionService.reportingEvents = async () => ({ tenant: 't', snapshotId: channel,
+            coverageThrough: '2026-10-17T00:00:00.000Z', historyComplete: true, events, complete: true, nextCursor: null });
+        await report.refresh({ tenant: 't', channelCode: channel, authData: { tenant: 't', principalType: 'service', tokenType: 'internal' } });
+    };
+    await add('web', '2026-10-05', 5);
+    const webRequest = f.request({ channelCode: 'web' });
+    const before = await report.query(webRequest);
+    assert.equal(before.counts.redemptions, 5);
+    assert.equal(before.lineage.source, 'DIGITAL_COUPON_ACQUISITION');
+    assert.equal(before.lineage.through, before.dataUpdatedThrough);
+    assert.equal(before.lineage.issuanceCoverage, 'UNCONFIRMED');
+    await add('web', '2026-10-05', 5);
+    await assert.rejects(add('web', '2026-10-06', 6));
+    assert.deepEqual(await report.query(webRequest), before);
+    assert.equal(before.protected, false);
+    await add('retired-kiosk', '2026-08-19', 5);
+    await add('limited', '2026-10-05', 1);
+    await add('other-enterprise', '2026-10-05', 5, { redeemerEnterpriseCode: 'redeemer2', storeCode: 'outlet2' });
+    await add('other-offer', '2026-10-05', 5, { promotionCode: 'another-offer' });
+    f.settings.acquisitionReporting.pageSize = 1;
+    pages.length = 0;
+    const choices = (...codes) => ({ channels: codes.map(code => ({ code, name: code })) });
+    assert.deepEqual(await read(), choices('retired-kiosk', 'web'));
+    assert.deepEqual(pages, [1, 2, 3]);
+    const originalConfig = CONFIG.get;
+    let roleReads = 0;
+    try {
+        CONFIG.get = function (key, ...args) {
+            if (key === 'runtimeRole' && ++roleReads > 1) return { publication: 'STAGED' };
+            return originalConfig.call(this, key, ...args);
+        };
+        await assert.rejects(read());
+        assert(roleReads > 1);
+    } finally {
+        CONFIG.get = originalConfig;
+    }
+    const router = require('../src/router/routers').promotion.backoffice;
+    const controller = require('../src/controller/defaultPromotionController');
+    const originalFacade = global.FACADE;
+    t.after(() => { global.FACADE = originalFacade; });
+    global.FACADE = { DefaultPromotionFacade: require('../src/facade/defaultPromotionFacade') };
+    const route = router.acquisitionReportChannels;
+    assert.equal(route.permission, router.acquisitionReport.permission);
+    assert.deepEqual(route.authTokenTypes, router.acquisitionReport.authTokenTypes);
+    assert.deepEqual(route.accessGroups, router.acquisitionReport.accessGroups);
+    assert.equal(route.apiExposure, router.acquisitionReport.apiExposure);
+    const http = f.request();
+    http.httpRequest = { params: { promotionCode: 'offer' }, body: { view: 'REDEEMER', fromDate: '2026-10-01' } };
+    assert.deepEqual(await controller[route.operation](http), { status: 200, data: choices('web') });
+    assert.deepEqual(await read({ toDate: '2026-09-01' }), choices('retired-kiosk'));
+    assert.deepEqual(await read({ view: 'ISSUER' }), choices());
+    assert.deepEqual(await read({ scopeType: 'GROUP', scopeCode: 'redeemer' }), choices('other-enterprise', 'retired-kiosk', 'web'));
+    assert.deepEqual(await read({ scopeType: 'OUTLET', scopeCode: 'outlet2' }), choices('other-enterprise'));
+    assert.deepEqual(await report.query(webRequest), before);
+    assert.equal((await report.query(f.request({ channelCode: 'limited' }))).protected, true);
+    await assert.rejects(read({ scopeCode: 'foreign' }));
+    const denied = f.request(); delete denied.payload.channelCode; denied.tenant = 'foreign';
+    await assert.rejects(report.reportChannels(denied));
+    let confirmations = 0;
+    SERVICE.DefaultEnterpriseAdministrationConsentService.visibleEnterpriseCodes = async () =>
+        ++confirmations === 1 ? ['redeemer', 'redeemer2'] : ['redeemer'];
+    await assert.rejects(read({ scopeType: 'GROUP', scopeCode: 'redeemer' }));
+    f.settings.acquisitionReporting.maximumPages = 1;
+    await assert.rejects(read());
+    projection.get = async () => ({ code: 'SUC_FIND_00000', count: 1, result: [] });
+    await assert.rejects(read());
+});
+
 test('all-time classification precedes period and campaign filters; totals and day rows count typed owners once', async t => {
     const events = five((owner, i) => [event(owner, 'old-' + i, '2026-09-01', { promotionCode: 'older-campaign' }),
         event(owner, 'new-' + i, '2026-10-01'), event(owner, 'repeat-' + i, '2026-10-02')]);

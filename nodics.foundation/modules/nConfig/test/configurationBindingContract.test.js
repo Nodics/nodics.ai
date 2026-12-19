@@ -866,3 +866,24 @@ test("shared listener coordinates derive at the requesting layer and preserve no
   assert.equal(resolver.resolve({ target: { $config: "ref", path: "servers.default.options.contextRoot" } }, staged, context).target, "node");
   assert.equal(resolver.resolve({ target: { $config: "ref", path: "servers.default" } }, staged, context).target.endpoint.httpsHost, "server.test");
 });
+
+test("startup and projection use the same child after an explicit parent replacement", () => {
+  const inherited = { owner: { feature: { enabled: true }, label: "earlier" } };
+  for (const [owner, expected] of [
+    [null, "absent"], [false, "absent"], [[], "absent"],
+    [{ $config: "replace", value: {} }, "absent"],
+    [{ $config: "replace", value: { feature: { enabled: false } } }, false],
+    [{ feature: { $config: "replace", value: {} } }, "absent"],
+    [{ label: "later" }, true],
+  ]) {
+    const contribution = { owner, selected: { $config: "ref", path: "owner.feature.enabled", fallback: "absent" } };
+    const layers = [inherited, contribution].map(properties => ({ properties, directory: __dirname }));
+    const effective = resolver.merge(inherited, resolver.resolve(contribution, inherited));
+    assert.equal(effective.selected, expected);
+    assert.equal(resolver.resolveLayeredProperty(layers, "selected", {}), expected);
+  }
+  const ref = { $config: "ref", path: "owner.feature.enabled" };
+  assert.throws(() => resolver.resolve({ owner: null, selected: ref }, inherited), /unavailable/);
+  assert.throws(() => resolver.resolve({ owner: { $config: "replace", value: { feature: { enabled: ref } } } }, inherited), /cycle/);
+  assert.equal(inherited.owner.feature.enabled, true);
+});

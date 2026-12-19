@@ -9,6 +9,26 @@ CAS and security-stamp hooks remain unchanged. The reference Employee regression
 uses more than ten groups, rejects an inactive group beyond that page, and proves
 exact replay without a second write.
 
+## Employee access and receiver selection
+
+1. Profile verifies the session, current security stamp, membership or explicit
+   delegation and the selected Enterprise. Recheck the selection on a switch.
+   Use the Enterprise record to resolve its tenant. Two Enterprises sharing
+   the default partition still require separate business authorization.
+2. nRouter enforces the exposed route and its required permission. The owner
+   checks the actual resource, role, scope, consent and lifecycle at use.
+   An Axis menu, imported role definition or successful login cannot grant access.
+3. Locate the owner using active modules and the applicable publication context.
+   Use the registered service locally. For a peer use the supported authenticated
+   HTTPS route with the original actor context and exact delegation required
+   by the operation. Fail closed on missing or conflicting scope or authority.
+   Moving a module changes reachability. Revalidate receiver-specific grants
+   before use on another receiver.
+4. Scheduled and unattended operations use their own signed machine identity,
+   assignment and purpose. A human grant cannot provision a machine grant.
+   A list of active tenants supplies no authorization. Preserve revocation,
+   request provenance and recovery evidence across both paths.
+
 ## Business Access Presentation
 
 Ordinary business levels are persisted enterpriseRole definitions, not a new
@@ -97,13 +117,11 @@ not a public bypass flag. Ordinary backend registration builds static metadata
 without database access; the existing `/enterprise-access/workspace` returns
 fresh role selections. Consumers must refresh that owner response for selections.
 
-On a fresh installation, `profile:init-v001` pins 57 owner
-`permissionCatalogue` releases in the default authority partition, including
-Waste Carbon and Waste Reward. Five separately named permission releases supply
-Digital bundle runtime, Pricing merchant evidence, Profile runtime evidence,
-Waste Carbon transfer finalization and Communication Verification execute
-permissions. Commercial Agreement's permission catalogue remains an explicit
-capability selection.
+For fresh setup, read the exact prerequisites of `profile:init-v001` in
+the [Profile manifest](../../data/manifest.json). Follow its default authority
+partition and any separately selected capability releases. Commercial
+Agreement remains an explicit capability choice. Use the selected graph
+rather than maintaining a count or assuming every installed module participates.
 
 The only bootstrap group packs are `profile:accessGroups` (base identity
 groups) and `config:accessGroups` (runtime configuration groups). They follow
@@ -461,6 +479,19 @@ the future, checked by the owning Profile command before persistence. Invalid
 or already elapsed input is rejected without changing an assignment. Existing
 invitations may naturally expire; registration continues to recheck their saved
 deadline before every operation. Historical expired records are retained.
+
+## Participant definition and assignment
+
+Each participant owner supplies its own permission vocabulary, group, role
+and exact release prerequisites. Preflight the selected version and checksum
+with nImport. Keep the receipt and skip CURRENT releases. Installation assigns
+nobody. Verify the persisted definitions before assignment. On mismatch,
+stop for owner reconciliation without widening the role.
+
+Use Profile's governed assignment for an actual principal. An optional
+reference assignment through `addReferenceGroupsAll` preserves unrelated
+groups and invalidates the security stamp. Require a fresh sign-in. Business,
+financial, simulation and owner qualification checks still apply.
 
 ## Enterprise access assignments
 
@@ -1407,3 +1438,7 @@ The inert `platformFoundation` template under
 `data.dataReleases.initializationProfileDefaults` owns Platform foundation
 copy and references nImport's existing foundation steps. A deployment selects
 the profile explicitly and supplies only its intended differences.
+
+## Identity reference estimates
+
+Profile advertises a read-only estimate for ensureReferenceAll on permission, enterpriseRole and userGroup. Recheck the current Platform administrator with the existing catalogue governance service. Read exact codes in bounded uncached pages in the authority partition. Preserve installed definitions, including disabled ones. A different declared owner is a conflict. Missing codes are prospective inserts. This path cannot create or update definitions, grant access, activate a principal, or approve execution. Incomplete reads supply no estimate.

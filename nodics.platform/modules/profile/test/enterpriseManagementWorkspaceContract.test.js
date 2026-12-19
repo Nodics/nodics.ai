@@ -165,3 +165,17 @@ test("invitation commands reject an elapsed expiry before storage and admit an e
   assert.equal(writes, 1); assert.equal(result.status, "PENDING");
   assert.equal(new Date(result.expiresAt).toISOString(), expiresAt);
 });
+
+test("the Profile creation descriptor offers a bounded business contact alternative without a contact directory", async t => {
+  const f = setup(t);
+  const work = await f.owner.getAccessWorkspace({ ...f.request, tenant: "authority",
+    authData: { ...f.request.authData, entCode: "platform" } });
+  const form = work.tabs.flatMap(tab => tab.sections).find(section => section.id === "create-enterprise");
+  const field = name => form.fields.find(value => value.name === name);
+  assert.equal(field("adminEmail").required, false);
+  assert.equal(field("contacts").type, "TEXT");
+  assert.equal(field("contacts").maximumLength, 128);
+  assert.equal(field("contacts").options, undefined);
+  const scoped = await f.owner.getAccessWorkspace(f.request);
+  assert(!scoped.tabs.flatMap(tab => tab.sections).some(section => section.id === "create-enterprise"));
+});

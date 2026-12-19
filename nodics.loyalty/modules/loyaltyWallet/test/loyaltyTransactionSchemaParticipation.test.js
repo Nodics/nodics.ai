@@ -24,6 +24,17 @@ const operations = require("../src/service/defaultLoyaltyRewardOperationService"
 test("Loyalty participant schemas are side-effect-safe without selecting a transaction provider", () => {
   for (const moduleName of ["loyaltyWallet", "loyaltyLedger", "loyaltyReservation", "loyaltyRedemption"]) {
     for (const [name, schema] of Object.entries(require("../../" + moduleName + "/src/schemas/schemas")[moduleName])) {
+      if (name === "loyaltyWalletDelegationControl") {
+        assert.equal(schema.super, "runtimeDelegationControl");
+        assert.equal(schema.router.enabled, false);
+        continue;
+      }
+      if (name === "loyaltyWalletOperationControl") {
+        assert.equal(schema.super, "runtimeOperationControl");
+        assert.equal(schema.router.enabled, false);
+        assert.equal(schema.transaction, undefined);
+        continue;
+      }
       if (name === "loyaltyWalletRuntimeReceiverApproval") {
         assert.equal(schema.transaction, undefined);
         continue;

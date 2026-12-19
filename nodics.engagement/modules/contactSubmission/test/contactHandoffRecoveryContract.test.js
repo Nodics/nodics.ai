@@ -78,6 +78,18 @@ async function run() {
     await assert.rejects(processAdapter.send(command, { ...request, authorization: '' }), { code: 'PROCESS_AUTH_UNAVAILABLE' });
     await assert.rejects(processAdapter.send({ ...command, tenant: 'foreign' }, request), { code: 'PROCESS_AUTH_UNAVAILABLE' });
     await assert.rejects(processAdapter.send(command, { ...request, entCode: 'foreign' }), { code: 'PROCESS_AUTH_UNAVAILABLE' });
+    const original = { code: 'PI3', status: 'COMPLETED' };
+    for (response of [
+        { code: 'ERR_PROCESS_00007', data: original }, { data: original, result: original },
+        { data: { instance: { status: 'COMPLETED' } } }, { result: { ...original, failed: true } },
+        { data: { ...original, instanceCode: 'other' } }, { data: { ...original, enterpriseCode: 'other' } },
+        { result: { ...original, tenant: 'foreign' } },
+    ]) {
+        await assert.rejects(processAdapter.lookup({ ...command, externalReference: 'PI3' }, request), { code: 'PROCESS_REFERENCE_MISSING' });
+        await assert.rejects(processAdapter.send(command, request), { code: 'PROCESS_REFERENCE_MISSING' });
+    }
+    response = { code: 'SUC_PROCESS_00000', data: { ...original, result: { details: 'business outcome' } } };
+    assert.equal((await processAdapter.lookup({ ...command, externalReference: 'PI3' }, request)).terminal, true);
     localOwner = true;
     global.FACADE = { DefaultProcessOperationsFacade: { startInstance: async bean => { local = bean; return { data: { code: 'local' } }; } } };
     await assert.rejects(processAdapter.send(command, request), { code: 'PROCESS_ROUTE_DENIED' });
@@ -86,6 +98,8 @@ async function run() {
     } };
     assert.equal((await processAdapter.send(command, request)).reference, 'local');
     assert.equal(local.authData, request.authData); assert.equal(local.runtimeOperation.context.ownerCode, 'C1');
+    FACADE.DefaultProcessOperationsFacade.startInstance = async () => ({ success: false, data: original });
+    await assert.rejects(processAdapter.send(command, request), { code: 'PROCESS_REFERENCE_MISSING' });
     global.SERVICE.DefaultProcessCommandCapabilityService.routeAuthorization = async () => 'DENIED';
     await assert.rejects(processAdapter.lookup({ externalReference: 'PI3' }, request), { code: 'PROCESS_ROUTE_DENIED' });
     console.log('Contact handoff recovery, concurrency, dead-letter, repair, reconciliation, and Process adapter validated');

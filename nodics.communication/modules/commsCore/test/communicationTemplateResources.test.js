@@ -627,3 +627,14 @@ test("resource and legacy rendering refuse missing or malformed bounds and allow
   assert.equal(owner.renderLegacy({bodyTemplate:"approved",declaredVariables:[]},{},literalPolicy).body,"approved");
   assert.throws(() => owner.render(template,values,literalPolicy),/not declared/);
 });
+
+test("employee Media reminder is selectable from its Staged owner but never preselected",()=>{
+  layers.media={name:"media",path:path.resolve(__dirname,"../../../../nodics.wcms/modules/media")};
+  const command={templateCode:"MEDIA_RIGHTS_REMINDER_V1",channel:"IN_APP",locale:"en"};
+  assert.equal(owner.resolve(command,policy,"media"),undefined);
+  const rows=owner.selections(policy,["media"]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].code,command.templateCode);
+  assert.deepEqual(rows[0].sources,["media"]);
+  assert.equal(rows[0].purpose,"MEDIA_RIGHTS_REMINDER");
+});

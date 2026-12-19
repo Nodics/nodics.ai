@@ -165,7 +165,21 @@ assert.throws(() => service.validateReleaseSection(Object.assign({}, section, { 
     assert.strictEqual(manifest.version, '0.0.0');
     const reviewed = require('./fixtures/preproductionDocumentationReview/manifest.json').sections.documentationCurrent;
     assert.strictEqual(reviewed.version, '0.0.5');
-    assert.deepStrictEqual(manifest.generatedHashes, reviewed.generatedHashes);
+    const recover = require('./helpers/readFrozenFixtureSource');
+    const changes = require('./fixtures/preproductionDocumentationReview/source-replay.json');
+    const members = Object.keys(reviewed.generatedHashes).sort();
+    assert.deepStrictEqual(Object.keys(manifest.generatedHashes).sort(), members);
+    assert.deepStrictEqual(Object.keys(changes).sort(), members);
+    for (const file of members) {
+        const prior = path.join(__dirname, 'fixtures/preproductionDocumentationReview', file + '.gz');
+        const source = fs.existsSync(prior) ? require('node:zlib').gunzipSync(fs.readFileSync(prior))
+            : fs.readFileSync(path.join(owner, 'data', file));
+        const expected = reviewed.generatedHashes[file];
+        assert.strictEqual(changes[file].documentedSha256, service.sha256(source), file);
+        assert.ok(recover(source, expected, changes[file]), file);
+        const altered = Buffer.concat([source, Buffer.from(' ')]);
+        assert.strictEqual(recover(altered, expected, changes[file]), undefined);
+    }
     assert.strictEqual(manifest.contentPath, 'docs-v001');
     assert.strictEqual(fs.existsSync(path.join(owner, 'data/docs-v002')), false);
     assert.strictEqual(manifest.sourceAuthority, 'data/docs-v001/records/documentation');
@@ -182,6 +196,9 @@ assert.throws(() => service.validateReleaseSection(Object.assign({}, section, { 
         'original installation runId, revision', 'new NO_DATA or explicit zero-success', 'receipt-only'])
         assert.ok(article.body.includes(phrase), phrase);
     assert.ok(!article.body.includes('Do not reset successful writes, force-current, invent receipts'));
+    assert.ok(article.body.includes('INVALID_RELEASE, including 0.0.0'));
+    assert.ok(article.body.includes('UPDATE_AVAILABLE requires a higher version'));
+    assert.ok(!article.body.includes('isDevelopmentRelease'));
     const ownerRecords = suffix => {
         const { records, origins } = service.readReleaseRecords(current.releaseComposition, suffix);
         return records.filter(row => origins.get(row.code).root === owner);

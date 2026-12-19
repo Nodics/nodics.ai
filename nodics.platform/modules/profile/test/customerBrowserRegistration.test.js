@@ -116,3 +116,28 @@ test("public browser entry does not relax the service registration route", () =>
   assert.equal(browser.handler, "DefaultCustomerBrowserSessionController"); assert.equal(browser.operation, "register");
   assert.deepEqual(browser.requestPrivacy, { sensitive: true });
 });
+
+test("availability uses request limiting and never signs up or advertises legacy admission", async () => {
+  const result = await controller.registrationAvailability(request());
+  assert.deepEqual(result.result, { available: false });
+  assert.deepEqual(calls.map(call => call.operation), ["request"]);
+  const route = Object.values(require("../src/router/routers").profile).flatMap(Object.values)
+    .find(row => row.key === "/customer/browser/registration-availability");
+  assert.equal(route.operation, "registrationAvailability");
+  assert.equal(route.requestPrivacy.sensitive, true);
+  assert.equal(route.apiExposure.requireAdmission, true);
+  assert.equal(route.cache.enabled, false);
+  assert.equal(saved, null);
+});
+test("foreign selectors and placement changes during admission are rejected", async () => {
+  for (const key of ["tenant", "x-tenant-code", "x-enterprise-code"]) {
+    const input = request();
+    input.httpRequest.headers[key] = "foreign";
+    await assert.rejects(controller.registrationAvailability(input));
+    await assert.rejects(controller.register(input));
+  }
+  const input = request();
+  SERVICE.DefaultRateLimitService.enforce = async () => { input.enterpriseCode = "foreign"; };
+  await assert.rejects(controller.register(input));
+  assert.equal(saved, null);
+});

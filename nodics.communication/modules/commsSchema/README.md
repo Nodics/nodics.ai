@@ -11,3 +11,5 @@ disabled. See the [inbound launch contract](../commsCore/llm/contracts/telegram-
 before installing or enabling the native receiver. No raw update or credential is stored.
 
 Template and template-version imports retain each source row's tenant. nImport first resolves allowed header, requested and active tenants. Communication selects matching rows before dispatch. An unscoped file can supply multiple tenants. An explicitly selected tenant with no matching work cannot gain a current release receipt. Source-only lower layers cannot introduce a record into the executing delta. Generated saves independently reject a mismatched template or query before storage. Existing installation receipts remain historical evidence.
+
+- [Template save estimates](llm/contracts/README.md#template-save-estimates). Use the generated template and template version owners for opted-in code-keyed release counts.

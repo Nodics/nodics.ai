@@ -124,7 +124,7 @@ test.beforeEach(() => {
     get: (key) =>
       key === "runtimeRole"
         ? role
-        : { refunds: { enabled: true, orderCodePrefixes: ["ORDER_"] } },
+        : { refunds: { enabled: true } },
   };
   const phase = async (name) => {
     phaseCalls[name] = (phaseCalls[name] || 0) + 1;
@@ -135,7 +135,8 @@ test.beforeEach(() => {
     return { status: "COMPLETED" };
   };
   global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["order"].includes(moduleName), },
-    DefaultOrderReviewAdmissionService: { decision: async () => undefined },
+    DefaultOrderReviewAdmissionService: { decision: async (_request, order) =>
+      order.code === "ORDER_1" ? { storeAllowed: false, physicalAllowed: false, ownerPort: null } : undefined },
     DefaultOrderReviewPolicyService: { firstUse: async (_request, _operation, policy) => ({ policy, governed: false }) },
     DefaultOrderLifecycleService: lifecycle,
     DefaultOrderLifecycleRequestService: store(rows),
@@ -224,6 +225,25 @@ test("reviewed captured total completes all owners once and replay retains the c
     }),
     /original case/,
   );
+});
+test("only the independently completed original command can replay after a first-use selector retires", async () => {
+  const payment = connectPayment(), command = await approvedInput();
+  orders.get("ORDER_1").tenant = command.tenant;
+  await service.execute(command);
+  const originalRows = clone([...rows]), originalOrders = clone([...orders]), effects = clone(phaseCalls);
+  const transactions = clone(payment.transactions);
+  SERVICE.DefaultOrderReviewAdmissionService.decision = async () => undefined;
+  assert.equal((await service.execute(command)).status, "COMPLETED");
+  await assert.rejects(service.execute({ ...command, authData: { ...command.authData, loginId: "other" } }), { code: "ERR_ORDER_DISPUTE_INVALID" });
+  await assert.rejects(service.execute({ ...command, idempotencyKey: "unrelated-command" }), { code: "ERR_ORDER_DISPUTE_INVALID" });
+  await assert.rejects(service.paymentAuthority(command, true), { code: "ERR_ORDER_DISPUTE_INVALID" });
+  await assert.rejects(service.physicalAuthority(command, true), { code: "ERR_ORDER_DISPUTE_INVALID" });
+  SERVICE.DefaultOrderReviewAdmissionService.decision = async () => { throw new Error("revoked"); };
+  await assert.rejects(service.execute(command), /revoked/);
+  assert.deepEqual([...rows], originalRows);
+  assert.deepEqual([...orders], originalOrders);
+  assert.deepEqual(payment.transactions, transactions);
+  assert.deepEqual(phaseCalls, effects);
 });
 test("completed replay repairs only stale original case progress once with scoped revision CAS", async () => {
   const r = await approvedInput();

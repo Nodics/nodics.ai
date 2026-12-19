@@ -85,6 +85,9 @@ Tenant = data placement, isolation boundary, and runtime governance context.
 
 ## Active Tenants
 
+Follow the [employee access and receiver selection path](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
+A tenant isolates storage. Each Enterprise in that tenant keeps independent access.
+
 Nodics keeps active tenant state in the runtime registry:
 
 - `NODICS.addActiveTenant(tntCode)`

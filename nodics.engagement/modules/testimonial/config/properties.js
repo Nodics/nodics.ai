@@ -48,7 +48,8 @@ publish: { providers: { domainAdapters: { testimonial: 'DefaultTestimonialPublic
           accessDefinitions: {
             "$config": "replace",
             "value": [
-              "permissionCatalogue"
+              "permissionCatalogue",
+              "participantPermissions"
             ]
           },
         },

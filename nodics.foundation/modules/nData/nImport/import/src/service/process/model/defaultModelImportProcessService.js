@@ -139,6 +139,23 @@ module.exports = {
         if (header.options.schemaName) {
             header.rawSchema = this.resolveRawSchema(header.options.moduleName, header.options.schemaName);
             header.localSchemaAvailable = Boolean(header.rawSchema);
+            const parent = header.rawSchema?.dataRelease?.importParent;
+            if (parent) {
+                modelFailureStages.set(request, "SCHEMA_REFERENCES");
+                // Bind owner-derived fields before import property admission and query expansion.
+                return Promise.resolve().then(async () => {
+                    const scope = SERVICE.DefaultDataReleaseService?.readTrustedOperationMetadata?.(request);
+                    const parentContext = SERVICE.DefaultDataReleaseService?.admittedParentContext?.(request);
+                    const models = Array.isArray(request.dataModel) ? request.dataModel : [request.dataModel];
+                    const owner = SERVICE[parent.service];
+                    const prepared = await owner.prepareImportRows({
+                        tenant: request.tenant, authData: request.authData, enterpriseCode: scope?.enterpriseCode,
+                        actorEnterprise: parentContext?.actorEnterprise, childScopes: parentContext?.childScopes, operation: header.options.operation
+                    }, models, parentContext?.parents || []);
+                    request.header = { ...header, query: owner.scopedImportQuery(header.query, header.options.operation, prepared) };
+                    request.dataModel = Array.isArray(request.dataModel) ? prepared : prepared[0];
+                }).then(() => process.nextSuccess(request, response), error => process.error(request, response, error));
+            }
         }
         process.nextSuccess(request, response);
     },
@@ -651,18 +668,22 @@ module.exports = {
         const errors = receipt?.errors;
         const partial = operation === 'saveAll' && !insertOnly && receipt?.code === 'SUC_SAVE_00001' &&
             Array.isArray(errors) && errors.length > 0 && Array.isArray(result) && result.length > 0;
-        const denied = value => value && (value.error || value.failed === true || value.acknowledged === false || value.ok === 0);
+        const hasErrors = list => list !== undefined && (!Array.isArray(list) || list.length > 0);
+        // Save rows are business records. Only the envelope and driver mutation result carry write evidence.
+        const denied = value => value && (value.error || value.failed === true || value.acknowledged === false ||
+            value.ok === 0 || value.writeConcernError || hasErrors(value.writeErrors) || hasErrors(value.writeConcernErrors));
         const expected = Object.hasOwn(codes, operation) ? codes[operation] : undefined;
         const opaqueResult = operation === 'update' || operation === 'remove' ? result : undefined;
-        const hasErrors = list => list !== undefined && (!Array.isArray(list) || list.length > 0);
         const matchesCode = receipt?.code === undefined ? !insertOnly :
             expected ? receipt.code === expected : /^SUC_/.test(receipt.code);
-        const accepted = receipt && !denied(receipt) && !denied(opaqueResult) &&
+        const accepted = receipt && !Object.hasOwn(receipt, 'data') && !denied(receipt) && !denied(opaqueResult) &&
             opaqueResult?.success !== false && !hasErrors(opaqueResult?.errors) &&
             (partial || (matchesCode && receipt.success !== false && !hasErrors(errors)));
         if (accepted) {
             if (operation === 'update' && Number.isSafeInteger(result?.matchedCount) && result.matchedCount > 0 &&
-                Array.isArray(result.models) && result.models.length > 0) return result.models;
+                (result.modifiedCount === undefined || Number.isSafeInteger(result.modifiedCount) &&
+                    result.modifiedCount >= 0 && result.modifiedCount <= result.matchedCount) &&
+                Array.isArray(result.models) && result.models.length === result.matchedCount) return result.models;
             if (Array.isArray(result) && result.length > 0) return result;
             if (operation === 'remove' && result) return result;
         }

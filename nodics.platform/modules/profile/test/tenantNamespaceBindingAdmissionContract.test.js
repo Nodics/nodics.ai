@@ -915,6 +915,7 @@ test("Profile deactivation inventories with native system authority and fresh bo
   global.ENUMS = { TargetType: { MODULE_NODES: { key: "MODULE_NODES" } } };
   SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true, userGroups: ["system"] }) };
   NODICS.getActiveTenants = () => ["tenant-a"];
+  NODICS.getTenantForEnterprise = () => "tenant-a";
   NODICS.removeInternalAuthToken = code => removed.push(["token",code]);
   NODICS.removeActiveEnterprise = code => removed.push(["enterprise",code]);
   SERVICE.DefaultEnterpriseService.get = async input => {
@@ -922,7 +923,7 @@ test("Profile deactivation inventories with native system authority and fresh bo
     assert.equal(input.options.recursive,false); assert.equal(input.searchOptions.pageSize,1);
     return { code:"SUC_FIND_00000", count:0, result:[] };
   };
-  SERVICE.DefaultTenantHandlerService = { removeTenants:async codes => removed.push(["tenant",...codes]) };
+  SERVICE.DefaultTenantHandlerService = { removeTenants:async codes => { removed.push(["tenant",...codes]); NODICS.getActiveTenants = () => []; } };
   SERVICE.DefaultEventService = { publish:async event => {published=event;return true;} };
   const owner = {...require("../src/service/interceptors/defaultEnterpriseUpdateInterceptorService"),LOG:{debug(){},error(){},warn(){}}};
   try {
@@ -937,7 +938,7 @@ for (const mode of ["shared-active","malformed","failed","wrong-operation","fore
   fixture(); let removed=0,published=0; const old=global.ENUMS;
   global.ENUMS={TargetType:{MODULE_NODES:{key:"MODULE_NODES"}}};
   SERVICE.DefaultIdentityGovernanceService={getSystemAuthData:()=>({isSystem:true,userGroups:["system"]})};
-  NODICS.getActiveTenants=()=>["tenant-a"];
+  NODICS.getActiveTenants=()=>["tenant-a"]; NODICS.getTenantForEnterprise=()=>undefined;
   SERVICE.DefaultEnterpriseService.get=async()=> mode==="shared-active" ? {code:"SUC_FIND_00000",count:2,result:[{code:"other",active:true,tenant:"tenant-a"}]} : mode==="wrong-operation" ? {code:"SUC_UPD_00000",result:[]} : mode==="foreign" ? {code:"SUC_FIND_00000",count:1,result:[{code:"other",active:true,tenant:"other-tenant"}]} : mode==="missing-row" ? {code:"SUC_FIND_00000",count:1,result:[]} : mode==="malformed" ? {code:"SUC_FIND_00000",result:{}} : {code:"ERR_DBS_00001",result:[]};
   SERVICE.DefaultTenantHandlerService={removeTenants:async()=>{removed++;}};
   SERVICE.DefaultEventService={publish:async()=>{published++;}};
@@ -946,4 +947,118 @@ for (const mode of ["shared-active","malformed","failed","wrong-operation","fore
     if(mode==="shared-active")await pending;else await assert.rejects(pending);
     assert.equal(removed,0);assert.equal(published,0);
   } finally {if(old===undefined)delete global.ENUMS;else global.ENUMS=old;}
+});
+
+test("shared and default placements retire only the inactive Enterprise binding", async () => {
+  fixture();
+  const owner = { ...require("../src/service/interceptors/defaultEnterpriseUpdateInterceptorService") };
+  const retired = [];
+  NODICS.getActiveTenants = () => ["default", "shared"];
+  NODICS.getTenantForEnterprise = code => code === "other" ? "shared" : "default";
+  NODICS.removeActiveEnterprise = code => retired.push(code);
+  SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
+  SERVICE.DefaultEnterpriseService.get = async ({query}) => {
+    const result = query.tenant === "shared" ? [{ code: "retained", tenant: "shared", active: true }] : [];
+    return { code: "SUC_FIND_00000", result, count: result.length };
+  };
+  await owner.triggerEnterpriseUpdateEvent({code:"one", tenant:"default", active:false});
+  await owner.triggerEnterpriseUpdateEvent({code:"other", tenant:"shared", active:false});
+  assert.deepEqual(retired, ["one","other"]);
+  await owner.triggerEnterpriseUpdateEvent({code:"one-more", tenant:"shared", active:false});
+  assert.deepEqual(retired, ["one","other"]);
+});
+
+test("Profile post-remove waits for cleanup and retains token and reassigned binding on a race", async () => {
+  fixture();
+  const owner = { ...require("../src/service/interceptors/defaultEnterpriseUpdateInterceptorService") };
+  let assignment = "first", complete, attempts = 0, completed = false;
+  NODICS.getActiveTenants = () => ["first"];
+  NODICS.getTenantForEnterprise = () => assignment;
+  const effects = [];
+  NODICS.removeActiveEnterprise = () => effects.push("removed");
+  NODICS.removeInternalAuthToken = () => effects.push("token");
+  SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
+  SERVICE.DefaultEnterpriseService.get = async () => ({code:"SUC_FIND_00000", result: [], count:0});
+  SERVICE.DefaultTenantHandlerService = { removeTenants: () => {
+    attempts++;
+    return new Promise(resolve => { complete = resolve; });
+  }};
+  const request = {result:{models:[{code:"one",tenant:"first",active:true}]}};
+  const pending = owner.enterpriseRemoveEvent(request).finally(() => { completed = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(completed, false);
+  assert.equal(attempts,1);
+  assignment = "second";
+  complete();
+  await assert.rejects(pending, {code:"ERR_PROFILE_TENANT_PROVISIONING_HELD"});
+  await assert.rejects(owner.enterpriseRemoveEvent(request), {code:"ERR_PROFILE_TENANT_PROVISIONING_HELD"});
+  assert.equal(attempts,1);
+  assert.deepEqual(effects,[]);
+});
+
+test("a queued Profile reactivation rechecks the current assignment after a failed cleanup", async () => {
+  fixture();
+  const old = global.ENUMS;
+  global.ENUMS = { TargetType: { MODULE_NODES: { key: "MODULE_NODES" } } };
+  const owner = { ...require("../src/service/interceptors/defaultEnterpriseUpdateInterceptorService") };
+  let rejectCleanup, current;
+  const trace = [];
+  NODICS.getActiveTenants = () => ["dedicated"];
+  NODICS.getTenantForEnterprise = () => "dedicated";
+  SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
+  SERVICE.DefaultEnterpriseService.get = async input => {
+    assert.equal(input.options.skipItemCache, true);
+    trace.push(input.query.code ? "placement" : "sharing");
+    const result = current ? [current] : [];
+    return {code:"SUC_FIND_00000", result, count:result.length};
+  };
+  SERVICE.DefaultTenantHandlerService = { removeTenants: () => new Promise((resolve, reject) => {
+    trace.push("cleanup");
+    rejectCleanup = reject;
+  }) };
+  SERVICE.DefaultEnterpriseTenantProvisioningService = { rows: async () => [{code:"dedicated",active:true}] };
+  SERVICE.DefaultEnterpriseHandlerService = { buildEnterprise: async (rows, confirm) => {
+    await confirm();
+    trace.push("registered");
+  }};
+  SERVICE.DefaultEventService = { publish: async event => { trace.push(event.event); return true; } };
+  try {
+    const input = {code:"owner",tenant:"dedicated",active:false};
+    const prior = owner.triggerEnterpriseUpdateEvent(input);
+    await new Promise(resolve => setImmediate(resolve));
+    current = {...input, active:true};
+    const next = owner.triggerEnterpriseUpdateEvent(current);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(trace, ["sharing","cleanup"]);
+    rejectCleanup(new Error("cleanup incomplete"));
+    await assert.rejects(prior, /cleanup incomplete/);
+    await next;
+    assert.deepEqual(trace, ["sharing","cleanup","placement","registered","addEnterprise"]);
+    current = {...current,tenant:"elsewhere"};
+    await assert.rejects(owner.triggerEnterpriseUpdateEvent({...input,active:true}), {code:"ERR_PROFILE_TENANT_PROVISIONING_HELD"});
+    assert.equal(trace.at(-1), "placement");
+  } finally { if (old === undefined) delete global.ENUMS; else global.ENUMS = old; }
+});
+
+test("an inactive original needs explicit unchanged owner evidence and an empty active placement", async () => {
+  const f = fixture();
+  SERVICE.DefaultTenantService.get = async request => {
+    guard.protectRead(request);
+    const response = { code: "SUC_FIND_00000", result: [{ code: "default", active: true, properties: {} }, structuredClone(f.state.tenant)] };
+    guard.redact(request, response); return response;
+  };
+  const original = { code: "tenant-a", active: false, tenant: "tenant-a", setupRequestKey: "b".repeat(64), setupRequestHash: "c".repeat(64) };
+  let rows = [original], concurrent = false, reads = 0;
+  SERVICE.DefaultEnterpriseService.get = async ({ query }) => {
+    const result = query.tenant === "default" ? [{ code: "platform", active: true, tenant: "default" }]
+      : query.active === false ? rows : concurrent && ++reads > 1 ? [{ ...original, code: "other", active: true }] : [];
+    return { code: "SUC_FIND_00000", result, count: result.length };
+  };
+  const read = () => f.owner.inventoryWithProof({ ...f.request, body: {} });
+  assert.deepEqual((await read()).result[1], { code: original.code, active: false, tenant: { code: original.tenant, active: true } });
+  for (rows of [[], [original, original], [{ ...original, active: true }], [{ ...original, tenant: "foreign" }],
+    [{ ...original, setupRequestHash: "e".repeat(64) }]]) await assert.rejects(read());
+  rows = [original]; concurrent = true;
+  await assert.rejects(read());
+  assert.equal(f.state.writes, 0);
 });

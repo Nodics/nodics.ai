@@ -73,19 +73,28 @@ availability, quantity-one inventory and final-sale settlement.
 
 ## Defaults And Qualification
 
+| Reader state | Current behavior |
+| --- | --- |
+| Pricing returns a scoped decision | Match tenant, Enterprise, Store, price book and phase exactly once. Inspection grants no write. |
+| Confirmed empty list | Only legacy `enabled: true` admits this path. Qualification still applies. With inherited qualification verify the managed target, compare-and-set support and indexes. |
+| Disabled, unqualified, unavailable, ambiguous, changed or revoked | Refuse. Recheck the retained Digital terms and current approval before writing. |
+
 `pricing.bundleListings` defines and validates the inert `enabled:null` default,
 `qualified:null` and `maximumRecords:1000` (including book and all rows), together with its
 `maximumConfiguredBound:10000` validation ceiling. Both numeric values must be
 safe integers, at least the structural book-plus-row minimum, with the requested
 bound no greater than the configured ceiling. A missing/invalid ceiling refuses;
-there is no second service constant or fallback. Automatic first use requires
+there is no second service constant or fallback. For new setup use
 an adopted `automaticBundleListing` entry in the receiving tenant and deployment.
 An entry binds the exact business Enterprise, Store, book and phase (publish or
 inspect). Before first adoption, Pricing checks the Operational or Online
 receiver, tenant, exact fields and supported phase on every tuple. nAuth rejects
 duplicate tuples including those with different field order. Existing records
-retain their identity and revocation path. Signed EXPLICIT nImport adoption and revocation reuse Pricing's private
-receiver approval model. Legacy `enabled:true` applies only on acknowledged
+retain their identity and revocation path. In Axis, Pricing access resolves
+the Store’s Enterprise and single active rollout book. Ambiguous or revoked
+rollouts cannot be selected. The decision covers inspection only. Pricing
+publication and its reverse callback are separate decisions. Retain original
+import receipts and recheck withdrawal before using any earlier proof. Legacy `enabled:true` applies only on acknowledged
 absence, and explicit `false` still denies. A mismatched, changed or revoked
 decision refuses the command even when the legacy setting is present. The
 adopted decision does not replace Digital seller proof, Bidding reader admission

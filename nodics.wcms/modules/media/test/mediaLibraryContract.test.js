@@ -494,7 +494,8 @@ test('real workflow owner enforces selected Staged authority and caller read/sta
     NODICS.getRawModule = () => ({ metaData: require('../package.json') });
     NODICS.getModule = () => ({ rawSchema: require('../src/schemas/schemas').media });
     SERVICE.DefaultRuntimeReceiverApprovalService = {
-        scope: (tenant, moduleName, operation) => ({ code: [tenant, moduleName, operation].join(':') }),
+        scope: (tenant, moduleName, operation) => ({ receiver: { publication: f.config.runtimeRole.publication },
+            code: [tenant, moduleName, operation].join(':') }),
         read: async () => undefined
     };
     SERVICE.DefaultModuleRegistrationAgentService = { ...agentSource, getLocalModules: () => ['media'] };
@@ -979,4 +980,119 @@ test('real owner descriptors bind row navigation to fresh exact-version inspecti
     const invalid = clone(form);
     invalid.readSource.endpoint.path = '/nodics/profile/v0/library/{mediaCode}';
     assert.equal(contract.validateBackendWorkspaceSection(invalid), false);
+});
+
+test('publication use requires active rights for shared assets, verified bytes and a stable current version', async t => {
+    const { config, request, rows } = fixture(t);
+    config.runtimeRole = { publication: 'STAGED' };
+    request.authData.principalType = 'human';
+    const input = { mediaCode: 'hero', use: 'publication', ownerCode: 'dress', ownerSchema: 'product', ownerModule: 'product' };
+    const checksum = 'a'.repeat(64), activeVersion = 'b'.repeat(64);
+    Object.assign(rows[0], { ownerType: 'PRODUCT', ownerReference: 'dress', reusable: false, checksum, checksumAlgorithm: 'sha256' });
+    const inspection = await library.inspect({ ...input, use: 'intake' }, request);
+    const query = { use: 'intake', ownerModule: 'product', ownerSchema: 'product', ownerCode: 'dress' };
+    const inspect = () => controller.inspect({ ...request, httpRequest: { query, params: { mediaCode: 'hero' } } });
+    assert.deepEqual((await inspect()).data, inspection);
+    assert.equal(inspection.status, 'USAGE_CONFIRMED');
+    assert.equal(inspection.qualified, undefined);
+    const item = { owner: 'media', mediaCode: 'hero', versionId: 7, checksum, status: 'ACTIVE',
+        qualified: true, activeVersion, storedBytesVerified: true };
+    SERVICE.DefaultMediaDependencyReadinessService = { inspectAssets: async () => ({
+        owner: 'media', status: 'READY', qualified: true, dependencies: [item] }) };
+    const read = () => library.inspect(input, request);
+    assert.deepEqual(await read(), { ...input, tenant: 'one', enterpriseCode: 'owner', versionId: 7, checksum, activeVersion });
+    rows[0].ownerReference = 'other';
+    const evidence = { approvalStatus: 'APPROVED', rightsStatus: 'APPROVED', productionUseAllowed: false,
+        targetCode: 'dress', checksum, checksumAlgorithm: 'sha256' };
+    SERVICE.DefaultMediaReferenceService = { get: async ({ query }) => ({ result: [{ ...query, evidence }] }) };
+    await assert.rejects(read());
+    assert.equal((await inspect()).data.status, 'RIGHTS_REVIEW_REQUIRED');
+    query.mediaCode = 'other';
+    await assert.rejects(inspect());
+    delete query.mediaCode;
+    evidence.productionUseAllowed = true;
+    const approved = SERVICE.DefaultMediaReferenceService.get;
+    SERVICE.DefaultMediaReferenceService.get = async input => {
+        input.query.ownerModule = 'another';
+        return approved(input);
+    };
+    await assert.rejects(read());
+    SERVICE.DefaultMediaReferenceService.get = approved;
+    assert.equal((await read()).activeVersion, activeVersion);
+    evidence.licenseExpiresAt = '2000-01-01T00:00:00Z';
+    await assert.rejects(read());
+    evidence.licenseExpiresAt = '2099-01-01T00:00:00Z';
+    assert.equal((await read()).activeVersion, activeVersion);
+    item.storedBytesVerified = false;
+    await assert.rejects(read());
+    item.storedBytesVerified = true;
+    for (const [field, changed] of [['versionId', 6], ['checksum', 'c'.repeat(64)], ['owner', 'other']]) {
+        const previous = item[field];
+        item[field] = changed;
+        await assert.rejects(read());
+        item[field] = previous;
+    }
+    const original = SERVICE.DefaultMediaDependencyReadinessService.inspectAssets;
+    const permissions = request.authData.permissions;
+    for (const mutate of [
+        () => { request.authData.loginId = 'other'; },
+        () => { input.ownerCode = 'other'; },
+        () => { request.authData.permissions = []; },
+        () => { evidence.productionUseAllowed = false; },
+    ]) {
+        SERVICE.DefaultMediaDependencyReadinessService.inspectAssets = async () => { mutate(); return original(); };
+        await assert.rejects(read());
+        delete request.authData.loginId;
+        input.ownerCode = 'dress';
+        request.authData.permissions = permissions;
+        evidence.productionUseAllowed = true;
+    }
+    SERVICE.DefaultMediaDependencyReadinessService.inspectAssets = async () => {
+        rows[0].versionId++;
+        return { owner: 'media', status: 'READY', qualified: true, dependencies: [item] };
+    };
+    await assert.rejects(read());
+    request.authData.permissions = [];
+    await assert.rejects(read());
+});
+
+test('a matching component code alone never clears an unbound CMS asset or an inactive intake', async t => {
+    const {config, request, rows} = fixture(t);
+    config.runtimeRole = {publication: 'STAGED'};
+    request.authData.principalType = 'human';
+    const checksum = 'b'.repeat(64);
+    Object.assign(rows[0], {ownerType: 'CMS_COMPONENT', ownerReference: 'banner',
+        reusable: false, checksum, checksumAlgorithm: 'sha256'});
+    delete rows[0].ownerModule;
+    const target = {use: 'intake', mediaCode: 'hero', ownerModule: 'cms', ownerSchema: 'cmsComponent', ownerCode: 'banner'};
+    let status = 'INACTIVE';
+    SERVICE.DefaultMediaReferenceService = {get: async ({query}) => {
+        assert.equal(query.ownerModule, 'cms');
+        assert.equal(query.ownerSchema, 'cmsComponent');
+        assert.equal(query.ownerCode, 'banner');
+        return {result: [{...query, status, evidence: {approvalStatus:'APPROVED', rightsStatus:'APPROVED',
+            targetCode:'banner', productionUseAllowed:true, checksum, checksumAlgorithm:'sha256'}}]};
+    }};
+    assert.equal((await library.inspect(target, request)).status, 'RIGHTS_REVIEW_REQUIRED');
+    status = 'ACTIVE';
+    assert.equal((await library.inspect(target, request)).status, 'USAGE_CONFIRMED');
+});
+
+test('intake and publication cannot switch ownership or reuse during the same asset read', async t => {
+    const {config, request, rows} = fixture(t);
+    config.runtimeRole = {publication: 'STAGED'};
+    request.authData.principalType = 'human';
+    Object.assign(rows[0], {ownerType: 'PRODUCT', ownerReference: 'dress', reusable: false,
+        checksum: 'b'.repeat(64), checksumAlgorithm: 'sha256'});
+    const selection = {use: 'intake', mediaCode: 'hero', ownerModule: 'product', ownerSchema: 'product', ownerCode: 'dress'};
+    SERVICE.DefaultMediaReferenceService = {get: async () => assert.fail('no additional reference for the original owner')};
+    assert.equal((await library.inspect(selection, request)).status, 'USAGE_CONFIRMED');
+    for (const delta of [{reusable:true}, {ownerModule:'foreign'}, {ownerReference:'other'}, {code:'other'}]) {
+        let reads = 0;
+        const changing = {...library, current: async () => (++reads === 1 ? rows[0] : {...rows[0], ...delta})};
+        await assert.rejects(changing.inspect(selection, request));
+        assert.equal(reads, 2);
+    }
+    rows[0].reusable = true;
+    assert.equal((await library.inspect({...selection, ownerCode:'second'}, request)).status, 'USAGE_CONFIRMED');
 });

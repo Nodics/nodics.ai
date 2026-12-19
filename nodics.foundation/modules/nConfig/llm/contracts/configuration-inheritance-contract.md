@@ -1,5 +1,11 @@
 # Minimal configuration and effective inheritance
 
+Follow the [configuration decision order](../../../nSetup/llm/contracts/customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
+For example, moving Inventory to a peer changes owner resolution and the
+endpoint used by the caller. Keep the same signed operation and receiver
+checks. Switching an adapter changes the selector and only those settings
+that differ from its own defaults. Never infer a grant from a resolved host.
+
 ## Explicit Installed Source Descriptors
 
 `UTILS.resolveInstalledSourceDescriptor(moduleName)` synchronously resolves an exact
@@ -277,6 +283,11 @@ Full offline deployment projections apply the same external files before validat
 retain their warning behavior.
 
 ## Declarative property bindings
+
+A reference to a child reads the effective parent at the declaring layer. Replacing or
+clearing that parent removes earlier children. Only an explicit fallback supplies a
+missing child. Ordinary object extensions keep unspecified siblings. The bootstrap
+projection and full startup apply the same rule.
 
 Project, environment, server, node and tenant property contributions resolve
 through nConfig at the existing load boundary before the usual layered merge.

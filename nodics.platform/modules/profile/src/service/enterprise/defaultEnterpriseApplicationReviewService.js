@@ -740,6 +740,11 @@ module.exports = {
       review.instanceCode !== instance.code ||
       review.definitionCode !== instance.definitionCode ||
       review.version !== instance.version ||
+      (execution.reviewedSubject &&
+        (execution.reviewedSubject.tenant !== review.tenantCode ||
+          execution.reviewedSubject.enterpriseCode !== review.enterpriseCode ||
+          execution.reviewedSubject.taskCode !== execution.taskCode ||
+          execution.reviewedSubject.actor !== execution.actor)) ||
       review.requestHash !== context.requestHash ||
       review.enterpriseCode !== record.enterpriseCode ||
       review.tenantCode !== record.tenantCode ||

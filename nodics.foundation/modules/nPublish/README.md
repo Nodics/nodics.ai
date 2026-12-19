@@ -190,3 +190,7 @@ observation authority; bounded reads and independent admission remain unchanged.
 See [reviewed plans](llm/contracts/setup-observation.md#reviewed-plan).
 
 New publication requests take their initial Staged state from the publication request model. Validation uses the tenant’s configured dependency cap, including zero. Reconciliation uses that tenant’s search bound and alert thresholds. Target acknowledgements and recovery evidence remain with the publishing domain.
+
+When resending an approval request, read the current pending revision first. Only that revision can reach the original workflow provider. A stale request requires a fresh inspection.
+
+- [Ordered setup roots](llm/contracts/README.md#ordered-setup-roots). Resolve dependsOn from earlier roots in the same plan.

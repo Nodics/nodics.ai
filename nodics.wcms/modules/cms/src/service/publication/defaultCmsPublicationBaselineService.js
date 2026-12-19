@@ -146,7 +146,12 @@ module.exports = {
             typeof SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval !== 'function') return undefined;
         try {
             let result = await SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval(publication, request);
-            return result && (result.data || result.result || result);
+            const diagnostic = result && (result.data || result.result || result);
+            if (diagnostic?.source !== 'PUBLICATION_APPROVAL' || diagnostic.publicationCode !== publication.code ||
+                diagnostic.publicationRevision !== publication.revision || diagnostic.workflowRef !==
+                    (publication.workflowRef || SERVICE.DefaultCmsPublicationWorkflowService.reference(publication)))
+                throw new CLASSES.NodicsError('CMS_BASELINE_INVALID', 'Unconfirmed Process approval identity');
+            return diagnostic;
         } catch (error) {
             return {
                 source: 'PUBLICATION_APPROVAL',
@@ -159,7 +164,7 @@ module.exports = {
                 suggestedAction: 'Check Process runtime connectivity',
                 disabledReason: 'CMS could not read the Process approval task diagnostic for this publication.',
                 owner: 'PROCESS',
-                errorCode: error && (error.code || error.message)
+                errorCode: 'PROVIDER_UNAVAILABLE'
             };
         }
     },
@@ -189,6 +194,12 @@ module.exports = {
                 label: 'Republish publication', available: true, idempotent: true },
             PUBLICATION_WITHDRAWN: { action: 'RESTORE_PUBLICATION', operation: 'cmsPublicationBaseline.initiate',
                 label: 'Restore publication', available: true, idempotent: true },
+            ONLINE_PAYLOAD_UNAVAILABLE: { action: 'REVIEW_ONLINE_POINTER', operation: 'publishing.reviewOnlinePointer',
+                label: 'Ask the content owner to recover the original approved version', available: false, idempotent: true },
+            ONLINE_EVIDENCE_CONFLICT: { action: 'REVIEW_ONLINE_POINTER', operation: 'publishing.reviewOnlinePointer',
+                label: 'Ask the publication owner to compare deployment records', available: false, idempotent: true },
+            ONLINE_EVIDENCE_UNAVAILABLE: { action: 'REFRESH_PUBLICATION_STATUS', operation: 'cmsPublicationBaseline.status',
+                label: 'Check Online availability and refresh', available: true, idempotent: true },
             ONLINE_RECEIPT_MISSING: { action: 'RECONCILE_ONLINE_EVIDENCE', operation: 'publishing.reconcileReceipt',
                 label: 'Reconcile Online evidence', available: true, idempotent: true },
             ONLINE_POINTER_STALE: { action: 'REVIEW_ONLINE_POINTER', operation: 'publishing.reviewOnlinePointer',
@@ -200,11 +211,23 @@ module.exports = {
             label: 'Refresh publication status', available: true, idempotent: true };
         return Object.assign({ requiresConfirmation: false }, repair);
     },
+    /** Only a read-only reconciliation of the exact Online target can qualify delivery. */
+    onlineStatus: function (publication, target, failure) {
+        if (failure || !target) return 'ONLINE_EVIDENCE_UNAVAILABLE';
+        if (target.status === 'POINTER_DRIFT') return 'ONLINE_POINTER_STALE';
+        if (['MANIFEST_MISSING', 'PAYLOAD_UNAVAILABLE'].includes(target.status)) return 'ONLINE_PAYLOAD_UNAVAILABLE';
+        if (target.status === 'RECEIPT_MISMATCH') return 'ONLINE_EVIDENCE_CONFLICT';
+        if (target.status === 'EVIDENCE_GAP') return 'ONLINE_RECEIPT_MISSING';
+        return target.status === 'CONSISTENT' && publication.targetVersion && target.manifest?.code === publication.targetVersion
+            ? 'PUBLICATION_ONLINE' : 'ONLINE_EVIDENCE_UNAVAILABLE';
+    },
     /** Normalizes source, lifecycle, workflow, and Online evidence into one publication diagnostic. */
     publicationDiagnostic: function (descriptor, release, publication, target, targetEvidenceError, approvalDiagnostic, transitions) {
         let state = publication && publication.state;
         let lastTransition = transitions && transitions.length ? transitions[transitions.length - 1] : undefined;
-        let status = release.status === 'INVALID_RELEASE' ? 'STAGED_SOURCE_INVALID_RELEASE' :
+        const delivery = state === 'ONLINE' && this.onlineStatus(publication, target, targetEvidenceError);
+        let status = delivery && delivery !== 'PUBLICATION_ONLINE' ? delivery :
+            release.status === 'INVALID_RELEASE' ? 'STAGED_SOURCE_INVALID_RELEASE' :
             release.status === 'RUNNING' ? 'STAGED_SOURCE_IMPORTING' :
             release.status !== 'CURRENT' ? 'STAGED_SOURCE_NOT_INSTALLED' :
                 !publication ? 'PUBLICATION_NOT_CREATED' :
@@ -215,9 +238,7 @@ module.exports = {
                                     state === 'FAILED' ? 'PUBLICATION_FAILED' :
                                         state === 'ROLLED_BACK' ? 'PUBLICATION_ROLLED_BACK' :
                                             state === 'WITHDRAWN' ? 'PUBLICATION_WITHDRAWN' :
-                                                state === 'ONLINE' && targetEvidenceError ? 'ONLINE_RECEIPT_MISSING' :
-                                                    state === 'ONLINE' && target && target.status === 'POINTER_DRIFT' ? 'ONLINE_POINTER_STALE' :
-                                                        state === 'ONLINE' ? 'PUBLICATION_ONLINE' : 'PUBLICATION_STATE_UNKNOWN';
+                                                delivery || 'PUBLICATION_STATE_UNKNOWN';
         let severity = status === 'PUBLICATION_ONLINE' ? 'INFO' :
             ['STAGED_SOURCE_IMPORTING', 'PUBLICATION_APPROVAL_PENDING'].includes(status) ? 'WAITING' :
                 ['PUBLICATION_FAILED', 'STAGED_SOURCE_NOT_INSTALLED', 'PUBLICATION_NOT_CREATED',
@@ -236,8 +257,13 @@ module.exports = {
             PUBLICATION_FAILED: 'Publication failed before reaching Online.',
             PUBLICATION_ROLLED_BACK: 'Publication was rolled back from Online.',
             PUBLICATION_WITHDRAWN: 'Publication was withdrawn from Online.',
-            ONLINE_RECEIPT_MISSING: 'Online publication evidence is incomplete or unavailable.',
-            ONLINE_POINTER_STALE: 'Online pointer evidence does not match the expected target publication.',
+            ONLINE_RECEIPT_MISSING: 'The approved content is active but its delivery records are incomplete.',
+            ONLINE_PAYLOAD_UNAVAILABLE: 'The original approved content could not be verified. Restore that exact version before continuing.',
+            ONLINE_EVIDENCE_CONFLICT: 'The delivery record belongs to a different version or operation. No changes were made.',
+            ONLINE_EVIDENCE_UNAVAILABLE: 'Online delivery could not be checked. Refresh after the owner is available.',
+            ONLINE_POINTER_STALE: target?.drift?.some(item => item.state === 'DIFFERENT_MANIFEST')
+                ? 'A different publication is active on this route. Ask the publication owner to review it. Nothing was replaced.'
+                : 'This publication is no longer active on every approved route.',
             PUBLICATION_ONLINE: 'Publication is Online with target evidence.'
         };
         let repair = this.publicationRepair(status);
@@ -376,7 +402,7 @@ module.exports = {
             try {
                 target = await SERVICE.DefaultCmsPublicationVersionProviderService.getLineage(publication, request);
             } catch (error) {
-                targetEvidenceError = error && (error.code || error.message) || 'CMS_TARGET_EVIDENCE_UNAVAILABLE';
+                targetEvidenceError = 'CMS_TARGET_EVIDENCE_UNAVAILABLE';
             }
         }
         let transitions = publication && [].concat(publication.auditTrail || []).map(entry => ({
@@ -397,8 +423,9 @@ module.exports = {
             targetEvidenceError, approvalDiagnostic, transitions);
         let publicationDependencyGraph = this.publicationDependencyGraph(descriptor, release, publication, target,
             approvalDiagnostic);
-        const mediaDependencies = state === 'ONLINE' ? await this.mediaDependencyStatus(publication, request) : undefined;
-        let readiness = state === 'ONLINE' ? mediaDependencies.qualified ? 'READY' : 'MEDIA_DEPENDENCIES_PENDING' : state === 'WITHDRAWN' ? 'RETIRED' :
+        const verified = state === 'ONLINE' && this.onlineStatus(publication, target, targetEvidenceError) === 'PUBLICATION_ONLINE';
+        const mediaDependencies = verified ? await this.mediaDependencyStatus(publication, request) : undefined;
+        let readiness = state === 'ONLINE' ? !verified ? 'BLOCKED' : mediaDependencies.qualified ? 'READY' : 'MEDIA_DEPENDENCIES_PENDING' : state === 'WITHDRAWN' ? 'RETIRED' :
             state === 'ROLLED_BACK' ? 'ROLLED_BACK' : state === 'REJECTED' ? 'REJECTED' :
             state === 'FAILED' ? 'FAILED' : state ? 'PUBLICATION_PENDING' :
                 release.status === 'RUNNING' ? 'IMPORTING' :
@@ -453,8 +480,8 @@ module.exports = {
         if (!publication || publication.state !== 'PENDING_APPROVAL' || !binding ||
             binding.source !== 'PUBLICATION_APPROVAL' ||
             binding.publicationCode !== publication.code || binding.publicationRevision !== publication.revision ||
-            (binding.workflowRef && binding.workflowRef !== (publication.workflowRef ||
-                SERVICE.DefaultCmsPublicationWorkflowService.reference(publication)))) {
+            !binding.workflowRef || binding.workflowRef !== (publication.workflowRef ||
+                SERVICE.DefaultCmsPublicationWorkflowService.reference(publication))) {
             throw new CLASSES.NodicsError('CMS_BASELINE_INVALID', 'Retained pending publication identity changed; refresh approval evidence');
         }
         const diagnostic = await this.approvalDiagnostic(publication, actorRequest);
@@ -493,8 +520,12 @@ module.exports = {
         let descriptor = this.descriptor(code);
         let release = await this.release(descriptor, request);
         const previousPublication = await this.publication(descriptor, request);
-        const previousMedia = previousPublication && previousPublication.state === 'ONLINE'
-            ? await this.mediaDependencyStatus(previousPublication, request) : undefined;
+        if (previousPublication?.state === 'PENDING_APPROVAL') return this.status(code, request);
+        const online = previousPublication?.state === 'ONLINE' ? await this.status(code, request) : undefined;
+        if (online && (online.readiness === 'BLOCKED' || online.publication?.code !== previousPublication.code ||
+            online.publication.revision !== previousPublication.revision || online.publication.state !== 'ONLINE' ||
+            online.publication.targetVersion !== previousPublication.targetVersion)) return online;
+        const previousMedia = online?.mediaDependencies;
         const refreshMediaPins = !!previousMedia && [].concat(previousMedia.dependencies || [])
             .some(item => item.status === 'VERSION_UNPINNED');
         if (release.status !== 'CURRENT' && release.sourceKind === 'CONTENT_PACK') {
@@ -541,17 +572,16 @@ module.exports = {
             publication = await SERVICE.DefaultPublicationLifecycleService.validate(Object.assign({}, actorRequest,
                 { publicationCode: publication.code, expectedRevision: publication.revision }));
         }
-        if (publication.state === 'VALIDATED' || publication.state === 'PENDING_APPROVAL') {
+        if (publication.state === 'VALIDATED') {
             publication = await SERVICE.DefaultPublicationLifecycleService.requestApproval(Object.assign({}, actorRequest,
                 { publicationCode: publication.code, expectedRevision: publication.revision }));
         }
-        const mediaDependencies = publication.state === 'ONLINE' ? await this.mediaDependencyStatus(publication, actorRequest) : undefined;
-        let readiness = publication.state === 'ONLINE' ? mediaDependencies.qualified ? 'READY' : 'MEDIA_DEPENDENCIES_PENDING' : publication.state === 'REJECTED' ? 'REJECTED' :
+        if (publication.state === 'ONLINE') return this.status(code, request);
+        let readiness = publication.state === 'REJECTED' ? 'REJECTED' :
             publication.state === 'FAILED' ? 'FAILED' : 'PUBLICATION_PENDING';
         return { baselineCode: descriptor.code, releaseCode: release.releaseCode, releaseVersion: descriptor.releaseVersion,
             releaseStatus: 'CURRENT',
             readiness: readiness,
-            mediaDependencies: mediaDependencies,
             review: this.review(descriptor, release, publication, request),
             publication: { code: publication.code, state: publication.state, revision: publication.revision,
                 workflowRef: publication.workflowRef || (publication.state === 'PENDING_APPROVAL' &&

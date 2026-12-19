@@ -33,3 +33,12 @@ module.exports = {
     handler: "DefaultBiddingStorePolicyService.fail",
   },
 };
+
+for (const [trigger, guard] of [
+    ['preGet', 'selectionRead'], ['preSave', 'selectionSave'], ['preUpdate', 'selectionUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['biddingStoreSelection' + trigger] = {
+        type: 'schema', item: 'biddingStoreSelection', trigger, active: 'true', index: -80,
+        handler: 'DefaultBiddingStorePolicyService.' + guard,
+    };
+}

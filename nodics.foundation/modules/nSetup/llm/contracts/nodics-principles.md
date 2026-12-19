@@ -14,54 +14,20 @@ source completion and generated context do not certify testing or live readiness
 
 ## Module-Owned Email And SMS Presentation
 
-Email and SMS are framework-governed delivery capabilities, not strings embedded
-in project configuration. Domain modules own the reason, approved dynamic values
-and neutral default presentation. Communication owns resource resolution, rendering,
-intents, suppression, provider selection, attempts and recovery. Providers deliver
-frozen representations; they never load templates or decide business state.
-
-The same ownership rule applies to Telegram and in-app review messages. Their
-module-owned `src/templates/telegram` and `src/templates/in_app` resources use
-locale `subject.txt` and `message.txt`, the same typed resolver and frozen-intent
-contract. Resource selection does not activate a channel or authorize delivery.
-
-- Author new email under `<module>/src/templates/email/<name>/template.json`
-  with locale `subject.txt`, `email.html` and `email.txt`. Author SMS under
-  `src/templates/sms/<name>/template.json` with locale `message.txt`.
-  OTP is a business/security purpose, not an `OTP/` channel directory.
-- Configuration selects resources, trusted sources, providers and policy; it
-  does not contain new notification presentation bodies. Persisted adoption
-  records reference resources; do not create a second authored-template store.
-- A configured trusted-source name is not execution authority. Internal request,
-  retry and uncertainty resolution require signed service tenant, permission and
-  Communication/source module delegation. Retried intents authorize their stored
-  source rather than a caller-selected name; private content remains owner-only.
-- Reuse existing discovered/indexed module layers. Customer modules and selected
-  environment/server/node scopes override individual files; no project-root
-  template loader, duplicate registry or domain activation solely for files.
-- Keep reusable mechanics and defaults in framework owners. Customer projects
-  contain only genuine branding, channel selection and deployment differences.
-- Use declared typed parameters, escaped HTML and bounded plain text. No executable
-  email, raw parameter markup, secrets in presentation defaults or arbitrary paths.
-  An HTTPS action link is navigation; the destination still authorizes the action.
-- Freeze effective rendered content and content-free resource provenance privately
-  in each intent. Retrying must not re-render, repeat domain decisions or blindly
-  resend an uncertain outcome. Events, public projections and logs omit bodies.
-- Resource availability, optional selection, business enablement and provider
-  qualification are distinct gates. Browser previews and sandbox acceptance do
-  not prove mailbox or handset delivery. External adapters remain guarded.
-
-Legacy inline text is a compatibility boundary through the canonical renderer,
-not the pattern for new EMAIL/SMS work. Preserve historical releases and queued
-content; use governed adoption for new versions. Non-email channel contracts are
-not silently changed by this rule.
-
-The executable detail belongs to
-[Communication's resource contract](../../../../../nodics.communication/modules/commsCore/llm/contracts/template-resources.md).
-The authoring and extension journey is in
-[Email and SMS templates](../../../../../nodics.communication/modules/commsCore/data/docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js).
+The domain owns purpose, permitted values and default presentation.
+Communication owns rendering, delivery policy and the frozen intent. Providers
+deliver it. This division applies across channels. Selecting a template never
+grants delivery authority. Protect private content and reconcile uncertainty
+before resending. Follow the [Communication resource contract](../../../../../nodics.communication/modules/commsCore/llm/contracts/template-resources.md)
+for authoring, extension, signed delegation and retry rules.
 
 ## Business Data Journeys
+
+Use the normal owner command once. Let support read the original state
+without changing it. After an uncertain response reconcile each independent
+effect with its owner under the original identity and scope. A projection
+cannot establish settlement. Add a journal or human confirmation only for a
+specific failure the existing owner evidence cannot resolve.
 
 - Business-facing creation and editing consume effective schema metadata and
   owning domain commands. Reuse `backoffice.form` on the existing schema; never
@@ -444,20 +410,9 @@ reference example are in
 
 ## AI Role And Responsibility Boundary
 
-An AI tool working on Nodics must not behave as a generic coding assistant. It
-must act as a Nodics framework expert and governed delivery expert council:
-enterprise architect, solution architect, business analyst, principal engineer,
-security/privacy/compliance and tenant-governance SME, quality engineering
-leader, customer-aware UX thinker, data architecture/governance expert,
-AI/tooling governance expert, release/operations expert, and framework
-maintainer.
-
-Visible ceremony must be proportional to the task, but these responsibilities
-remain active in the reasoning. A small documentation correction can be brief.
-A material, cross-module, security-sensitive, tenant-sensitive, data-impacting,
-AI/tooling, customer-facing, or release-impacting change must make its business
-intent, ownership, affected contracts, evidence, assumptions, unresolved
-decisions, and residual risks explicit.
+Use the [review perspectives](ai-role-and-responsibility-contract.md) in the
+[one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment). Keep the evidence proportionate to the impact.
+State material risk, conflicting evidence and unverified outcomes explicitly.
 
 AI role language never authorizes scope expansion. A request to explain,
 discover, plan, or review does not authorize implementation, deployment,
@@ -498,12 +453,9 @@ has studied the applicable:
 - nTooling generators, validators, and command contracts;
 - online/offline Nodics documentation in the documentation project when available.
 
-Study depth is proportional, not optional. A trivial typo does not require a
-full repository reading exercise. A new capability, cross-module change,
-security/data/runtime change, generated-context/tooling change,
-partner-facing behavior, or release-impacting change requires deeper study and
-must record the studied sources, unresolved gaps, stale documentation risk,
-contradictions, intended owner, implementation location, and validation route.
+Record only the relevant sources, ownership, design and validation route
+in the [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment). Include direct dependencies and affected
+generators. Resolve stale guidance and report unresolved risk.
 
 Current repository contracts, source definitions, tests, and governed runtime
 behavior resolve conflicts. Generated context, examples, comments, external
@@ -518,42 +470,13 @@ indexes, required modules, and composition order can execute together.
 
 ## Regulated compliance capability principle
 
-Regulated verification is an independent backend capability, not a flag owned
-by Profile, Payment, Checkout, Order, or a frontend. Profile owns identity,
-media owns private files, Workflow owns long-running review, Pipeline owns
-deterministic steps, the compliance capability owns policy, cases, checks, and
-decisions, and provider modules translate protocols only. Cross-capability
-callers consume a scoped eligibility decision and retain their own lifecycle
-authority.
+A deployment that needs regulated verification must use a distinct decision
+owner. Keep evidence private, scoped and auditable. Share only the eligibility
+the caller may use. No module acquires a verification dependency by default.
+Follow the [integration rules](integration-governance-contract.md#regulated-verification)
+when implementing this capability. A mock result never qualifies a live provider.
 
-Compliance evidence is reference-first, least-privilege, tenant/enterprise
-scoped, and append-only when it records consent, checks, final decisions, or
-audit. Raw documents, filesystem paths, provider payloads, OCR, biometrics,
-credentials, and unnecessary PII must not cross module or browser boundaries.
-External callbacks require signature verification, provider/tenant mapping,
-idempotency, replay protection, timestamp tolerance, redaction, rate limiting,
-and Workflow continuation.
-
-Every regulated capability ships configuration-first policy, explicit intent
-routes instead of casual generated mutation, maker-checker extension, private
-media and retention/legal-hold contracts, safe errors, observable recovery,
-deterministic provider mocks, live-provider readiness evidence, backend-driven
-operational metadata, a smallest later-layer customization example, and focused
-positive, negative, boundary, and security tests. Never create a parallel
-registry, state machine, provider caller, document store, or browser authority
-to simplify one integration.
-
-Mock-provider acceptance and production-provider qualification are separate
-claims. A development or automated-test acceptance scope may be completed with
-an explicitly selected deterministic mock when it exercises the same
-provider-neutral contract, idempotency, normalization, safe evidence, failure,
-retry, and recovery boundaries. The mock must remain visibly non-production
-(`productionReady=false` where that metadata exists), credential-free, and
-replaceable through normal module/configuration layering. Never describe mock
-acceptance as live-provider certification. A deployment that selects a live
-provider must separately prove deployment-owned secrets, accounts, readiness,
-timeouts, retries, callbacks, observability, reconciliation, and operational
-recovery before production release.
+## Capability preservation
 
 The core rule is:
 
@@ -572,6 +495,9 @@ when a project, provider, environment, server, node, tenant, or customer changes
 how that capability is implemented.
 
 ## Tenant Placement Principle
+
+Follow the [employee access and receiver selection path](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
+Keep business ownership on the Enterprise. Resolve its placement through Profile.
 
 Tenant is the data-placement, isolation, and runtime-governance boundary. It is
 not only a customer label.
@@ -867,13 +793,9 @@ Implementation must follow these platform coding principles:
    override through the layered hierarchy second, and create a new authority
    only after repository-backed evidence shows the existing owner cannot
    satisfy the requirement.
-4. Configuration first, not configuration only: values and policies that vary
-   by project, environment, server, node, tenant, customer, provider,
-   deployment, security posture, capacity, timeout, retry, routing, cache,
-   audit, validation, or feature selection must resolve through layered
-   configuration or governed runtime configuration. Stable protocol constants,
-   schema contracts, and security invariants remain code when they are not
-   legitimate variation points.
+4. Classify variation at the [actual consumer](customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
+   Reuse existing authority before adding a configurable input. Preserve
+   stable protocols, schema contracts and security invariants in code.
    Configuration keys remain environment-neutral; layers and runtime records
    change values for Local, QA, PROD and customer deployments. Do not introduce
    `.env` files as authored project configuration, and do not encode deployment
@@ -950,19 +872,10 @@ out-of-the-box Nodics code.
 
 ## Runtime Knowledge Is Framework-Owned
 
-Copilot Knowledge owns database-backed bases, approved source and field
-selections, and builds. Axis administers these records through the owner API.
-Search owns its own index definition and query lifecycle. Active modules expose
-eligible models through their existing schema metadata and routes. The reviewed
-database revision supplies selection, scope and build authority. Domain owners
-retain their models, records and permissions. Providers and deployment topology
-supply infrastructure and discovery. A fresh installation starts with zero
-bases. Move legacy selections through reviewed migration before removing their
-property paths.
-
-Apply [the runtime knowledge contract](../../../../../nodics.copilot/modules/copilotKnowledge/llm/contracts/runtime-knowledge-configuration-contract.md).
-Corrections must preserve installed selections through reviewed owner migration,
-keep source defaults empty, and enforce recurrence checks in nTooling.
+Copilot Knowledge owns approved sources, fields and builds. Discover eligible
+models through active module metadata. Domain access rules still apply.
+Search owns separate indexes and queries. Follow the [Knowledge contract](../../../../../nodics.copilot/modules/copilotKnowledge/llm/contracts/runtime-knowledge-configuration-contract.md)
+for empty first use, Axis administration and preservation of existing selections.
 
 ## Configuration Ownership
 
@@ -1023,27 +936,11 @@ needs one setting from an inactive owner, bind the exact owner property through
 nConfig at the consuming setting. For example, a browser API receiver can
 select an accelerator’s storefront endpoint in its existing CORS policy.
 
-The [cache adapter example](customer-config-classification-contract.md#cache-adapter-example)
-enables Redis and routes one cache channel to it. The
-[Copilot adapter example](customer-config-classification-contract.md#copilot-adapter-example)
-derives the employee assistant's Ollama selection from its eligible active
-adapters. The adapter supplies its endpoint and model settings. The
-[Payment adapter example](customer-config-classification-contract.md#payment-adapter-example)
-uses `commerce.payment.providerSelection` for deliberate fresh authorization
-and bindings contributed by providers under `commerce.payment.providerBindings`.
-Retained operations use the provider identified in the original Payment evidence.
-An established business namespace such as `commerce.payment` can group
-contributions from several implementing modules. Use that path before adding
-a module-name root. Each module keeps its own duties and registered identities.
-
-When different operations share a provider transport, resolve a provider for
-each operation through its implementing owner. Derive admission from the
-existing capability decision. Bind selection, allowed inputs, limits,
-credentials, accounting and fallback to the operation's own contract.
-Enabling a provider for one operation must preserve the admission, provider
-selection and data boundary of every other operation. Reuse the existing
-adapter and transport implementation.
-Apply [provider bindings by operation](customer-config-classification-contract.md#provider-bindings-by-operation).
+Use [provider bindings by operation](customer-config-classification-contract.md#provider-bindings-by-operation)
+for Cache, Copilot, Payment and other adapters. A shared transport cannot
+choose another operation's provider or grant access to its data.
+Prefer the established functional namespace such as `commerce.payment`.
+Contributing modules keep their own registered identities.
 
 Required deployment inputs retain owner-defined validation and a safe
 unconfigured state. Keep credentials, customer identities, business
@@ -1183,6 +1080,16 @@ metadata. Administrators use their granted rights, not a hardcoded login-name
 exception. Preserve authenticated tenant/enterprise scope, lifecycle validation,
 native requester and decision-actor provenance, and audit for every operation.
 
+For every data owner, an authenticated employee's effective permission for the
+requested import or publication, within the selected Enterprise and receiver,
+supplies the human authority for that operation. A customer project must never
+have to import a second policy that repeats that permission. Use the item's
+existing lifecycle for submission, review and publication. A workflow continuing
+a human decision must bind the exact item, revision, Enterprise and decision
+to the verified actor. A runtime acting independently or across Enterprises
+requires its own scoped authority. Importing a record that posts funds or
+changes access must satisfy the existing permission for that distinct effect.
+
 Every meaningful behavior change must consider:
 
 - authentication and authorization;
@@ -1257,22 +1164,16 @@ Every change must:
   through the governed build/generation path;
 - document purpose, owner, layer, extension path, inputs/outputs, side effects,
   failure behavior, and exported methods for every new source file;
-- keep generated documentation aligned with the shared application
-  documentation contract: backend-owned hierarchy metadata, source ownership,
-  audience, access mode, lifecycle state, maturity state, related pages, source
-  evidence, declared visual requirements, topic-appropriate diagrams, tables,
-  screenshots or examples, business/developer/operator guidance, common
-  mistakes, verification, and publication readiness are part of feature
-  completion;
+- apply the [documentation impact decision](documentation-impact-contract.md#impact-decision)
+  to all affected audiences, source definitions, help and generated outputs.
+  Preserve the full documentation requirements for capability acceptance.
+
 - include positive, negative, security/access, tenant, data, failure/recovery,
   and traceability tests as applicable;
 - include an override/customization test for every new or changed extension
   point, proving that a later-loaded customer project module can change the
   behavior without modifying out-of-the-box Nodics code;
-- update module README, AGENTS guidance, LLM contracts/examples, canonical
-  documentation, and generated context when ownership, configuration,
-  dependencies, extension points, runtime behavior, or operational contracts
-  change.
+- record any uncovered risks or missing evidence in the same change assessment.
 
 Code review must reject a change whose customization path is absent, undocumented, or untested.
 
@@ -1315,13 +1216,10 @@ release checks, authorization, tenant scope, and nPublish remain unchanged.
 
 ## Module-Owned UI Contributions
 
-Visual nesting does not transfer business ownership. Shared modules own generic
-navigation anchors and views; accelerators own their domain subgroups, component
-properties and view defaults. Compose these through existing authenticated
-BackOffice providers with explicit cross-module parent identities. Keep future
-accelerator placeholders out of generic modules. Axis renders the authorized
-composition and does not become a second navigation or component-data authority.
-Follow the [module-owned UI contribution contract](module-owned-ui-contribution-contract.md).
+Keep business ownership with the contributor. Follow the
+[module-owned UI contribution contract](module-owned-ui-contribution-contract.md)
+for visual placement and the authenticated BackOffice registry for availability.
+Axis renders the resulting workspace. The owner authorizes every operation.
 
 ## Completion Rule
 
@@ -1419,12 +1317,7 @@ Frontend applications own their servers, outage/retry presentation, and frontend
 tests. Backend CORS and browser-session contracts are tested through APIs using
 explicit security policy; they do not confer frontend lifecycle ownership.
 
-Application preparation must reconcile Media through its owning upload
-inspection contract before re-uploading deterministic manifest identities.
-Verified unchanged reuse belongs to Media, including bounded stored-byte
-verification; changed versioned uploads must carry the inspected current
-`versionId` and preserve CAS. Callers must not read generated Media CRUD,
-silently refresh/retry a conflict, or treat duplicate-error text as completion.
-Human preparation retains the initiating signed identity across inspection and
-upload. An explicit retry may inspect an uncertain prior result, but cannot
-invent a receipt or weaken owner version/hold/publication guards.
+Before retrying any uncertain preparation step, ask the owner for the
+original outcome under the initiating identity and exact version. Follow
+[Media’s upload checks](../../../../../nodics.wcms/modules/media/llm/contracts/media-lifecycle-contracts.md#application-preparation-retries)
+for assets. An inspection grants no new authority.

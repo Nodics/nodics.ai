@@ -5,21 +5,15 @@
 The selected [Workflow CMS guides](data/docs-v001/records/documentation/workflowDocumentationRelease002ComponentData.js)
 cover business tasks, scheduled automation, runtime operations and safe extension.
 
-Axis help routes and fragments are declared by this capability and refer to
-selected canonical Workflow CMS articles. Human task help opens the end-to-end
-task example; trigger help opens scheduled automation. The source regression
-checks every declared route and heading anchor. Runtime installation, approval,
-access filtering and Online publication remain separate prerequisites; valid
-source links alone do not prove that an employee can read them.
+Workflow declares Axis help routes and anchors for human tasks and scheduled
+triggers. Tests check links. Employee access still requires installation,
+approval, authorization and Online publication.
 
-The current `documentation@0.0.0` includes the changes first reviewed in 0.0.2, which corrected the first human task guide to rights-based
-review and added the original-command recovery journey to scheduled automation.
-Only those two article bodies change; existing identities, routes, anchors and
-the other thirteen bodies are retained. The successor selects one canonical
-record family in `docs-v001`, with superseded 0.0.1 bytes preserved under test
-fixtures. Its nineteen changed page/search review targets are Staged with no
-new approval or Online evidence. Install and publish through the normal owners;
-the previously published guide remains independent until that succeeds.
+`documentation@0.0.0` retains the 0.0.2 rights-based review and scheduled
+command recovery corrections. Identities, routes, anchors and thirteen other
+articles remain unchanged. Keep `docs-v001` canonical and 0.0.1 in fixtures.
+Nineteen page and search targets remain Staged. Existing publications stand
+until owners install, approve and publish replacements.
 
 The private read-only `/operations/capabilities` API projects current native
 trigger command admission, original-receipt inspection admission and the existing
@@ -138,20 +132,18 @@ claims still bind the stored action, source instance, deployment, completed task
 actor and decision. Claim CAS and terminal handle retirement remain mandatory.
 No retries, automatic migrations or rewritten signed identity are introduced.
 
-The separate CMS `publicationDecisionCallback.target` uses the same explicit
-STAGED selector and fixed CMS API `/publication/process/decision`; its existing
-payload contract remains unchanged. It is not the opaque remote-action protocol.
-It has no WCMS_STAGED fallback. Missing explicit connection or wrong publication
-fails before dispatch. Configure the existing target's `targetAuthority`, never a
-new role profile. Connection defaults do not enable an action or import a graph.
+CMS declares its completed-task action and Staged destination in
+`process.actionAdapters.definitions["cms.applyPublicationDecision"]`. Process
+discovers that declaration on the selected Staged CMS owner and implements the
+fixed `/publication/process/decision` transport. The existing optional
+`process.publicationDecisionCallback.target` binding can select a different
+connection or timeout. The target must resolve to Staged CMS. Publication
+continues to require the exact stored task, human decision and owner receipt.
 
-Trigger relationship inspection uses the shared Operations inspection owner.
-Paging controls such as `limit` never become trigger-record predicates; only
-allowlisted text filters reach the generated service with the original human
-scope and native page bounds. Missing, negative or contradictory owner evidence
-fails inspection instead of becoming an empty relationship list. See
-`test/processInspectionPagination.test.js`; trigger creation and activation remain
-separate commands and do not schedule Cron work.
+Operations inspection passes only allowed text filters to the generated
+service. Keep `limit` in paging and preserve human scope. Reject incomplete,
+negative or contradictory evidence. See `test/processInspectionPagination.test.js`.
+Create and activate triggers separately. Neither operation schedules Cron work.
 
 The current shipping source retains the 0.0.3 review that aligned thirteen Page search lifecycle fields with their Staged pages. Article bodies, PageMetadata, routes and navigation remain exact 0.0.2 bytes. The prior source selection is preserved under test fixtures; normal import and publication are required.
 
@@ -159,6 +151,25 @@ CMS approval diagnostics distinguish a recorded decision from its acknowledged c
 
 Rules review tasks may project `rulesReviewContext` version 1 from the stored instance and its pinned published Rules action. It contains only `owner: rulesApi`, `ruleSetCode` and numeric `draftRevision`. Persisted or caller-supplied descriptors are removed. Review content stays with Rules; task authority and decisions stay with Process. A successor contribution does not upgrade existing tasks.
 
-Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
+Workflow contributes public labels from `src/service/localization/workflowMessages.json`.
+Exclude records, permissions and internal errors. Submit English definitions,
+Arabic proposals and scoped overrides through Localization draft, review,
+approval and release. Loading publishes nothing. Preserve parameters,
+authorization and uncertainty guidance.
 
 Workflow contributes bounded access definitions. Receivers retain release selection, permission checks and explicit admission. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+
+Cron and Workflow share the operational receiver. The domain declares its
+action and published graph. Cron records target, Enterprise, graph version,
+destination and schedule approval. Each timer occurrence starts one instance.
+Process rechecks activation before claim. Stop on suspension, revocation or
+destination changes. Inspect uncertain callback attempts before recovery.
+Preserve historical action records.
+
+## Recover a CMS review
+
+Inspect the retained approval instance and its task first. Completed decisions continue through their original callback. A missing task can be recreated only on the same waiting human step with its retained definition version. An unavailable or ambiguous owner read holds recovery.
+
+- [UTC wait calendar](llm/contracts/README.md#utc-wait-calendar). Validate one-shot timer deadlines in the graph and at runtime.
+
+- [Waiting step inspection](llm/contracts/README.md#waiting-step-inspection). Require both native command authorizations and durable recording before offering a continuation in Axis.

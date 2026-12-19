@@ -272,3 +272,23 @@ test('Cart validation and payment decisions need affirmative owner evidence befo
         assert.equal(checkpoint.results.authorization?.status, name === 'requiresProviderCapture' ? 'AUTHORIZED' : undefined);
     }
 });
+
+test('guest admission pins the physical Store and releases the claim before any effect on denial',async()=>{
+ const scope=require('node:crypto').createHash('sha256').update(JSON.stringify(['t','e','shop'])).digest('hex').slice(0,32);
+ const request={tenant:'t',participantEnterpriseCode:'e',merchantScope:{storeCode:'shop'},ownerId:'owner',
+  authData:{principalType:'customer',accessRestriction:{purpose:'PHYSICAL_PURCHASE',scope}},
+  payload:{orderCode:'o',cartCode:'c'},idempotencyKey:'key'};
+ const entries=[{availability:{inventoryStrategy:'PHYSICAL_STOCK'}}];
+ let released=0, seen=0;
+ const ports={findPlacement:async()=>undefined,cartWrites:{acquireCheckoutClaim:async()=>({cartCode:'c',cartRevision:1}),
+   releaseCheckoutClaim:async()=>{released++;}},
+  calculateCart:async()=>({entries,cartCode:'c',cartRevision:1}),
+  preparePhysicalDelivery:async()=>{seen++;throw Error('reached delivery');}};
+ await assert.rejects(placement.place(request,ports),/reached delivery/);
+ request.merchantScope.storeCode='other';
+ await assert.rejects(placement.place(request,ports),/physical basket/);
+ request.merchantScope.storeCode='shop';
+ entries.push({availability:{inventoryStrategy:'COUPON_CODE_POOL'}});
+ await assert.rejects(placement.place(request,ports),/physical basket/);
+ assert.deepEqual([released,seen],[3,1]);
+});

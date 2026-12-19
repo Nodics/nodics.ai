@@ -56,3 +56,23 @@ An existing relationship therefore remains visible after creation. Do not resend
 creation because a list failed or assume this metadata activates a Cron timer.
 
 A completed CMS review task with an unfinished callback reports DECISION_CALLBACK_PENDING. Inspect the original failed action and use its existing retry command after the CMS owner recovers; do not submit the reviewer decision again. A completed rejection remains REJECTED even though the workflow instance is COMPLETED.
+
+## Pending CMS callback
+
+Read the same waiting instance after its reviewer has completed the task. Return that task, report the pending callback and leave the review closed. Simulate an incomplete owner page and confirm diagnosis and start both refuse. With confirmed absence, restore just the waiting node under the pinned version. See [the fixed approval test](../../test/processPublicationApprovalService.test.js).
+
+## Scheduled firing identity
+
+When a publication trigger is edited while Cron confirms the firing, stop. A later tick for the unchanged one-time schedule still uses its original occurrence.
+
+## Action attempt identity
+
+A stale attempt for a different action cannot claim the matching code.
+
+## UTC wait calendar
+
+A zero delay on Friday with only Monday allowed waits until Monday at the same UTC time. A closed Monday advances another week.
+
+## Waiting step inspection
+
+Use the existing instance detail then retry with the exact waitCode and a fresh idempotency key. Inspect the original receipt after a lost response. Never resubmit on refresh. Verify processRuntimeLifecycleService.

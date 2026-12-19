@@ -109,10 +109,12 @@ function installGlobals() {
                         item.code === request.query.code &&
                         item.tenant === request.query.tenant &&
                         (!request.query.enterpriseCode || item.enterpriseCode === request.query.enterpriseCode) &&
-                        (!request.query.budgetAdmission || !Object.hasOwn(item, 'budgetAdmission')),
+                        (!request.query.budgetAdmission || !Object.hasOwn(item, 'budgetAdmission')) &&
+                        (request.query.revision === undefined || request.query.revision === item.revision) &&
+                        (!request.query.status || request.query.status === item.status),
                 );
                 if (index >= 0) promotions[index] = request.model;
-                if (!request.query.budgetAdmission) return { result: request.model };
+                if (!request.query.budgetAdmission && request.query.revision === undefined) return { result: request.model };
                 return { code: 'SUC_UPD_00000', result: {
                     acknowledged: true, matchedCount: index >= 0 ? 1 : 0, modifiedCount: index >= 0 ? 1 : 0,
                 } };
@@ -618,6 +620,9 @@ test('Promotion BackOffice capability exposes builder lifecycle coupon budget an
     const builder = capability.navigation.find(
         (item) => item.id === 'promotions-builder',
     );
+    const field = (name) => builder.lifecycleActions.flatMap(item => item.inputFields || []).find(item => item.name === name);
+    assert.equal(field('conflictCheck').defaultValue, 'NOT_RUN');
+    assert.equal(field('checklist').defaultValue, undefined);
     const action = (code) =>
         builder.lifecycleActions.find((item) => item.handlerAction === code);
 
@@ -1384,8 +1389,8 @@ test('Advanced Promotion Builder workflow approves schedules coupons and analyti
         },
     ];
     redemptions = [
-        { tenant: 'default', enterpriseCode: 'issuer', promotionCode: 'builder10', status: 'APPLIED' },
-        { tenant: 'default', enterpriseCode: 'issuer', promotionCode: 'builder10', status: 'REVERSED' },
+        { code: 'builder10-applied', tenant: 'default', enterpriseCode: 'issuer', promotionCode: 'builder10', status: 'APPLIED' },
+        { code: 'builder10-reversed', tenant: 'default', enterpriseCode: 'issuer', promotionCode: 'builder10', status: 'REVERSED' },
     ];
     const ledger = await controller.budgetLedger({
         authData: { tenant: 'default', principalId: 'operator-1' },
@@ -1576,4 +1581,118 @@ test('customer and reversal facades require the original signed partition and cu
   assert.throws(() => facade.applyContext({ tenantCode: 'other', authData: { tenant: 'default', loginId: 'customer' } }), /Authenticated/);
   assert.throws(() => facade.reverse({ tenant: 'other', authData: { tenant: 'default' } }), /Authenticated/);
   assert.throws(() => facade.reverse({ tenant: 'default', authData: {} }), /Authenticated/);
+});
+
+test('promotion actions preserve actual review evidence without inventing checklist results', async () => {
+    let current = { code: 'offer', status: 'DRAFT', approval: { conflictCheck: 'PASSED', checklist: ['old'],
+        approvedBy: 'stale', approvedAt: 'old', administrativeReview: {}, reasonCode: 'old' } };
+    const owner = { ...service, isStagedPolicyRuntime: () => false, loadPromotion: async () => current,
+        withSchemaBase: model => model, serviceAuthData: () => ({}), enterpriseQuery: (_request, query) => query,
+        persistLifecycleTransition: async (_request, _before, model) => { current = model; return current; } };
+    const submit = { actionCode: 'SUBMIT', actorId: 'maker' };
+    const approve = { actionCode: 'APPROVE', actorId: 'checker' };
+    await assert.rejects(owner.transitionPromotion({ ...submit, payload: { conflictCheck: true } }));
+    await owner.transitionPromotion(submit);
+    assert.equal(current.approval.conflictCheck, 'NOT_RUN');
+    assert.equal(current.approval.checklist, undefined);
+    for (const key of ['approvedBy', 'approvedAt', 'administrativeReview', 'reasonCode'])
+        assert.equal(Object.hasOwn(current.approval, key), false);
+    await assert.rejects(owner.transitionPromotion({ ...approve, actorId: 'maker' }), /Maker-checker/);
+    await assert.rejects(owner.transitionPromotion({ ...approve, payload: { validTo: '2099-01-01T00:00:00Z' } }));
+    await assert.rejects(owner.transitionPromotion({ ...approve, payload: { checklist: [false] } }));
+    assert.equal(current.status, 'SUBMITTED');
+    await owner.transitionPromotion({ ...approve, payload: { conflictCheck: 'PASSED' } });
+    assert.equal(current.approval.conflictCheck, 'NOT_RUN');
+    assert.deepEqual(current.approval.checklist, []);
+});
+
+test('an operational approval cannot overwrite a changed submission or report a missing receipt', async () => {
+    const original = { code: 'offer', status: 'SUBMITTED', tenant: 'default', enterpriseCode: 'issuer',
+        revision: 3, active: false, approval: { submittedBy: 'maker', conflictCheck: 'NOT_RUN' } };
+    const request = { tenant: 'default', enterpriseCode: 'issuer', promotionCode: 'offer',
+        actionCode: 'APPROVE', actorId: 'checker', payload: { checklist: ['reviewed'] } };
+    const owner = { ...service, isStagedPolicyRuntime: () => false, serviceAuthData: () => ({}) };
+    let row, writes;
+    const repository = SERVICE.DefaultPromotionService;
+    repository.get = async ({ options }) => {
+        assert.equal(options.skipItemCache, true);
+        return { code: 'SUC_FIND_00000', result: [structuredClone(row)] };
+    };
+    repository.save = () => assert.fail('approval must never upsert');
+    for (const outcome of ['changed', 'missing', 'foreign', 'different-window', 'success']) {
+        row = structuredClone(original);
+        writes = 0;
+        repository.update = async ({ query, model }) => {
+            writes++;
+            assert.deepEqual(query, { tenant: 'default', enterpriseCode: 'issuer', code: 'offer',
+                revision: 3, status: 'SUBMITTED' });
+            if (outcome === 'missing') return {};
+            const matched = outcome === 'changed' ? 0 : 1;
+            if (matched) row = model;
+            if (outcome === 'foreign') row.enterpriseCode = 'elsewhere';
+            if (outcome === 'different-window') row.validTo = '2035-01-01T00:00:00.000Z';
+            assert.equal(Object.hasOwn(model.approval, 'reasonCode'), false);
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: matched, modifiedCount: matched } };
+        };
+        if (outcome === 'success') assert.equal((await owner.transitionPromotion(request)).promotion.revision, 4);
+        else await assert.rejects(owner.transitionPromotion(request), { code: 'ERR_PROMOTION_DRAFT_UNCONFIRMED' });
+        assert.equal(writes, 1);
+    }
+    delete repository.update;
+    row = structuredClone(original);
+    await assert.rejects(owner.transitionPromotion(request));
+});
+
+test('approval requires a named maker and freezes review evidence before reading the owner', async () => {
+    const input = { actionCode: 'APPROVE', actorId: 'checker', payload: { checklist: ['reviewed'] } };
+    const row = { status: 'SUBMITTED', revision: 1 };
+    let writes = 0;
+    const owner = { ...service, isStagedPolicyRuntime: () => false, withSchemaBase: model => model,
+        loadPromotion: async () => row,
+        persistLifecycleTransition: async (_request, _before, model) => { writes++; return model; } };
+    for (const submittedBy of [undefined, '', ' ', 'checker ', false]) {
+        row.approval = { submittedBy };
+        await assert.rejects(owner.transitionPromotion(input));
+    }
+    assert.equal(writes, 0);
+    row.approval = { submittedBy: 'maker' };
+    owner.loadPromotion = async () => {
+        input.actorId = 'maker';
+        input.payload.checklist.push('unreviewed');
+        return row;
+    };
+    const { promotion } = await owner.transitionPromotion(input);
+    assert.equal(promotion.approval.approvedBy, 'checker');
+    assert.deepEqual(promotion.approval.checklist, ['reviewed']);
+    assert.equal(writes, 1);
+});
+
+test('a fixed expiry must leave time to use the campaign on either receiver', () => {
+    const start = '2099-01-01T00:00:00.000Z';
+    const policy = { validFrom: start, couponOffer: { expiry: { mode: 'FIXED', at: start } } };
+    for (const [status, action] of [['DRAFT','SUBMIT'], ['SUBMITTED','APPROVE'], ['APPROVED','SCHEDULE']])
+        assert.throws(() => service.lifecycleTargetStatus({ ...policy, status }, action));
+    assert.equal(service.lifecycleTargetStatus({ ...policy, status: 'ACTIVE' }, 'SUSPEND'), 'SUSPENDED');
+    assert.equal(service.lifecycleTargetStatus({ ...policy, status: 'SUSPENDED' }, 'ARCHIVE'), 'ARCHIVED');
+});
+
+test('promotion audience requires the exact signed customer group, including delegated quotes', () => {
+    const request = { tenant: 't', enterpriseCode: 'shop', ownerId: 'shopper', payload: { customerGroup: 'member' },
+        authData: { tenant: 't', entCode: 'shop', principalType: 'customer', tokenType: 'access',
+            principalId: 'shopper', userGroups: ['member'] } };
+    assert.equal(service.context(request).customerGroup, 'member');
+    for (const change of [{ userGroups: [] }, { userGroups: ['other'] }, { principalType: 'service' },
+        { principalId: 'different' }, { tenant: 'other' }, { entCode: 'different' }, { tokenType: 'refresh' }]) {
+        assert.equal(service.context({ ...request, authData: { ...request.authData, ...change } }).customerGroup, undefined);
+    }
+    const previous = SERVICE.DefaultPromotionDistributionAdmissionService;
+    try {
+        SERVICE.DefaultPromotionDistributionAdmissionService = require('../src/service/defaultPromotionDistributionAdmissionService');
+        const ownerRef = { module: 'profile', schema: 'customer', code: 'shopper' };
+        const original = { ...request, ownerRef };
+        const downstream = { ...request, ownerRef, authData: { principalType: 'service', userGroups: ['member'] } };
+        assert.equal(service.context(downstream, original).customerGroup, 'member');
+        assert.equal(service.context(downstream, { ...original, ownerId: 'other' }).customerGroup, undefined);
+        assert.equal(service.context(downstream, { ...original, authData: { ...original.authData, userGroups: [] } }).customerGroup, undefined);
+    } finally { SERVICE.DefaultPromotionDistributionAdmissionService = previous; }
 });

@@ -316,3 +316,21 @@ module.exports.digitalCore.customer.bundleListingProof = {
   permission: 'commerce.digital.bundle.publish', apiExposure: 'commerceManagement', method: 'POST', key: '/internal/bundle-listings/proof',
   controller: 'DefaultDigitalBundleListingController', operation: 'proof', cache: { enabled: false }, requestPrivacy: { sensitive: true },
 };
+
+/** Signed owner administration. No generic model access or service credentials. */
+module.exports.digitalCore.ownerAccess = {
+    inspectOwnerAccess: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.digital.bundle.configure', apiExposure: 'commerceManagement', cache: { enabled: false },
+        key: '/redemption-enrollment', method: 'GET', controller: 'DefaultDigitalRedemptionAccessController', operation: 'inspect' },
+    changeOwnerAccess: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.digital.bundle.configure', apiExposure: 'commerceManagement', cache: { enabled: false },
+        key: '/redemption-enrollment', method: 'POST', controller: 'DefaultDigitalRedemptionAccessController', operation: 'change' },
+};
+
+module.exports.digitalCore.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.digital.bundle.configure', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultDigitalCoreDelegationController', operation: 'review',
+    },
+};

@@ -80,7 +80,9 @@ describe('CMS retained Media dependency readiness', () => {
             DefaultMediaDependencyReadinessService: mediaReadiness,
             DefaultMediaPublicationReviewService: mediaReview,
             DefaultCmsPublicationVersionProviderService: {
+                getLineage: async current => ({ status: 'CONSISTENT', manifest: { code: current.targetVersion } }),
                 manifests: () => ({
+                    ...require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService'),
                     getManifest: async (code, context) => {
                         calls.push(['cms', code, context]);
                         return root;
@@ -361,6 +363,51 @@ describe('CMS retained Media dependency readiness', () => {
         assert.deepEqual(handoff.query, { mediaCode: 'hero' });
         assert.equal(result.qualified, false);
     });
+    it('checks the exact published component use independently of byte availability and reuse elsewhere', async () => {
+        const manifests = SERVICE.DefaultCmsPublicationVersionProviderService.manifests();
+        const component = { code: 'headline', media: [{ mediaCode: 'hero' }], components: [] };
+        root.snapshot = manifests.compactSiteSnapshot({ bundleType: 'SITE', routes: [{ page: { components: [component, component] } }] });
+        SERVICE.DefaultMediaLibraryService = require('../../media/src/service/defaultMediaLibraryService');
+        assert.equal((await consumer.inspect(publication, request)).qualified, true);
+        actual.reusable = asset.reusable = false;
+        let reads = 0;
+        SERVICE.DefaultMediaReferenceService = { get: async ({ query }) => {
+            reads++;
+            assert.equal(query.ownerCode, 'headline');
+            assert.equal(query.ownerModule, 'cms');
+            assert.equal(query.ownerSchema, 'cmsComponent');
+            return { code: 'SUC_FIND_00000', result: [{ ...query, evidence: {
+                approvalStatus: 'APPROVED', rightsStatus: 'APPROVED', targetCode: 'headline', productionUseAllowed: true,
+                checksum: asset.checksum, checksumAlgorithm: 'sha256' } }] };
+        } };
+        assert.equal((await consumer.inspect(publication, request)).qualified, true);
+        assert.equal(reads, 1);
+        SERVICE.DefaultMediaReferenceService.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
+        assert.equal((await consumer.inspect(publication, request)).qualified, false);
+        root.mediaAssets = [];
+        publication.mediaCodes = [];
+        assert.equal((await consumer.inspect(publication, request)).qualified, false);
+    });
+
+    it('rejects mismatched route scopes and an actor change during Media readback', async () => {
+        const route = { site: 'site', path: '/blog', locale: 'en', channel: 'web', accessMode: 'PUBLIC' };
+        const child = { ...root, code: 'article', rootType: 'pageRoute', contentHash: 'digest', snapshot: { ...route } };
+        root.snapshot = { bundleType: 'SITE_INDEX', site: route.site, routes: [{ ...route, manifestCode: child.code, contentHash: child.contentHash }] };
+        root.mediaAssets = [];
+        const owner = SERVICE.DefaultCmsPublicationVersionProviderService.manifests();
+        owner.getManifest = async code => code === root.code ? root : child;
+        SERVICE.DefaultCmsPublicationVersionProviderService.manifests = () => owner;
+        assert.equal((await consumer.inspect(publication, request)).qualified, true);
+        child.snapshot.locale = 'ar';
+        assert.equal((await consumer.inspect(publication, request)).qualified, false);
+        child.snapshot.locale = 'en';
+        SERVICE.DefaultMediaDependencyReadinessService = { inspectAssets: async () => {
+            request.authData.principalId = 'other';
+            return { qualified: true };
+        } };
+        assert.equal((await consumer.inspect(publication, request)).qualified, false);
+    });
+
     it('rejects oversized or mismatched chunked child manifests rather than omitting their dependencies', async () => {
         root.snapshot = { bundleType: 'SITE_INDEX', routes: [{}, {}, {}] };
         assert.equal(

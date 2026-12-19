@@ -5,6 +5,9 @@ suggestions, and submission lifecycle state.
 
 ## Advisory photo recognition
 
+Changing the employee assistant or Impact provider leaves this image selection unchanged.
+See [provider bindings by operation](../../../../../nodics.foundation/modules/nSetup/llm/contracts/customer-config-classification-contract.md#provider-bindings-by-operation).
+
 `DefaultWasteMetadataAnalysisService.inspect` analyzes transient photo content
 without persistence; `suggest` retains the existing persisted-draft workflow by
 calling that same analyzer and persisting its result. `createPrepared` accepts
@@ -179,3 +182,26 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Intake and dependent draft estimates
+
+Validate the current active taxonomy and public operating point again at
+confirmation. A directory list can narrow an ordinary review request. It cannot
+admit a specialist-only item, replace the Waste Collection decision or establish
+a receipt. Keep malformed lists and hazard flags out of ordinary intake.
+
+Use invalidateDraftEstimate when a photo, analysis, customer fact or centre
+changes and before storing a fresh impact result. Clear the prior reward
+projection and reference in the same draft update. Preserve review holds and
+the owner's immutable assessment. An unchanged question leaves the draft alone.
+Use wasteRequiredImpact and the accelerator preparation tests for regression.
+
+## Draft source and replacement history
+
+Capture the signed customer Enterprise at first save. Never use payload, reviewer or a later session to assign an Enterprise to a historical draft. Enforce the saved context before replay. Both prepared and attached photos record a supersession in `metadata.replacedDraftPhotos` in the revision-checked submission update. Keep the last replacement instant and revision per displaced linked photo evidence code. A repeated photo, an upload or an unlinked reference supplies no new timestamp. A timestamp alone confers no right to delete.
+
+## Photo intake evidence
+
+Where the authenticated customer and preparation context agree, record the original application, Enterprise and selected collection point on photo evidence. This lets the owner recognize an interrupted parent write. Never derive a missing intake from the current auditor or copy a tenant claim onto the evidence. Missing provenance conveys no cleanup authority.
+
+A photo command reuses its own checksum and collection point. A replacement needs a new command and the current editable draft revision. For a partial save, compare the existing evidence and suggestion with the customer, submission, photo and proposal before attaching them. Leave conflicting children unchanged.

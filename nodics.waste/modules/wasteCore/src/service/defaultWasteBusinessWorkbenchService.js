@@ -223,12 +223,10 @@ module.exports = {
         const allowCodes = allow.filter(scope => scope.scopeType === 'BUSINESS_UNIT').map(scope => scope.scopeCode);
         const denyCodes = deny.filter(scope => scope.scopeType === 'BUSINESS_UNIT').map(scope => scope.scopeCode);
         if (!broad(allow) && !allowCodes.length) this.fail('SCOPE');
-        const query = { 'operatorEnterpriseRef.module': 'profile', 'operatorEnterpriseRef.schema': 'enterprise',
-            'operatorEnterpriseRef.code': context.scope.enterprise,
+        const query = { 'operatorEnterpriseRef.code': context.scope.enterprise,
             ...(!broad(allow) ? { code: { $in: allowCodes, $nin: denyCodes } } : denyCodes.length ? { code: { $nin: denyCodes } } : {}) };
         const points = await this.all(context, 'wasteCollectionPoint', query, row =>
-            row.operatorEnterpriseRef?.module === 'profile' && row.operatorEnterpriseRef?.schema === 'enterprise' &&
-            row.operatorEnterpriseRef.code === context.scope.enterprise &&
+            access.operatedBy(row, context.scope.enterprise) &&
             allow.some(scope => access.matchesPoint(scope, row, context.request)) && !deny.some(scope => access.matchesPoint(scope, row, context.request)));
         if (!points.length) this.fail('SCOPE');
         return new Set(points.map(row => row.code));
@@ -237,8 +235,8 @@ module.exports = {
     selection: async function (context, name, points) {
         const link = resources[name].link, access = SERVICE.DefaultWasteOperationalAccessService;
         if (link === 'point') return { query: { code: { $in: [...points] }, 'operatorEnterpriseRef.code': context.scope.enterprise },
-            valid: row => points.has(row.code) && row.operatorEnterpriseRef?.module === 'profile' &&
-                row.operatorEnterpriseRef?.schema === 'enterprise' && row.operatorEnterpriseRef.code === context.scope.enterprise };
+            valid: row => points.has(row.code) &&
+                SERVICE.DefaultWasteOperationalAccessService.operatedBy(row, context.scope.enterprise) };
         const submissionQuery = access.pointQuery([...points]), submissionValid = row => points.has(access.pointCode(row));
         if (link === 'submission') return { query: submissionQuery, valid: submissionValid };
         const submissions = new Set((await this.all(context, 'wasteSubmission', submissionQuery, submissionValid)).map(row => row.code));

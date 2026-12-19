@@ -1364,6 +1364,7 @@ module.exports = {
     const releaseRequest = {
       releaseCodes: group.steps.map((step) => step.code),
       expectedReleases: group.expectedReleases,
+      ...(group.expectedChecksums && { expectedChecksums: group.expectedChecksums }),
       ...(mode === "execute" && request.applicationInitialization?.continuation === true
         ? { continuation: true, executionCode: group.executionCode }
         : {}),
@@ -1727,7 +1728,32 @@ module.exports = {
     let preparation = projection && projection.preparation;
     const steps = [].concat((preparation && preparation.steps) || []);
     const failedBefore = steps.some(this.failedBeforeImport);
+    const open = (preparation?.executions || []).filter(item => item.status !== "COMPLETED");
+    if (open.length === 1 && !failedBefore && preparation.status === "ACTION_REQUIRED") {
+      const execution = open[0];
+      const pending = execution.steps.find(item => ["RUNNING", "PENDING"].includes(item.status));
+      const repair = this.capabilityRepairProjection("IMPORT_NOT_STARTED", {});
+      blockers.push({
+        blockerCode: "IMPORT_CHECKPOINT", code: "IMPORT_CHECKPOINT", severity: "REPAIR_REQUIRED",
+        owner: pending?.releaseCode || execution.selectedReleaseCodes[0], ownerType: "IMPORT",
+        targetServer: execution.targetServer, targetRuntimeRole: execution.targetRuntimeRole,
+        source: "NIMPORT_RELEASE_EXECUTION", technicalStatus: execution.status,
+        message: execution.nextAction, action: execution.nextAction,
+        disabledReason: "The recorded preparation must finish before publication.",
+        repair: { ...repair, label: execution.status === "READY" ? "Continue preparation" : "Check saved import result" },
+      });
+    }
     steps.forEach((step) => {
+      if (step.status === "CURRENT" && step.pendingPrerequisite) {
+        const repair = this.capabilityRepairProjection("IMPORT_NOT_STARTED", {});
+        blockers.push({ blockerCode: "IMPORT_PREREQUISITE", code: "IMPORT_PREREQUISITE",
+          owner: step.pendingPrerequisite, ownerType: "IMPORT", source: "NIMPORT_RELEASE_SELECTION",
+          targetServer: step.targetServer, targetRuntimeRole: step.targetRuntimeRole, severity: "REPAIR_REQUIRED",
+          message: "A required import dependency is still pending.", action: "Prepare the required data",
+          disabledReason: "The import owner must confirm every prerequisite.",
+          repair: { ...repair, available: !failedBefore && step.phase !== "AFTER_PUBLICATION" } });
+        return;
+      }
       if (["CURRENT", "SOURCE_READY", "OPTIONAL"].includes(step.status)) return;
       let code =
         step.type === "FUNCTIONAL_MODULE"
@@ -2694,6 +2720,7 @@ module.exports = {
       "releaseCode",
       "status",
       "version",
+      "checksum",
       "installedVersion",
       "lastRunId",
       "importRun",
@@ -2777,6 +2804,91 @@ module.exports = {
       return unavailable;
     }
   },
+  /** Correlate additional steps only through the exact selection and immutable prerequisite pins returned by nImport. */
+  matchesReleaseSelection: function (group, releases, selection) {
+    const selected = group.steps.map(step => step.code).sort();
+    const byCode = new Map(releases.map(release => [release.releaseCode, release]));
+    if (byCode.size !== releases.length || !selected.every(code => byCode.has(code))) return false;
+    if (selection === undefined) return byCode.size === selected.length;
+    if (selection?.contractVersion !== 1 || !Array.isArray(selection.requestedReleaseCodes) ||
+        selected.length !== selection.requestedReleaseCodes.length ||
+        !selected.every((code, index) => selection.requestedReleaseCodes[index] === code) ||
+        !Array.isArray(selection.prerequisites) || selection.prerequisites.length + selected.length !== releases.length ||
+        new Set(selection.prerequisites.map(pin => pin?.releaseCode)).size !== selection.prerequisites.length) return false;
+    return selection.prerequisites.every(pin => {
+      const item = byCode.get(pin?.releaseCode);
+      return item && !selected.includes(pin.releaseCode) && pin.dataType === group.dataType && item.dataType === pin.dataType &&
+        item.moduleName === pin.moduleName && pin.releaseCode.startsWith(pin.moduleName + ":") &&
+        item.version === pin.version && item.checksum === pin.checksum && /^[a-f0-9]{64}$/.test(pin.checksum);
+    });
+  },
+  /** Synchronous install only echoes writes. Confirm any omitted current members through the same owner before advancing. */
+  confirmedPreparationMembers: async function (group, result, request, phase) {
+    const { releases, selection } = result;
+    if (!Array.isArray(releases) || !releases.length || releases.some(item => item.status !== "CURRENT"))
+      throw new Error("Unconfirmed installation");
+    if (this.matchesReleaseSelection(group, releases, selection)) return releases;
+    // Deferred groups require renewed CMS and Media qualification before another preflight.
+    if (phase !== "BEFORE_PUBLICATION" || !Array.isArray(selection?.prerequisites) ||
+        !selection.prerequisites.length || releases.length >= group.steps.length + selection.prerequisites.length ||
+        new Set(releases.map(item => item.releaseCode)).size !== releases.length)
+      throw new Error("Unconfirmed release selection");
+    const read = await this.invokeDataReleaseOperation("preflight", group, request);
+    const observed = read?.data || read;
+    const current = observed?.releases;
+    if (observed?.validation?.ready !== true || !Array.isArray(current) ||
+        (observed.execution && observed.execution.status !== "COMPLETED") ||
+        !this.matchesReleaseSelection(group, current, observed.selection) ||
+        !this.matchesReleaseSelection(group, current, selection) ||
+        current.some(item => item.status !== "CURRENT") ||
+        releases.some(item => !current.some(member => member.releaseCode === item.releaseCode &&
+          member.version === item.version && member.checksum === item.checksum)) ||
+        group.steps.some(step => !current.some(member => member.releaseCode === step.code &&
+          (step.status === "CURRENT" || releases.some(item => item.releaseCode === step.code)) &&
+          member.version === group.expectedReleases[step.code] &&
+          (!group.expectedChecksums?.[step.code] || member.checksum === group.expectedChecksums[step.code]))))
+      throw new Error("Unconfirmed prerequisite receipt");
+    return current;
+  },
+  /** Bind the owner-expanded plan to this exact selection without treating foreign prerequisite steps as selections. */
+  preparationExecution: function (group, execution, releases) {
+    const codes = group.steps.map(step => step.code);
+    const steps = execution?.steps;
+    if (!/^releaseExecution_[a-f0-9]{64}$/.test(execution?.code || "") ||
+        (group.executionCode && execution.code !== group.executionCode) ||
+        execution.dataType !== group.dataType || !["READY", "RUNNING", "UNCERTAIN", "COMPLETED"].includes(execution.status) ||
+        !Array.isArray(steps) || !steps.length || execution.total !== steps.length ||
+        !Array.isArray(execution.releaseCodes) || execution.releaseCodes.length !== steps.length ||
+        new Set(execution.releaseCodes).size !== steps.length || !Array.isArray(releases) || releases.length !== steps.length ||
+        !Number.isSafeInteger(execution.revision) || execution.revision < 1 || execution.automaticRetry !== false ||
+        !/^[a-f0-9]{64}$/.test(execution.planHash || "") ||
+        codes.some(code => !execution.releaseCodes.includes(code)) ||
+        steps.some((step, index) => !step || step.releaseCode !== execution.releaseCodes[index] ||
+          step.version !== execution.expectedReleases?.[step.releaseCode] ||
+          !/^[a-f0-9]{64}$/.test(step.checksum || "") || !step.version ||
+          !["PENDING", "RUNNING", "COMPLETED", "SKIPPED"].includes(step.status) ||
+          releases[index]?.releaseCode !== step.releaseCode || releases[index].version !== step.version ||
+          releases[index].checksum !== step.checksum ||
+          (["COMPLETED", "SKIPPED"].includes(step.status) && releases[index].status !== "CURRENT")) ||
+        execution.completed !== steps.filter(step => ["COMPLETED", "SKIPPED"].includes(step.status)).length ||
+        (execution.status === "COMPLETED") !== (execution.completed === steps.length))
+      throw new Error("Unconfirmed preparation execution");
+    return {
+      code: execution.code, planHash: execution.planHash, revision: execution.revision,
+      status: execution.status, dataType: group.dataType, targetServer: group.targetServer,
+      targetRuntimeRole: group.targetRuntimeRole, selectedReleaseCodes: codes,
+      releaseCodes: execution.releaseCodes, expectedReleases: execution.expectedReleases,
+      total: execution.total, completed: execution.completed, automaticRetry: false, nextAction: execution.nextAction,
+      steps: steps.map(({ releaseCode, status, version, checksum }) => ({ releaseCode, status, version, checksum })),
+    };
+  },
+  /** Matches only the original ordered selection on the same receiver, never a subset of an expanded plan. */
+  matchesPreparationGroup: function (execution, group) {
+    return execution.targetServer === group.targetServer && execution.targetRuntimeRole === group.targetRuntimeRole &&
+      execution.dataType === group.dataType && Array.isArray(execution.selectedReleaseCodes) &&
+      execution.selectedReleaseCodes.length === group.steps.length &&
+      group.steps.every((step, i) => execution.selectedReleaseCodes[i] === step.code);
+  },
   /** Reads one preparation phase without writes; invoke alone gates AFTER_PUBLICATION on fresh CMS/Media evidence. */
   preparationStatus: async function (
     profile,
@@ -2833,30 +2945,32 @@ module.exports = {
           releases.map((release) => [release.releaseCode, release]),
         );
         const evidence = (result && result.data) || result || {};
-        if (evidence.execution)
-          executions.push({
-            ...evidence.execution,
-            targetServer: group.targetServer,
-            selectedReleaseCodes: group.steps.map((step) => step.code),
-          });
+        const exact = this.matchesReleaseSelection(group, releases, evidence.selection);
+        const prerequisites = exact ? (evidence.selection?.prerequisites || []).map(pin => byCode[pin.releaseCode]) : [];
+        if (exact && evidence.execution) executions.push(this.preparationExecution(group, evidence.execution, releases));
         const contributionPlans = evidence.contributionPlans;
         const plans = Array.isArray(contributionPlans)
-          ? contributionPlans.slice(0, group.steps.length)
+          ? contributionPlans.slice(0, releases.length)
           : [];
         const customReleases = releases.filter((release) => release.installer);
         const validationBlocked =
+          // Older read-only responses may include the catalogue. Only selected rows diagnose readiness.
+          // Claims, installer previews and expanded plans always require exact selection evidence.
+          (!exact && (evidence.selection !== undefined || evidence.execution !== undefined || customReleases.length > 0 ||
+            new Set(releases.map(item => item.releaseCode)).size !== releases.length)) ||
+          prerequisites.some(item => !["CURRENT", "NOT_INSTALLED", "UPDATE_AVAILABLE"].includes(item.status)) ||
           evidence.validation?.ready === false ||
           (evidence.validation?.ready !== undefined &&
             typeof evidence.validation.ready !== "boolean") ||
           (contributionPlans !== undefined &&
             !Array.isArray(contributionPlans)) ||
           (Array.isArray(contributionPlans) &&
-            contributionPlans.length > group.steps.length) ||
+            contributionPlans.length > releases.length) ||
           plans.some(
             (plan) =>
               !plan ||
               plan.ready !== true ||
-              !group.steps.some((step) => step.code === plan.releaseCode),
+              !customReleases.some(release => release.releaseCode === plan.releaseCode),
           ) ||
           new Set(plans.map((plan) => plan && plan.releaseCode)).size !==
             plans.length ||
@@ -2910,6 +3024,8 @@ module.exports = {
               ...(evidence.continuationSupported === true
                 ? { continuationSupported: true }
                 : {}),
+              ...(!validationBlocked && prerequisites.some(item => item.status !== "CURRENT")
+                ? { pendingPrerequisite: prerequisites.find(item => item.status !== "CURRENT").releaseCode } : {}),
               version: release.version,
               installedVersion: release.installedVersion,
               description: release.description,
@@ -2965,7 +3081,7 @@ module.exports = {
         step.historyHandoff = await this.importHistoryHandoff(step, request);
     }
     return {
-      status: projected.some((step) =>
+      status: executions.filter(item => item.status !== "COMPLETED").length > 1 || projected.some((step) =>
         (request.applicationInitialization?.continuation !== true && this.failedBeforeImport(step)) || [
           "INVALID_RELEASE",
           "DOWNGRADE_AVAILABLE",
@@ -2982,6 +3098,8 @@ module.exports = {
         ? "BLOCKED"
         : projected.some((step) => step.status === "RUNNING")
           ? "RUNNING"
+          : projected.some(item => item.pendingPrerequisite) || executions.some(execution => execution.status !== "COMPLETED")
+            ? "ACTION_REQUIRED"
           : projected
                 .filter((step) => step.required !== false)
                 .every((step) =>
@@ -3560,6 +3678,9 @@ module.exports = {
         : undefined;
     const continuation =
       request.applicationInitialization?.continuation === true;
+    const open = (preparation.executions || []).filter(item => item.status !== "COMPLETED");
+    if (!continuation && (open.length || preparation.steps.some(item => item.required !== false && item.status === "RUNNING")))
+      return { ...preparation, status: "BLOCKED" };
     let groups = this.preparationGroups(profile, request, preparation.steps)
       .map((group) =>
         Object.assign({}, group, {
@@ -3569,11 +3690,12 @@ module.exports = {
               (item) =>
                 item.code === step.code &&
                 item.dataType === step.dataType &&
+                item.targetRuntimeRole === step.targetRuntimeRole &&
                 item.targetServer === step.targetServer,
             );
             return (
               current &&
-              (continuation
+              (continuation || current.pendingPrerequisite
                 ? [
                     "CURRENT",
                     "NOT_INSTALLED",
@@ -3591,7 +3713,8 @@ module.exports = {
         (group) =>
           group.steps.length > 0 &&
           (!continuation ||
-            group.steps.some((step) => step.status !== "CURRENT")),
+            group.steps.some((step) => step.status !== "CURRENT" || step.pendingPrerequisite) ||
+            open.some(item => this.matchesPreparationGroup(item, group))),
       );
     if (
       continuation &&
@@ -3603,35 +3726,29 @@ module.exports = {
         "ERR_BOF_00085",
         "The selected import runtime must support recorded preparation before continuing",
       );
-    if (phase === "BEFORE_PUBLICATION") {
-      const failed = groups.filter((group) => group.steps.some(this.failedBeforeImport));
-      if (failed.length) {
-        // nImport resolves this receipt during the original human's exact group preflight.
-        const group = failed[0], selected = group.steps.map((step) => step.code);
-        const matches = continuation && failed.length === 1 ? (preparation.executions || []).filter((execution) =>
-          execution.targetServer === group.targetServer && execution.dataType === group.dataType &&
-          /^releaseExecution_[a-f0-9]{64}$/.test(execution.code) &&
-          ["READY", "RUNNING", "UNCERTAIN"].includes(execution.status) &&
-          Array.isArray(execution.selectedReleaseCodes) && execution.selectedReleaseCodes.length === selected.length &&
-          selected.every((code, index) => execution.selectedReleaseCodes[index] === code)) : [];
-        if (matches.length !== 1) return { ...preparation, status: "BLOCKED" };
-        group.executionCode = matches[0].code;
-        groups = [group];
-      } else {
-        await this.prepareMediaAssets(profile, request);
+    // Only one active group can own the next command. Never send an ordinary start for an unresolved attempt.
+    let deferredGroups = [];
+    const unresolved = groups.filter(group => group.steps.some(step =>
+      step.status === "RUNNING" || this.failedBeforeImport(step)));
+    if (open.length || unresolved.length) {
+      const matches = open.length === 1 ? groups.filter(group => this.matchesPreparationGroup(open[0], group)) : [];
+      if (!continuation || matches.length !== 1 || !/^releaseExecution_[a-f0-9]{64}$/.test(open[0].code) ||
+          !["READY", "RUNNING", "UNCERTAIN"].includes(open[0].status) ||
+          unresolved.some(group => group !== matches[0]) ||
+          (open[0].status === "READY" && (groups[0] !== matches[0] || unresolved.length)))
+        return { ...preparation, status: "BLOCKED" };
+      matches[0].executionCode = open[0].code;
+      // Reconciliation is inspection of a prior intent. No Media upload or other owner effect accompanies it.
+      if (open[0].status !== "READY") {
+        deferredGroups = groups.filter(group => group !== matches[0]);
+        groups = [matches[0]];
       }
     }
+    if (phase === "BEFORE_PUBLICATION" && (!open.length || open[0].status === "READY"))
+      await this.prepareMediaAssets(profile, request);
     const groupReceipts = [];
     for (let group of groups) {
-      if (continuation && !group.executionCode)
-        group.executionCode = preparation.executions?.find(
-          (execution) =>
-            execution.targetServer === group.targetServer &&
-            execution.dataType === group.dataType &&
-            group.steps.every((step) =>
-              execution.steps.some((item) => item.releaseCode === step.code),
-            ),
-        )?.code;
+      const pins = {};
       group.expectedReleases = Object.fromEntries(
         group.steps
           .map((step) => {
@@ -3639,12 +3756,16 @@ module.exports = {
               (item) =>
                 item.code === step.code &&
                 item.dataType === step.dataType &&
+                item.targetRuntimeRole === step.targetRuntimeRole &&
                 item.targetServer === step.targetServer,
             );
+            if (/^[a-f0-9]{64}$/.test(current?.releaseReceipt?.checksum))
+              pins[step.code] = current.releaseReceipt.checksum;
             return [step.code, current && current.version];
           })
           .filter((entry) => entry[1]),
       );
+      if (Object.keys(pins).length) group.expectedChecksums = pins;
       const receipt = {
         targetServer: group.targetServer,
         targetRuntimeRole: group.targetRuntimeRole,
@@ -3662,32 +3783,38 @@ module.exports = {
           (Array.isArray(response?.releases) ? response : response?.result) ||
           {};
         const selected = new Set(receipt.releaseCodes);
-        const releases = Array.isArray(result.releases)
-          ? result.releases
-              .filter((release) => release && selected.has(release.releaseCode))
-              .map((release) => this.preparationReleaseReceipt(release))
-          : [];
+        const members = continuation ? result.releases :
+          await this.confirmedPreparationMembers(group, result, request, phase);
+        if (!Array.isArray(members) || !this.matchesReleaseSelection(group, members, result.selection))
+          throw new Error("Unconfirmed release selection");
+        const releases = members.filter(release => selected.has(release.releaseCode))
+          .map(release => this.preparationReleaseReceipt(release));
+        const execution = continuation ? this.preparationExecution(group, result.execution, result.releases) : undefined;
+        if (execution && open.length && (execution.planHash !== open[0].planHash || execution.revision < open[0].revision ||
+            execution.completed < open[0].completed || open[0].steps.some((prior, index) =>
+              prior.releaseCode !== execution.steps[index]?.releaseCode || prior.checksum !== execution.steps[index].checksum ||
+              prior.version !== execution.steps[index].version ||
+              (["COMPLETED", "SKIPPED"].includes(prior.status) && prior.status !== execution.steps[index].status))))
+          throw new Error("Changed preparation receipt");
+        const complete = releases.length === selected.size && new Set(releases.map(item => item.releaseCode)).size === selected.size &&
+          releases.every(item => item.status === "CURRENT") && (!execution || execution.status === "COMPLETED");
+        if (!complete && !execution) throw new Error("Unconfirmed preparation result");
         groupReceipts.push({
-          ...receipt,
-          ...(result.execution ? { execution: result.execution } : {}),
-          status:
-            releases.length === selected.size &&
-            releases.every((release) => release.status === "CURRENT")
-              ? "COMPLETE"
-              : result.execution &&
-                  ["READY", "RUNNING"].includes(result.execution.status)
-                ? "IN_PROGRESS"
-                : "UNCONFIRMED",
+          ...receipt, ...(execution ? { execution } : {}),
+          status: complete ? "COMPLETE" : execution.status === "UNCERTAIN" ? "UNCONFIRMED" : "IN_PROGRESS",
           releases,
         });
-        if (continuation) break;
+        if (continuation) {
+          for (const pending of groups.slice(groups.indexOf(group) + 1).concat(deferredGroups))
+            groupReceipts.push(this.pendingGroupReceipt(pending));
+          break;
+        }
       } catch (error) {
         const code = error && error.code;
         const failureCode =
           typeof code === "string" && /^ERR_[A-Z0-9_]{1,128}$/.test(code)
             ? code
             : "OWNER_OPERATION_FAILED";
-        groupReceipts.push({ ...receipt, status: "FAILED", failureCode });
         const refreshed =
           phase === "AFTER_PUBLICATION"
             ? {
@@ -3710,6 +3837,7 @@ module.exports = {
           .filter(
             (step) =>
               step.targetServer === group.targetServer &&
+              step.targetRuntimeRole === group.targetRuntimeRole &&
               step.dataType === group.dataType &&
               receipt.releaseCodes.includes(step.code),
           )
@@ -3720,27 +3848,25 @@ module.exports = {
                 status: step.status,
               },
           );
-        groupReceipts[groupReceipts.length - 1].releases = releases;
-        for (const pending of groups.slice(groups.indexOf(group) + 1)) {
-          groupReceipts.push({
-            targetServer: pending.targetServer,
-            targetRuntimeRole: pending.targetRuntimeRole,
-            dataType: pending.dataType,
-            releaseCodes: pending.steps.map((step) => step.code),
-            status: "NOT_ATTEMPTED",
-            releases: [],
-          });
+        // Retain a typed synchronous rejection for deferred commands without inferring any write outcome for a lost reply.
+        const confirmedFailure = releases.some(item => item.status === "FAILED") ||
+          (phase === "AFTER_PUBLICATION" && !continuation && failureCode !== "OWNER_OPERATION_FAILED");
+        groupReceipts.push({ ...receipt, status: confirmedFailure ? "FAILED" : "UNCONFIRMED", failureCode, releases });
+        for (const pending of groups.slice(groups.indexOf(group) + 1).concat(deferredGroups)) {
+          groupReceipts.push(this.pendingGroupReceipt(pending));
         }
         return {
           ...refreshed,
+          ...(continuation ? { executions: this.mergePreparationExecutions(preparation.executions, refreshed.executions) } : {}),
           status: "BLOCKED",
           groupReceipts,
           operationFailure: {
             owner: "import",
             ...receipt,
             failureCode,
-            message:
-              "Data preparation failed. Review the owning runtime's import receipt before attempting another preparation.",
+            message: confirmedFailure
+              ? "Data preparation failed. Review the owning runtime's import receipt before attempting another preparation."
+              : "The import result is unconfirmed. Check the original receipt before continuing.",
             automaticRetry: false,
             historyHandoff: refreshed.steps.find(
               (step) =>
@@ -3753,23 +3879,30 @@ module.exports = {
         };
       }
     }
-    return {
-      // The caller must recheck CMS/Media before another deferred owner preflight.
-      ...(phase === "AFTER_PUBLICATION"
-        ? preparation
-        : await this.preparationStatus(profile, request, phase)),
-      groupReceipts,
-      ...(continuation
-        ? {
-            executions: groupReceipts
-              .filter((item) => item.execution)
-              .map((item) => ({
-                ...item.execution,
-                targetServer: item.targetServer,
-              })),
-          }
-        : {}),
-    };
+    // The caller must recheck CMS/Media before another deferred owner preflight.
+    const observed = phase === "AFTER_PUBLICATION" ? preparation : await this.preparationStatus(profile, request, phase);
+    if (!continuation) return { ...observed, groupReceipts };
+    const executions = this.mergePreparationExecutions(preparation.executions,
+      groupReceipts.map(item => item.execution).filter(Boolean), observed.executions);
+    return { ...observed, groupReceipts, executions,
+      status: observed.status === "CURRENT" && executions.some(item => item.status !== "COMPLETED")
+        ? "ACTION_REQUIRED" : observed.status };
+  },
+  /** Preserve previous owner groups within a command and prefer a newer receipt over a delayed reply. */
+  mergePreparationExecutions: function (...observations) {
+    const latest = new Map();
+    for (const items of observations) {
+      for (const item of items || []) {
+        const existing = latest.get(item.code);
+        if (!existing || item.revision > existing.revision) latest.set(item.code, item);
+      }
+    }
+    return [...latest.values()];
+  },
+  /** A group never dispatched by this command has no fabricated installation receipt. */
+  pendingGroupReceipt: function (group) {
+    return { targetServer: group.targetServer, targetRuntimeRole: group.targetRuntimeRole, dataType: group.dataType,
+      releaseCodes: group.steps.map(step => step.code), status: "NOT_ATTEMPTED", releases: [] };
   },
   /** Returns the target baseline operation used for one BackOffice application operation. */
   targetBaselineOperation: function (operation) {
@@ -3789,10 +3922,21 @@ module.exports = {
     let repairedDiagnostic = repairedPublication.approvalDiagnostic || {};
     let previousWorkflowRef = previousPublication.workflowRef;
     let repairedWorkflowRef = repairedPublication.workflowRef;
+    const confirmed = previousPublication.state === "PENDING_APPROVAL" &&
+      repairedPublication.state === "PENDING_APPROVAL" && previousPublication.code &&
+      previousPublication.code === repairedPublication.code &&
+      Number.isInteger(previousPublication.revision) && previousPublication.revision === repairedPublication.revision &&
+      previousWorkflowRef && previousWorkflowRef === repairedWorkflowRef &&
+      repairedDiagnostic.workflowRef === repairedWorkflowRef &&
+      repairedDiagnostic.publicationCode === repairedPublication.code &&
+      repairedDiagnostic.publicationRevision === repairedPublication.revision &&
+      repairedDiagnostic.source === "PUBLICATION_APPROVAL" &&
+      repairedDiagnostic.status === "WAITING_REVIEWER" && repairedDiagnostic.taskCode &&
+      ["OPEN", "CLAIMED", "ESCALATED"].includes(repairedDiagnostic.taskStatus);
     return {
       action: "RECONCILE_APPROVAL_TASK",
       status:
-        repairedDiagnostic.status === "WAITING_REVIEWER"
+        confirmed
           ? "REPAIRED_OR_REPLAYED"
           : "NEEDS_PROCESS_REVIEW",
       idempotent: true,
@@ -3812,7 +3956,7 @@ module.exports = {
           ? String(previousPublication.code)
           : undefined,
       message:
-        repairedDiagnostic.status === "WAITING_REVIEWER"
+        confirmed
           ? "Publication approval workflow was reconciled. Review the Process task for decision."
           : "Publication approval could not be reconciled automatically. Review Process workflow state.",
     };
@@ -3903,8 +4047,12 @@ module.exports = {
     refreshed.preparation = {
       ...refreshed.preparation,
       groupReceipts: prepared.groupReceipts,
-      ...(prepared.executions ? { executions: prepared.executions } : {}),
+      ...(prepared.executions ? { executions: this.mergePreparationExecutions(prepared.executions, refreshed.preparation?.executions) } : {}),
     };
+    if (refreshed.preparation.status === "CURRENT" && refreshed.preparation.executions?.some(item => item.status !== "COMPLETED")) {
+      refreshed.preparation.status = "ACTION_REQUIRED";
+      refreshed = this.blockedProjection(profile, refreshed.preparation);
+    }
     return Object.assign(refreshed, {
       preparationOperation: this.prepareCapabilityEvidence(
         profile,
@@ -3928,6 +4076,8 @@ module.exports = {
       changed:
         Boolean(before && after) &&
         (before.status !== after.status ||
+          (after.executions || []).some(item => !(before.executions || []).some(previous =>
+            previous.code === item.code && previous.revision === item.revision)) ||
           JSON.stringify(
             beforeSteps.map((step) => [
               step.code,
@@ -4727,7 +4877,7 @@ module.exports = {
           request,
           preparation,
         );
-      if (preparation.status === "BLOCKED") {
+      if (preparation.status === "BLOCKED" || (operation === "initiate" && preparation.status !== "CURRENT")) {
         if (selection)
           preparation = {
             ...preparation,
@@ -4977,7 +5127,7 @@ module.exports = {
           selection && deferredActionable
             ? ["INITIALIZE"]
             : preparation.status === "BLOCKED" ||
-                (deferredSteps.length && readiness === "BLOCKED")
+                readiness === "BLOCKED"
               ? []
               : deferredSteps.length &&
                   readiness === "IMPORTED" &&
@@ -5148,6 +5298,7 @@ module.exports = {
     const allowedActions = (status.allowedActions || []).filter(action => {
       if (security?.allowsRouteAction?.(request, commands[action]) !== true) return false;
       if (action === 'INITIALIZE') {
+        if (status.preparation?.executions?.some(item => item.status !== "COMPLETED")) return false;
         const code = status.preparation?.selectionRequired ? status.preparation.selectableStepCodes?.[0] : undefined;
         try { this.assertInitiationScope({ code, steps: status.preparation?.steps || [] }, request); }
         catch (_) { return false; }

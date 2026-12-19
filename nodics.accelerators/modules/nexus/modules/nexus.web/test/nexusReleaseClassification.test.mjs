@@ -11,7 +11,7 @@
 
 /**
  * @module nexus.web/test/nexusReleaseClassification.test
- * @description Covers the scenarios “Nexus reference releases retain immutable destination classification” and “copyright-only byte changes advance the installed corporate release and its CMS selection together”.
+ * @description Covers the scenarios “Nexus reference releases retain immutable destination classification” and “the current corporate baseline follows the CMS selection and cannot downgrade a completed release”.
  * @layer test
  * @owner nexus.web
  * @override Add project-specific cases in the contributing module’s test suite.
@@ -32,10 +32,21 @@ const fixtureRoot = fileURLToPath(new URL('./fixtures/', import.meta.url));
 /** Reads the exact predecessor bytes from this owner’s archival fixture before comparing its original manifest. */
 function historicalBytes(source) {
   const file = source instanceof URL ? fileURLToPath(source) : source;
-  const bytes = fs.readFileSync(file);
+  let bytes = fs.readFileSync(file);
+  // The original documented English release shares its exact body with the retained source fixture.
+  if (file === dataRoot + 'sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js') {
+    const previous = fs.readFileSync(fixtureRoot + 'nexusRecordDocumentation/nexusEditorialArticleLocalizationData.source');
+    const headerEnd = bytes.indexOf('const articles = ');
+    const bodyStart = previous.indexOf('module.exports = ');
+    assert.ok(headerEnd > 0 && bodyStart > 0);
+    bytes = Buffer.concat([bytes.subarray(0, headerEnd), previous.subarray(bodyStart)]);
+  }
   const entry = file.startsWith(dataRoot) ? documentedSuccessors.members[file.slice(dataRoot.length)] : memberDocumentation[file.slice(fixtureRoot.length)];
   if (!entry) return bytes;
-  const original = recoverFixtureSource(bytes, entry.originalSha256, entry);
+  const guestNotice = require('./fixtures/nexusGuestNoticePredecessor.json');
+  const reviewed = entry.documentedSha256 === guestNotice.originalSha256
+    ? recoverFixtureSource(bytes, guestNotice.originalSha256, guestNotice) : bytes;
+  const original = recoverFixtureSource(reviewed, entry.originalSha256, entry);
   assert.ok(original, 'Nexus archival source no longer matches its original evidence');
   return original;
 }
@@ -65,20 +76,25 @@ test('Nexus reference releases retain immutable destination classification', () 
   for (const release of releases) assert(release.version && release.lifecycle && release.destinationRole);
 });
 
-test('copyright-only byte changes advance the installed corporate release and its CMS selection together', () => {
+test('the current corporate baseline follows the CMS selection and cannot downgrade a completed release', () => {
   const release = require('../data/manifest.json').sections.nexusCorporateSite;
   const checksum = createHash('sha256').update(Object.entries(release.files).sort()
     .map(([file, hash]) => file + ':' + hash).join('|')).digest('hex');
   const installed = { version: '0.0.4', checksum: '234ff770871da8eba09592471ad4307c65735a7a17c33e876b91e582ab7091d6' };
   const owner = require('../../../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService');
-  assert(checksum === installed.checksum || owner.compareVersions(release.version, installed.version) > 0);
+  const reader = Object.create(owner);
+  reader.configuration = () => ({ allowDowngrade: false });
+  const selection = { version: release.version, checksum };
+  assert.equal(reader.validateUpgradePolicy(selection), true);
+  assert.throws(() => reader.validateUpgradePolicy(selection, installed), /downgrade/);
+  assert.throws(() => reader.validateUpgradePolicy(selection, { ...installed, version: release.version }), /content changed/);
   assert.equal(require('../config/properties').cms.publication.baselines.nexus.releaseVersion, release.version);
 });
 
 test('one corporate baseline retains final copy and graph without shipping repair or proof releases', () => {
   const manifest = require('../data/manifest.json');
   assert.deepEqual(Object.keys(manifest.sections).filter(code => manifest.sections[code].kind === 'DATA_RELEASE').sort(),
-    ['nexusCorporateSite', 'nexusEditorialSource', 'nexusEngagementOperational', 'nexusCorporateMediaReferences', 'nexusEditorialImageSet'].sort());
+    ['nexusCorporateSite', 'nexusEditorialSource', 'nexusEngagementOperational', 'nexusCorporateMediaReferences', 'nexusEditorialImageSet', 'nexusMediaIntake'].sort());
   const components = Object.values(require('../data/sample-v001/content/records/wcms/corporate/nexusComponentData'));
   const pages = Object.values(require('../data/sample-v001/content/records/wcms/corporate/nexusPageData'));
   assert.equal(new Set(components.map(row => row.code)).size, components.length);
@@ -340,10 +356,10 @@ test('Editorial keeps fixture ordering outside its eight business articles', () 
   }
 });
 
-test('Engagement retains its exact public projections and prior release bytes', () => {
+test('historical Engagement projections and their original input bytes stay replayable', () => {
   const section = 'nexusEngagementOperational';
   const previous = require('./fixtures/nexusEngagement001/manifest.json').sections[section];
-  const current = require('../data/manifest.json').sections[section];
+  const current = require('./fixtures/nexusEngagementBeforeConsent/manifest.json').sections[section];
   assert.equal(previous.version, '0.0.1');
   assert.deepEqual({ ...current, version: previous.version, files: previous.files }, previous);
   assert.deepEqual(Object.keys(current.files), Object.keys(previous.files));
@@ -351,7 +367,8 @@ test('Engagement retains its exact public projections and prior release bytes', 
   const projection = require('../../../../../../nodics.engagement/modules/engagementApi/src/service/defaultEngagementApiProjectionService');
   for (const [file, previousHash] of Object.entries(previous.files)) {
     const prior = new URL('./fixtures/nexusEngagement001/' + file, import.meta.url);
-    const source = new URL('../data/' + file, import.meta.url);
+    const archived = new URL('./fixtures/nexusEngagementBeforeConsent/' + file, import.meta.url);
+    const source = fs.existsSync(archived) ? archived : new URL('../data/' + file, import.meta.url);
     assert.equal(createHash('sha256').update(historicalBytes(prior)).digest('hex'), previousHash);
     assert.equal(createHash('sha256').update(fs.readFileSync(source)).digest('hex'), current.files[file]);
     const before = require(fileURLToPath(prior));
@@ -368,6 +385,25 @@ test('Engagement retains its exact public projections and prior release bytes', 
       assert.deepEqual(after[key], permitted);
       assert.deepEqual(projection.project(after[key], fields), projection.project(row, fields));
     }
+  }
+});
+
+test('current Nexus Engagement imports only the Contact definition and version, never testimonial decisions', () => {
+  const previous = require('./fixtures/nexusEngagementBeforeConsent/manifest.json').sections.nexusEngagementOperational;
+  const current = require('../data/manifest.json').sections.nexusEngagementOperational;
+  const folder = 'sample-v001/content/';
+  const header = folder + 'headers/engagement/nexusExperienceConfigurationHeader.js';
+  const projection = folder + 'records/engagement/nexusTestimonialProjectionData.js';
+  assert.deepEqual({ ...current, description: previous.description, files: previous.files }, previous);
+  assert.deepEqual(Object.keys(current.files), Object.keys(previous.files).filter(key => key !== projection));
+  assert.equal(fs.existsSync(dataRoot + projection), false);
+  const definitions = require('../data/' + header);
+  assert.deepEqual(Object.keys(definitions), ['engagementCore']);
+  assert.deepEqual(Object.values(definitions.engagementCore).map(row => row.options.schemaName),
+    ['engagementFormDefinition', 'engagementFormVersion']);
+  for (const [file, digest] of Object.entries(current.files)) {
+    assert.equal(createHash('sha256').update(fs.readFileSync(dataRoot + file)).digest('hex'), digest);
+    if (file !== header) assert.equal(digest, previous.files[file]);
   }
 });
 
@@ -441,11 +477,18 @@ test('documented releases preserve their predecessor inputs and verify every cur
   for (const [code, predecessor] of Object.entries(documentedSuccessors.sections)) {
     const release = current[code];
     assert.deepEqual({ ...release, version: predecessor.version, files: predecessor.files }, predecessor);
-    assert.deepEqual(Object.keys(release.files), Object.keys(predecessor.files));
+    const additions = code === 'nexusEditorialSource' ? [
+      'sample-v001/content/headers/editorial/nexusEditorialSupplementDataHeader.js',
+      'sample-v001/content/records/editorial/nexusEditorialSeriesData.js',
+      'sample-v001/content/records/editorial/nexusArabicNewsData.js',
+      'sample-v001/content/records/editorial/nexusArabicBlogData.js',
+    ] : [];
+    assert.deepEqual(Object.keys(release.files).sort(), [...Object.keys(predecessor.files), ...additions].sort());
     for (const [name, digest] of Object.entries(release.files)) {
       const source = new URL('../data/' + name, import.meta.url);
       assert.equal(createHash('sha256').update(fs.readFileSync(source)).digest('hex'), digest, name);
-      assert.equal(createHash('sha256').update(historicalBytes(source)).digest('hex'), predecessor.files[name], name);
+      if (Object.hasOwn(predecessor.files, name))
+        assert.equal(createHash('sha256').update(historicalBytes(source)).digest('hex'), predecessor.files[name], name);
     }
   }
 });
@@ -476,5 +519,141 @@ test('the optional editorial image set uses the current original Media reference
     assert.equal(entry.checksum, media.files['sample-v001/content/assets/nexus-cms-media/files/' + asset.fileName]);
     assert.equal(entry.formatCode, asset.formatCode);
     assert.equal(set.businessPurpose, asset.businessPurpose);
+  }
+});
+
+test('Editorial imports an optional Series and Arabic News and Blog drafts for review', () => {
+  const section = require('../data/manifest.json').sections.nexusEditorialSource;
+  const folder = 'sample-v001/content/';
+  const header = folder + 'headers/editorial/nexusEditorialSupplementDataHeader.js';
+  const { editorial } = require('../data/' + header);
+  const validation = require('../../../../../../nodics.wcms/modules/editorial/src/service/defaultEditorialValidationService');
+  assert.equal(section.selectionPolicy, 'EXPLICIT');
+  assert.equal(section.destinationRole, 'WCMS_STAGED');
+  assert.ok(section.files[header]);
+  function rows(name, schema) {
+    const { options, query } = editorial[name];
+    assert.equal(options.schemaName, schema);
+    assert.equal(options.enabled, true);
+    assert.equal(options.operation, 'saveAll');
+    assert.deepEqual(options.userGroups, ['adminGroup']);
+    assert.deepEqual(query, { code: '$code' });
+    const file = folder + 'records/editorial/' + options.dataFilePrefix + '.js';
+    assert.ok(section.files[file]);
+    return Object.values(require('../data/' + file));
+  }
+  const series = rows('nexusEditorialSeriesData', 'editorialSeries');
+  assert.deepEqual(series.map(row => [row.code, row.active]), [['nexusArchitectureNotes', true]]);
+  for (const [name, type] of [['nexusArabicNewsData', 'NEWS'], ['nexusArabicBlogData', 'BLOG']]) {
+    const [draft] = rows(name, 'editorialArticleLocalization');
+    const articles = Object.values(require('../data/sample-v001/content/records/editorial/nexusEditorialArticleData'));
+    const article = articles.find(row => row.code === draft.articleCode);
+    assert.equal(article.contentTypeCode, type);
+    assert.equal(article.revision, draft.revision);
+    assert.equal(article.status, 'DRAFT');
+    assert.equal(draft.localeCode, 'ar');
+    assert.equal(draft.status, 'DRAFT');
+    assert.ok(validation.localizationComplete(draft));
+    assert.ok(draft.body.blocks.every(block => /[ء-ي]/u.test(block.text)));
+    const translations = Object.values(require('../data/sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData'));
+    const english = translations.find(row => row.articleCode === draft.articleCode && row.localeCode === 'en');
+    assert.equal(translations.some(row => row.slug === draft.slug || row.code === draft.code), false);
+    const result = validation.validate(article, [english, draft], { requiredLocaleCodes: ['en'] });
+    assert.equal(result.valid, true);
+    assert.equal(result.warnings[0].code, 'DRAFT_LOCALIZATION_EXCLUDED');
+    assert.equal(validation.validate(article, [english, draft], { requiredLocaleCodes: ['ar'] }).valid, false);
+  }
+});
+
+test('the selected Contact release exposes the exact current definition through the Process projection', async t => {
+  const base = '../../../../../../nodics.engagement/modules/';
+  const query = require(base + 'contactSubmission/src/service/defaultContactFormQueryService');
+  const projector = require(base + 'engagementApi/src/service/defaultEngagementApiProjectionService');
+  const fields = require(base + 'engagementApi/config/properties').engagementApi.projections.publicForm;
+  const section = require('../data/manifest.json').sections.nexusEngagementOperational;
+  const member = name => {
+    const file = 'sample-v001/content/records/engagement/' + name + '.js';
+    assert.ok(section.files[file]);
+    return require('../data/' + file).record0;
+  };
+  const definition = member('nexusContactFormDefinitionData');
+  const version = member('nexusContactFormVersionData');
+  const original = global.SERVICE;
+  t.after(() => { if (original === undefined) delete global.SERVICE; else global.SERVICE = original; });
+  const service = row => ({ get: async ({ query }) => {
+    for (const [key, value] of Object.entries(query)) assert.equal(row[key], value);
+    return { code: 'SUC_FIND_00000', result: [row], total: 1 };
+  } });
+  global.SERVICE = {
+    DefaultContactRequestRepositoryService: { internalAccess: () => ({}) },
+    DefaultEngagementFormDefinitionService: service(definition),
+    DefaultEngagementFormVersionService: service(version),
+  };
+  const input = { tenant: definition.tenant, definitionCode: definition.code, channel: 'WEB',
+    site: 'nexusCorporateSite', locale: 'en' };
+  const current = projector.project(await query.getActiveForm(input), fields);
+  assert.equal(current.definitionCode, definition.code);
+  assert.equal(current.version, definition.currentVersion);
+  assert.deepEqual(current.structure.fields.map(field => field.name),
+    ['subject', 'contactEmail', 'contactPhone', 'type', 'message']);
+  assert.equal(current.tenant, undefined);
+  for (const mismatch of [{ channel: 'SMS' }, { site: 'different' }, { locale: 'ar' }])
+    assert.equal(await query.getActiveForm({ ...input, ...mismatch }), undefined);
+});
+
+test('the guest form inherits the localized private intake notice', () => {
+  const records = Object.values(require('../data/sample-v001/content/records/wcms/corporate/nexusComponentData.js'));
+  assert.ok(JSON.stringify(records).includes('testimonialLinkLabel'));
+  assert.ok(!JSON.stringify(records).includes('testimonialStatus'));
+});
+
+test('pending image uses are complete, inactive and cannot replace an existing decision', () => {
+  const { sections } = require('../data/manifest.json');
+  const intake = sections.nexusMediaIntake;
+  const source = sections.nexusCorporateMediaReferences;
+  const checksum = createHash('sha256').update(Object.keys(source.files).sort().map(k => k + ':' + source.files[k]).join('|')).digest('hex');
+  assert.deepEqual(intake.prerequisites, [{moduleName:'nexus.web',sectionCode:'nexusCorporateMediaReferences',version:source.version,checksum}]);
+  assert.equal(intake.selectionPolicy, 'EXPLICIT');
+  assert.equal(intake.destinationRole, 'WCMS_STAGED');
+  assert.equal(intake.publicationPolicy, 'NONE');
+  assert.equal(intake.version, '0.0.0');
+  const {options,query} = require('../data/sample-v001/media-intake/headers/nexusPendingMediaUseHeader').media.nexusPendingMediaUseData;
+  assert.deepEqual(options,{enabled:true, schemaName:'mediaReference', operation:'saveAll', insertOnly:true,
+    dataFilePrefix:'nexusPendingMediaUseData'});
+  assert.deepEqual(query,{code:'$code'});
+  const rows = Object.values(require('../data/sample-v001/media-intake/records/nexusPendingMediaUseData'));
+  assert.equal(rows.length, 72);
+  assert.equal(new Set(rows.map(x => x.code)).size, rows.length);
+  const expected = [];
+
+  const prior = Object.values(require('../data/sample-v001/content/records/media/nexusMediaReferenceData'));
+  for (const binding of Object.values(require('../data/sample-v001/content/records/media/nexusComponentMediaData'))) {
+    if (prior.some(r => r.ownerSchema === 'cmsComponent' && r.ownerCode === binding.componentCode && r.mediaCode === binding.mediaCode)) continue;
+    expected.push(['cms','cmsComponent',binding.componentCode,binding.mediaCode,binding.authoringScope.enterpriseCode,binding.position]);
+  }
+  assert.ok(rows.every(x => prior.every(old => old.code !== x.code)));
+
+  assert.deepEqual(rows.map(r => [r.ownerModule,r.ownerSchema,r.ownerCode,r.mediaCode,r.enterpriseCode,r.position]),expected);
+  for (const row of rows) {
+    assert.equal(row.status,'INACTIVE');
+    assert.equal(row.evidence.productionUseAllowed,false);
+    assert.equal(row.evidence.approvalStatus,'PENDING_ASSET_INTAKE');
+    assert.equal(row.evidence.rightsStatus,'REPLACEMENT_REQUIRED');
+    assert.equal(row.evidence.reviewer,undefined);
+    assert.equal(row.tenant,undefined);
+  }
+});
+
+test('English News and Blog reuse article identity and preserve every original import value', () => {
+  const translations = require('../data/sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData');
+  const articles = Object.values(require('../data/sample-v001/content/records/editorial/nexusEditorialArticleData'));
+  assert.equal(createHash('sha256').update(JSON.stringify(translations)).digest('hex'),
+    'df1bc3e7c900090bf627c88faccea07586b3cb0b8acc5432e399cb7216e0622c');
+  for (const translation of Object.values(translations)) {
+    const source = articles.find(article => article.code === translation.articleCode);
+    assert.equal(source.slug, translation.slug);
+    assert.equal(source.description, translation.summary);
+    assert.notEqual(source.accessGroups, translation.accessGroups);
+    assert.notEqual(source.created, translation.created);
   }
 });

@@ -18,10 +18,17 @@
  */
 module.exports = {
   workflow: {
+    workflowOperationControl: {
+      super: "runtimeOperationControl", model: true, service: { enabled: true },
+    },
     workflowRuntimeReceiverApproval: {
       super: "runtimeReceiverApprovalRecord",
       model: true,
       service: { enabled: true },
+      runtimeReceiverApprovalValidators: {
+        deployedActionAdapters: "DefaultProcessActionAdapterRegistryService.validateDeployedActionApproval",
+        additionalActionAdapters: "DefaultProcessActionAdapterRegistryService.validateActionReceivers",
+      },
       runtimeReceiverApprovalScopes: {
         ownedStarts: ["process", "runtime", "internalStarts", "allowedDefinitions"],
         remoteActionEnterprises: ["process", "remoteActions", "runtimeEnterpriseScope", "enterpriseCodes"],
@@ -225,6 +232,22 @@ module.exports = {
       router: { groups: { schemaOperations: true }, enabled: true },
       search: { enabled: true, idPropertyName: "code" },
       definition: {
+        runtimeWait: {
+          type: "object", required: false,
+          description: "Workflow-owned one-use transition with a due time or an exact child instance and version.",
+        },
+        parentWaitCode: {
+          type: "string", required: false,
+          description: "Private Workflow linkage to the waiting parent occurrence, independent of the submitted context.",
+        },
+        scheduledFiring: {
+          type: "object", required: false,
+          description: "Workflow-owned evidence of an actual Cron firing under the original approved scope.",
+        },
+        startEnterpriseCode: {
+          type: "string", required: false,
+          description: "Signed Enterprise bound by Workflow at start, independent of editable context.",
+        },
         startFingerprint: {
           type: "string",
           required: false,
@@ -572,6 +595,14 @@ module.exports = {
           description:
             "Trigger lifecycle state managed by Process metadata APIs",
         },
+        scheduledRelationshipId: {
+          type: "string", required: false,
+          description: "Process-owned identity for one explicit transition of a scheduled owner relationship.",
+        },
+        scheduledSubjectApproval: {
+          type: "object", required: false,
+          description: "Process-owned original employee and immutable subject of an owner-authorized scheduling command.",
+        },
         schedule: {
           type: "object",
           required: false,
@@ -744,3 +775,15 @@ module.exports.workflow.processIncident.backoffice = Object.assign({ description
 module.exports.workflow.processTask.backoffice = Object.assign({ description: "Human work items, assignments and decisions. Use the authorised task queue and decision commands." }, module.exports.workflow.processTask.backoffice);
 module.exports.workflow.processTrigger.backoffice = Object.assign({ description: "Approved event or command entry points for starting a Process workflow. Scheduling remains Cron-owned." }, module.exports.workflow.processTrigger.backoffice);
 module.exports.workflow.processAuditEvent.backoffice = Object.assign({ description: "Retained workflow execution and decision history. Audit evidence is not execution authority." }, module.exports.workflow.processAuditEvent.backoffice);
+
+module.exports.workflow.workflowDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Workflow', permission: 'process.definition.publish', category: 'processManagement', order: 1864 },
+    delegationActions: {
+        additionalActionAdapters: { receiver: 'OPERATIONAL', optionalCollection: true, choices: [{
+            label: 'Dispatch an owner action', field: 'Action and destination',
+            options: 'DefaultProcessActionAdapterRegistryService.actionReceivers',
+            resolver: 'DefaultProcessActionAdapterRegistryService.reviewActionReceiver',
+        }] },
+    },
+};

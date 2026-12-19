@@ -71,7 +71,7 @@ module.exports = {
     },
     runtime: {
       deadLetterRequeue: {
-        // Null leaves exact deployment admission to the adopted owner decision.
+        // Null leaves enrollment and suspension with Workflow on this receiver and tenant.
         enabled: null,
         maximumRequeues: 1,
       },
@@ -100,13 +100,6 @@ module.exports = {
           operation: "noop",
           description: "Safe no-op adapter for framework smoke tests and beginner demos",
         },
-        "cms.applyPublicationDecision": {
-          moduleName: "cms",
-          operation: "applyPublicationDecision",
-          service: "DefaultProcessPublicationDecisionCallbackService",
-          method: "applyPublicationDecision",
-          requiresCompletedTask: true,
-        },
       },
 
       enabled: true,
@@ -120,15 +113,6 @@ module.exports = {
       },
       targets: {},
     },
-    publicationDecisionCallback: {
-      target: {
-        targetAuthority: { publication: "STAGED" },
-        moduleName: "cms",
-        timeoutMs: 10000,
-        maxAttempts: 2,
-      },
-    },
-
     designer: {
       maximumNodesPerDefinition: 250,
       maximumTransitionsPerDefinition: 500,

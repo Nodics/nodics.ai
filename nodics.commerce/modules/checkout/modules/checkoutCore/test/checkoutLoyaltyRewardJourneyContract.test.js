@@ -86,16 +86,21 @@ test('promotion commitment uses the persisted Cart Store and rejects unavailable
         } },
         DefaultPromotionOperationService: { apply: async selected => {
             calls.push(selected);
-            return { redemption: { code: 'redemption-1' } };
+            return { applied:true, redemptionStateMutation:'COMMITTED', redemption: { code: 'redemption-1' } };
         } },
     };
     const ports = portsService.create();
     const calculation = { subtotal: '100.00', currency: 'USD', entries: [{ productCode: 'product-1' }],
-        decisions: { discount: { discountAmount: '10.00' } } };
+        discountAmount:'10.00', decisions: { discount: { mode:'QUOTE', tenant:request.tenant, currency:'USD',
+            targetCode:cart.code, sourceHash:'a'.repeat(64), discountAmount:'10.00' } } };
     await ports.commitPromotions(request, calculation, { code: 'order-1' });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].storeCode, 'saved-store');
     assert.equal(calls[0].payload.storeCode, 'saved-store');
+    assert.deepEqual(calls[0].checkoutDecision,calculation.decisions.discount);
+    await assert.rejects(ports.commitPromotions(request,{...calculation,discountAmount:'11.00'}),/reviewed Promotion/);
+    await assert.rejects(ports.commitPromotions(request,{...calculation,decisions:{}}),/reviewed Promotion/);
+    await assert.rejects(ports.commitPromotions(request,{...calculation,decisions:{discount:{discountAmount:'-1'}}}),/reviewed Promotion/);
     assert.equal(calls[0].payload.orderCode, 'order-1');
     for (const invalid of [undefined, { code: 'foreign-cart', storeCode: 'saved-store' }, { code: 'cart-1' }]) {
         cart = invalid;

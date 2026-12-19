@@ -74,3 +74,7 @@ BackOffice projection and event publication disabled for the challenge. Never ex
 the raw proof, this verifier, or consumed operation hashes in an ordinary API result.
 The field neither reactivates proof nor authorises repeated identity provisioning.
 Qualify the existing schema installation/release path before runtime enablement.
+
+## Template save estimates
+
+Use the generated template and template version owners for opted-in code-keyed release counts.

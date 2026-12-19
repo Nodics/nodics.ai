@@ -122,3 +122,5 @@ mutation parity and Workbench contracts.
 
 Every generated mutation, including removal by query, ID or code, rejects an
 explicit enterprise header that contradicts the signed actor before dispatch.
+
+- [Diagnostic approval transport](llm/contracts/README.md#diagnostic-approval-transport). Pass the optional approvalReference to nService without accepting actor or approval authority from the body.

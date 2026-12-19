@@ -114,7 +114,7 @@ module.exports = {
    * @param {Object[]} records Assets already read within the customer's exact ownership scope.
    * @returns {Promise<Object|null>} Customer and safe listing availability, or no admitted actions.
    */
-  commerceActions: async function (request, records) {
+  compositionActions: async function (request, records) {
     if (!records.length) return null;
     const ownerRef = this.store().customer(request);
     const certificate = SERVICE.DefaultWasteCertificateBundleComponentService;
@@ -132,17 +132,31 @@ module.exports = {
       return null;
     }
   },
+  /** Enrich only authorized listed assets. Old free-text Product references cannot identify a live listing. */
+  commerceActions: async function (request, records) {
+    const composition = await this.compositionActions(request, records);
+    const listed = records.filter(record => record.assetStatus === "LISTED" && !record.metadata?.marketProductCode);
+    if (!listed.length || !SERVICE.DefaultEWasteCatalogueService) return composition;
+    try {
+      const linked = await SERVICE.DefaultEWasteCatalogueService.listedProducts(request, listed);
+      return linked.size ? { ...composition, linked } : composition;
+    } catch {
+      // A discovery failure cannot hide the owned asset or authorize a new listing.
+      return composition;
+    }
+  },
   /** Describes admitted commands; owners still validate current ownership, revision, confirmation and policy. */
   actions: function (record, view, commerce, tenant) {
     const labels = this.settings(tenant).actions;
     if (view === "submissions") return this.states("DRAFT", view).includes(record.submissionStatus) ? [{ code: "CONTINUE", label: labels.continue }] : [];
     const metadata = record.metadata || {}, actions = [];
-    if (commerce && SERVICE.DefaultWasteCertificateBundleComponentService.isAvailable(record, commerce.ownerRef)) {
+    if (commerce?.ownerRef && SERVICE.DefaultWasteCertificateBundleComponentService.isAvailable(record, commerce.ownerRef)) {
       if (commerce.canList && !SERVICE.DefaultEWasteListingService.requiresReconciliation(record))
         actions.push({ code: "LIST", label: labels.list });
       actions.push({ code: "GIFT", label: labels.gift });
     }
-    if (record.assetStatus === "LISTED" && (metadata.marketProductCode || metadata.commerceProductRef?.code)) actions.push({ code: "OPEN_LISTING", label: labels.openListing, targetCode: metadata.marketProductCode || metadata.commerceProductRef.code });
+    const targetCode = metadata.marketProductCode || commerce?.linked?.get(record.code);
+    if (record.assetStatus === "LISTED" && targetCode) actions.push({ code: "OPEN_LISTING", label: labels.openListing, targetCode });
     return actions;
   },
   /** Produces an allowlisted read model from an already-authorized source. Private review notes, coordinates, actor identities and command internals are excluded. */

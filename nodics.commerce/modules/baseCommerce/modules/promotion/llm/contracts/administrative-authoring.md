@@ -55,3 +55,12 @@ read/create/update/submit/schedule, current-version conflicts, forged scope,
 authority drift and maker-checker. Profile verifies fresh persisted proof and
 rejects missing/inactive permissions and non-native administrator identity.
 These tests are source evidence, not installed Local workflow acceptance.
+
+### Review evidence
+
+The operational workbench starts a new submission with no conflict check.
+Only the submitter supplies a check result. The checker may record the checks
+actually made. An empty checklist attests no checks. A later transition cannot
+change a submission's check result. Preserve separate maker and checker roles.
+The qualified Staged draft path retains its own exact version, revision and
+reason contract. A workbench entry supplies no automatic collision detector.

@@ -81,7 +81,8 @@ identity, exact scope, transactional CAS and field isolation. Customer layers
 contain only deliberate overrides and business selections, never defaults.
 
 Permission vocabulary is the framework-default init release
-`loyaltyProgram:partnerEligibilityAdministrationPermission@0.0.1`, targeting
+[`loyaltyProgram:partnerEligibilityAdministrationPermission`](../../data/manifest.json).
+Use the observed section version and checksum. Its destination is
 PLATFORM. Loyalty's PLATFORM contribution selects this owner section for discovery;
 `selectionPolicy: DEFAULT` includes it in the existing `platformFoundation`
 init step and normal Init prerequisite planning without a manual feature import.

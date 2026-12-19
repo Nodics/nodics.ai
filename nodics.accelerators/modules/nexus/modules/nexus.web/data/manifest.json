@@ -2,6 +2,39 @@
   "contractVersion": 2,
   "module": "nexus.web",
   "sections": {
+    "nexusMediaIntake": {
+      "kind": "DATA_RELEASE",
+      "dataType": "sample",
+      "sourceRoot": "sample-v001",
+      "version": "0.0.0",
+      "displayName": "Nexus pending image uses",
+      "description": "Submit existing image placements for rights review. Each target stays inactive until Media approval and activation.",
+      "owningDomain": "nexus.media",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "WCMS_STAGED",
+      "environmentScope": [
+        "LOCAL",
+        "LOCAL_PRODUCTION_SIMULATION"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "prerequisites": [
+        {
+          "moduleName": "nexus.web",
+          "sectionCode": "nexusCorporateMediaReferences",
+          "version": "0.0.0",
+          "checksum": "e247fa2cf9c6f59fb88a40c842c7b2083df89e5f0cd4da98ba689b333b71dd69"
+        }
+      ],
+      "files": {
+        "sample-v001/media-intake/headers/nexusPendingMediaUseHeader.js": "c5bc2b25b59ebd9aebd91dc41909e27b366df2ac90da7d31c25efc70699f626f",
+        "sample-v001/media-intake/records/nexusPendingMediaUseData.js": "de705853f04747a8f7391ebbbac75418cad4f43401533d2ce216172714304daa"
+      }
+    },
     "nexusCorporateSite": {
       "kind": "DATA_RELEASE",
       "dataType": "sample",
@@ -24,7 +57,7 @@
       "files": {
         "sample-v001/content/headers/wcms/nexusCorporateContentHeader.js": "56ca6639cbb9ee54f6ef395d38a8326998323cf2f8f2f0ce8a3c170fd9d379f3",
         "sample-v001/content/records/wcms/corporate/nexusCatalogData.js": "a8957c75b1c248c7270b0cf9a7741e23d89fde0fb124da60556f042455172883",
-        "sample-v001/content/records/wcms/corporate/nexusComponentData.js": "ac507f8c135bef7804f3aea3c9b5181273ec3a359b535ab411a7d45470fbbb70",
+        "sample-v001/content/records/wcms/corporate/nexusComponentData.js": "ff4d90c33e6fed52a4858b0ff43b339141c0de17bfb8b9ba32887975046ba6df",
         "sample-v001/content/records/wcms/corporate/nexusComponentTypeGroupData.js": "182a03bd15475796a321c0c7fb19c6d45084e6ed68a2404ba8929aad6463a5dc",
         "sample-v001/content/records/wcms/corporate/nexusNavigationData.js": "d557637aa8d6f67d10f446f957c4037ef8a5035145038454e4fe992eee71d4fb",
         "sample-v001/content/records/wcms/corporate/nexusPageData.js": "c252820a3bac26eaa037e0603c345863a09742a36be3dbd4d3664ffcf6b3f2ba",
@@ -59,10 +92,14 @@
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "files": {
         "sample-v001/content/headers/editorial/nexusEditorialSampleDataHeader.js": "d3b0a04470fd41c827dadc00e25ff665d176f8b4270675ca3c5c372420987b2d",
+        "sample-v001/content/headers/editorial/nexusEditorialSupplementDataHeader.js": "058986353e5692d147386033a10ed696c778eec32fa91d1559d1e00297b4410a",
+        "sample-v001/content/records/editorial/nexusArabicBlogData.js": "a62461b02c72b8ba0c24ddfd35401e603474c395010cdae388c159ba6df8f2e1",
+        "sample-v001/content/records/editorial/nexusArabicNewsData.js": "73d8ab8d8601db0c74968c72d5c53c023871b5393716873fc0dd408456d5cf54",
         "sample-v001/content/records/editorial/nexusEditorialArticleData.js": "ff51cbf2866dee0555ca0bb1d71e225d648095626b213b19d83ae6745ec245b6",
-        "sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js": "dcd85287abc72369a8153dd64158643859ccecd002a4259695d9005d37f7f279",
+        "sample-v001/content/records/editorial/nexusEditorialArticleLocalizationData.js": "ce5dc6bf3cd2a5b8683ae5d7117a526a4069729add62ffb239481e3f029cccda",
         "sample-v001/content/records/editorial/nexusEditorialArticleTaxonomyData.js": "fab5f35c4e89950c6011e05a4f47c74c7c4dabb8cf31a4cda2ca79da3ba72e74",
         "sample-v001/content/records/editorial/nexusEditorialAuthorData.js": "95d57679fd496b7482a749f693c8dbca1ff2f3060c25e6bcace8320928a7959a",
+        "sample-v001/content/records/editorial/nexusEditorialSeriesData.js": "30c660f832514478ffa92ae61cf1b439a4aa9267f1cf7c587196cf7d044f66e2",
         "sample-v001/content/records/editorial/nexusEditorialTaxonomyTermData.js": "e1f37077564ac9c1591d42f926d410dc56ad3ae52312685938b9250bb64b7f04"
       },
       "selectionPolicy": "EXPLICIT"
@@ -73,7 +110,7 @@
       "sourceRoot": "sample-v001",
       "version": "0.0.0",
       "displayName": "Nexus Engagement Operational Data",
-      "description": "Local versioned Engagement form definitions and sanitized testimonial projections",
+      "description": "Nexus Contact form definition and active version for Engagement",
       "owningDomain": "nexus.engagement",
       "lifecycle": "OPERATIONAL_VERSIONED",
       "destinationRole": "ENGAGEMENT",
@@ -87,10 +124,9 @@
       "initialPublicationPolicy": "NONE",
       "removalPolicy": "RETAIN",
       "files": {
-        "sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader.js": "257df59e1470b690614105e880f07cd1120692b557ffb3ace97ce58cd1f32357",
+        "sample-v001/content/headers/engagement/nexusExperienceConfigurationHeader.js": "860a9bc140d5dc17c046e3d4919f3514619bb6a052cae6e39f6b9058cbfe789b",
         "sample-v001/content/records/engagement/nexusContactFormDefinitionData.js": "f86fded7be06073572af9ca594724b8bbd73f08e35a13ce857be55e86999fa2f",
-        "sample-v001/content/records/engagement/nexusContactFormVersionData.js": "5330dc1abe8d242b6fe866378b5e6573ef48c79a835c566121eafb3ef4adc84b",
-        "sample-v001/content/records/engagement/nexusTestimonialProjectionData.js": "88a4079af8002d93e762728aac6fb8e97e80a6a2416f6eb88fc3c9c432bb3249"
+        "sample-v001/content/records/engagement/nexusContactFormVersionData.js": "5330dc1abe8d242b6fe866378b5e6573ef48c79a835c566121eafb3ef4adc84b"
       }
     },
     "nexusCorporateMediaReferences": {

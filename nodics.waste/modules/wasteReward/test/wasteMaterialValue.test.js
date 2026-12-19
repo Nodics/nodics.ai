@@ -484,6 +484,10 @@ function installGovernedMock() {
     })[key];
     SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'wasteReward';
     SERVICE.DefaultRuntimeReceiverApprovalService = service;
+    SERVICE.DefaultWasteRewardOperationControlService = { get: async input => {
+        service.guardRead(input);
+        return { code: 'SUC_FIND_00000', count: 0, result: [] };
+    } };
     SERVICE.DefaultWasteRewardRuntimeReceiverApprovalService = {
         get: async input => {
             assert.equal(service.guardRead(input), true);

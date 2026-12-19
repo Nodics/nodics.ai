@@ -52,20 +52,24 @@ assert.strictEqual(providers.record1.rendererType, 'XYZ_TILE');
 assert.strictEqual(usages.record0.code, 'COLLECTION_CENTRE_MAP');
 assert.strictEqual(styles.record0.styleUrl, 'mapbox://styles/mapbox/streets-v12');
 assert.deepStrictEqual(controls.record0.enabledControls, ['FILTERS', 'ZOOM', 'SCALE', 'GEOLOCATE', 'DIRECTIONS']);
-assert.equal(Object.values(require('../data/manifest.json').sections).some(section => section.dataType === 'init'), false);
+const vocabulary = require('../data/manifest.json').sections.permissionCatalogue;
+assert.equal(vocabulary.selectionPolicy, 'EXPLICIT');
+assert.equal(vocabulary.destinationRole, 'PLATFORM');
+assert.equal(vocabulary.dataType, 'init');
+assert.equal(vocabulary.version, '0.0.0');
 
 assert.strictEqual(routers.getEffectiveMapConfiguration.key, '/location/maps/configurations/effective');
-assert.strictEqual(routers.getEffectiveMapConfiguration.permission, 'system.schema.view');
+assert.strictEqual(routers.getEffectiveMapConfiguration.permission, 'location.map.effective.read');
 assert.deepStrictEqual(routers.getEffectiveMapConfiguration.authTokenTypes, ['access', 'service']);
 assert.strictEqual(routers.getMapConfiguration.key, '/location/maps/configurations');
 assert.strictEqual(routers.getMapConfiguration.method, 'GET');
-assert.strictEqual(routers.getMapConfiguration.permission, 'system.schema.view');
+assert.strictEqual(routers.getMapConfiguration.permission, 'location.map.configuration.read');
 assert.strictEqual(routers.saveMapConfiguration.key, '/location/maps/configurations');
 assert.strictEqual(routers.saveMapConfiguration.method, 'PUT');
-assert.strictEqual(routers.saveMapConfiguration.permission, 'system.schema.manage');
+assert.strictEqual(routers.saveMapConfiguration.permission, 'location.map.configuration.update');
 assert.strictEqual(routers.reverseGeocode.key, '/location/maps/reverse-geocode');
 assert.strictEqual(routers.reverseGeocode.method, 'GET');
-assert.strictEqual(routers.reverseGeocode.permission, 'system.schema.view');
+assert.strictEqual(routers.reverseGeocode.permission, 'location.map.reverseGeocode');
 
 const found = rows => ({ code: 'SUC_FIND_00000', count: rows.length, result: rows });
 const registered = [];
@@ -154,7 +158,32 @@ assert.strictEqual(provider.capabilityData(), backofficeCapabilityData);
 assert.strictEqual(backofficeCapabilityData.navigation[0].route, '/location/maps');
 assert.equal(backofficeContract.validateBackofficeMetadata(capability), true);
 assert.strictEqual(capability.capabilityId, 'location-map');
-assert.deepStrictEqual(capability.requiredPermissions, ['system.schema.view']);
+assert.deepStrictEqual(capability.requiredPermissions, [routers.getMapConfiguration.permission]);
+assert.equal(backofficeCapabilityData.defaults.permission, 'system.schema.view', 'retained Core remains immutable');
+assert.deepEqual(capability.navigation.find(item => item.id === 'location-map').requiredPermissions, [routers.getMapConfiguration.permission]);
+const extended = provider.buildCapability({
+    ...backofficeCapabilityData,
+    capability: { ...backofficeCapabilityData.capability, requiredPermissions: ['system.schema.view', 'partner.maps'] },
+    defaults: { ...backofficeCapabilityData.defaults, permission: 'partner.maps' }
+});
+assert.deepEqual(extended.requiredPermissions, ['partner.maps', routers.getMapConfiguration.permission]);
+assert.deepEqual(extended.navigation[0].requiredPermissions, ['partner.maps']);
+assert.deepEqual(require('../config/properties').data.dataReleases.contributionDefaults.locationMap.accessDefinitions.value,
+    ['permissionCatalogue']);
+const operations = [...Object.values(routers), require('../src/router/routers').locationMap.reviewSettings.surface];
+const records = Object.values(require('../data/init-v001/records/identity/locationMapPermissionData'));
+assert.equal(records.length, 5);
+assert.deepEqual(records.map(row => row.code).sort(), operations.map(route => route.permission).sort());
+assert.ok(records.every(row => row.active && row.ownerModule === 'locationMap' && !row.userGroups));
+assert.deepEqual(routers.getMapConfiguration.authTokenTypes, ['access']);
+assert.deepEqual(routers.saveMapConfiguration.authTokenTypes, ['access']);
+assert.deepEqual(routers.reverseGeocode.authTokenTypes, ['access', 'service']);
+const security = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
+for (const route of operations) {
+    for (const granted of [...records.map(row => row.code), 'system.schema.view', 'system.schema.manage', 'location.location.read']) {
+        assert.equal(security.isPermissionGranted(route.permission, [granted]), route.permission === granted);
+    }
+}
 const byId = Object.fromEntries(capability.navigation.map(item => [item.id, item]));
 assert.strictEqual(byId['location-map'].group.id, 'system-configuration');
 assert.strictEqual(byId['location-map'].group.label, 'System Configuration');

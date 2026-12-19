@@ -133,10 +133,10 @@ module.exports = {
    * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
-  context: function (request, provisioning = false) {
+  context: function (request, provisioning = false, enrollment) {
     const selected = this.policy(request.authData?.tenant);
     if (provisioning && ![true, null].includes(selected.policy.provisioningEnabled)) this.fail();
-    const parse = () => provisioning ? this.provisionCommand(request, selected.policy) : this.command(request, selected.policy);
+    const parse = () => enrollment ? structuredClone(enrollment) : provisioning ? this.provisionCommand(request, selected.policy) : this.command(request, selected.policy);
     const intent = parse();
     const auth = request.authData || {}, enterpriseCode = auth.entCode;
     const router = this.service("DefaultSecuredRequestPipelineService");
@@ -171,6 +171,47 @@ module.exports = {
     return context;
   },
 
+  /** Resolve a single beneficiary and operation. A receiver revocation always wins. */
+  creditDecision: async function (request, scope, target, explicit) {
+    const receiver = this.service("DefaultRuntimeReceiverApprovalService");
+    const decision = await receiver.selectionDecision(request, "loyaltyWallet", scope, target);
+    const local = () => CONFIG.get("environment")?.class === "LOCAL";
+    const inherited = decision.entries.length ? decision.entries.some(entry => isDeepStrictEqual(entry, target)) : explicit === true;
+    const enabled = decision.current.revision ? decision.current.enabled && local() : inherited;
+    return { current: decision.current, enabled, verify: async () => {
+      await decision.verify();
+      if (decision.current.revision && !local()) this.fail();
+    } };
+  },
+
+  /** Manage eligibility only. No wallet, amount, posting or user grant is created by this command. */
+  manageTestAccess: function (request, change) {
+    const { operation, enterpriseCode, programCode, rewardTypeCode } = request.httpRequest.params;
+    const provisioning = operation === "provision";
+    if ((!provisioning && operation !== "fund") ||
+        ![enterpriseCode, programCode, rewardTypeCode].every(value => this.identifier(value))) this.fail();
+    const scope = provisioning ? "enterpriseTestProvisioning" : "enterpriseTestFunding";
+    const target = { enterpriseCode, programCode, rewardTypeCode };
+    const context = this.context(request, provisioning, target);
+    const explicit = provisioning ? context.policy.provisioningEnabled : context.policy.enabled;
+    return this.service("DefaultRuntimeReceiverApprovalService").manageSelection(request, change,
+      "loyaltyWallet", scope, "loyaltyParticipation", "loyalty.wallet.testCredit", async () => {
+        const decision = await this.creditDecision(request, scope, target, explicit);
+        return { ...decision, enterpriseCode, eligible: true, verify: async () => {
+          await this.platformAdministrator(context);
+          if (change ? request.httpRequest.body?.enabled : !decision.enabled && !decision.current.revision) {
+            const participant = await this.service("DefaultLoyaltyParticipantService").recipient(context,
+              { ownerType: "ENTERPRISE", ownerCode: enterpriseCode });
+            if (participant?.ownerType !== "ENTERPRISE" || participant.ownerCode !== enterpriseCode) this.fail("INELIGIBLE");
+            await this.scale(context, target);
+          }
+          await decision.verify();
+          context.assertBound();
+          if (CONFIG.get("environment")?.class !== "LOCAL") this.fail();
+        } };
+      });
+  },
+
   /**
    * Pins the first-use decision for the exact target in the signed request's tenant.
    * @param {Object} request Original authenticated command.
@@ -183,14 +224,13 @@ module.exports = {
   approveFirstUse: async function (request, context, enterpriseCode, provisioning) {
     const scopeCode = provisioning ? "enterpriseTestProvisioning" : "enterpriseTestFunding";
     const explicit = provisioning ? context.policy.provisioningEnabled : context.policy.enabled;
-    const receiver = this.service("DefaultRuntimeReceiverApprovalService");
     const { programCode, rewardTypeCode } = context.intent;
     const target = { enterpriseCode, programCode, rewardTypeCode };
     context.assertBound();
-    const approval = await receiver.open(request, "loyaltyWallet", scopeCode, { requireAdopted: explicit !== true });
-    if (approval.entries.length && !approval.entries.some(entry => isDeepStrictEqual(entry, target))) this.fail();
+    const decision = await this.creditDecision(request, scopeCode, target, explicit);
+    if (!decision.enabled) this.fail();
     return async () => {
-      await receiver.assertCurrent(approval, request, "loyaltyWallet", scopeCode);
+      await decision.verify();
       context.assertBound();
     };
   },

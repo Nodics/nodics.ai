@@ -646,6 +646,16 @@ module.exports = {
     });
   },
 
+  /** Narrow an individually issued guest credential at authentication and every rotation. Never add permissions. */
+  restrictPurchase: function(session) {
+    if (!session.loginId?.toLowerCase().endsWith(".guest.invalid")) return;
+    const match=/^[a-f0-9]{32}@([a-f0-9]{32})[.]guest[.]invalid$/.exec(session.loginId);
+    if (!match || session.principalType!=="customer" || session.type!=="Customer" ||
+        session.authenticationMethod!=="PASSWORD" || session.externalIdentityLinkCode || !Array.isArray(session.permissions))
+      throw new CLASSES.NodicsError("ERR_AUTH_00003");
+    session.permissions=session.permissions.filter(p=>["commerce.cart.own","commerce.checkout.place","commerce.order.own.read"].includes(p));
+    session.accessRestriction={purpose:"PHYSICAL_PURCHASE",scope:match[1]};
+  },
   /** Issues tokens after an owning authentication method has verified proof and account eligibility. @param {object} options Fresh enterprise/person/type. @param {object} state Profile account state. @param {string} eventType Stable audit event. @returns {Promise<object>} Access/refresh pair; persists last attempt, refresh state, security stamp and audit. */
   issueSession: async function (options, state, eventType) {
     const authorizationPolicyVersion =
@@ -730,6 +740,7 @@ module.exports = {
         throw new CLASSES.NodicsError("ERR_AUTH_00001");
       session.externalIdentityLinkCode = options.externalIdentityLinkCode;
     }
+    this.restrictPurchase(session);
     state.attempts = 0;
     await this.updateAuthData({
       state,
@@ -983,6 +994,7 @@ module.exports = {
           session.permissions =
             person.userGroupPermissions ||
             UTILS.getUserGroupPermissions(person.userGroups);
+          _self.restrictPurchase(session);
           session.principalType = person.principalType;
           return _self.createRefreshToken(session);
         })
@@ -1001,6 +1013,7 @@ module.exports = {
                 authVersion: session.authVersion,
                 authorizationPolicyVersion: session.authorizationPolicyVersion,
                 userGroups: session.userGroups,
+                ...(session.accessRestriction ? {accessRestriction:session.accessRestriction} : {}),
                 permissions: session.permissions,
                 ...(session.securityBindings
                   ? { securityBindings: session.securityBindings }

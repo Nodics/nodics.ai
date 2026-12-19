@@ -148,3 +148,15 @@ defaults and required/USER/ACTIVATION policy separate. Unresolved cross-owner
 placement stays unresolved and cannot become a BackOffice-local import. See
 [Optional release projection](llm/contracts/README.md#optional-release-projection)
 and test/activationDataRouting.test.js.
+
+Preserve [signed registration observations](llm/contracts/README.md#signed-registration-observations). Reuse the current operational state, signed tenant credential, active modules and existing heartbeat.
+
+## Temporary diagnostic changes
+
+Keep the signed operator, logger, node, request reason, level and duration stable while journal writes are pending. Never include credentials in the audit record. See [the owner contract](llm/contracts/service-runtime-guide.md).
+
+Follow [diagnostic enterprise evidence](llm/contracts/service-runtime-guide.md#diagnostic-enterprise-evidence). Carry the signed Enterprise, when supplied, in the previous snapshot of every temporary-level journal entry.
+
+- [Temporary diagnostic scope](llm/contracts/README.md#temporary-diagnostic-scope). Check trusted routing aliases against the authenticated Enterprise and tenant before changing a logger.
+
+- [Independent diagnostics review](llm/contracts/service-runtime-guide.md#independent-diagnostics-review). Require separate signed humans for sensitive or custom levels beyond routine diagnostics.

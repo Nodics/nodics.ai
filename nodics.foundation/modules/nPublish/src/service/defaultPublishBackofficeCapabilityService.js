@@ -361,6 +361,64 @@ module.exports = {
     },
     /** Completes provider lifecycle initialization. */
     postInit: function () { return Promise.resolve(true); },
+    /** Selects the declared receiver role only when Axis can address one logical publishing server for it. */
+    rolloutWorkspace: function () {
+        if (typeof CONFIG === 'undefined' || typeof SERVICE === 'undefined' ||
+            CONFIG.get('apiExposure')?.categories?.publicationLifecycle?.enabled !== true ||
+            !SERVICE.DefaultPublicationDeliverySelectionService?.eligibleOwners?.().length) return;
+        const role = CONFIG.get('runtimeRole');
+        const graph = SERVICE.DefaultDeploymentModuleOwnershipService;
+        const placements = graph.runtimeTopology().filter(row =>
+            ['OPERATIONAL', 'ONLINE'].includes(row.runtimeRole.publication) &&
+            row.modules.includes('publish') && !row.remoteModules.includes('publish'));
+        const roles = new Set();
+        for (const publication of ['OPERATIONAL', 'ONLINE']) {
+            const modules = graph.selectedModuleMetadata('publicationDeliveryPolicy', publication).map(row => row.moduleName);
+            for (const row of placements.filter(item => item.runtimeRole.publication === publication)) {
+                if (modules.some(name => row.modules.includes(name) && !row.remoteModules.includes(name)))
+                    roles.add(row.runtimeRole.code + '.' + publication);
+            }
+        }
+        const matching = placements.filter(row => row.runtimeRole.code === role.code && row.runtimeRole.publication === role.publication);
+        if (!roles.has(role.code + '.' + role.publication) ||
+            new Set(matching.map(row => row.serverCode)).size !== 1) return;
+        const split = roles.size > 1;
+        const suffix = role.code.toLowerCase() + '-' + role.publication.toLowerCase();
+        const title = split ? 'Store rollouts (' + role.code + ', ' + role.publication + ')' : 'Store rollouts';
+        return SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+            id: split ? 'store-rollouts-' + suffix : 'store-rollouts',
+            route: '/publishing/store-rollouts' + (split ? '/' + suffix : ''),
+            group: { id: 'publishing', label: 'Publishing', order: 1700 },
+            moduleName: 'publish', label: title, icon: 'workflow', order: 291,
+            perspectives: ['business', 'operations', 'content'],
+            permission: 'publish.lifecycle.withdraw',
+            summary: 'Review and manage which stores can receive published items.',
+            backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                workspaceCode: 'publish.storeRollout', viewCode: 'administration', title,
+                ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+        });
+    },
+
+    /** Advertises each unambiguous publication role independently, including source-only receivers. */
+    enterpriseWorkspace: function () {
+        if (typeof CONFIG === 'undefined' || typeof SERVICE === 'undefined' ||
+            CONFIG.get('apiExposure')?.categories?.publicationLifecycle?.enabled !== true) return;
+        const role = SERVICE.DefaultPublicationApprovalWorkflowService?.enterpriseReceiver?.();
+        if (!role) return;
+        const suffix = role.code.toLowerCase() + '-' + role.publication.toLowerCase();
+        const title = 'Enterprise publishing access (' + role.code + ', ' + role.publication + ')';
+        return SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+            id: 'enterprise-publishing-' + suffix, route: '/publishing/enterprise-access/' + suffix,
+            group: { id: 'publishing', label: 'Publishing', order: 1700 },
+            moduleName: 'publish', label: title, icon: 'workflow', order: 292,
+            perspectives: ['operations', 'content'], permission: 'publish.lifecycle.withdraw',
+            summary: 'Manage service access for one Enterprise on this publishing server.',
+            backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                workspaceCode: 'publish.enterpriseAccess', viewCode: 'administration', title,
+                ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+        });
+    },
+
     /** Returns this module owned BackOffice capability contract. */
     getCapability: function () {
         const result = JSON.parse(JSON.stringify(capability));
@@ -372,6 +430,10 @@ module.exports = {
             { id: 'withdraw', label: 'Resume original withdrawal', intent: 'UPDATE', permission: 'publish.lifecycle.withdraw', ownerModule: 'publish',
                 operationRoute: '/publications/:publicationCode/withdraw', httpMethod: 'POST', targetStatuses: ['WITHDRAWING'], featureState: 'ACTIVE', order: 30 }
         ];
+        const workspace = this.rolloutWorkspace();
+        if (workspace) result.navigation.push(workspace);
+        const access = this.enterpriseWorkspace();
+        if (access) result.navigation.push(access);
         return result;
     }
 };

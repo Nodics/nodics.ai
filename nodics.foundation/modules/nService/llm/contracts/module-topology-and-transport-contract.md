@@ -1,5 +1,8 @@
 # Module Topology and Transport Contract
 
+Follow the [employee access and receiver selection path](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
+Resolve placement independently of caller identity. Enforce the same business scope locally and remotely.
+
 ## Enterprise Inventory
 
 Enterprise inventory failures retain the canonical held status. Diagnostics may

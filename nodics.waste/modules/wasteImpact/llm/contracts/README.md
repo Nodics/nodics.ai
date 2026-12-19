@@ -1,5 +1,8 @@
 # wasteImpact Contracts
 
+Use the stored assessment purpose for this chain. [Photo analysis](../../../wasteSubmission/llm/contracts/README.md#advisory-photo-recognition)
+uses its own admission and provider. Never substitute one for the other.
+
 Configured `fallbackProviderServices` are tried in order after the selected provider
 fails, times out or returns invalid metrics/disclosure. Each attempt has the configured
 timeout and cancellation signal. No mock fallback is accepted. The successful result

@@ -59,3 +59,7 @@ service-token/permission checks remain separate. No runtime registry snapshot is
 required for this static path. See `test/declaredRemoteModulePrefix.test.js`.
 
 Conditional published-resource reads use the Framework-owned `If-None-Match` request header and exposed `ETag` response header. CORS must admit this header only for already-approved origins; it grants no business permission. Retain override removal and denied-origin coverage in `httpHardeningContract.test.js`.
+
+## Purpose-restricted routes
+
+When signed accessRestriction is present require the same explicit restrictedPurpose on the selected operation before permission and compatibility checks. An omitted purpose denies restricted access. Ordinary role, owner and scope checks still apply.

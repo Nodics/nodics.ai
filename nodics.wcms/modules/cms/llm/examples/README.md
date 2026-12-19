@@ -43,3 +43,15 @@ For a lost publication callback response, inspect the same Process instance and 
 ## Nested saved-page authoring
 
 Read `designer/composition/draft` for one authorized Site, Catalog and page; retain `sourceVersion`. A child is another `sections` entry inside its parent component, with a distinct component and placement identity. Validate the complete graph before one save. Read the saved composition after acknowledgement before publication. Reference choices resolve current version heads before active-state filtering; retained history is never an ambiguity or a reason to revive an inactive head. Renderer aliases must be explicitly declared by the module or its active owned type mapping. See `cmsBusinessAuthoringAccess.test.js` for foreign scope, cycles, stale source, depth, translation and renderer rejection cases.
+
+## Distinguish missing content from missing delivery evidence
+
+Inspect an approved route when one of its retained Site children is unavailable. Expect PAYLOAD_UNAVAILABLE and no new verification receipt. With the original child restored, compare both owners again. If all active pointers agree and only a record is missing, use the authorized evidence repair. Refresh after a lost response and expect CONSISTENT with one original operation. A newer active route produces POINTER_DRIFT and stays untouched. See [the manifest contract tests](../../test/cmsPublicationManifestContract.test.js).
+
+## Shared content in Designer
+
+Open a draft with a nested component used elsewhere. Show the issue without disclosing the other page.
+
+## Shared edits and portable routes
+
+Copy a block for one page and reopen the saved page before publishing. A missing destination page blocks migration.

@@ -97,6 +97,9 @@ module.exports = {
       : "NOT_RUN";
     return {
       state: state,
+      projectCode: evidence.projectCode,
+      environment: evidence.environment,
+      unverified: evidence.dryRun === true || evidence.fixture === true,
       checkedAt: evidence.checkedAt ? String(evidence.checkedAt) : undefined,
       runId: evidence.runId ? String(evidence.runId) : undefined,
       command: evidence.command ? String(evidence.command) : undefined,
@@ -441,6 +444,21 @@ module.exports = {
       ),
     );
   },
+  /** Reuse the active Profile initializer's nAuth check without exposing credentials or provider errors. */
+  collectBootstrapIdentityFindings: function () {
+    if (!CONFIG.get("authSecurity")?.bootstrapIdentity && !global.NODICS?.getActiveModules?.()?.includes("profile")) return [];
+    try {
+      SERVICE.DefaultAuthSecurityService.validateBootstrapIdentity(CONFIG);
+      return [];
+    } catch {
+      return [this.startupFinding(
+        "BOOTSTRAP_IDENTITY_UNVERIFIED", "ERROR", "nAuth",
+        "The bootstrap identity does not meet the active authentication policy.",
+        "Verify the private administrator and service credentials with the Profile owner, then refresh readiness.",
+        { ownerType: "AUTHENTICATION", dismissible: false, auditRequired: true },
+      )];
+    }
+  },
   /** Produces a sanitized startup/configuration validation report for Axis and operators. */
   startupValidationReport: function (request) {
     let operations = this.getConfiguration();
@@ -471,6 +489,7 @@ module.exports = {
     let findings = []
       .concat(this.collectConfigurationFailureFindings(request))
       .concat(this.collectMandatoryPropertyFindings(policy, request))
+      .concat(this.collectBootstrapIdentityFindings())
       .concat(this.collectDefaultValueRiskFindings(policy, request))
       .filter(Boolean)
       .sort((left, right) => {
@@ -527,7 +546,7 @@ module.exports = {
     );
     return {
       state:
-        summary.errors > 0
+        summary.errors > 0 || bootstrapChecks.missing > 0
           ? "NOT_READY"
           : summary.warnings > 0
             ? "NEEDS_ATTENTION"
@@ -570,6 +589,7 @@ module.exports = {
             (options.repairAvailable === true ? "MANUAL" : "NOT_AVAILABLE"),
         ),
         label: String(options.repairLabel || action || "Review readiness"),
+        ...(options.ownerProposal || {}),
       },
       suggestedAction: String(
         options.suggestedAction || action || "Review readiness",
@@ -635,6 +655,76 @@ module.exports = {
       return { available: false, placements: [] };
     }
   },
+  /** Compare signed System leases with the local deployment graph. Never infer a revision from registration. */
+  configurationPropagation: function (leases) {
+    let graph;
+    try { graph = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.(); }
+    catch (_) { return { state: "UNAVAILABLE", nodes: [], connections: [] }; }
+    if (!Array.isArray(graph)) return { state: "UNKNOWN", nodes: [], connections: [] };
+    const hosts = (item, name) => item.modules.includes(name) && !item.remoteModules.includes(name);
+    if (!graph.length || graph.some(item => !item?.projectCode || !item.environmentCode || !item.serverCode ||
+        !Array.isArray(item.modules) || !Array.isArray(item.remoteModules) ||
+        !Array.isArray(item.remoteModuleGrants || [])))
+      return { state: "UNAVAILABLE", nodes: [], connections: [] };
+    const targets = graph.filter(item => hosts(item, "system"));
+    const now = Date.now();
+    const fresh = (item, lease) => Number.isSafeInteger(item?.checkedAt) && item.checkedAt <= now &&
+      item.checkedAt >= Date.parse(lease.registeredAt) && Date.parse(lease.lastSeenAt) <= now &&
+      item.checkedAt <= Date.parse(lease.lastSeenAt) && now - item.checkedAt < lease.expiresAt - Date.parse(lease.lastSeenAt);
+    const selected = targets.map(target => {
+      const candidates = (leases || []).filter(item => item.moduleName === "system" &&
+        item.projectCode === target.projectCode && item.environment === target.environmentCode &&
+        item.server === target.serverCode && item.instanceId === target.instanceCode &&
+        (item.node || null) === (target.nodeCode || null));
+      const lease = candidates.length === 1 ? candidates[0] : undefined;
+      const observation = lease?.configurationObservation;
+      const availability = SERVICE.DefaultBackofficeAvailabilityService?.getInstanceAvailability?.(target.instanceCode);
+      const duplicate = targets.filter(item => item.instanceCode === target.instanceCode).length !== 1;
+      const live = !duplicate && target.instanceCode && lease?.state === "UP" && lease.expiresAt > now &&
+        availability?.state === "UP" && availability.freshness === "FRESH";
+      const valid = live && fresh(observation, lease) &&
+        SERVICE.DefaultBackofficeContractService?.validateConfigurationObservation?.(observation);
+      const state = !target.instanceCode || duplicate ? "UNENROLLED" : !lease ? "MISSING" :
+        !live ? "UNAVAILABLE" : !valid ? "STALE" : observation.state;
+      return { target, lease, live, valid, state, observation };
+    });
+    const connections = [];
+    for (const source of selected) {
+      const requested = new Set([...source.target.remoteModules, ...(source.target.remoteModuleGrants || [])]);
+      for (const receiver of selected) {
+        if (source === receiver || receiver.target.environmentCode !== source.target.environmentCode ||
+            receiver.target.projectCode !== source.target.projectCode) continue;
+        const outcomes = source.lease?.peerObservations || [];
+        const valid = source.live && SERVICE.DefaultBackofficeContractService?.validatePeerObservations?.(outcomes);
+        const seen = new Map((valid ? outcomes : []).filter(item => item.instanceId === receiver.target.instanceCode &&
+          fresh(item, source.lease) && item.checkedAt >= Date.parse(receiver.lease?.registeredAt))
+          .map(item => [item.moduleName, item.outcome]));
+        const modules = [...requested].filter(name => hosts(receiver.target, name));
+        if (!modules.length) continue;
+        const states = new Set(modules.map(name => seen.get(name) || "UNOBSERVED"));
+        connections.push({ source: source.target.instanceCode, target: receiver.target.instanceCode,
+          moduleCount: modules.length, observedCount: modules.filter(name => seen.has(name)).length,
+          state: !source.live || !receiver.live ? "UNAVAILABLE" : states.has("DENIED") ? "DENIED" :
+            states.has("FAILED") ? "FAILED" : states.has("UNOBSERVED") ? "UNOBSERVED" : "RESPONDED" });
+      }
+    }
+    // The committed properties key includes the logical server. Different servers need not share a digest.
+    const nodes = selected.map(({ target, state, observation, valid }) => {
+      const peers = selected.filter(other => other.target.projectCode === target.projectCode &&
+        other.target.environmentCode === target.environmentCode && other.target.serverCode === target.serverCode);
+      if (["CURRENT", "NOT_CONFIGURED"].includes(state) && peers.some(other =>
+          other.valid && other.state !== "UNAVAILABLE" && other.observation.expected !== observation.expected))
+        state = "DIVERGED";
+      return { server: target.serverCode, instanceId: target.instanceCode, node: target.nodeCode || null, state,
+        checkedAt: valid ? new Date(observation.checkedAt).toISOString() : null };
+    });
+    const complete = nodes.filter(item => ["CURRENT", "NOT_CONFIGURED"].includes(item.state)).length;
+    const state = !nodes.length ? "UNAVAILABLE" : nodes.every(item => item.state === "NOT_CONFIGURED") ? "NOT_CONFIGURED" :
+      complete === nodes.length ? "CURRENT" : complete ? "PARTIAL" : "UNCONFIRMED";
+    return { state, expectedCount: nodes.length, acknowledgedCount: nodes.filter(item => item.state === "CURRENT").length,
+      nodes, connections, clusterAcknowledged: state === "CURRENT" };
+  },
+
   /** Builds stable operator-safe runtime communication diagnostics from selected and observed owner evidence. */
   runtimeCommunicationDiagnostics: function (modules, availability) {
     modules = modules || {};
@@ -709,13 +799,11 @@ module.exports = {
       {
         code: "RUNTIME_API_KEY_GRANT_READY",
         state:
-          selectedOwnersPresent && observations.length > 0 && unavailable.length === 0
-            ? "READY"
+          selectedOwnersPresent && observations.length > 0 && !stale.length && unavailable.length === 0
+            ? "UNVERIFIED"
             : "NEEDS_ATTENTION",
-        message:
-          "Internal runtime calls require server-level API key and grant readiness.",
-        action:
-          "Check server-level defaultAuthDetail and runtime communication grants in owning framework configuration.",
+        message: "Registration alone cannot verify the grant for an individual call.",
+        action: "Review the receiver decision and the scoped runtime grant.",
       },
       {
         code: "MODULE_REGISTRY_RECONCILED",
@@ -754,7 +842,7 @@ module.exports = {
     };
   },
   /** Maps module availability into a compact support-safe readiness section. */
-  moduleRuntimeSection: function (modules, availability) {
+  moduleRuntimeSection: function (modules, availability, systemLeases) {
     let diagnostics = this.runtimeCommunicationDiagnostics(
       modules,
       availability,
@@ -762,6 +850,15 @@ module.exports = {
     let runtimeCount = diagnostics.entries.length;
     let unavailable = diagnostics.unavailable;
     let blockers = [];
+    const propagation = this.configurationPropagation(systemLeases);
+    if (["UNAVAILABLE", "PARTIAL", "UNCONFIRMED"].includes(propagation.state))
+      blockers.push(this.readinessBlocker("CONFIGURATION_ACKNOWLEDGEMENT_PENDING", "NEEDS_ATTENTION",
+        "RUNTIME", "MODULE_REGISTRY", "Inspect the affected node",
+        "Check its signed registration and committed revision. Restore access or restart when required. Do not repeat activation."));
+    if (propagation.connections.some(item => ["FAILED", "DENIED", "UNAVAILABLE"].includes(item.state)))
+      blockers.push(this.readinessBlocker("RUNTIME_CONNECTION_UNCONFIRMED", "NEEDS_ATTENTION",
+        "RUNTIME", "MODULE_REGISTRY", "Review the source and receiver",
+        "Verify the selected receiver and the original runtime permission before continuing."));
     if (!diagnostics.selectedTopologyAvailable)
       blockers.push(this.readinessBlocker("RUNTIME_TOPOLOGY_UNAVAILABLE", "BLOCKED", "RUNTIME", "NCONFIG_DEPLOYMENT_GRAPH",
         "Restore deployment graph readiness", "The selected deployment graph could not be read from nConfig.",
@@ -836,6 +933,7 @@ module.exports = {
       source: "BACKOFFICE_BOOTSTRAP",
       route: "/system/modules",
       summary: {
+        configurationPropagation: propagation,
         expectedRuntimeCount: diagnostics.expectedRuntimeCount,
         missingRuntimeCount: diagnostics.missingPlacements.length,
         runtimeCount: runtimeCount,
@@ -858,7 +956,9 @@ module.exports = {
         blockers.length > 0
           ? "Open Module Registry and repair unavailable runtime communication."
           : runtimeCount > 0
-            ? "Runtime communication has active bootstrap evidence."
+            ? propagation.connections.some(item => item.state === "UNOBSERVED")
+              ? "Some selected connections have no recent response. Review the affected source and receiver."
+              : "The selected runtime registrations are visible. Check the receiver decision for each operation."
             : "Register runtime modules before validating communication.",
     };
   },
@@ -950,10 +1050,13 @@ module.exports = {
     });
     statuses.forEach((status) => {
       let capability = (status && status.capability) || {};
-      if (
-        capability.businessStatus &&
-        !["ONLINE", "READY"].includes(String(capability.businessStatus))
-      ) {
+      const delivery = capability.publicationSummary;
+      if (["ONLINE", "READY"].includes(capability.businessStatus) &&
+          (!["READY", "NOT_REQUIRED"].includes(delivery?.media) || delivery?.online !== "ONLINE")) {
+        blockers.push(this.readinessBlocker("APPLICATION_DELIVERY_UNCONFIRMED", "NEEDS_ATTENTION",
+          "APPLICATION_INITIALIZATION", "BACKOFFICE_APPLICATION_INITIALIZATION",
+          "Check Online delivery and Media", "The application needs confirmed Online delivery and Media evidence."));
+      } else if (!["ONLINE", "READY"].includes(String(capability.businessStatus))) {
         blockers.push(
           this.readinessBlocker(
             "APPLICATION_PARITY_NOT_ONLINE",
@@ -1025,6 +1128,19 @@ module.exports = {
       browserValidation,
       context,
     );
+    if (browserEnabled && browserEvidence.state === "PASSED") {
+      const identity = SERVICE.DefaultInfraService?.getValidatedBuildIdentity?.();
+      const age = Date.now() - Date.parse(browserEvidence.checkedAt);
+      const maximum = browserValidation.maxEvidenceAgeSeconds;
+      if (!identity?.project || !identity.environment || !browserEvidence.runId?.trim() ||
+          browserEvidence.projectCode !== identity.project || browserEvidence.environment !== identity.environment ||
+          !Number.isFinite(age) || age < 0 || !Number.isSafeInteger(maximum) || maximum < 1 || age > maximum * 1000 ||
+          browserEvidence.unverified) {
+        browserEvidence.state = "STALE";
+        browserEvidence.message = "Browser evidence could not be matched to a current run on this deployment.";
+        browserEvidence.nextAction = "Review the selected environment and refresh its browser evidence.";
+      }
+    }
     let operatorCommands = this.acceptanceOperatorCommands();
     let reason = browserValidation.reason
       ? String(browserValidation.reason)
@@ -1035,7 +1151,9 @@ module.exports = {
       (status) =>
         status &&
         status.capability &&
-        status.capability.businessStatus === "ONLINE",
+        status.capability.businessStatus === "ONLINE" &&
+        status.capability.publicationSummary?.online === "ONLINE" &&
+        ["READY", "NOT_REQUIRED"].includes(status.capability.publicationSummary.media),
     ).length;
     let pending = Math.max(0, statuses.length - online);
     let blockers = [];
@@ -1079,8 +1197,7 @@ module.exports = {
       );
     if (
       browserEnabled &&
-      browserEvidence.state !== "PASSED" &&
-      browserEvidence.state !== "SKIPPED"
+      browserEvidence.state !== "PASSED"
     ) {
       let evidenceCode =
         browserEvidence.state === "FAILED"
@@ -1168,10 +1285,13 @@ module.exports = {
   documentationSection: function (sources, publicationState) {
     sources = [].concat(sources || []);
     let bySource = (publicationState || {}).bySourceId || {};
+    const delivered = state => state?.ready === true && state.stale !== true &&
+      state.mediaDependencies?.qualified !== false && state.authorized !== false &&
+      state.available !== false && !["WITHDRAWN", "UNAVAILABLE", "STALE", "BLOCKED"].includes(state.readiness);
     let pending = sources.filter((source) => {
       if (!source || !source.id) return false;
       let state = bySource[String(source.id)];
-      return source.type === "CMS" && (!state || state.ready !== true);
+      return source.type === "CMS" && !delivered(state);
     });
     let blockers = [];
     if (sources.length === 0)
@@ -1194,6 +1314,13 @@ module.exports = {
       );
     pending.forEach((source) => {
       let state = bySource[String(source.id)] || {};
+      if (!state.readiness || ["UNKNOWN", "STALE", "WITHDRAWN", "DELIVERY_UNCONFIRMED", "UNAVAILABLE", "BLOCKED", "READY"].includes(state.readiness)
+          || (state.ready === true && !delivered(state))) {
+        blockers.push(this.readinessBlocker("DOCUMENTATION_DELIVERY_UNCONFIRMED", "NEEDS_ATTENTION",
+          "DOCUMENTATION", "DOCUMENTATION_PUBLICATION", "Inspect the published source",
+          "Review the original reader access, publication and Media evidence before continuing."));
+        return;
+      }
       let readiness = String(state.readiness || "").toUpperCase();
       let repair =
         readiness.includes("NOT_INSTALLED") ||
@@ -1246,7 +1373,7 @@ module.exports = {
       if (!source || !source.id) return "UNKNOWN";
       let state = bySource[String(source.id)] || {};
       if (source.type === "OPENAPI") return "REFERENCE";
-      return state.ready === true ? "READY" : state.readiness || "NOT_READY";
+      return delivered(state) ? "READY" : state.readiness === "READY" ? "NOT_READY" : state.readiness || "NOT_READY";
     });
     return {
       key: "documentation",
@@ -1267,17 +1394,13 @@ module.exports = {
           return (
             state.installed === true ||
             state.ready === true ||
-            String(state.readiness || "").includes("INSTALLED")
+            ["INSTALLED", "STAGED_INSTALLED"].includes(state.readiness)
           );
         }).length,
         onlineSourceCount: sources.filter((source) => {
           let state =
             source && source.id ? bySource[String(source.id)] || {} : {};
-          return (
-            state.online === true ||
-            state.ready === true ||
-            String(state.readiness || "").includes("ONLINE")
-          );
+          return source?.type === "CMS" && delivered(state);
         }).length,
         indexedSourceCount: sources.filter((source) => {
           let state =
@@ -1623,6 +1746,8 @@ module.exports = {
       return result;
     }, {});
     return [
+      ...[byKey.readinessEvidence, byKey.bootstrap].filter(Boolean).map(section =>
+        this.recoveryLane(section, section.title, section.nextAction)),
       this.recoveryLane(
         byKey.runtimeCommunication,
         "Verify runtimes",
@@ -1663,6 +1788,8 @@ module.exports = {
         "Index assistant knowledge",
         "Confirm governed Assistant sources are registered, indexed, and retrievable.",
       ),
+      ...[byKey.applications, byKey.repairGovernance].filter(Boolean).map(section =>
+        this.recoveryLane(section, section.title, section.nextAction)),
       this.recoveryLane(
         byKey.acceptance,
         "Capture validation evidence",
@@ -1962,7 +2089,7 @@ module.exports = {
             : "NOT_CONFIGURED",
       ownerModule: "cms",
       source: "BACKOFFICE_APPLICATION_INITIALIZATION",
-      route: "/publishing/setup",
+      route: "/setup-accelerators",
       summary: {
         profileCount: statuses.length,
         onlineCount: online,
@@ -2091,7 +2218,7 @@ module.exports = {
       businessStatus: processRequired && !processAvailable ? "NOT_READY" : blockers.length ? "NEEDS_ATTENTION" : "READY",
       ownerModule: "workflow",
       source: "PUBLICATION_APPROVAL",
-      route: "/process/approval-queue",
+      route: "/process/tasks",
       summary: {
         profileCount: statuses.length,
         ownerAvailable: processAvailable,
@@ -2154,13 +2281,12 @@ module.exports = {
       blockers.push(blocker);
     });
     let ownerReadiness;
-    if (
-      SERVICE.DefaultMediaReadinessService &&
-      typeof SERVICE.DefaultMediaReadinessService.readiness === "function"
-    ) {
+    const peer = SERVICE.DefaultBackofficeRepairPeerService;
+    const mediaOwner = SERVICE.DefaultMediaOperationalReadinessService ||
+      (context?.httpRequest && peer?.receiver({ownerModule:"media"}) ? peer : undefined);
+    if (typeof mediaOwner?.readiness === "function") {
       try {
-        ownerReadiness =
-          await SERVICE.DefaultMediaReadinessService.readiness(context);
+        ownerReadiness = await mediaOwner.readiness(context);
         blockers = blockers.concat(
           [].concat((ownerReadiness || {}).blockers || []).map((item) => {
             item = item || {};
@@ -2178,6 +2304,13 @@ module.exports = {
                   item.repair && (item.repair.action || item.repair.actionCode),
                 repairEligibility: item.repair && item.repair.eligibility,
                 repairLabel: item.repair && item.repair.label,
+                ownerProposal: item.repair?.available && item.repair.targetIdentifiers?.sourceCode &&
+                  /^[a-f0-9]{64}$/.test(item.repair.preview?.reviewDigest || "") ? {
+                    ownerModule: "media", blockerCode: item.code, dryRun: true,
+                    targetIdentifiers: { sourceCode: item.repair.targetIdentifiers.sourceCode },
+                    context: { reviewDigest: item.repair.preview.reviewDigest,
+                      ...(item.repair.context?.direction && { direction: item.repair.context.direction }) },
+                  } : undefined,
                 suggestedAction:
                   item.suggestedAction ||
                   item.action ||
@@ -2229,11 +2362,15 @@ module.exports = {
     });
     let mediaStateCounts = this.countByValue(mediaStates, (state) => state);
     let ready = mediaStates.filter(
-      (state) => ["READY", "NOT_REQUIRED", "READY_OR_NOT_REQUIRED"].includes(state),
+      (state) => ["READY", "NOT_REQUIRED"].includes(state),
     ).length;
     let needsRepair = mediaStates.filter(
       (state) => state === "NEEDS_REPAIR",
     ).length;
+    if (mediaStates.length > ready && !blockers.length)
+      blockers.push(this.readinessBlocker("MEDIA_DELIVERY_UNCONFIRMED", "NEEDS_ATTENTION",
+        "MEDIA_MODULE", "MEDIA_MANIFEST", "Review Media delivery",
+        "Confirm the required Media versions or an explicit decision that no assets are required."));
     let ownerSummary = (ownerReadiness && ownerReadiness.summary) || {};
     // A manifest or unavailable provider cannot establish an inventory count.
     const ownerCount = (provider, key) => {
@@ -2246,7 +2383,7 @@ module.exports = {
       key: "media",
       title: "Media objects and references",
       businessStatus:
-        blockers.length || errors.length || needsRepair > 0
+        blockers.length || errors.length || ready !== statuses.length || ownerReadiness?.businessStatus === "NEEDS_ATTENTION"
           ? "NEEDS_ATTENTION"
           : statuses.length || ownerReadiness
             ? "READY"
@@ -2502,7 +2639,9 @@ module.exports = {
     ) {
       try {
         searchReady =
-          SERVICE.DefaultSearchConfigurationService.getSearchReadiness();
+          context.tenant && ownerReadiness
+            ? ownerReadiness.businessStatus === "READY"
+            : SERVICE.DefaultSearchConfigurationService.getSearchReadiness();
       } catch (error) {
         searchReady = false;
       }
@@ -2629,6 +2768,13 @@ module.exports = {
       evidence.activeDiscoveryModuleCount > 0 ||
       (diagnostics.attempts || 0) > 0 ||
       (diagnostics.activeSnapshots || 0) > 0;
+    if (hasConfiguredSearch && !blockers.length && (!evidence.ownerReadiness ||
+        (configuration.readSourcePolicy === "SEARCH_ENGINE" &&
+          [configuration.indexFreshness, configuration.projectionFreshness].some(value => !value || value === "UNKNOWN")))) {
+      blockers.push(this.readinessBlocker("SEARCH_QUERY_UNCONFIRMED", "NEEDS_ATTENTION",
+        "SEARCH", "NSEARCH_CONFIGURATION", "Inspect the selected reader",
+        "Verify a scoped query and its current projection before relying on indexed results."));
+    }
     return {
       key: "search",
       title: "Search indexes and read-source policy",
@@ -2664,8 +2810,7 @@ module.exports = {
         renderingPolicy:
           ownerSummary.readSourcePolicy || configuration.readSourcePolicy,
         indexFreshness:
-          ownerSummary.indexFreshness ||
-          (diagnostics.lastSuccessAt ? "OBSERVED" : "UNKNOWN"),
+          ownerSummary.indexFreshness || "UNKNOWN",
         projectionFreshness: ownerSummary.projectionFreshness,
         operatorCommands: [
           "Open Discovery/Search controls",
@@ -2815,6 +2960,8 @@ module.exports = {
       summary: {
         providerAvailable: true,
         evidence: report.evidence || "PROCESS_LOCAL",
+        retrievalEvidence: report.retrievalEvidence || "NOT_PROBED",
+        emptySourceCount: report.emptySourceCount ?? null,
         coverage: report.coverage || "LEGACY_REGISTRY",
         hasMore: report.hasMore === true,
         observedAt: report.observedAt || null,
@@ -2851,7 +2998,7 @@ module.exports = {
       nextAction: blockers.length
         ? "Open Assistant Knowledge and resolve source registry or indexing blockers."
         : (report || {}).businessStatus === "READY"
-          ? "Assistant knowledge sources are configured and indexed."
+          ? "Sources are indexed. Check an authorized answer and its citations in Assistant Knowledge."
           : "Configure Copilot Knowledge retrieval and enabled sources before relying on Assistant answers.",
     };
   },
@@ -2980,7 +3127,7 @@ module.exports = {
       },
       metadata || {},
     );
-    delete this._repairProviderCapabilityCache[ownerModule];
+    this.invalidateRepairCapabilities(ownerModule);
     this._repairTelemetry.registered += 1;
     this._repairTelemetry.providerRefreshes += 1;
     this.recordRepairProviderEvent("REGISTERED", ownerModule, metadata);
@@ -2988,11 +3135,17 @@ module.exports = {
       this._repairProviderRegistry[ownerModule],
     );
   },
+  /** Remove all operation/action observations for this owner, including a re-registration of the same object. */
+  invalidateRepairCapabilities: function (ownerModule) {
+    for (const [key, entry] of Object.entries(this._repairProviderCapabilityCache)) {
+      if (entry.ownerModule === ownerModule) delete this._repairProviderCapabilityCache[key];
+    }
+  },
   /** Removes one owner repair provider registration. */
   unregisterRepairProvider: function (ownerModule) {
     ownerModule = String(ownerModule || "").trim();
     delete this._repairProviderRegistry[ownerModule];
-    delete this._repairProviderCapabilityCache[ownerModule];
+    this.invalidateRepairCapabilities(ownerModule);
     this._repairTelemetry.unregistered += 1;
     this._repairTelemetry.providerRefreshes += 1;
     this.recordRepairProviderEvent("UNREGISTERED", ownerModule, {});
@@ -3122,6 +3275,10 @@ module.exports = {
           lifecycleState: "READY",
         });
     }
+    const peer = SERVICE.DefaultBackofficeRepairPeerService;
+    if (!registered && !SERVICE["Default" + ownerToken.charAt(0).toUpperCase() + ownerToken.slice(1) + "ReadinessRepairService"] &&
+        peer?.receiver(repair)) entries.unshift({ ownerModule:repair.ownerModule, providerCode:"remoteOwner",
+          provider:peer, lifecycleState:"READY" });
     let seen = new Set();
     return entries.filter((entry) => {
       let provider = entry && entry.provider;
@@ -3154,15 +3311,10 @@ module.exports = {
     let ownerModule = String(
       (repair && repair.ownerModule) || (entry && entry.ownerModule) || "",
     );
-    let cacheKey =
-      ownerModule +
-      ":" +
-      String((repair && repair.operation) || "*") +
-      ":" +
-      String((repair && repair.action) || "*");
+    const cacheKey = JSON.stringify([ownerModule, repair?.operation, repair?.action]);
     let cached = this._repairProviderCapabilityCache[cacheKey];
     const ttl = this.repairProviderCapabilityTtlMs();
-    if (ttl && cached && Math.min(cached.expiresAtMs, Date.parse(cached.cachedAt) + ttl) > Date.now())
+    if (ttl && cached && cached.provider === provider && Math.min(cached.expiresAtMs, Date.parse(cached.cachedAt) + ttl) > Date.now())
       return cached.capability;
     if (cached) delete this._repairProviderCapabilityCache[cacheKey];
     let capability = {};
@@ -3174,6 +3326,7 @@ module.exports = {
       capability = { selfTestAvailable: true };
     if (ownerModule && ttl)
       this._repairProviderCapabilityCache[cacheKey] = {
+        ownerModule, provider,
         capability: capability,
         expiresAtMs: Date.now() + ttl,
         cachedAt: this.now(),
@@ -3352,9 +3505,7 @@ module.exports = {
       typeof result.preview === "object" &&
       !Array.isArray(result.preview)
         ? result.preview
-        : repair.preview && typeof repair.preview === "object"
-          ? repair.preview
-          : {};
+        : {};
     let provider = result.provider || options.provider;
     let refreshScopes = []
       .concat(
@@ -3389,6 +3540,8 @@ module.exports = {
         .concat(result.prerequisites || repair.prerequisites || [])
         .slice(0, 20),
       preview: {
+        ...(typeof preview.reviewDigest === "string" && /^[a-f0-9]{64}$/.test(preview.reviewDigest)
+          ? { reviewDigest: preview.reviewDigest } : {}),
         changedCount: Number.isInteger(preview.changedCount)
           ? preview.changedCount
           : undefined,
@@ -3590,6 +3743,18 @@ module.exports = {
     });
     return { nodes: Object.values(nodes), edges: edges };
   },
+  /** A completion flag alone cannot release a target or supersede its original identity. */
+  confirmedRepairResult: function (repair, result) {
+    if (result?.completionVerified !== true || !["COMPLETED", "PARTIAL_SUCCESS"].includes(result.state) ||
+        typeof result.evidenceReference !== "string" || !result.evidenceReference.trim() ||
+        result.dryRun === true || result.failed === true || result.success === false ||
+        (result.state === "COMPLETED" && result.blockersRemaining > 0)) return false;
+    for (const key of ["operation", "action", "ownerModule", "idempotencyKey", "correlationId"]) {
+      if (result[key] !== undefined && result[key] !== repair[key]) return false;
+    }
+    return result.targetIdentifiers === undefined ||
+      require("node:util").isDeepStrictEqual(result.targetIdentifiers, repair.targetIdentifiers);
+  },
   /** Produces a dry-run batch plan without executing owner repairs. */
   planRepairBatch: function (request) {
     let repairs = [].concat(
@@ -3612,7 +3777,9 @@ module.exports = {
       contractVersion: 1,
       state: normalized.length ? "DRY_RUN" : "EMPTY",
       repairCount: normalized.length,
-      executableCount: normalized.filter(
+      batchExecutionAllowed: false,
+      executableCount: 0,
+      candidateCount: normalized.filter(
         (item) =>
           item.available === true &&
           ["MANUAL", "AUTOMATIC"].includes(item.eligibility),
@@ -3784,17 +3951,49 @@ module.exports = {
       );
       return this.recordRepairAttempt(invalidProvider, request);
     }
-    if (typeof providerEntry.provider.authorizeRepair !== "function" ||
-        await providerEntry.provider.authorizeRepair(repair, request) !== true) {
-      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Owner repair authorization is required");
-    }
+    // Capability observations are for readiness. Only the live owner may authorize this exact request.
+    const provider = providerEntry.provider;
+    const same = require("node:util").isDeepStrictEqual;
+    const snapshot = structuredClone(repair);
+    const identity = () => [request.tenant, request.authorization, request.authData?.tenant,
+      request.authData?.entCode, request.authData?.enterpriseCode, request.authData?.principalId,
+      request.authData?.loginId, request.authData?.userId, request.authData?.code,
+      request.enterpriseCode, request.entCode, typeof request.enterprise === "string" ? request.enterprise : request.enterprise?.code];
+    const actor = identity();
+    const verify = () => {
+      if (!same(snapshot, repair) || !same(snapshot, this.normalizeRepairRequest(request)) ||
+          !same(actor, identity()) ||
+          this.repairProviderEntry(repair)?.provider !== provider)
+        throw new CLASSES.NodicsError("ERR_AUTH_00003", "Repair scope changed");
+    };
+    const authorize = async () => {
+      verify();
+      if (typeof provider.authorizeRepair !== "function" || await provider.authorizeRepair(repair, request) !== true)
+        throw new CLASSES.NodicsError("ERR_AUTH_00003", "Owner repair authorization is required");
+      verify();
+    };
+    const requireAvailable = () => {
+      this.invalidateRepairCapabilities(repair.ownerModule);
+      if (this.validateRepairProviderCapability(providerEntry, repair).state)
+        throw new CLASSES.NodicsError("ERR_BOF_00101");
+      verify();
+    };
+    await authorize();
     if (repair.dryRun) {
-      const result = await this.invokeRepairProvider(providerEntry.provider, repair, request);
+      requireAvailable();
+      const result = await this.invokeRepairProvider(provider, repair, request);
+      await authorize();
       return this.recordRepairAttempt(this.normalizeRepairResult(repair, result, { provider: providerValidation.provider }), request);
     }
     const evidence = SERVICE.DefaultBackofficeRepairEvidenceService;
     if (!evidence) throw new CLASSES.NodicsError("ERR_BOF_00101");
+    if (typeof provider.checkProposal === "function" && !await evidence.hasReceipt(request, repair)) {
+      await provider.checkProposal(repair, request);
+      await authorize();
+      requireAvailable();
+    }
     let claim = await evidence.claim(request, repair);
+    await authorize();
     if (claim.locked) return this.recordRepairAttempt(this.normalizeRepairResult(repair, {}, {
       state: "REPAIR_LOCKED", message: "Another repair owns this target.",
       nextAction: "Inspect the original repair receipt. Expiry or restart does not permit replay.",
@@ -3808,23 +4007,31 @@ module.exports = {
       nextAction: "Inspect the original owner receipt. Repeat this exact request only to reconcile evidence; do not create another repair."
     }, { provider: providerValidation.provider });
     if (claim.row.status !== "READY") {
-      const provider = providerEntry.provider;
       const recovered = typeof provider.reconcileRepair === "function" ?
         await provider.reconcileRepair(repair, request) : undefined;
-      if (recovered?.completionVerified === true)
+      await authorize();
+      if (this.confirmedRepairResult(repair, recovered))
         return this.recordRepairAttempt(await evidence.finish(claim,
           this.normalizeRepairResult(repair, recovered, { provider: providerValidation.provider })), request);
       return this.recordRepairAttempt(pending(), request);
     }
-    claim = await evidence.dispatch(claim);
+    requireAvailable();
+    const remote = provider === SERVICE.DefaultBackofficeRepairPeerService;
+    const receiver = remote && provider.receiver(repair);
+    if (remote && !receiver) throw new CLASSES.NodicsError("ERR_BOF_00101");
+    claim = await evidence.dispatch(claim, receiver);
     let ownerResult;
     try {
-      ownerResult = await this.invokeRepairProvider(providerEntry.provider, repair, request);
+      await authorize();
+      requireAvailable();
+      ownerResult = remote ? await provider.executeRepair(repair, request, claim.ticket) :
+        await this.invokeRepairProvider(provider, repair, request);
+      verify();
     } catch {
       const completed = await evidence.uncertain(claim);
       return this.recordRepairAttempt(completed || pending(), request);
     }
-    if (ownerResult?.completionVerified !== true) {
+    if (!this.confirmedRepairResult(repair, ownerResult)) {
       const completed = await evidence.uncertain(claim);
       return this.recordRepairAttempt(completed || pending(), request);
     }
@@ -3961,7 +4168,7 @@ module.exports = {
           ? "Resolve startup validation findings on the Axis dashboard."
           : "Startup validation is clear.",
       },
-      this.moduleRuntimeSection(context.modules, context.availability),
+      this.moduleRuntimeSection(context.modules, context.availability, context.systemLeases),
       importSection,
       this.publishingSection(profileStatusReport),
       this.approvalSection(profileStatusReport, context.modules, context.availability),
@@ -3969,9 +4176,9 @@ module.exports = {
         context.documentationSources,
         context.documentationPublication,
       ),
-      await measure("operational.media", () => this.mediaSection(profileStatusReport, context)),
+      await measure("operational.media", () => this.mediaSection(profileStatusReport, { tenant: request?.tenant, authData: request?.authData, httpRequest:request?.httpRequest })),
       await measure("operational.acceptance", () => this.eWasteAcceptanceSection(request, context)),
-      this.searchSection(context),
+      this.searchSection({ ...context, tenant: request?.tenant, authData: request?.authData }),
       await measure("operational.assistant", () => this.assistantSection(request)),
       this.applicationSection(
         profileStatusReport,
@@ -4026,6 +4233,7 @@ module.exports = {
           'Current owner checks ran, but their durable readiness receipt could not be confirmed.')],
         nextAction: 'Restore the BackOffice evidence store and refresh readiness.' });
       report.summary.total++; report.summary.blockers++; report.summary.BLOCKED = (report.summary.BLOCKED || 0) + 1;
+      report.summary.recoveryMatrix = this.operationalRecoveryMatrix(report.sections);
     }
     return report;
   },
@@ -4037,22 +4245,23 @@ module.exports = {
     let propertyPath = input.propertyPath
       ? String(input.propertyPath)
       : undefined;
-    if (!code || reason.length < 8) {
+    if (!code || reason.length < 8 || (input.reasonCode !== undefined && !String(input.reasonCode).trim())) {
       throw new CLASSES.NodicsError(
         "ERR_BOF_00000",
         "Startup finding acknowledgement requires code and reason",
       );
     }
     let report = this.startupValidationReport(request);
-    let finding = report.findings.find(
+    const matches = report.findings.filter(
       (item) =>
         item.code === code &&
         (!propertyPath || item.propertyPath === propertyPath),
     );
+    const finding = matches.length === 1 ? matches[0] : undefined;
     if (!finding) {
       throw new CLASSES.NodicsError(
         "ERR_BOF_00000",
-        "Startup finding is not active or cannot be acknowledged",
+        "Select exactly one active startup finding and its property path",
       );
     }
     if (finding.dismissible !== true || finding.auditRequired !== true) {
@@ -4092,7 +4301,7 @@ module.exports = {
           outcome: "acknowledged",
           findingCode: record.code,
           propertyPath: record.propertyPath,
-          principalId: record.acknowledgedBy,
+          principalId: persisted.acknowledgedBy,
           tenant: record.tenant,
           correlationId: record.correlationId,
           reasonCode: record.reasonCode,

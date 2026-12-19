@@ -22,7 +22,7 @@ const path = require('path');
 
 const groupRoot = path.resolve(__dirname, '..');
 const groupCapabilities = require('../config/properties').engagement?.capabilities || {};
-const contactCapabilities = require('../modules/contactSubmission/config/properties').engagement.capabilities;
+const contactCapabilities = require('../modules/contactSubmission/config/properties').engagement?.capabilities || {};
 const backofficeContract = require('../../nodics.platform/modules/backoffice/src/service/contract/defaultBackofficeContractService');
 const engagementCapabilities = [
     require('../modules/engagementCore/src/service/defaultEngagementCoreBackofficeCapabilityService').getCapability(),
@@ -54,7 +54,12 @@ packagePaths.forEach(packageRoot => {
 
 assert(engagementCapabilities.every(capability => capability.enabled === true));
 assert(engagementCapabilities.every(capability => backofficeContract.validateBackofficeMetadata(capability)), 'Each concrete Engagement module metadata contribution must be accepted by the live BackOffice registration contract');
-const engagementNavigation = engagementCapabilities.flatMap(capability => capability.navigation).sort((left, right) => left.order - right.order);
+const allItems = engagementCapabilities.flatMap(capability => capability.navigation);
+const approvals = allItems.filter(item => item.id === 'testimonial-approval');
+assert.strictEqual(approvals.length, 1);
+assert.deepStrictEqual(approvals[0].requiredPermissions, ['engagement.testimonial.read', 'engagement.testimonial.approve']);
+assert.strictEqual(approvals[0].workbenchTarget, undefined);
+const engagementNavigation = allItems.filter(item => item.id !== 'testimonial-approval').sort((left, right) => left.order - right.order);
 assert.deepStrictEqual(engagementNavigation.map(item => item.id), ['customer-engagement', 'reviews-reputation', 'testimonials-advocacy', 'engagement-insights', 'contact-submissions', 'contact-handoffs', 'testimonial-candidates', 'testimonial-editorial', 'testimonial-consents', 'testimonial-publications', 'customer-reviews', 'review-moderation', 'review-responses', 'review-abuse', 'review-publications', 'review-aggregates', 'review-requests', 'review-syndication', 'customer-feedback', 'feedback-complaints', 'feedback-follow-up', 'feedback-surveys', 'feedback-insights', 'engagement-unified-queue', 'engagement-dashboards', 'engagement-repairs', 'engagement-exports', 'engagement-privacy', 'engagement-automation-decisions', 'engagement-automation-evaluations', 'engagement-delivery-attempts', 'engagement-recovery-checkpoints', 'engagement-compatibility']);
 assert.deepStrictEqual(engagementNavigation.slice(0, 4).map(item => item.workbenchTarget), [undefined, undefined, undefined, undefined]);
 assert.deepStrictEqual(engagementNavigation[4].workbenchTarget, { moduleName: 'contactSubmission', schemaName: 'contactRequest' });
@@ -70,7 +75,7 @@ assert(engagementNavigation[18].lifecycleActions.every(action => action.ownerMod
 assert.deepStrictEqual(engagementNavigation.slice(23).map(item => item.workbenchTarget.schemaName), ['engagementUnifiedQueueItem', 'engagementDashboardSnapshot', 'engagementRepairCase', 'engagementExportEvidence', 'engagementPrivacyCase', 'engagementAutomationDecision', 'engagementAutomationEvaluation', 'engagementDeliveryAttempt', 'engagementRecoveryCheckpoint', 'engagementCompatibilityRecord']);
 assert(engagementNavigation.slice(23).every(item => item.workbenchTarget.moduleName === 'engagementCore'));
 assert.equal(Object.hasOwn(groupCapabilities, 'contactSubmission'), false);
-assert.strictEqual(contactCapabilities.contactSubmission, true);
+assert.equal(Object.hasOwn(contactCapabilities, 'contactSubmission'), false);
 const activation = require('../modules/engagementCore/src/service/defaultEngagementCapabilityActivationService');
 /** Checks first-use denial and each exact governed capability without performing an adoption. */
 async function checkGovernedCapabilities() {
@@ -78,14 +83,28 @@ async function checkGovernedCapabilities() {
     for (const owner of ['customerReview', 'customerFeedback']) {
         const configured = groupCapabilities[owner];
         assert.equal(Object.hasOwn(groupCapabilities, owner), false);
-        let decision;
+        let decision, setting;
         global.SERVICE = { DefaultRuntimeReceiverApprovalService: {
             scope: (tenant, module, scopeCode) => {
                 assert.deepStrictEqual([tenant, module, scopeCode], ['review', owner, 'signedActivation']);
-                return { code: owner };
+                return { code: owner, tenant, receiver: { moduleName: owner }, scopeCode };
             },
             read: async () => decision,
+            digest: parts => parts.join('-'),
+            fail: () => { throw new Error('invalid receiver scope'); },
         } };
+        global.SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ internal: true }) };
+        global.SERVICE['Default' + owner[0].toUpperCase() + owner.slice(1) + 'OperationControlService'] = {
+            async get(input) {
+                assert.equal(input.tenant, request.tenant);
+                assert.equal(input.query.code, 'operation-' + owner + '-signedActivation');
+                assert.equal(input.options.skipItemCache, true);
+                const result = setting === undefined ? [] : [{ code: input.query.code, active: true, revision: 1,
+                    subject: { receiver: { moduleName: owner }, scopeCode: 'signedActivation', target: 'signedActivation' },
+                    reason: 'reviewed', changedBy: 'reviewer', enabled: setting }];
+                return { code: 'SUC_FIND_00000', count: result.length, result };
+            },
+        };
         assert.strictEqual(await activation.enabled(request, owner, undefined, configured), false);
         const domain = require('../modules/' + owner + '/src/service/default' + owner[0].toUpperCase() + owner.slice(1) + 'OperationService');
         const governance = 'Default' + owner[0].toUpperCase() + owner.slice(1) + 'GovernanceService';
@@ -103,6 +122,10 @@ async function checkGovernedCapabilities() {
         scoped = undefined; deployment = undefined;
         await domain.assertEnabled(request);
         assert.strictEqual(await activation.enabled(request, owner, undefined, configured), true);
+        setting = false;
+        await assert.rejects(domain.assertEnabled(request));
+        setting = true;
+        await domain.assertEnabled(request);
         decision = { ...decision, status: 'REVOKED' };
         deployment = true; scoped = true;
         await assert.rejects(domain.assertEnabled(request));

@@ -119,6 +119,28 @@ function fixture(t, tenant) {
     return { policy, state, request };
 }
 
+test('compact and historical Samples create identical drafts and cannot change the import scope or grant approval', async t => {
+    const { request, policy, state } = fixture(t, 'tenantA');
+    const expected = await owner.draftRecords(request);
+    const row = { ownerModule: policy.ownerModule, stores: policy.stores };
+    const source = { contractVersion: 2, tenant: request.tenant, policies: [row] };
+    SERVICE.DefaultDataReleaseService.readContributionPayload = async () => source;
+    assert.deepEqual(await owner.draftRecords(request), expected);
+    await assert.rejects(owner.installContribution({ ...request, tenant: 'anotherTenant' }));
+    for (const field of ['code', 'tenant', 'revision', 'approval', 'status']) {
+        source.policies = [{ ...row, [field]: policy[field] }];
+        await assert.rejects(owner.installContribution(request));
+    }
+    source.policies = [row, row];
+    await assert.rejects(owner.installContribution(request));
+    assert.equal(state.writes, 0);
+    source.policies = [row];
+    await owner.installContribution(request);
+    await owner.installContribution(request);
+    assert.equal(state.writes, 1);
+    assert.equal(state.rows[0].status, 'DRAFT');
+});
+
 test('manifest installation creates a draft and only original Platform management can approve the reviewed scope', async t => {
     const { request, state } = fixture(t, 'tenantA');
     assert.deepEqual(await owner.resolve({ tenant: request.tenant, storeCode: 'storeA' }, 'pricing'), { adopted: false });
@@ -225,4 +247,122 @@ test('a failed lookup or competing identical write cannot establish delivery app
     };
     await assert.rejects(owner.approve(request, 'pricing', command), /policy is unavailable/);
     assert.equal(state.rows[0].status, 'ACTIVE');
+});
+
+test('authorized rollout routes create, correct, approve, amend and revoke with no Sample or implicit approval', async t => {
+    const { request, state } = fixture(t, 'humanFirstUse');
+    const controller = require('../src/controller/defaultPublicationLifecycleController');
+    const routes = require('../src/router/routers').publish.publicationDeliveryPolicy;
+    SERVICE.DefaultPublicationDeliverySelectionService = owner;
+    SERVICE.DefaultDataReleaseService.readContributionPayload = () => assert.fail('No Sample is selected');
+    NODICS.getActiveModules = () => ['pricing', 'inventory', 'workflow'];
+    const http = (operation, body) => new Promise((resolve, reject) => {
+        const command = { ...request, httpRequest: { params: { ownerModule: 'pricing' }, body } };
+        controller[operation](command, (err, res) => err ? reject(err) : resolve(res.result));
+    });
+    for (const key of ['deliveryPolicyRead', 'deliveryPolicyDraft', 'deliveryPolicyConfirm', 'deliveryPolicyOwners']) {
+        assert.equal(routes[key].secured, true);
+        assert.deepEqual(routes[key].authTokenTypes, ['access']);
+        assert.deepEqual(routes[key].accessGroups, ['platformAdministratorUserGroup']);
+        assert.equal(routes[key].permission, 'publish.lifecycle.withdraw');
+        assert.equal(routes[key].operation, key);
+    }
+    assert.deepEqual(await http('deliveryPolicyOwners'), [{ ownerModule: 'pricing', rootCodesRequired: true }]);
+    assert.equal(await http('deliveryPolicyRead'), null);
+    state.admin = false;
+    await assert.rejects(http('deliveryPolicyOwners'));
+    await assert.rejects(http('deliveryPolicyDraft', { stores: [selected] }));
+    state.admin = true;
+    const save = stores => http('deliveryPolicyDraft', { stores });
+    const confirm = (revision, stores) => http('deliveryPolicyConfirm', { expectedRevision: revision, confirmed: true, stores });
+    await assert.rejects(save([]));
+    await assert.rejects(save([{ ...selected, enterpriseCode: 'foreign' }]));
+    await assert.rejects(save([{ ...selected, status: 'REVOKED' }]));
+    await assert.rejects(save([conditional]));
+    await assert.rejects(http('deliveryPolicyDraft', { stores: [selected], tenant: 'outside' }));
+    const draft = await save([selected]);
+    assert.equal(draft.status, 'DRAFT');
+    assert.deepEqual(await save([selected]), draft);
+    assert.deepEqual(await owner.resolve({ tenant: request.tenant, storeCode: 'storeA' }, 'pricing'), { adopted: false });
+    const edited = { ...selected, rootCodes: ['bookB'] };
+    await assert.rejects(save([edited]));
+    const corrected = await http('deliveryPolicyDraft', { expectedRevision: 0, stores: [edited] });
+    assert.equal(corrected.revision, 1);
+    assert.equal(corrected.status, 'DRAFT');
+    await assert.rejects(save([edited]));
+    await assert.rejects(confirm(0));
+    await assert.rejects(confirm(1, [selected]));
+    const active = await confirm(1);
+    assert.deepEqual(active.approval.digest, owner.digest(request.tenant, 'pricing', 2, [edited]));
+    await assert.rejects(confirm(1));
+    await assert.rejects(save([edited]));
+    assert.deepEqual(await owner.resolve({ tenant: request.tenant, storeCode: 'storeB' }, 'pricing'), { adopted: true, selected: false });
+    const expanded = { ...edited, rootCodes: ['bookB', 'bookC'] };
+    assert.equal((await confirm(2, [expanded])).revision, 3);
+    assert.deepEqual((await owner.resolve({ tenant: request.tenant, storeCode: 'storeA' }, 'pricing')).rootCodes, expanded.rootCodes);
+    const revoked = { ...expanded, status: 'REVOKED' };
+    await assert.rejects(confirm(3, [{ ...revoked, rootCodes: ['other'] }]));
+    assert.equal((await confirm(3, [revoked])).revision, 4);
+    await assert.rejects(confirm(4, [{ ...revoked, rootCodes: ['other'] }]));
+    await assert.rejects(confirm(4, [expanded]));
+    await assert.rejects(confirm(4, []));
+    await assert.rejects(owner.resolve({ tenant: request.tenant, storeCode: 'storeA' }, 'pricing'));
+    assert.deepEqual((await http('deliveryPolicyRead')).stores, [revoked]);
+    assert.equal(state.writes, 5);
+});
+
+test('draft verification pins the original caller, tenant and proposed Store across asynchronous checks', async t => {
+    const { request, state } = fixture(t, 'firstUseChangedIdentity');
+    const authority = SERVICE.DefaultStoreContextService;
+    const resolve = authority.resolveMerchantStore;
+    for (const tamper of [
+        (command) => { command.tenant = 'foreign'; },
+        (command) => { command.authData.loginId = 'anotherOperator'; },
+        (_command, input) => { input.stores[0].rootCodes.push('extra'); },
+        () => { state.admin = false; },
+    ]) {
+        const command = structuredClone(request), input = { stores: [structuredClone(selected)] };
+        state.admin = true;
+        authority.resolveMerchantStore = async (...args) => {
+            const match = await resolve(...args);
+            tamper(command, input);
+            return match;
+        };
+        await assert.rejects(owner.saveDraft(command, 'pricing', input));
+        assert.equal(state.writes, 0);
+    }
+});
+
+test('two operators racing for the first draft cannot replace one another and a changed reader cannot receive the policy', async t => {
+    const { request, state } = fixture(t, 'competingFirstUse');
+    const repository = SERVICE.DefaultPublicationDeliveryPolicyService;
+    const get = repository.get;
+    let opens = 0, release;
+    const both = new Promise(resolve => { release = resolve; });
+    repository.get = async command => {
+        const snapshot = await get(command);
+        if (++opens <= 2) {
+            if (opens === 2) release();
+            await both;
+        }
+        return snapshot;
+    };
+    const second = { ...request, authData: { ...request.authData, loginId: 'secondOperator' } };
+    const attempts = await Promise.allSettled([
+        owner.saveDraft(request, 'pricing', { stores: [selected] }),
+        owner.saveDraft(second, 'pricing', { stores: [{ ...selected, rootCodes: ['bookB'] }] }),
+    ]);
+    const successes = attempts.filter(item => item.status === 'fulfilled');
+    assert.equal(successes.length, 1);
+    assert.equal(state.writes, 1);
+    assert.deepEqual(await owner.read(request.tenant, 'pricing'), successes[0].value);
+    SERVICE.DefaultPublicationDeliverySelectionService = owner;
+    const controller = require('../src/controller/defaultPublicationLifecycleController');
+    const command = { ...request, httpRequest: { params: { ownerModule: 'pricing' } } };
+    repository.get = async query => {
+        const value = await get(query);
+        command.authData = { ...command.authData, loginId: 'changedReader' };
+        return value;
+    };
+    await assert.rejects(controller.deliveryPolicyRead(command));
 });

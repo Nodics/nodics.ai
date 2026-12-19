@@ -111,6 +111,7 @@ function fixture() {
   };
   global.SERVICE = {
     DefaultWastePersistenceService: store,
+    DefaultWasteReviewWorkspaceService: workspace,
     DefaultWasteVerificationOperationService: require("../../../../../../nodics.waste/modules/wasteVerification/src/service/defaultWasteVerificationOperationService"),
     DefaultStatusService: { ...status, statusMap: defs },
     DefaultLoggerService: logger,
@@ -604,4 +605,36 @@ test("failed/malformed owner acknowledgements expose only fixed diagnostics, nev
           : "ERR_EWASTE_OUTCOME_STORAGE_UNCONFIRMED",
     );
   }
+});
+
+test("notification retry requires decision scope, confirmation and an eligible recorded command", async () => {
+  const f = fixture();
+  f.config.waste = require("../../../../../../nodics.waste/modules/wasteVerification/config/properties").waste;
+  const route = require("../src/router/routers").eWaste.reviewWorkspace.retryOutcome;
+  assert.equal(route.permission, "waste.review.approve");
+  const access = SERVICE.DefaultWasteOperationalAccessService;
+  const record = f.state.submission;
+  record.submissionStatus = "APPROVED";
+  record.metadata = { reviewKey: "original-review", outcomeDelivery: { status: "PENDING" } };
+  access.authorize = async (_, permission) => { assert.equal(permission, route.permission); throw Error("read only"); };
+  await assert.rejects(notify.retry(f.request), /read only/);
+  access.authorize = async () => {};
+  access.assertRecord = async (_, permission, row) => {
+    assert.equal(permission, route.permission);
+    assert.equal(row.code, f.request.code);
+  };
+  await assert.rejects(notify.retry({ ...f.request, confirmed: false }), /Recorded decision/);
+  for (const status of ["DELIVERED", "UNCERTAIN", "FAILED", "UNKNOWN"]) {
+    record.metadata.outcomeDelivery.status = status;
+    await assert.rejects(notify.retry(f.request), /Recorded decision/);
+  }
+  assert.equal(f.state.remoteCalls, 0);
+  assert.deepEqual(f.state.writes, []);
+  record.metadata.outcomeDelivery.status = "PENDING";
+  const result = await notify.retry.call({ notify: async (request, original) => {
+    assert.equal(request.retryDelivery, true);
+    return original;
+  } }, f.request);
+  assert.equal(result.outcomeNotification.status, "PENDING");
+  assert.equal(result.metadata.reviewKey, undefined);
 });

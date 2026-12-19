@@ -40,6 +40,7 @@ test.beforeEach(() => {
   ];
   global.CONFIG = { get: () => ({ journey: settings, applicationCode: "EWASTE" }) };
   global.SERVICE = {
+    DefaultWasteSubmissionOperationService: require("../../../../../../nodics.waste/modules/wasteSubmission/src/service/defaultWasteSubmissionOperationService"),
     DefaultEWasteJourneyPolicyService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) },
     DefaultWastePersistenceService: {
       context: (request) => ({ tenant: request.tenant || "default" }),

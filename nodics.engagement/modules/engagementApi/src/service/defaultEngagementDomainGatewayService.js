@@ -11,6 +11,25 @@
 'use strict';
 /** @module engagementApi/src/service/defaultEngagementDomainGatewayService @description Fail-closed port replaced by owning domain modules; prevents API-to-persistence coupling. @layer service @owner engagementApi @override Domain modules implement only the operations they own through later loader precedence. */
 module.exports = {
+    /** Dispatch the secured approveTestimonial command through the Testimonial owner. */
+    approveTestimonial: function (request) { return this.moderation('approve', request, false); },
+    /** Dispatch the secured proposeTestimonial command through the Testimonial owner. */
+    proposeTestimonial: function (request) { return this.moderation('propose', request, false); },
+    /** Dispatch the secured inspectTestimonial command through the Testimonial owner. */
+    inspectTestimonial: function (request) { return this.moderation('inspect', request, false); },
+    /** Dispatch the secured selectTestimonials command through the Testimonial owner. */
+    selectTestimonials: function (request) { return this.moderation('candidates', request, false); },
+    /** Dispatch the secured decideOwnTestimonial command through the Testimonial owner. */
+    decideOwnTestimonial: function (request) { return this.moderation('decide', request, true); },
+    /** Dispatch the secured inspectOwnTestimonial command through the Testimonial owner. */
+    inspectOwnTestimonial: function (request) { return this.moderation('inspect', request, true); },
+    /** Dispatch the secured submitOwnTestimonial command through the Testimonial owner. */
+    submitOwnTestimonial: function (request) { return this.moderation('submit', request, true); },
+    /** Only explicit secured commands may call Testimonial moderation. */
+    moderation: function (method, request, participant) {
+        const service = SERVICE.DefaultTestimonialModerationService;
+        return service && typeof service[method] === 'function' ? service[method](request, participant) : this.unavailable();
+    },
     /** Handles contact within the module-owned contract. */
     contact: function (operation, request) { let service = typeof SERVICE !== 'undefined' && SERVICE.DefaultContactSubmissionOperationService; return service && typeof service[operation] === 'function' ? service[operation](request) : this.unavailable(); },
     /** Dispatches one request to the testimonial-owned API service. */

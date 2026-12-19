@@ -102,7 +102,7 @@ test('separate transport outages from refusals and process every eligible peer',
     }
     assert.deepEqual(active, ['healthy']);
     assert.deepEqual(inactive, ['offline','offline']);
-    assert.deepEqual(down, ['offline']);
+    assert.deepEqual(down, [], 'the disabled monitor may not dispatch work');
 });
 
 test('stop clears only the routed owner timer and re-entry starts one replacement', async t => {
@@ -303,6 +303,12 @@ test('failover and release are ordered per monitored peer, including pending gra
         if (node === 'first') await granted;
     } };
     global.SERVICE = { DefaultNodeConfigurationService: config,
+        // This unit isolates serialization. The dispatcher test below exercises the real proof.
+        DefaultNodeManagerService: {
+            consumeHealthObservation: event => ({moduleName:event.target, localNode:event.localNode,
+                nodeId:event.remoteNode, monitor, state:peers[event.remoteNode]}),
+            assertHealthScope() {}
+        },
         DefaultRouterService: {getModuleServerConfig: () => ({getNodes: () => peers})},
         DefaultPipelineService: {start: async (pipeline, event) => {
             activity.push(pipeline + ' ' + event.remoteNode);
@@ -352,4 +358,99 @@ test('node activation projects its declared node identifier onto the routed requ
     assert.deepEqual(seen, [
         ['routed-peer','system','owner-tenant',auth],['body-peer','system','owner-tenant',auth],
     ]);
+});
+
+test('the real nEvent envelope requires a current local observation, confirmed grants and release', async t => {
+    const saved = Object.getOwnPropertyDescriptors(global);
+    t.after(() => {
+        for (const key of ['CONFIG', 'NODICS', 'SERVICE', 'UTILS', 'CLASSES']) {
+            if (saved[key]) Object.defineProperty(global, key, saved[key]);
+            else delete global[key];
+        }
+    });
+    const Listener = require('../../nEvent/src/lib/eventService');
+    const listeners = require('../src/event/listeners').common;
+    const emitter = new Listener();
+    const LOG = { info() {}, error() {}, debug() {} };
+    const manager = { ...owner, LOG };
+    const nodes = Object.fromEntries(['self','peer','witness'].map(id => [id,{getNodeId:()=>id}]));
+    const module = {eventService:emitter, nms:{nodes:{peer:{active:true}}}};
+    const peer = module.nms.nodes.peer;
+    const settings = { nodeId:'self', defaultTenant:'t', activateNodePing:true,
+        nodePingableModules:{jobs:{enabled:true,nodeDownHandler:'claim',nodeUpHandler:'release'}} };
+    global.CONFIG = {get:key=>settings[key]};
+    global.NODICS = {getModule:name=>name==='jobs'&&module,isModuleActive:name=>name==='jobs'};
+    global.UTILS = {isRouterEnabled:name=>name==='jobs'};
+    global.CLASSES = { EventError:Error, NodicsError:class extends Error {
+        static enrich(error) { return error; }
+    }};
+    let receipt, observed, failed = true, grants = 0, stale = false;
+    const actions = [];
+    const events = require('../../nEvent/src/service/event/defaultEventService');
+    const transport = require('../../nService/src/service/module/defaultModuleService');
+    global.SERVICE = {
+        DefaultNodeManagerService:manager,
+        DefaultNodeStateChangeHandlerService:require('../src/service/node/defaultNodeStateChangeHandlerService'),
+        DefaultNodeDownHandlerService:require('../src/service/node/defaultNodeDownHandlerService'),
+        DefaultNodeUpHandlerService:require('../src/service/node/defaultNodeUpHandlerService'),
+        DefaultNodeConfigurationService:require('../src/service/config/defaultNodeConfigurationService'),
+        DefaultEventService:{...events,LOG,handleEvent(request) {
+            observed=request;
+            return events.handleEvent.call(this,request);
+        }},
+        DefaultRouterService:{getModuleServerConfig:()=>({getNodes:()=>nodes})},
+        DefaultModuleService:{
+            classifyTransportFailure:transport.classifyTransportFailure,
+            buildInternalAuthorizationHeader:()=>({}),buildRequest:input=>input,
+            async fetch(input) {
+                if (input.nodeId==='witness') {
+                    grants++;
+                    if (stale) nodes.peer = {getNodeId:()=>'peer'};
+                    return {code:'SUC_RES_00001'};
+                }
+                if (!receipt) throw Object.assign(new Error('unavailable'),{code:'ECONNREFUSED'});
+                return receipt;
+            }
+        },
+        DefaultPipelineService:{start:async (name,event) => {
+            actions.push(name);
+            assert.equal(event.remoteNode,'peer');
+            if (name==='claim') peer.remoteData={held:true};
+            else if (failed) throw new Error('release failed');
+        }}
+    };
+    for (const listener of Object.values(listeners)) emitter.registerListener(listener);
+    const ping = () => manager.checkActiveNode('jobs',['peer']);
+    await assert.rejects(SERVICE.DefaultNodeDownHandlerService.requestResponsibility('jobs','peer',['self','peer']),
+        /ERR_RES_00001/);
+    await ping();
+    const original = observed;
+    assert.equal(original.event.processSync,true);
+    assert.equal(original.tenant,'t');
+    assert.deepEqual(actions,['claim']);
+    for (const invalid of [original,structuredClone(original)]) {
+        await assert.rejects(SERVICE.DefaultEventService.handleEvent(invalid));
+    }
+    await ping();
+    assert.equal(grants,1);
+    assert.equal(peer.active,false);
+    await manager.handleNodeActivated({moduleName:'jobs',nodeId:'peer'});
+    assert.equal(peer.active,false);
+    assert.deepEqual(actions,['claim']);
+    receipt={code:'SUC_SYS_00000',success:false};
+    await assert.rejects(ping(),/not confirmed/);
+    receipt.success=true;
+    await assert.rejects(ping(),/release failed/);
+    assert.equal(peer.active,false);
+    assert.equal(peer.remoteData.held,true);
+    failed=false;
+    await ping();
+    await ping();
+    assert.equal(peer.active,true);
+    assert.equal(peer.remoteData,undefined);
+    assert.deepEqual(actions,['claim','release','release']);
+    receipt=undefined;
+    stale=true;
+    await assert.rejects(ping(),/Stale node observation/);
+    assert.deepEqual(actions,['claim','release','release']);
 });

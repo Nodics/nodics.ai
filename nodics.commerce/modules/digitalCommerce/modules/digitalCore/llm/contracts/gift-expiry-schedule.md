@@ -1,5 +1,8 @@
 # Gift Expiry Schedule
 
+Keep this callable separate from a [reviewed Process schedule](../../../../../../../nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md#recheck-the-owner-trigger).
+A matching interval alone cannot authorize a different action.
+
 `bundles.validation` owns the positive capacity range (up to 100000), transport
 timeout range (up to 60000ms) and gift duration range (1..31536000 seconds).
 The retained duration default stays 259200 seconds. Gift creation validates

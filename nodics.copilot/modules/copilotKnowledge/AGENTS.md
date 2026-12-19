@@ -224,3 +224,7 @@ port mapping; source records and caller input cannot choose an arbitrary endpoin
 The public proof endpoint and explicit Online authority remain fixed.
 
 Legacy source refresh must await the existing Discovery/nSearch visibility acknowledgement before reporting PROJECTED. A rejected, missing or failed-shard refresh remains unconfirmed; never retry writes automatically. Governed Discovery projections default to uncached reads so a cached empty or prior result cannot override refreshed source or generation evidence. Source policy and published Online digest checks still run before and after retrieval.
+
+## Retrieval scope across Discovery
+
+Follow the [owner contract](llm/contracts/secure-ingestion-and-retrieval-contract.md#retrieval-scope-across-discovery). Keep the authorized registry scope, index placement, retrieval selection and publication mode stable across search.

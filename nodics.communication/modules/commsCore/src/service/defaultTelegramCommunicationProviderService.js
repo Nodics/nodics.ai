@@ -10,6 +10,7 @@
  */
 "use strict";
 
+const { confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
 const ownerDefaults = require('../../config/properties').communication;
 
 /**
@@ -74,6 +75,11 @@ module.exports = {
     }
     const denied = this.claimDenial(request, intent);
     if (denied) return denied;
+    const enterprise = request.authData?.entCode ?? request.authData?.enterpriseCode ?? request.entCode;
+    if (typeof enterprise !== "string" || !enterprise.trim() ||
+        [request.entCode, request.enterpriseCode, request.authData?.enterpriseCode].some(code =>
+          code !== undefined && code !== enterprise))
+      return { status: "FAILED", responseCode: "TELEGRAM_DELIVERY_CONTEXT_INVALID" };
     let response;
     try {
       response = await SERVICE.DefaultModuleService.invokeModule({
@@ -90,23 +96,17 @@ module.exports = {
         },
         tenant: request.tenant,
         request: { tenant: request.tenant },
-        header: {
-          "X-Enterprise-Code":
-            request.authData?.entCode || request.entCode || request.tenant,
-        },
+        header: { "X-Enterprise-Code": enterprise },
         timeoutMs: 10000,
         maxAttempts: 1,
       });
     } catch (_) {
       return { status: "RETRY_PENDING", responseCode: "DESTINATION_RESOLUTION_FAILED" };
     }
-    let target = response;
-    for (let i = 0; i < 5 && target; i++) {
-      if (target.result !== undefined) target = target.result;
-      else if (target.data !== undefined) target = target.data;
-      else break;
-    }
-    if (!target || target.provider !== "TELEGRAM" || target.allowed !== true ||
+    const target = confirmedModuleResponsePayload(response, 5);
+    if (!target)
+      return { status: "RETRY_PENDING", responseCode: "DESTINATION_RESOLUTION_FAILED" };
+    if (target.provider !== "TELEGRAM" || target.allowed !== true ||
         typeof target.subject !== "string" || !target.subject)
       return { status: "SUPPRESSED", responseCode: "DESTINATION_UNAVAILABLE" };
     if (!Array.isArray(policy.credentialReferences) ||

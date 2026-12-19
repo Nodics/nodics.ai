@@ -46,7 +46,6 @@ const bootstrapForwardPermissions = new Set([
   "merchantEvidencePermission",
   "runtimeEvidencePermissions",
   "verificationExecutePermission",
-  "transferFinalizationPermission",
 ]);
 for (const [name, owner] of modules) {
   const file = path.join(owner.path, "data/manifest.json");
@@ -125,12 +124,21 @@ test("prerequisite graph is acyclic and every reference pins the exact owner byt
   for (const code of sections.keys()) visit(code);
   const init = JSON.parse(fs.readFileSync(path.join(modules.get("profile").path, "data/manifest.json"))).sections["init-v001"];
   assert.equal(init.version, "0.0.0", "current bootstrap data belongs to Release 0");
-  const startupDefinitions = [...sections.keys()].filter(code =>
-    code === "config:accessGroups" || code === "profile:accessGroups" ||
-    (code !== "commercialAgreement:permissionCatalogue" && /permission/i.test(code.split(":")[1])));
-  assert.deepEqual(new Set(init.prerequisites.map(ref => ref.moduleName + ":" + ref.sectionCode)),
-    new Set(startupDefinitions));
+  // The two bootstrap groups own their dependencies. The four standalone
+  // catalogue pins protect the existing Release 0 scope independently of
+  // optional vocabulary discovered from active capabilities.
+  const groups = ["config:accessGroups", "profile:accessGroups"];
+  const startupDefinitions = new Set([
+    ...groups,
+    ...groups.flatMap(code => sections.get(code).section.prerequisites.map(ref => ref.moduleName + ":" + ref.sectionCode)),
+    "contactSubmission:permissionCatalogue", "eWaste:permissionCatalogue",
+    "wasteCarbon:permissionCatalogue", "wasteReward:permissionCatalogue",
+    ...[...sections.keys()].filter(code => bootstrapForwardPermissions.has(code.split(":")[1])),
+  ]);
+  assert.equal(init.prerequisites.length, startupDefinitions.size);
+  assert.deepEqual(new Set(init.prerequisites.map(ref => ref.moduleName + ":" + ref.sectionCode)), startupDefinitions);
   for (const ref of init.prerequisites) {
+    assert.equal(ref.version, sections.get(ref.moduleName + ":" + ref.sectionCode).section.version);
     assert.equal(ref.checksum, checksum(sections.get(ref.moduleName + ":" + ref.sectionCode).section));
     assert.equal(ref.partition, (/permission/i.test(ref.sectionCode) || ["enterpriseRoles", "businessAccessRoles"].includes(ref.sectionCode)) ? "DEFAULT" : undefined);
   }

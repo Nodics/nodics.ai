@@ -63,3 +63,11 @@ The collection centre record can supply a positive whole-metre
 `arrivalRadiusMetres`. The implementing journey reads it from the current
 qualified centre, with its inherited deployment policy used only for an
 omitted value. A malformed stored distance does not admit arrival.
+
+## Handling decisions
+
+An explicitly inactive acceptance rule cannot participate, even with ACTIVE
+business status. Omitted active markers on historical rules keep their original
+status semantics. Matching active rejections win. No matching active decision
+means unsupported. Neither a directory listing nor an intake request supplies
+permission to handle material. Cover each branch in wasteAcceptancePolicyContract.

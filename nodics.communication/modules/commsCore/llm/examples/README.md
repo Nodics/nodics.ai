@@ -24,3 +24,15 @@ select it through trusted configuration or governed adoption, and call the exist
 Communication owner with a stable domain-derived idempotency key. Do not call SMTP
 or SMS ports directly from domain/UI code. Examples are inert until deliberately
 composed and enabled in an authorized runtime.
+
+## Suppression at delivery
+
+A recipient opts out while the provider is being resolved. Record suppression before invoking transport. If a send was attempted and its reply is missing, never infer that another send is safe.
+
+## Suppression evidence
+
+A full page with no trustworthy total leaves recipient eligibility unconfirmed.
+
+## Owner replay for inbox delivery
+
+A revoked recipient suppresses a pending attempt. External uncertainty stays with operator recovery.

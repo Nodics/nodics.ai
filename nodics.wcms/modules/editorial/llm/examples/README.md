@@ -140,7 +140,7 @@ configure actual storage policies with Media. Never map a customer folder in Axi
 
 Review setup and content readiness are separate. A saved READY article still
 requires its selected published Process definition. On a fresh deployment, review
-the explicit `editorial:editorialWorkflows` selection in Data Exchange →
+the explicit `editorial:employeeArticleReview` selection in Data Exchange →
 Initialization data on the Process runtime, validate its contribution plan, then
 install through the ordinary nImport operation. Do not make this release implicit
 or install it from an acceptance harness. Existing provenance still requires the
@@ -169,3 +169,15 @@ publication retain the active saved-policy requirement. Denied, ambiguous,
 foreign-revision or oversized reads remain errors; no record, policy or receipt is
 created or repaired during inquiry. Customize the existing private archivedSource
 projection while retaining its owner state, scope, bound and recheck guards.
+
+## Online Series selection
+
+A request for an Arabic Series must reject a result for a different Series, even when a repository adapter rewrites the query in place. A localized slug must match the indexed slug for that edition.
+
+## Public collections
+
+Combine an author and a Series. Each returned item must match both selectors.
+
+## Ordered visible collections
+
+Request slugs in editorial order. Withdrawn articles drop out without substitution.

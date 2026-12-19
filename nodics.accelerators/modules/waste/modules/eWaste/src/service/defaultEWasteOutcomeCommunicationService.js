@@ -10,6 +10,7 @@
  */
 
 const { intentCode: communicationIntentCode } = require("../../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { isDeepStrictEqual } = require("node:util");
 const reviewDiagnostics = require("../utils/reviewDiagnostics");
 const deliveryStatuses = [
   "ACCEPTED", "SUPPRESSED", "QUEUED", "DELIVERING", "DELIVERED", "FAILED",
@@ -159,7 +160,7 @@ module.exports = {
       throw new Error("Outcome delivery policy is unavailable");
     if (defaults.enabled === false) return defaults;
     const row = await SERVICE.DefaultEWasteJourneyService.readPolicy(request);
-    // The still-authored opt-in keeps existing installations usable until they adopt.
+    // An explicit deployment override applies only when the owner has no decision.
     const retained = { ...defaults, enabled: defaults.enabled === true };
     if (row === undefined) return retained;
     if (row?.active !== true) return { ...defaults, enabled: false };
@@ -207,7 +208,18 @@ module.exports = {
       (existing?.intentCode && request.retryDelivery !== true)
     )
       return submission;
+    const decision = row => ({ code: row?.code, tenant: row?.tenant, status: row?.submissionStatus,
+      customer: row?.submitterRef, source: row?.sourceContext, origin: row?.metadata?.origin,
+      key: row?.metadata?.reviewKey, reason: row?.metadata?.publicReason });
+    const original = structuredClone(decision(submission));
+    const authority = () => ({ auth: request.authData, token: request.authorization, tenant: request.tenant, code: request.code });
+    const admitted = structuredClone(authority());
+    const check = () => {
+      if (!isDeepStrictEqual(authority(), admitted) || !isDeepStrictEqual(original, decision(submission)))
+        throw new Error("Notification source changed");
+    };
     const config = await this.settingsFor(request);
+    check();
     const maySend = config.enabled === true;
     if (!maySend && (existing?.intentCode ||
         (existing?.status !== "PENDING" && request.retryDelivery !== true))) return submission;
@@ -219,7 +231,7 @@ module.exports = {
     const channel = origin.channel === "TELEGRAM" ? "TELEGRAM" : "IN_APP";
     const idempotencyKey = "waste-outcome:" + submission.code + ":" + sourceKey;
     const tenant = request.authData?.tenant ?? request.tenant;
-    if (typeof tenant !== 'string' || !tenant || [request.tenant, request.tenantCode, request.authData?.tenantCode]
+    if (typeof tenant !== 'string' || !tenant || [request.tenant, request.tenantCode, request.authData?.tenantCode, submission.tenant]
       .some(value => value !== undefined && value !== tenant)) throw new Error('Original outcome tenant is required');
     const expected = existing?.intentCode ? existing : { intentCode: communicationIntentCode(tenant, idempotencyKey) };
     let delivery, acknowledged, diagnostic;
@@ -268,6 +280,7 @@ module.exports = {
         (await this.settingsFor(request)).enabled === true
       ) {
         stage = "DISPATCH";
+        check();
         const retried = await this.invokeCommunication(
           request,
           config,
@@ -280,15 +293,22 @@ module.exports = {
         delivery = this.assertDelivery(retried, delivery);
       }
     } catch (error) {
+      check();
       diagnostic = reviewDiagnostics.outcome(stage, error);
       delivery = acknowledged || (!existing?.intentCode && stage === "DISPATCH"
         ? await this.recoverOriginal(request, config, submission, idempotencyKey)
         : null);
     }
+    check();
     const current = await experience
       .store()
       .one("wasteSubmission", request, submission.code);
-    if (current.code !== submission.code || current.metadata?.reviewKey !== sourceKey) return current;
+    check();
+    if (!isDeepStrictEqual(original, decision(current))) throw new Error("Notification source changed");
+    if (request.retryDelivery === true && request.authData?.principalType === "human") {
+      await SERVICE.DefaultWasteOperationalAccessService.assertRecord(request, "waste.review.approve", current);
+      check();
+    }
     // A failed retry is not evidence that the durable intent or its status changed.
     const currentDelivery = current.metadata.outcomeDelivery;
     if (currentDelivery?.intentCode && (!delivery ||
@@ -372,13 +392,21 @@ module.exports = {
   /** Checks current review scope before recovering notification only. */
   retry: async function (request) {
     const access = SERVICE.DefaultWasteOperationalAccessService;
-    await access.authorize(request, "waste.review.queue.read");
+    const permission = "waste.review.approve";
+    await access.authorize(request, permission);
     const submission = await SERVICE.DefaultWastePersistenceService.one(
       "wasteSubmission",
       request,
       request.code,
     );
-    await access.assertRecord(request, "waste.review.queue.read", submission);
-    return this.notify({ ...request, retryDelivery: true }, submission);
+    await access.assertRecord(request, permission, submission);
+    const workspace = SERVICE.DefaultWasteReviewWorkspaceService;
+    const delivery = workspace.outcomeDelivery(submission.metadata?.outcomeDelivery);
+    const notification = workspace.outcomeNotification(submission, delivery, request.tenant);
+    if (submission.code !== request.code || request.confirmed !== true || !notification?.retryAllowed)
+      throw new Error("Recorded decision is required for notification retry");
+    const current = await this.notify({ ...request, retryDelivery: true }, submission);
+    await access.assertRecord(request, permission, current);
+    return workspace.project(current, request.tenant);
   },
 };

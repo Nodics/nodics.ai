@@ -71,3 +71,7 @@ invitations as activated employees or retry an ambiguous Profile write.
 This generated capability boundary must preserve Nodics structure, layering, configuration-first behavior, override/customization contracts, tests, documentation, and generated-artifact discipline.
 
 Before implementing non-trivial behavior here, record the business outcome, owning layer, studied sources, current implementation, extension path, security/tenant/data/API/release impact, intended files, and validation route.
+
+## Recovery inspection identity
+
+Follow the [owner contract](llm/contracts/README.md#recovery-inspection-identity). Keep the employee, tenant, Enterprise, original action, revision, arguments digest and complete native inspection request fixed across each owner call.

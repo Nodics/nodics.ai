@@ -1,5 +1,9 @@
 # BackOffice AI Contracts
 
+Start with the [capability registry](capability-registry-contract.md#runtime-flow) for discovery and the
+[session rule](backoffice-governance-contracts.md#source-owned-session-recovery-guidance) for lock and expiry.
+Use the readiness and repair contracts below only for setup and operations.
+
 See [governed application setup](governed-application-setup.md) for full-catalogue
 publication prerequisites before operational data initialization.
 
@@ -198,3 +202,19 @@ The existing projectRuntimeAcceptance API supplies them only when the owner
 command is invoked and preserves explicit environment bindings. Reuse metadata
 for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+## Per-node configuration and communication
+
+Derive expected instances from the nConfig topology, excluding remote-only System dependencies. Compare fresh signed System receipts only within one project, environment and logical server. Reject extra fields, duplicate peers and unequal CURRENT digests. Restrict private evidence to the authorized registry snapshot. Keep values and hashes out of the presentation model. Grant readiness cannot be inferred from discovery. Upgrade BackOffice before agents that send the optional registration fields.
+
+## Repair authorization at dispatch
+
+Cache capability observations by registered provider, operation and action. Invalidate them on owner changes. Check the normalized request, actor, live provider and authorization across the claim and refresh availability before execution. Once dispatch has started, an unconfirmed outcome requires the existing receipt and owner reconciliation.
+
+## Incident repair binding
+
+Bind the incident blocker and signed Enterprise to the existing durable repair intent. Keep the same lock on conflicting retries. Project preview counts from the owner response only.
+
+## Owner proposal checks
+
+Pass a single reviewed Media target and digest through the existing readiness contract. Before the first claim, ask the owner to recheck current evidence. Existing receipts remain subject to the same scope and intent check. Require current authorization on replay. The claim journal and the owner must both be reachable. Do not send repair authority over a generic employee proxy.

@@ -17,6 +17,8 @@
  * @override Additional enum contributions cannot change the wire identity accepted by an existing signed approval.
  */
 module.exports = {
+    /** The native runtime login verified by Profile for an internal service token. */
+    NativeRuntimePrincipal: Object.freeze({ definition: Object.freeze(['apiAdmin']) }),
     /** Exact native group claim, including its verified active parent membership where that operation allows inheritance. */
     NativeHumanAdministratorGroup: Object.freeze({ definition: Object.freeze(['adminGroup']) }),
 };

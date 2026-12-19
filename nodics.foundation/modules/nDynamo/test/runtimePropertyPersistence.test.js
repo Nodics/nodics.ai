@@ -1097,3 +1097,49 @@ test('replica acknowledgement observes durable revision without repairing stale 
  f.rows.clear();assert.equal((await peer.acknowledgement(f.request)).state,'MISSING');
  f.config.persistence.enabled=false;assert.equal((await peer.acknowledgement(f.request)).state,'DISABLED');
 });
+
+test('two admitted replicas reconcile the same committed revision once, and a missed update recovers after restart', async t => {
+    const f = fixture(t);
+    const schemaOwner = require('../../nSystem/src/service/config/defaultRuntimeConfigurationSchemaService');
+    const peers = [f.owner, { ...source, appliedRevisions: new Map() }];
+    const apply = CONFIG.setProperties;
+    let applications = 0;
+    CONFIG.setProperties = (...args) => { applications++; return apply(...args); };
+    const observe = (index, allowed = true) => {
+        SERVICE.DefaultRuntimePropertyPersistenceService = peers[index];
+        return schemaOwner.reconcileNode(async tenant => allowed ? { tenant } : undefined);
+    };
+    assert.deepEqual(await observe(0), { state: 'NOT_CONFIGURED' });
+    const patch = { feature: { level: 2 } };
+    const first = await f.owner.commit(f.request, patch, await f.prepare(patch));
+    assert.equal(first.data.clusterAcknowledged, false);
+    const one = await observe(0);
+    assert.equal(one.state, 'CURRENT');
+    assert.deepEqual(await observe(1), one);
+    assert.deepEqual(await observe(1), one);
+    assert.equal(applications, 2);
+    const system = require('../../nSystem/src/service/config/defaultConfigurationService');
+    const deliver = code => system.handleRuntimeConfigurationChangedEvent({ ...f.request,
+        event: { data: { code, schemaCode: 'tenantProperties', revision: first.data.revision } } });
+    const next = { feature: { level: 3 } };
+    await f.owner.commit(f.request, next, await f.prepare(next));
+    const writes = f.writes();
+    await deliver('foreign');
+    assert.equal((await observe(1, false)).state, 'UNAVAILABLE');
+    assert.equal(applications, 3);
+    assert.equal((await peers[1].acknowledgement(f.request)).state, 'STALE');
+    const key = f.owner.scope(f.request).code;
+    await Promise.all([deliver(key), deliver(key)]);
+    assert.equal(applications, 4);
+    const two = await observe(1);
+    assert.notEqual(one.expected, two.expected);
+    assert.deepEqual(await observe(0), two);
+    peers[1] = { ...source, appliedRevisions: new Map() };
+    await peers[1].restore();
+    assert.deepEqual(await observe(1), two);
+    assert.equal(applications, 5);
+    assert.equal(f.writes(), writes);
+    assert.equal(f.current().tenant.feature.level, 3);
+    assert.deepEqual(f.current().other.feature, { level: 7 });
+    assert.doesNotMatch(JSON.stringify(two), /tenant|feature|level/);
+});

@@ -1,16 +1,21 @@
 # nPublish AI Examples
 
+For a confirmed pre-fix first activation, consult the [conditional recovery procedure](policy-pointer-recovery.md).
+
 This folder contains examples that help AI agents and developers work correctly inside the `nodics.foundation/modules/nPublish` module boundary.
 
 Prefer small examples that show proper layered customization, configuration overrides, service extension, schema/router changes, tests, and documentation updates without modifying unrelated Nodics code.
 
-For Store rollout, install the exact draft Sample through nImport, then inspect
-`GET /delivery-policies/:ownerModule` as a permitted Platform operator. Confirm
-an unchanged revision-0 draft with `{"confirmed":true,"expectedRevision":0}`
-through the paired `/confirm` command. Read back the approved scope before
-using it. To revoke a Store later, submit the full reviewed list with that
-entry marked `REVOKED` and the current revision. Every later revision retains
-that entry. [Store delivery policy](../contracts/publication-authority-contract.md#store-delivery-policy)
+For Store rollout, open the workspace as a permitted Platform operator. Choose
+a delivery owner from `GET /delivery-policies`. Read its current rollout through
+`GET /delivery-policies/:ownerModule`. With no existing rollout, save the selected
+Stores and their exact roots to the paired `/draft` endpoint. The first draft
+has revision zero. Send its current `expectedRevision` to correct a draft. Review
+the saved selections and confirm that revision with `{"confirmed":true,"expectedRevision":0}`
+for an unchanged first draft. A lost response calls for fresh readback. To revoke
+a Store later, confirm the full reviewed list with that entry marked `REVOKED`
+and the current revision. Every later revision retains its original scope.
+No second policy import is required for first use. [Store delivery policy](../contracts/publication-authority-contract.md#store-delivery-policy)
 
 `publicationRequest` and `publicationAudit` support secured generic read/search
 only. Their `backoffice` read-only contract denies generic HTTP mutations;
@@ -48,3 +53,19 @@ remains readable history; its stored ONLINE state is not current delivery proof.
 Unknown/negative target evidence holds recovery. This read-only presentation adds
 no lifecycle transition or permission. Customize provider evidence through the
 existing contract, not caller flags or replacement history.
+
+## Retry an approval request
+
+Read the current pending revision after a lost reply. Resending the earlier validated revision must fail before the workflow provider is called. A confirmed pending revision can inspect the same review through its owner. See [the provider tests](../../test/publicationWorkflowProvider.test.js).
+
+## Reconciliation selection continuity
+
+If a single-item recovery loses its publication code during audit, stop before the outbox. Read the audit result for the original item before resuming. Never interpret the lost code as a request for the entire catalogue.
+
+## Audit recovery
+
+Stop reconciliation if the journal repository is replaced during the owner read.
+
+## Ordered setup roots
+
+Submit the dependency, wait for its separate approval and activation, then resume the dependent root.

@@ -31,3 +31,18 @@ test('application lifecycle remains state-limited and exact-action scoped',()=>{
 test('signed operator gets only its explicit available AFTER stage; forged role or unavailable stage stays read-only',()=>{setup();const original=app.isPreparationOperator;try{app.isPreparationOperator=(step,req)=>step?.code==='real'&&req.authData.entCode==='default';const req=request(['backoffice.application.initialization.initiate'],['commerceSetupPublisherUserGroup']);const status={allowedActions:['INITIALIZE'],preparation:{selectionRequired:true,selectableStepCodes:['real'],steps:[{code:'real'}]}};assert.deepEqual(app.projectActorActions(status,req).allowedActions,['INITIALIZE']);assert.deepEqual(app.projectActorActions({...status,preparation:{...status.preparation,selectableStepCodes:[]}},req).allowedActions,[]);}finally{app.isPreparationOperator=original;}});
 
 test('repair presentation uses its own exact route and preserves read-only diagnostics',()=>{setup();const make=(operation)=>({code:'NEEDS_SETUP',repair:{operation,available:true,label:'Prepare'}});const status={allowedActions:[],capability:{blockers:[make('applicationInitialization.prepareCapability'),make('applicationInitialization.reconcileApproval'),make('applicationInitialization.status')]}};const denied=app.projectActorActions(status,request([],['userGroup']));assert.deepEqual(denied.capability.blockers.map(b=>b.repair.available),[false,false,true]);assert.match(denied.capability.blockers[0].repair.unavailableReason,/authorized operator/);assert.equal(status.capability.blockers[0].repair.available,true);const initiator=app.projectActorActions(status,request(['backoffice.application.initialization.initiate']));assert.deepEqual(initiator.capability.blockers.map(b=>b.repair.available),[true,false,true]);const reconciler=app.projectActorActions(status,request(['backoffice.application.initialization.reconcileApproval']));assert.deepEqual(reconciler.capability.blockers.map(b=>b.repair.available),[false,true,true]);});
+
+test("an open preparation permits inspection and authorized continuation without a second initialization", () => {
+  setup();
+  const req = request([routes.applicationInitialization.initiateApplicationInitialization.permission]);
+  for (const state of ["READY", "RUNNING", "UNCERTAIN", "COMPLETED"]) {
+    const status = {
+      allowedActions: ["INITIALIZE"],
+      preparation: { steps: [], executions: [{ status: state }] },
+      capability: { blockers: [{ repair: { operation: "applicationInitialization.prepareCapability", available: true } }] },
+    };
+    const projected = app.projectActorActions(status, req);
+    assert.deepEqual(projected.allowedActions, state === "COMPLETED" ? ["INITIALIZE"] : []);
+    assert.equal(projected.capability.blockers[0].repair.available, true);
+  }
+});

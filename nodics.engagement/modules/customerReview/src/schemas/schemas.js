@@ -76,3 +76,7 @@ module.exports.customerReview.customerReviewRuntimeReceiverApproval = {
         signedActivation: null,
     },
 };
+
+module.exports.customerReview.customerReviewOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+};

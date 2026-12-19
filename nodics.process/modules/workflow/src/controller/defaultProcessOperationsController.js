@@ -19,6 +19,31 @@
  * @override Customer process overlays may customize request mapping while preserving backend-owned runtime and audit semantics.
  */
 module.exports = {
+  /** Keeps administration choices out of shared response caches. */
+  getWorkflowDelegationOptions: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("getWorkflowDelegationOptions", request, callback);
+  },
+  /** Handles a private delegation command under the administrator's own access token. */
+  changeWorkflowDelegation: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("changeWorkflowDelegation", request, callback);
+  },
+  /** Handles a private delegation command under the administrator's own access token. */
+  inspectWorkflowDelegation: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("inspectWorkflowDelegation", request, callback);
+  },
+  /** Routes a private recovery control request without caching employee authority. */
+  changeRequeueAdmission: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("changeRequeueAdmission", request, callback);
+  },
+  /** Routes a private recovery control request without caching employee authority. */
+  getRequeueAdmission: function (request, callback) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    return this.invoke("getRequeueAdmission", request, callback);
+  },
   /** Projects private native command admission without caching or execution. @param {Object} request Trusted employee scope. @param {Function} callback Response callback. @returns {Promise<Object>} Metadata. */
   getCommandCapabilities: function (request, callback) {
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");

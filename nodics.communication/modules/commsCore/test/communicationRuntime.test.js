@@ -577,6 +577,29 @@ test("Telegram uses verified destination and plain text, handles accepted, rejec
   assert.equal(success.status, "DELIVERED");
   const destination = SERVICE.DefaultModuleService.invokeModule;
   let transportCalls = 0;
+  const verified = (await destination()).data;
+  for (const reply of [
+    { code: "ERR_PROFILE", data: verified },
+    { result: verified, data: verified },
+    { data: { acknowledged: false, result: verified } },
+    { data: { ...verified, failed: true } },
+  ]) {
+    SERVICE.DefaultModuleService.invokeModule = async input => {
+      assert.equal(input.header["X-Enterprise-Code"], "enterprise");
+      return reply;
+    };
+    assert.deepEqual(await telegram.deliver(args, async () => { transportCalls++; }), {
+      status: "RETRY_PENDING", responseCode: "DESTINATION_RESOLUTION_FAILED",
+    });
+  }
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ data: { allowed: false } });
+  assert.deepEqual(await telegram.deliver(args, async () => { transportCalls++; }), {
+    status: "SUPPRESSED", responseCode: "DESTINATION_UNAVAILABLE",
+  });
+  for (const context of [{ tenant: request.tenant }, { ...request, entCode: "other" }]) {
+    assert.equal((await telegram.deliver({ ...args, request: context },
+      async () => { transportCalls++; })).responseCode, "TELEGRAM_DELIVERY_CONTEXT_INVALID");
+  }
   SERVICE.DefaultModuleService.invokeModule = async () => {
     throw new Error("private destination lookup failure");
   };
@@ -894,4 +917,73 @@ test("read scope and original insert identity are verified by the Communication 
   };
   await assert.rejects(() => runtime.create("CommsIntent", request, source), /initial revision zero/);
   await assert.rejects(() => runtime.create("CommsIntent", request, { ...source, revision: 0 }), /write could not be confirmed/);
+});
+
+test("a new purpose-specific suppression after claim prevents transport", async () => {
+  let reads = 0;
+  policy.dispatchEligibilityOwners = { eWaste: { wasteSubmission: "DefaultTestEligibilityService" } };
+  SERVICE.DefaultTestEligibilityService = { isDispatchEligible: async input => {
+    if (++reads === 2) db.CommsSuppression.set("late", {
+      code: "late",
+      tenant: request.tenant, recipientId: command.recipientId,
+      purpose: command.purpose, channel: "TELEGRAM", activeFrom: new Date(0),
+    });
+    return { ...input, eligible: true };
+  } };
+  const result = await runtime.request(request, { ...command, channel: "TELEGRAM" });
+  assert.equal(result.status, "SUPPRESSED");
+  assert.equal(sends, 0);
+  assert.equal(db.CommsDeliveryAttempt.size, 1);
+});
+
+test("missing provider response records uncertainty without blind retry", async () => {
+  SERVICE.TelegramTest.deliver = async () => { sends++; };
+  const result = await runtime.request(request, { ...command, channel: "TELEGRAM" });
+  assert.equal(result.status, "UNCERTAIN");
+  await assert.rejects(runtime.retry(request, result.intentCode), /operator review/);
+  assert.equal(sends, 1);
+  assert.equal(db.CommsDeliveryAttempt.size, 1);
+});
+
+test("unconfirmed suppression history never opens a delivery channel", async () => {
+  const row = { tenant: request.tenant, recipientId: command.recipientId, purpose: command.purpose,
+    channel: command.channel, code: "optout" };
+  db.CommsSuppression.set(row.code, { ...row, activeUntil: "unconfirmed" });
+  assert.equal((await runtime.request(request, command)).status, "SUPPRESSED");
+  SERVICE.DefaultCommsSuppressionService.get = async () => ({
+    code: "SUC_FIND_00000", result: [row], total: 2,
+  });
+  await assert.rejects(runtime.request(request, { ...command, idempotencyKey: "truncated" }));
+  assert.equal(db.CommsInboxMessage.size, 0);
+});
+
+test("malformed retry, expiry or lease evidence never starts transport", async () => {
+  const result = await runtime.request(request, {...command, channel: "TELEGRAM"});
+  const row = db.CommsIntent.get("t" + result.intentCode);
+  const original = {...row};
+  for (const field of ["nextAttemptAt", "expiresAt", "leaseExpiresAt"]) {
+    Object.assign(row, original, {status: field === "leaseExpiresAt" ? "DELIVERING" : "RETRY_PENDING",
+      nextAttemptAt: new Date(0), expiresAt: new Date(Date.now()+60000), [field]: "unknown"});
+    await assert.rejects(runtime.retry(request, row.code), /UNCONFIRMED/);
+  }
+  assert.equal(sends, 1);
+});
+
+test("exact inbox replay wakes a due retry only through fresh eligibility and one inbox identity", async () => {
+  policy.dispatchEligibilityOwners = { eWaste: { wasteSubmission: "DefaultTestEligibilityService" } };
+  let eligible = true;
+  SERVICE.DefaultTestEligibilityService = { isDispatchEligible: async r => ({...r, eligible}) };
+  const first = await runtime.request(request, command);
+  const row = db.CommsIntent.get("t" + first.intentCode);
+  Object.assign(row, {status: "RETRY_PENDING", nextAttemptAt: new Date(Date.now()+60000)});
+  assert.equal((await runtime.request(request, command)).status, "RETRY_PENDING");
+  row.nextAttemptAt = new Date(0);
+  await assert.rejects(runtime.request(request, {...command, recipientId: "other"}), /conflict/);
+  assert.equal((await runtime.request(request, command)).status, first.status);
+  assert.equal(db.CommsInboxMessage.size, 1);
+  const pending = db.CommsIntent.get("t" + first.intentCode);
+  Object.assign(pending, {status: "RETRY_PENDING", nextAttemptAt: new Date(0), attempt: 1});
+  eligible = false;
+  assert.equal((await runtime.request(request, command)).status, "SUPPRESSED");
+  assert.equal(sends, 0);
 });

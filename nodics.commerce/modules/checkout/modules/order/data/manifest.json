@@ -350,6 +350,54 @@
         "init-v001/records/identity/orderParticipantReadRoleData.js": "ccc414466cf0d207de0448251217e40aba2b67be2a58c6c15d11b3d703e96e31"
       }
     },
+    "reviewAdministration": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "sourceRoot": "init-v001",
+      "version": "0.0.0",
+      "description": "Optional Order review administration for an existing authorized Enterprise administrator. Definitions only.",
+      "owningDomain": "order",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "LOCAL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "files": {
+        "init-v001/headers/identity/010_orderReviewAdministrationGroupHeader.js": "ca7aa0476a79def307253dc7387edb9fd2f58115d2210bea818537babffd27e6",
+        "init-v001/records/identity/orderReviewAdministrationGroupData.js": "a531629bf31c4d298710622b52766a06701d2c35e30d5e05f95ee15009f0f107",
+        "init-v001/headers/identity/020_orderReviewAdministrationRoleHeader.js": "c361e7c326ab7932bf5bcf486385b67d4255b135507680d2ad141ee32eab70e6",
+        "init-v001/records/identity/orderReviewAdministrationRoleData.js": "70e8a5fe4034b3b5e4dae53f5876261ee5fe1168339ebb3822095ca69c12ca8b"
+      },
+      "displayName": "Order review administration",
+      "prerequisites": [
+        {
+          "moduleName": "profile",
+          "sectionCode": "accessGroups",
+          "version": "0.0.0",
+          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+        },
+        {
+          "moduleName": "order",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.0",
+          "checksum": "7b8cfbcac58a8f106aa3e066bd200a0ea32e3b23fc22619602ea85a5e241c421",
+          "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "import",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.0",
+          "checksum": "b2eb5d1d7c50f2f4f885f407144dcf613634ffc2f441cd8b1f0c91e05425c7a1",
+          "partition": "DEFAULT"
+        }
+      ]
+    },
     "documentation": {
       "kind": "CONTENT_PACK",
       "contentPath": "docs-v001",

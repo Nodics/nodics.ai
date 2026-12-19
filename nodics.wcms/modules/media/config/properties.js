@@ -119,7 +119,7 @@ module.exports = {
       },
     },
     publication: {
-      // Unselected until installed schemas, transport, Process and target acceptance are qualified.
+      // Staged and Online require retained versions. Transport, rights and storage still qualify separately.
       versionProviderEnabled: null,
       runtimeRole: { $config: "context", name: "publication" },
       targetTransportProvider: { $config: "context", name: "publication",
@@ -419,6 +419,8 @@ module.exports = {
         formatFamily: "ORIGINAL",
       },
       thumbnail: {
+        width: 256,
+        height: 256,
         name: "Thumbnail",
         description: "Small preview media",
         formatFamily: "PREVIEW",

@@ -130,3 +130,11 @@ module.exports.bidding.auctions = {
     key: "/auctions/:code/commands", method: "POST", controller: "DefaultBiddingController", operation: "commandAuction",
   },
 };
+
+module.exports.bidding.reviewSettings = {
+    bids: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.bid.manage', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/bids', method: 'POST', controller: 'DefaultBiddingReviewSettingsController', operation: 'bids',
+    },
+};

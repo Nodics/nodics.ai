@@ -17,5 +17,8 @@
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
 module.exports = {
-
+    pinMapUsage: {
+        type: 'schema', item: 'locationMapUsage', trigger: 'preSave', active: 'true', index: -40,
+        handler: 'DefaultLocationMapConfigurationOperationService.pinUsage'
+    }
 };

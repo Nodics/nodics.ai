@@ -97,3 +97,65 @@ for (const {data, manifest} of manifests) {
         }
     });
 }
+
+test('nImport prepares each distinct employee publication definition without replacing an original owner release', async t => {
+    const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+    t.after(() => Object.assign(global, previous));
+    const workflowRoot = '../../nodics.process/modules/workflow/src/service/';
+    const installer = require(workflowRoot + 'definition/defaultProcessDefinitionContributionService');
+    const validator = require(workflowRoot + 'designer/defaultProcessGraphValidationService');
+    const fixture = require('../../nodics.foundation/modules/nData/nImport/import/test/helpers/releaseExecution');
+    const config = structuredClone(require('../../nodics.foundation/modules/nData/nImport/import/config/properties').data.dataReleases);
+    config.installers.PROCESS_DEFINITION = 'DefaultProcessDefinitionContributionService';
+    global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
+    for (const name of ['product', 'pricing', 'tax', 'promotion', 'inventory']) {
+        const owner = { name, path: path.join(root, 'modules/baseCommerce/modules', name) };
+        const h = fixture({ modules: { [name]: owner }, runtimeRole: 'PROCESS', configuration: config });
+        h.publication = 'OPERATIONAL';
+        const definitions = new Map();
+        global.SERVICE.DefaultProcessDefinitionContributionService = installer;
+        global.SERVICE.DefaultProcessGraphValidationService = validator;
+        global.SERVICE.DefaultProcessDefinitionLifecycleService = {
+            findDefinition: async (_, code) => definitions.get(code),
+            createDefinition: async ({ processDefinition: row }) => {
+                assert.equal(definitions.has(row.code), false);
+                definitions.set(row.code, { ...structuredClone(row), status: 'DRAFT' });
+            },
+            publishDraft: async ({ definitionCode }) => {
+                const row = definitions.get(definitionCode);
+                Object.assign(row, { status: 'PUBLISHED', currentVersion: 1 });
+                return { data: structuredClone(row) };
+            },
+        };
+        const sections = require(path.join(owner.path, 'config/properties')).data.dataReleases
+            .contributionDefaults[name].processDefinitions.value;
+        const original = name + 'PublicationWorkflow';
+        const successor = name + 'EmployeePublicationWorkflow';
+        assert(sections.includes(original) && sections.includes(successor));
+        let before;
+        for (const section of [original, successor]) {
+            const code = name + ':' + section;
+            const plan = await h.service.preparePlan({ releaseRequest: { dataType: 'init', releaseCodes: [code] } });
+            assert.deepEqual(plan.releases.map(item => item.releaseCode), [code]);
+            const [contribution] = plan.releases;
+            assert.equal(contribution.version, '0.0.0');
+            assert.equal(contribution.selectionPolicy, 'EXPLICIT');
+            assert.equal(contribution.destinationRole, 'PROCESS');
+            assert.equal(contribution.installer, 'PROCESS_DEFINITION');
+            const result = await installer.installContribution({ tenant: 'default', contribution });
+            assert.equal(result.data.releaseCode, code);
+            if (section === original) before = structuredClone(definitions.get(name + 'PublicationApproval'));
+        }
+        assert.deepEqual(definitions.get(name + 'PublicationApproval'), before);
+        const next = definitions.get(name + 'EmployeePublicationApproval');
+        const task = next.graph.nodes.find(node => node.type === 'TASK');
+        assert.equal(next.contributionOwner, name);
+        assert.deepEqual(next.policy.actorPolicy, { permission: 'publish.lifecycle.approve',
+            enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' });
+        assert.equal(task.policy.decisionContract.kind, 'APPROVAL');
+        assert.equal(task.policy.decisionContract.rejectionReasonRequired, true);
+        assert.deepEqual(next.graph.nodes.find(node => node.type === 'ACTION').action,
+            { moduleName: name, operation: 'applyPublicationDecision' });
+        assert.equal(definitions.size, 2);
+    }
+});

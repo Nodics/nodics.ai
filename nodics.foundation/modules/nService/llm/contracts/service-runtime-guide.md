@@ -262,3 +262,21 @@ A registry lease endpoint already names its canonical module API path and is pre
 Inherit authentication policy and bind deployment credentials through the existing
 nAuth/nService contract. Keep provisioning proof separate from retained runtime
 proof; preserve strict shared auth state and Profile grants. See the local contract.
+
+## Temporary diagnostics on one process
+
+The existing nSystem log management route is disabled by default. When exposed, POST `/log/level` requires a signed human in the default partition with `system.log.level.update`. Supply the registered `entityName`, a more verbose registered Winston `logLevel`, a positive integer `durationMs` within the signed session and a ticket reference in `requestReason` such as `INC-1234`. Keep free text and secrets out of the request. A ticket identifies the reason. It conveys no approval.
+
+nService reserves one change per logger on the receiving process. Runtime identity comes from deployment metadata. nDynamo confirms intent and application through its activation log. A failed confirmation prevents or reverses the change. A cancelled request, restoration or superseding level is recorded with the same correlation. A failed restoration write leaves the level restored and requires audit follow-up. Restart reads the configured level. Do not propagate a temporary change, change sinks or bypass masking. Keep the route closed wherever an additional production approval would be required until that approval is enforced.
+
+## Temporary diagnostic changes
+
+The existing nSystem permission and deployment exposure gate apply independently. Recheck the signed request, permission, registered logger and runtime placement after each journal acknowledgement. Cancel a changed request before applying it. If the applied level cannot be confirmed, restore only the level held by that claim. Record the requested duration and absolute deadline. Expiry cannot outlive the signed session. A reason identifies work and confers no approval.
+
+## Diagnostic Enterprise evidence
+
+Carry the signed Enterprise, when supplied, in the previous snapshot of every temporary-level journal entry. Reject conflicting signed or routed partitions and Enterprises before claiming the logger. The request body cannot supply the Enterprise. An audit acknowledgement grants no additional authority. Keep management exposure disabled unless the deployment meets its independent review obligations.
+
+## Independent diagnostics review
+
+Require separate signed humans for sensitive or custom levels beyond routine diagnostics. Hold the exact scope on this node until the proposer session can no longer cover the duration. Consume one audited reference before activation.

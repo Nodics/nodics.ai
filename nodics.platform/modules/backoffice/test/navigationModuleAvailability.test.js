@@ -72,3 +72,21 @@ composition = registry.buildEffectiveNavigationComposition(catalogue, { provider
 assert.equal(composition.navigation[0].availability, 'UP');
 assert.equal(composition.navigation[0].featureState, 'ACTIVE');
 console.log(`Navigation absence, partial availability and recovery validated for ${groups.length} framework groups`);
+
+// A stored presentation cannot revive retired execution metadata or a denied parent.
+Object.assign(published.navigation[0], { route: '/old', label: 'Chosen name',
+    lifecycleActions: [{ id: 'retired' }], workbenchTarget: { moduleName: 'retired' } });
+Object.assign(catalogue.provider.navigation[0], { route: '/new', featureState: 'PREVIEW' });
+const current = () => registry.buildEffectiveNavigationComposition(catalogue,
+    { provider: { state: 'UP' }, target: { state: 'UP' } }, { permissions: ['records.read'] }, {}, {});
+const refreshed = current().navigation[0];
+assert.equal(refreshed.label, 'Chosen name');
+assert.equal(refreshed.route, '/new');
+assert.equal(refreshed.workbenchTarget.moduleName, 'target');
+assert.equal(refreshed.lifecycleActions, undefined);
+assert.equal(refreshed.featureState, 'PREVIEW');
+catalogue.provider.navigation[0].parentId = 'private';
+catalogue.provider.navigation[0].parentModuleName = 'other';
+catalogue.provider.navigation.push({ id: 'detail', parentId: 'records' });
+published.navigation.unshift({ moduleName: 'provider', id: 'detail' });
+assert.deepEqual(current().navigation, []);

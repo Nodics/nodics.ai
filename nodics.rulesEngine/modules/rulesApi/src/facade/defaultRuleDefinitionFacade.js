@@ -24,7 +24,11 @@ module.exports = {
     /** Implements getDefinition as an overrideable service operation. */
     getDefinition: function (request) { return SERVICE.DefaultRuleManagementService.getDefinition(request); },
     /** Implements createDefinition as an overrideable service operation. */
-    createDefinition: function (request) { return SERVICE.DefaultRuleDefinitionLifecycleService.createRuleSet(request); },
+    createDefinition: function (request) {
+        return request.model && Object.hasOwn(request.model, 'draftProvider') ?
+            SERVICE.DefaultRuleManagementService.startDraft(request, false) :
+            SERVICE.DefaultRuleDefinitionLifecycleService.createRuleSet(request);
+    },
     /** Implements updateDraft as an overrideable service operation. */
     updateDraft: function (request) { return SERVICE.DefaultRuleDefinitionLifecycleService.updateRuleSetDraft(request); },
     /** Implements validateDraft as an overrideable service operation. */
@@ -55,7 +59,11 @@ module.exports = {
     /** Implements listBandVersions as an overrideable service operation. */
     listBandVersions: function (request) { return SERVICE.DefaultRuleManagementService.listBandVersions(request); },
     /** Implements createBandSet as an overrideable service operation. */
-    createBandSet: function (request) { return SERVICE.DefaultRuleDefinitionLifecycleService.createBandSet(request); },
+    createBandSet: function (request) {
+        return request.model && Object.hasOwn(request.model, 'draftProvider') ?
+            SERVICE.DefaultRuleManagementService.startDraft(request, true) :
+            SERVICE.DefaultRuleDefinitionLifecycleService.createBandSet(request);
+    },
     /** Implements updateBandSetDraft as an overrideable service operation. */
     updateBandSetDraft: function (request) { return SERVICE.DefaultRuleDefinitionLifecycleService.updateBandSetDraft(request); },
     /** Implements prepareNextBandSetDraft as an overrideable service operation. */

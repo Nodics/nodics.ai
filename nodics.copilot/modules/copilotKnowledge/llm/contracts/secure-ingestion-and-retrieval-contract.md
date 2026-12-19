@@ -58,6 +58,9 @@ database/live-conversation regressions for the public customization boundary.
 
 ### Configured Group Selection
 
+Apply these checks to [Knowledge sources](runtime-knowledge-configuration-contract.md#owners) even when Search and
+Knowledge share Discovery infrastructure. A Search index is never an employee grant.
+
 When enabled, configured groups narrow employee knowledge by exact tenant and
 enterprise assignment, explicit source ceiling, active group membership and
 optional per-turn narrowing. Current source policy remains mandatory. Missing
@@ -192,3 +195,7 @@ and publication metadata. A deployment that needs a specific peer can set
 tenant and Online publication scope remain fixed. A missing receiver fails closed.
 
 Legacy source refresh must await the existing Discovery/nSearch visibility acknowledgement before reporting PROJECTED. A rejected, missing or failed-shard refresh remains unconfirmed; never retry writes automatically. Governed Discovery projections default to uncached reads so a cached empty or prior result cannot override refreshed source or generation evidence. Source policy and published Online digest checks still run before and after retrieval.
+
+## Retrieval scope across Discovery
+
+Keep the authorized registry scope, index placement, retrieval selection and publication mode stable across search. Snapshot the first active generations. Exclude hits outside the original source set or bearing a conflicting tenant or index configuration. Revalidate current visibility and policy before returning evidence.

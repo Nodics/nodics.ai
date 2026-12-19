@@ -30,3 +30,27 @@ names; customer activation and live journey evidence remain customer-owned.
 - Facades use the domain gateway port and never call schema services or repositories directly.
 - DTO projections are field allow-lists; raw payload, request hash, risk evidence, credentials, stacks, and provider responses remain excluded.
 - Missing domain implementations fail closed with `ERR_ENG_API_00005`.
+
+## Testimonial action acknowledgements
+
+The operator response must pass the existing tenant check before projection.
+The customer withdrawal response must pass the existing customer owner check.
+Return only the allowed reference, status, timestamp or counts. Never serialize
+private evidence, internal projection rows, tenant or owner identity. Preserve
+the existing exposure categories, routes, authentication and permissions.
+
+## Signed moderation
+
+Use the discovered Engagement endpoint and v0 prefix. All commands below require an access token, matching Enterprise, current permission and correlation ID. Customer and management exposure are independent.
+
+| Method and route | Permission within engagement.testimonial | Purpose |
+| --- | --- | --- |
+| POST /customer/testimonials | submit | Submit originalText and materialRelationship with Idempotency-Key. |
+| GET /customer/testimonials/:testimonialCode | customer.read | Compare original and edition and obtain the current decision reference. |
+| POST /customer/testimonials/:testimonialCode/decision | customer.decide | Submit versionCode, digest and decision GRANTED or DENIED. |
+| GET /operator/testimonials | read | Read private references in code order. Use after for another page. |
+| GET /operator/testimonials/:testimonialCode | read | Read the selected original and proposal without contact or owner identity. |
+| POST /operator/testimonials/:testimonialCode/propose | edit | Provide previousVersion, editorialText, locale, channel, region, attribution and ISO UTC expiresAt with milliseconds. |
+| POST /operator/testimonials/:testimonialCode/approve | approve | Review versionCode and digest independently. Returns a preview reference. |
+
+Only Testimonial resolves the actor and stored edition. The customer can use the existing consent withdrawal operation with the returned consentCode. Reinspect after an uncertain response. Do not convert a guest note or a reviewer click into participant consent.

@@ -103,4 +103,29 @@ console.log('CMS migration contract validated');
     await assert.rejects(migration.rollbackMigration(cmd), { code: 'ERR_CMS_00120' });
     history.status = 'ROLLED_BACK'; history.tenant = 'other';
     await assert.rejects(migration.rollbackMigration(cmd), { code: 'ERR_CMS_00120' });
+    await verifyPortableRoutes();
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+/** Exercises the package after the audit checks finish using their service registry. */
+async function verifyPortableRoutes() {
+    const old = global.SERVICE;
+
+    const scope = { siteCode: 'site', catalogCode: 'catalog', enterpriseCode: 'company' };
+    const route = { code: 'home', path: '/', page: 'homePage', channel: 'web', locale: 'en', accessMode: 'PUBLIC' };
+    let existing = [{ ...route, site: 'site', routeType: 'PAGE', active: true, secret: 'private' }];
+    const owner = Object.assign(Object.create(migration), { readCollection: async () => existing });
+    global.SERVICE = { DefaultCmsDesignerAccessService: { scope: async () => scope, authorize() {},
+        assertIdentity: async name => name === 'DefaultCmsPageService' ? [{ active: true }] : existing },
+        DefaultCmsDesignerReadService: { heads: rows => rows }, DefaultCmsContractValidationService: { validateRoute() {} } };
+    const call = (params, op = 'preview') => owner.routePackage({ tenant: 'private', cmsMigration: params }, op);
+    const pack = await call({ routeCodes: ['home'] });
+    assert.deepEqual(pack.routes, [route]);
+    assert.deepEqual((await call(pack)).collisions, ['home']);
+    existing = [];
+    const plan = await call(pack);
+    assert.equal(plan.changes[0].to.deliveryState, 'DRAFT');
+    await call({ ...pack, review: plan.review }, 'apply');
+    await assert.rejects(call({ ...pack, review: 'stale' }, 'apply'));
+    await assert.rejects(call({ routes: [{ ...route, secret: 'private' }] }));
+    global.SERVICE = old;
+}

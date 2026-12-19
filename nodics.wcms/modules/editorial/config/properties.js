@@ -85,7 +85,7 @@ module.exports = {
         publication: "OPERATIONAL",
         timeoutMs: 5000,
       },
-      definitionCode: "editorialApproval",
+      definitionCode: "editorialEmployeeApproval",
     },
     publication: {
       runtimeRole: { $config: "context", name: "publication" },
@@ -120,12 +120,15 @@ module.exports = {
             moduleName: "editorial",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyDecision",
+            reviewedOwnerRecord: true,
             requiresCompletedTask: true,
           },
         },
         "editorial.publishApproved": {
           moduleName: "editorial",
           operation: "publishApproved",
+          requiresScheduledTrigger: true,
+          scheduledSubjectPermission: "editorial.publish.schedule",
           remote: {
             target: "editorial",
             moduleName: "editorial",
@@ -179,6 +182,10 @@ module.exports = {
           "key": "code",
           "entries": [
             {
+              "code": "editorial:employeeArticleReview",
+              "targetModule": "workflow"
+            },
+            {
               "code": "editorial:editorialWorkflows",
               "targetModule": "workflow"
             }
@@ -200,7 +207,7 @@ module.exports = {
           processDefinitions: {
             "$config": "replace",
             "value": [
-              "editorialWorkflows"
+              "editorialWorkflows", "employeeArticleReview"
             ]
           },
         },

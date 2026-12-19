@@ -19,6 +19,10 @@
 const platformAdoptionWrites = new WeakMap();
 const { confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
+  /** Imports reviewed Employee personas through Profile's private first-use owner. */
+  ensurePrivateSampleActors: function (request) {
+    return SERVICE.DefaultProfileSampleActorService.ensureActors(request, "employee");
+  },
   /** Recognizes only the held exact additive Employee command; public flags and copied requests confer no authority. */
   ownsPlatformAdministratorAdoption: function (request) {
     const proof = platformAdoptionWrites.get(request);

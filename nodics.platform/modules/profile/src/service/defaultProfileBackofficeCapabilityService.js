@@ -760,6 +760,17 @@ module.exports = {
         },
       });
     }
+    effective.navigation.push(...this.reviewSettings());
     return effective;
   },
+};
+
+/** Show only the choices owned on this active receiver. */
+module.exports.reviewSettings = function () {
+    if (typeof SERVICE === 'undefined' || !SERVICE.DefaultBackofficeCapabilityDefinitionService?.reviewWorkspaces) return [];
+    const routes = require('../router/routers').profile.reviewSettings;
+    return SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces('profile', routes, [
+        ['lookup', 'Order Enterprise lookup', ['OPERATIONAL']],
+        ['evidence', 'Customer evidence access', ['OPERATIONAL']],
+    ], 1860);
 };

@@ -99,6 +99,37 @@ module.exports = {
     }
     return true;
   },
+  /** Keep Enterprise enrollment independent of coupon eligibility and current Store availability. */
+  enrollment: async function (request, enterpriseCode, administering = false) {
+    const decision = await SERVICE.DefaultRuntimeReceiverApprovalService.selectionDecision(
+      request, "digitalCore", redemptionScope, { enterpriseCode });
+    const { current, entries } = decision;
+    const tenant = request.tenant;
+    const unavailable = () => this.fail("Merchant redemption approval is unavailable");
+    const configured = this.policy(tenant);
+    if (!this.validRedemptionEnterprise(enterpriseCode) || !Array.isArray(entries) ||
+        entries.some(entry => !this.validRedemptionEnterprise(entry?.enterpriseCode) ||
+          !this.matchesRedemptionEntry(entry, tenant, entry.enterpriseCode)) ||
+        new Set(entries.map(entry => entry.enterpriseCode)).size !== entries.length) unavailable();
+    const prior = entries.find(entry => entry.enterpriseCode === enterpriseCode);
+    const inherited = entries.length === 0 && configured.enabled === true;
+    const selection = current.selection ?? prior?.outletPolicy ??
+      (inherited ? (configured.storeScope?.enabled === true ? "STORE_REQUIRED" : "ENTERPRISE_ONLY") : undefined);
+    const accepts = value => value === "ENTERPRISE_ONLY" ||
+      (value === "STORE_REQUIRED" && this.policy(tenant).storeScope?.enabled !== false);
+    const verify = async () => {
+      if (!this.ownsOperationalRuntime() || ![true, null].includes(this.policy(tenant).enabled) ||
+          tenant !== request.tenant || ((administering || current.revision || prior || !inherited) &&
+          !await this.redemptionEnterpriseInTenant(enterpriseCode, tenant))) unavailable();
+      await decision.verify();
+    };
+    return { current, selection, accepts, enterpriseCode, verify, enabled: current.enabled ?? (!!prior || inherited) };
+  },
+  /** A signed Digital administrator changes only its own Enterprise's participation. */
+  manageRedemption: function (request, change) {
+    return SERVICE.DefaultRuntimeReceiverApprovalService.manageSelection(request, change, "digitalCore", redemptionScope,
+      "commerceManagement", "commerce.digital.bundle.configure", actor => this.enrollment(request, actor.entCode, true));
+  },
   /**
    * Opens and refreshes the private exact-Enterprise approval for one original merchant request.
    * @param {Object} request Existing routed merchant or customer request with original auth.
@@ -135,30 +166,16 @@ module.exports = {
           this.fail("Merchant redemption authority changed");
       };
       admitted = (async () => {
-        const proof = await approvals.open(request, "digitalCore", redemptionScope);
+        const decision = await this.enrollment(request, enterpriseCode);
         check();
-        if (!Array.isArray(proof?.entries)) this.fail("Merchant redemption approval is unavailable");
-        let storeRequired = configured.outlets === true;
-        if (proof.entries.length) {
-          const matches = proof.entries.filter(entry => this.matchesRedemptionEntry(entry, signature.tenant, enterpriseCode));
-          if (matches.length !== 1) this.fail("Merchant redemption approval is unavailable");
-          storeRequired = matches[0].outletPolicy === "STORE_REQUIRED";
-          if (storeRequired && configured.outlets === false) this.fail("Outlet fulfillment is unavailable");
-        } else if (configured.enabled !== true) this.fail("Merchant redemption approval is unavailable");
-        return { storeRequired, check, approvals, proof, tenant: signature.tenant,
-          governedEnterprise: proof.entries.length ? enterpriseCode : undefined };
+        if (!decision.enabled || !decision.accepts(decision.selection)) this.fail("Merchant redemption approval is unavailable");
+        return { storeRequired: decision.selection === "STORE_REQUIRED", check, verify: decision.verify };
       })();
       redemptionApprovals.set(request, admitted);
     }
     const value = await admitted;
     value.check();
-    if (value.governedEnterprise !== undefined) {
-      if (!await this.redemptionEnterpriseInTenant(value.governedEnterprise, value.tenant))
-        this.fail("Merchant redemption approval is unavailable");
-      value.check();
-    }
-    if (await value.approvals.assertCurrent(value.proof, request, "digitalCore", redemptionScope) !== true)
-      this.fail("Merchant redemption approval is unavailable");
+    await value.verify();
     value.check();
     return { storeRequired: value.storeRequired };
   },

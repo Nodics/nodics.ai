@@ -32,6 +32,19 @@ const approvalPhases = ["publish", "inspect"];
  * authority.
  */
 module.exports = {
+  /** Pin only an active Store rollout's exact price book. Multiple roots require an explicit reviewed book. */
+  inspectionTarget: async function (request, storeCode, check) {
+    const { tenant } = request;
+    const delivery = SERVICE.DefaultPublicationDeliverySelectionService;
+    const policy = await delivery.read(tenant, 'pricing');
+    const store = policy?.stores?.find(entry => entry.storeCode === storeCode);
+    const approved = await SERVICE.DefaultPricingPublicationService.selectedDelivery({ tenant, storeCode });
+    check();
+    if (store?.status !== 'ACTIVE' || approved.revision !== policy.revision || approved.rootCodes.length !== 1)
+      throw new Error('One active Store price book is required for inspection');
+    return { enterpriseCode: store.enterpriseCode, storeCode, priceBookCode: approved.rootCodes[0], phase: 'inspect' };
+  },
+
   /** Uses the same exact selector shape for a proposed owner policy and a live command. */
   validApprovalEntry: function (entry, tenant) {
     return entry && typeof entry === "object" && !Array.isArray(entry) && entry.tenant === tenant &&

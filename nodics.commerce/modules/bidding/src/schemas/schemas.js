@@ -271,3 +271,12 @@ module.exports.bidding.biddingAuctionRound = {
     createdAt: { type: "date", required: true, description: "Round creation time." },
   },
 };
+
+module.exports.bidding.biddingStoreSelection = {
+  super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+  definition: {
+    entries: { type: 'array', required: true, description: 'Reviewed Store choices. An empty selection withdraws access.' },
+    baseline: { type: 'string', required: true, description: 'Original immutable owner decision digest.' },
+    checksum: { type: 'string', required: true, description: 'Digest of current Store choices.' },
+  },
+};

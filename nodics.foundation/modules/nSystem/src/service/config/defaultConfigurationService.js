@@ -528,6 +528,8 @@ module.exports = {
         if (payload && payload.schemaCode === 'tenantProperties') {
             const persistence = SERVICE.DefaultRuntimePropertyPersistenceService;
             if (!persistence) return Promise.reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Runtime property persistence is unavailable'));
+            if (payload.code && payload.code !== persistence.scope(request).code)
+                return Promise.resolve('Governed tenant properties belong to another runtime');
             return persistence.refresh(request).then(() => 'Governed tenant properties refreshed');
         }
         return new Promise((resolve, reject) => {

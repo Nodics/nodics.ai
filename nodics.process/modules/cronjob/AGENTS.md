@@ -66,3 +66,5 @@ The existing projectRuntimeAcceptance API supplies them only when the owner
 command is invoked and preserves explicit environment bindings. Reuse metadata
 for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+Keep [inactive import admission](llm/contracts/inactive-schedule-drafts.md#recheck-the-owner-trigger) bound to the same owner trigger and current target after asynchronous checks.

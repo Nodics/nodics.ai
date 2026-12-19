@@ -415,7 +415,7 @@ module.exports = {
       rewardScale: 2,
     },
     preparation: {
-      maximumPhotoBytes: 5242880,
+      maximumPhotoBytes: { $config: "ref", module: "media", path: "media.customerUploads.maximumBytes" },
       permission: "waste.submission.create",
     },
     customerWorkspace: {
@@ -578,9 +578,9 @@ module.exports = {
           maximumCollectionPoints: 500,
           maximumEvidencePerSubmission: 100,
           retention: {
-            abandonedDraftMs: null,
-            rejectedSubmissionMs: null,
-            replacedDraftMediaMs: null,
+            abandonedDraftMs: 2592000000,
+            rejectedSubmissionMs: 7776000000,
+            replacedDraftMediaMs: 2592000000,
           },
         },
       },

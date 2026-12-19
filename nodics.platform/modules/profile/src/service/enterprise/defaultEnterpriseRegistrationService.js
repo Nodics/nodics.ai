@@ -515,6 +515,9 @@ module.exports = {
       mail.timeoutMilliseconds > 60000
     )
       this.fail("UNAVAILABLE");
+    const { tenant } = context;
+    const { challengeCode, generation } = session.challenge;
+    const idempotencyKey = challengeCode + ":" + generation;
     const response =
       await SERVICE.DefaultEnterpriseManagementService.invokePrivateCommunication(
         {
@@ -522,13 +525,13 @@ module.exports = {
           ...client,
           apiName: "/internal/communications",
           methodName: "POST",
-          tenant: context.tenant,
-          request: { tenant: context.tenant },
+          tenant,
+          request: { tenant },
           header: { "X-Enterprise-Code": context.enterpriseCode },
           requestBody: {
             sourceModule: "profile",
             sourceType: "EMPLOYEE_EMAIL_VERIFICATION",
-            sourceCode: session.challenge.challengeCode,
+            sourceCode: challengeCode,
             templateCode: mail.templateCode,
             recipientId: "registration:" + this.digest(session.email),
             recipientAddressReference: session.email,
@@ -539,10 +542,7 @@ module.exports = {
               verificationCode: secret,
               expiresAt: session.challenge.expiresAt,
             },
-            idempotencyKey:
-              session.challenge.challengeCode +
-              ":" +
-              session.challenge.generation,
+            idempotencyKey,
             expiresAt: session.challenge.expiresAt,
           },
           maxAttempts: 1,
@@ -552,39 +552,10 @@ module.exports = {
           requireInternalAuth: true,
         },
       ).catch(() => this.fail("DELIVERY"));
-    let result = response;
-    for (let n = 0; n < 4; n++) {
-      if (
-        !result ||
-        typeof result !== "object" ||
-        Array.isArray(result) ||
-        result.success === false ||
-        result.error ||
-        /^ERR_/.test(result.code || "")
-      )
-        this.fail("DELIVERY");
-      if (
-        typeof result.intentCode === "string" &&
-        typeof result.status === "string"
-      )
-        break;
-      if (Object.hasOwn(result, "result") === Object.hasOwn(result, "data"))
-        this.fail("DELIVERY");
-      result = Object.hasOwn(result, "result") ? result.result : result.data;
-    }
-    if (
-      !result ||
-      ![
-        "ACCEPTED",
-        "QUEUED",
-        "DELIVERING",
-        "DELIVERED",
-        "RETRY_PENDING",
-        "UNCERTAIN",
-      ].includes(result.status)
-    )
+    const status = SERVICE.DefaultEnterpriseManagementService.employeeMailStatus(response, tenant, idempotencyKey);
+    if (!status || session.challenge.challengeCode !== challengeCode || session.challenge.generation !== generation)
       this.fail("DELIVERY");
-    session.deliveryStatus = result.status; // Provider acceptance is not a claim of inbox receipt.
+    session.deliveryStatus = status;
   },
   /**
    * Starts identically for invited, registered and unknown mailboxes; identity resolution follows proof.
@@ -1152,10 +1123,14 @@ module.exports = {
     if (session.stage !== ENUMS.ProfileEmployeeAccessStage.VERIFY_EMAIL.key)
       this.fail("CONFLICT");
     await this.rate(context, "email", session.email);
+    const { challengeCode, generation, revision } = session.challenge;
     const result = await this.verifyRpc(context, session, "REPLACE", {
-      challengeCode: session.challenge.challengeCode,
-      expectedRevision: session.challenge.revision,
+      challengeCode,
+      expectedRevision: revision,
     });
+    if (result.generation !== generation + 1 || result.revision !== revision + 1 ||
+        result.status !== "PENDING" || typeof result.secret !== "string" || !result.secret)
+      this.fail("DELIVERY");
     const { secret, ...challenge } = result;
     session.challenge = challenge;
     delete session.proof;

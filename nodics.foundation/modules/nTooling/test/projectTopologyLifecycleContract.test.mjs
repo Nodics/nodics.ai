@@ -41,6 +41,28 @@ test('independent topology selection, dependency failures and supervisor ownersh
     process.env.ENV = 'qa';
     process.env.NODICS_FRAMEWORK_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
     const topology = await import('../src/service/project/defaultProjectTopologyService.mjs');
+    const target = { environment: 'qa', stateDirectory: path.join(root, 'state'), manifest: { projectCode: 'independent.topology' } };
+    const selectedRuntime = { server: 'authority', code: 'authority', label: 'Authority' };
+    const manifest = path.join(root, 'envs/qa/authority/generated/build.json');
+    fs.mkdirSync(path.dirname(manifest), { recursive: true });
+    fs.writeFileSync(manifest, JSON.stringify({ contractVersion: 1, inputDigest: 'a'.repeat(64) }));
+    const status = child => topology.selectedBuildStatus(selectedRuntime, target, child);
+    assert.equal(status().state, 'UNKNOWN');
+    const run = code => topology.buildSelectedRuntime(selectedRuntime, target, (_command, _args, options) => {
+      assert.equal(status().state, 'STARTED');
+      fs.writeSync(options.stdio[1], 'private build output');
+      return { status: code };
+    }, () => ({}));
+    const buildId = run(0);
+    assert.equal(status({ buildId }).state, 'BUILT');
+    assert.equal(status({ buildId: 'other' }).state, 'STALE');
+    assert.equal(topology.selectedBuildStatus(selectedRuntime, { ...target, environment: 'other' }).state, 'UNKNOWN');
+    fs.writeFileSync(manifest, '{}');
+    assert.equal(status().state, 'STALE');
+    assert.throws(() => run(1), /selected-server build failed/);
+    assert.deepEqual(status().history.map(row => row.state), ['FAILED', 'BUILT']);
+    assert.equal(status().logAvailable, true);
+    assert.doesNotMatch(JSON.stringify(status()), /private build output/);
     const frameworkRoot = fs.realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)));
     for (const [script, selectedServers] of [
       ['test:topology', 'authority'], ['test:topology:consolidated', 'authority'],

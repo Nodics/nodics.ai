@@ -18,10 +18,11 @@ classification, identity, publication or authorization requirements are relaxed.
 | Business content, schemas, customer facts and operations | Their domain owners |
 | Settings and inventory presentation | Axis consuming permission-filtered owner APIs |
 
-Knowledge Base records are the authoring authority for this capability.
-Search owns its own index definitions and query lifecycle. Model eligibility
-comes from the existing schema descriptor of the active owner. Use its
-schema and service contracts and the existing module transport.
+An approved Knowledge Base selects models and fields from active schema
+descriptors. The domain retains access checks. Search independently owns
+index definitions, queries and rollback. Building or restoring one cannot
+select or replace the other. A chat provider choice grants no retrieval
+permission. See [retrieval restrictions](secure-ingestion-and-retrieval-contract.md#configured-group-selection).
 
 ## Database-owned Knowledge Bases
 
@@ -206,3 +207,9 @@ permission/group/tenant/channel isolation, explicit refresh and durable restart.
 nTooling statically rejects authored source selections, including role profiles
 and replacement/environment bindings, without executing customer properties.
 Source/unit evidence must not be reported as browser or live migration acceptance.
+
+## Review the previous selection
+
+On a changed approval the private base retains one previous ready definition with its approval revision and a digest covering the deployment, enterprise, base code, revision and selection. Identical rebuilds preserve that predecessor. Existing records without a predecessor acquire one only on a later changed approval. No content, credentials, index snapshots or prior permissions are copied.
+
+The existing draft command accepts the current code and revision with `restoreApprovedRevision` instead of a draft. Only a manager with current model access may restore, and only on a ready base with no pending changes. A paused base remains paused. Check the saved draft before approving it. Approval revalidates fields and builds a fresh generation from current owner records. An inconclusive build follows existing recovery rules. Restoration cannot revive retired content or switch a Search index.

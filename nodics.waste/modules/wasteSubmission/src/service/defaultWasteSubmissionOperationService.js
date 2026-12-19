@@ -19,6 +19,36 @@ module.exports = {
   store: function () {
     return SERVICE.DefaultWastePersistenceService;
   },
+  /**
+   * Clears dependent draft projections together on a fact, photo or centre change.
+   * @returns {Object} Metadata patch only. Immutable award assessments and confirmed facts remain intact.
+   * @override Preserve invalidation of dependent projections when extending draft inputs.
+   */
+  invalidateDraftEstimate: function () {
+    return { estimate: null, confirmationRevision: null, estimatedReward: null, estimatedRewardAssessmentRef: null };
+  },
+  /** Derives the stable evidence identity used by both supported photo paths. */
+  photoEvidenceCode: function (submissionCode, mediaCode) {
+    return submissionCode + "_PHOTO_" + crypto.createHash("sha256").update(mediaCode).digest("hex").slice(0, 12);
+  },
+  /** Stamp only a change to an existing linked photo, inside the submission's conditional write.
+   * Keep one last supersession per evidence record. An upload alone proves no replacement.
+   */
+  replacementMetadata: function (current, nextCode) {
+    const previous = current?.metadata?.photo?.code;
+    if (!previous || previous === nextCode) return {};
+    const evidenceCode = this.photoEvidenceCode(current.code, previous);
+    if (!current.evidenceRefs?.some(ref => ref.module === "wasteSubmission" &&
+        ref.schema === "wasteEvidence" && ref.code === evidenceCode)) return {};
+    const history = current.metadata.replacedDraftPhotos ?? [];
+    if (!Array.isArray(history) || !Number.isSafeInteger(current.revision) || current.revision < 0 ||
+        current.revision === Number.MAX_SAFE_INTEGER)
+      this.store().fail("ERR_WASTE_EVIDENCE_INVALID", "Reload the draft and check the previous photo");
+    return { replacedDraftPhotos: [
+      ...history.filter(entry => entry.evidenceCode !== evidenceCode),
+      { evidenceCode, mediaCode: previous, revision: current.revision + 1, replacedAt: new Date().toISOString() },
+    ] };
+  },
   /** Returns the submission lifecycle states currently admitted for draft preparation or draft inventory. */
   editableStatuses: function () {
     return ["DRAFT", "MEDIA_STAGED", "METADATA_SUGGESTED", "AWAITING_SUBMITTER_CONFIRMATION"];
@@ -131,16 +161,18 @@ module.exports = {
       this.store().fail('ERR_WASTE_RECOGNITION_INVALID', 'Analyze the current photo before preparing the item');
     return this.store().update('wasteSubmission', request, current, {
       submittedFacts: { ...this.clearAnalysisFacts(current.submittedFacts), ...this.facts(suggestion.facts), sizeProvenance: suggestion.recognition?.size || suggestion.facts.sizeProvenance },
-      metadata: { ...current.metadata, estimate: null, confirmationRevision: null },
+      metadata: { ...current.metadata, ...this.invalidateDraftEstimate() },
     });
   },
   /** Reads a customer-owned draft/submission. */
   read: async function (request) {
     const owner = this.store().customer(request);
-    return this.store().owned(
+    const record = this.store().owned(
       await this.store().one("wasteSubmission", request, request.code),
       owner,
     );
+    this.submissionSource(request, record);
+    return record;
   },
   /** Removes only an empty owner-authorized legacy draft, with revision and emptiness enforced again by the delete query. */
   discardEmptyDraft: async function (request) {
@@ -162,12 +194,39 @@ module.exports = {
     if (await store.one("wasteSubmission", request, current.code)) store.fail("ERR_WASTE_REVISION_CONFLICT", "The draft changed before it could be discarded");
     return { code: current.code, discarded: true };
   },
+  /** Capture the original signed customer Enterprise once. Never reassign an existing draft during preparation. */
+  submissionSource: function (request, existing) {
+    const source = existing?.sourceContext;
+    const auth = request.authData;
+    const enterprise = auth?.entCode ?? auth?.enterpriseCode;
+    if (source?.applicationCode && request.applicationCode !== undefined && source.applicationCode !== request.applicationCode ||
+        auth?.enterpriseCode !== undefined && auth.enterpriseCode !== enterprise ||
+        auth?.tenant !== undefined && auth.tenant !== request.tenant ||
+        auth?.tenantCode !== undefined && auth.tenantCode !== request.tenant ||
+        source?.enterpriseCode !== undefined && source.enterpriseCode !== enterprise)
+      this.store().fail("ERR_WASTE_RECORD_NOT_FOUND", "The requested record was not found");
+    if (existing) return { ...source, applicationCode: source?.applicationCode ?? request.applicationCode };
+    return { applicationCode: request.applicationCode,
+      ...(auth?.principalType === "customer" && typeof enterprise === "string" && enterprise.trim() && { enterpriseCode: enterprise }) };
+  },
+  /** Keep the verified intake coordinates with the evidence even if its parent insert is interrupted. */
+  photoOrigin: function (request, source, centre) {
+    const auth = request.authData;
+    if (!source?.applicationCode || !centre || auth?.principalType !== "customer" || !auth.entCode ||
+        source.enterpriseCode !== auth.entCode || auth.tenant !== request.tenant || auth.isSystem || auth.runtimeScope) return {};
+    return { intake: { applicationCode:source.applicationCode, enterpriseCode:source.enterpriseCode,
+      collectionPointCode:centre } };
+  },
   /** Creates a draft with idempotent identity; initial values remain editable. */
   createDraft: async function (request) {
     const owner = this.store().customer(request),
       code = this.commandCode(owner, request.idempotencyKey);
     const existing = await this.store().one("wasteSubmission", request, code);
-    if (existing) return this.store().owned(existing, owner);
+    if (existing) {
+      this.store().owned(existing, owner);
+      this.submissionSource(request, existing);
+      return existing;
+    }
     return this.store().create("wasteSubmission", request, {
       code: code,
       submitterRef: owner,
@@ -176,11 +235,26 @@ module.exports = {
       submittedFacts: this.customerFacts(request.payload),
       evidenceRefs: [],
       revision: 0,
-      sourceContext: { applicationCode: request.applicationCode },
+      sourceContext: this.submissionSource(request),
       correlationId: request.correlationId,
       idempotencyKey: request.idempotencyKey,
       metadata: { draftCreatedAt: new Date().toISOString() },
     });
+  },
+  /** Recognize only the same saved photo command at its original centre, before analysis and again before saving. */
+  preparationReplay: function (request, existing) {
+    if (!existing) return false;
+    const store = this.store();
+    if (existing.metadata?.preparationKey === request.idempotencyKey) {
+      if (existing.metadata.preparationChecksum !== request.preparationChecksum ||
+          existing.submittedFacts?.preferredCollectionPointCode !== request.preparationCentreCode)
+        store.fail("ERR_WASTE_INPUT_INVALID", "This preparation reference belongs to a different photo or centre");
+      return true;
+    }
+    if (!request.code) store.fail("ERR_WASTE_INPUT_INVALID", "This preparation reference has already been used");
+    store.revision(existing, request.expectedRevision);
+    if (!this.editable(existing)) store.fail("ERR_WASTE_SUBMISSION_IMMUTABLE", "Submitted evidence cannot be replaced");
+    return false;
   },
   /** Commits a fully analyzed preparation supplied by the trusted orchestration layer; HTTP fields cannot supply analysis. */
   createPrepared: async function (request) {
@@ -190,36 +264,42 @@ module.exports = {
     if (!media?.code || media.ownerReference !== owner.code || !analysis?.proposal?.itemTypeCode || analysis.recognition?.assessment !== "SUPPORTED")
       store.fail("ERR_WASTE_EVIDENCE_REQUIRED", "A photo and successful analysis are required before saving");
     const existing = await store.one("wasteSubmission", request, code);
-    if (existing) {
-      store.owned(existing, owner);
-      if (existing.metadata?.preparationChecksum === request.preparationChecksum && existing.metadata?.preparationKey === request.idempotencyKey) return existing;
-      if (!request.code && existing.metadata?.preparationChecksum !== request.preparationChecksum)
-        store.fail("ERR_WASTE_INPUT_INVALID", "This preparation reference belongs to a different photo");
-      if (!request.code) return existing;
-      store.revision(existing, request.expectedRevision);
-      if (!this.editable(existing)) store.fail("ERR_WASTE_SUBMISSION_IMMUTABLE", "Submitted evidence cannot be replaced");
-    }
+    if (existing) store.owned(existing, owner);
+    const sourceContext = this.submissionSource(request, existing);
+    if (this.preparationReplay(request, existing)) return existing;
+    if (request.code && !existing) store.fail("ERR_WASTE_RECORD_NOT_FOUND", "The requested record was not found");
     const evidenceRef = { module: "media", schema: "media", code: media.code };
     analysis.recognition.evidenceRef = evidenceRef;
     analysis.evidenceReview.evidenceRef = evidenceRef;
     if (analysis.evidenceReview.manualApprovalRequired && !analysis.evidenceReview.flaggedEvidenceRef?.code) analysis.evidenceReview.flaggedEvidenceRef = evidenceRef;
     const current = { code, revision: existing?.revision || 0, submitterRef: owner, submissionStatus: "METADATA_SUGGESTED",
       submittedFacts: { ...this.facts(analysis.proposal), sizeProvenance: analysis.recognition?.size || analysis.proposal.sizeProvenance, preferredCollectionPointCode: request.preparationCentreCode },
-      metadata: { ...existing?.metadata, draftCreatedAt: existing?.metadata?.draftCreatedAt || new Date().toISOString(), preparationChecksum: request.preparationChecksum, preparationKey: request.idempotencyKey, estimate: null, confirmationRevision: null,
+      metadata: { ...existing?.metadata, draftCreatedAt: existing?.metadata?.draftCreatedAt || new Date().toISOString(), preparationChecksum: request.preparationChecksum, preparationKey: request.idempotencyKey, ...this.invalidateDraftEstimate(),
         manualReviewRequired: Boolean(analysis.manualReviewRequired || analysis.evidenceReview?.manualApprovalRequired),
         photo: { code: media.code }, arrival: request.preparationArrival, origin: existing?.metadata?.origin || request.preparationOrigin,
         evidenceReview: analysis.evidenceReview,
         suggestion: { recognition: analysis.recognition, facts: analysis.proposal, confidence: analysis.confidence, provider: analysis.provider, model: analysis.model, advisory: true } } };
     await this.validateFacts(request, current);
-    const evidenceCode = code + "_PHOTO_" + crypto.createHash("sha256").update(media.code).digest("hex").slice(0, 12);
+    const evidenceCode = this.photoEvidenceCode(code, media.code);
     const suggestion = SERVICE.DefaultWasteMetadataAnalysisService.suggestion({ ...request, photo: media }, current, analysis);
-    if (!await store.one("wasteEvidence", request, evidenceCode)) await store.create("wasteEvidence", request, {
+    const evidence = {
       code: evidenceCode, ownerRef: owner, evidenceType: "PHOTO", mediaRef: evidenceRef, status: "ACTIVE", publicSafe: false,
-      capturedAt: new Date(), revision: 0, metadata: { submissionCode: code, checksum: media.checksum, originalFileName: media.originalFileName, mimeType: media.mimeType, ownerRef: owner },
-    });
-    if (!await store.one("wasteMetadataSuggestion", request, suggestion.code)) await store.create("wasteMetadataSuggestion", request, suggestion);
+      metadata: { ...this.photoOrigin(request, sourceContext, request.preparationCentreCode), submissionCode: code,
+        checksum: media.checksum, originalFileName: media.originalFileName, mimeType: media.mimeType, ownerRef: owner },
+    };
+    const savedPhoto = await store.one("wasteEvidence", request, evidenceCode);
+    const savedSuggestion = await store.one("wasteMetadataSuggestion", request, suggestion.code);
+    // A failed parent write may leave these two children. Never attach a different attempt at this revision.
+    if ((savedPhoto && (savedPhoto.active === false || !store.matchesFields(savedPhoto, evidence))) ||
+        (savedSuggestion && (!savedPhoto || savedSuggestion.active === false ||
+          savedSuggestion.submissionCode !== code || savedSuggestion.metadata?.photoCode !== media.code ||
+          savedSuggestion.status !== suggestion.status || savedSuggestion.rawSummary !== suggestion.rawSummary)))
+      store.fail("ERR_WASTE_EVIDENCE_INVALID", "Saved photo or suggestion does not match this preparation");
+    if (!savedPhoto) await store.create("wasteEvidence", request, { ...evidence, capturedAt: new Date(), revision: 0 });
+    if (!savedSuggestion) await store.create("wasteMetadataSuggestion", request, suggestion);
     const model = { ...current,
-      submissionChannel: "CUSTOMER_APP", sourceContext: { applicationCode: request.applicationCode },
+      metadata: { ...current.metadata, ...this.replacementMetadata(existing, media.code) },
+      submissionChannel: "CUSTOMER_APP", sourceContext,
       correlationId: request.correlationId, idempotencyKey: request.idempotencyKey,
       evidenceRefs: [{ module: "wasteSubmission", schema: "wasteEvidence", code: evidenceCode }],
       metadataSuggestionRefs: [{ module: "wasteSubmission", schema: "wasteMetadataSuggestion", code: suggestion.code }],
@@ -254,8 +334,7 @@ module.exports = {
       submittedFacts: facts,
       metadata: Object.assign({}, current.metadata, {
         manualReviewRequired,
-        estimate: null,
-        confirmationRevision: null,
+        ...this.invalidateDraftEstimate(),
       }),
     });
   },
@@ -285,6 +364,7 @@ module.exports = {
     if (
       !item ||
       !category ||
+      item.active === false || category.active === false ||
       item.categoryCode !== category.code ||
       item.status !== "ACTIVE" ||
       category.status !== "ACTIVE"
@@ -299,6 +379,7 @@ module.exports = {
       this.store().fail('ERR_WASTE_TAXONOMY_INVALID', 'This item is outside the supported waste families for this journey');
     if (
       !centre ||
+      centre.active === false || (centre.status !== undefined && centre.status !== "ACTIVE") ||
       centre.operatingStatus !== "ACTIVE" ||
       centre.publicVisibility !== "PUBLIC"
     )
@@ -306,8 +387,12 @@ module.exports = {
         "ERR_WASTE_COLLECTION_UNAVAILABLE",
         "Choose an available collection centre",
       );
-    const accepted = centre.metadata && centre.metadata.acceptedCategoryCodes;
-    if (Array.isArray(accepted) && !accepted.includes(category.code))
+    const accepted = centre.metadata?.acceptedCategoryCodes;
+    // A directory listing can narrow intake. It cannot authorize specialist handling
+    // through the ordinary customer path, even when the listing is absent or stale.
+    if (category.metadata?.specialistOnly === true ||
+        (category.hazardFlags != null && (!Array.isArray(category.hazardFlags) || category.hazardFlags.includes("SPECIALIST_REVIEW"))) ||
+        (accepted !== undefined && (!Array.isArray(accepted) || !accepted.includes(category.code))))
       this.store().fail(
         "ERR_WASTE_COLLECTION_NOT_ACCEPTED",
         "This centre does not accept the selected item",
@@ -348,10 +433,7 @@ module.exports = {
         "ERR_WASTE_EVIDENCE_INVALID",
         "A supported photo is required",
       );
-    const evidenceCode =
-      current.code +
-      "_PHOTO_" +
-      crypto.createHash("sha256").update(media.code).digest("hex").slice(0, 12);
+    const evidenceCode = this.photoEvidenceCode(current.code, media.code);
     let evidence = await this.store().one(
       "wasteEvidence",
       request,
@@ -368,6 +450,7 @@ module.exports = {
         capturedAt: new Date(),
         revision: 0,
         metadata: {
+          ...this.photoOrigin(request,current.sourceContext,current.submittedFacts?.preferredCollectionPointCode),
           submissionCode: current.code,
           checksum: media.checksum,
           originalFileName: media.originalFileName,
@@ -387,10 +470,10 @@ module.exports = {
         },
       ],
       metadata: Object.assign({}, current.metadata, {
+        ...this.replacementMetadata(current, media.code),
         photo: { code: media.code, url: media.accessUrl || media.url },
         suggestion: null,
-        estimate: null,
-        confirmationRevision: null,
+        ...this.invalidateDraftEstimate(),
       }),
     });
   },
@@ -456,7 +539,7 @@ module.exports = {
     this.assertEnvironmentalAssessment(assessment, request.tenant);
     return this.store().update("wasteSubmission", request, current, {
       submissionStatus: "AWAITING_SUBMITTER_CONFIRMATION",
-      metadata: Object.assign({}, current.metadata, { estimate: assessment, estimatePending: false }),
+      metadata: Object.assign({}, current.metadata, this.invalidateDraftEstimate(), { estimate: assessment, estimatePending: false }),
     });
   },
   /** Persists an explicitly confirmed draft and returns its authoritative receipt. */

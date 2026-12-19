@@ -94,7 +94,7 @@ test('cleanup preserves approval and previous recovery fields while dropping raw
     const stored = [];
     global.SERVICE.DefaultMediaLifecycleCoordinationService = require('../src/service/storage/defaultMediaLifecycleCoordinationService');
     const cleanupRequest = { ...request, now: '2026-01-03T00:00:00Z' };
-    const candidate = { code: 'candidate', mediaCode: asset.code, status: 'PASSIVE', active: true,
+    const candidate = { code: 'candidate', mediaCode: asset.code, mediaChecksum: asset.checksum, status: 'PASSIVE', active: true,
         purgeEligibleAt: '2026-01-01T00:00:00Z',
         evidence: { failureCode: 'EACCES', failureMessage: privateText, review: 'previous-review' } };
     global.SERVICE.DefaultMediaCleanupCandidateService = {
@@ -104,8 +104,13 @@ test('cleanup preserves approval and previous recovery fields while dropping raw
             assert.deepEqual(query.purgeEligibleAt, { $lte: new Date(cleanupRequest.now) });
             return { count: 1, result: [candidate] };
         },
-        save: async ({ model }) => { stored.push(model); return { result: [model] }; }
+        update: async ({ query, model }) => {
+            assert.equal(query.mediaChecksum, asset.checksum);
+            stored.push(model);
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+        }
     };
+    global.SERVICE.DefaultMediaService = { update: async () => assert.fail('A failed provider cannot mark the asset deleted') };
     const owner = { ...cleanup, cleanupLocations: async () => [{ providerCode: 'local', storageKey: 'private-object' }] };
     let attempts = 0;
     global.SERVICE.DefaultMediaStorageProviderRegistryService = { remove: async () => {
@@ -118,6 +123,11 @@ test('cleanup preserves approval and previous recovery fields while dropping raw
     assert.equal((await owner.runRetentionCleanup(cleanupRequest)).failed, 1);
     assert.equal(attempts, 1);
     assert.deepEqual(stored.map(row => row.status), ['CLEANUP_IN_PROGRESS', 'CLEANUP_FAILED']);
+    assert.equal(stored[1].evidence.removalPhase, 'STORAGE_UNCONFIRMED');
+    Object.assign(candidate, stored[1]);
+    const held = await owner.runRetentionCleanup({...cleanupRequest, statuses: ['CLEANUP_FAILED']});
+    assert.equal(held.records[0].status, 'OWNER_RECONCILIATION_REQUIRED');
+    assert.equal(attempts, 1);
     assert.equal(stored[1].evidence.failureCode, 'EACCES');
     assert.equal(stored[1].evidence.review, 'previous-review');
     assert.ok(!JSON.stringify(stored).includes(privateText));
@@ -146,7 +156,7 @@ test('provider cannot exceed remaining bytes and oversized input is rejected bef
     config.publication = { maximumAssets: 2, maximumAssetBytes: 4, maximumTotalBytes: 5 };
     const checksum = transfer.checksum(buffer);
     const limits = [];
-    global.SERVICE.DefaultMediaService = { get: async ({ query }) => ({ result: [{ code: query.code, checksum }] }) };
+    global.SERVICE.DefaultMediaService = { get: async ({ query }) => ({ code: 'SUC_FIND_00000', result: [{ code: query.code, active: true, status: 'READY', checksum }] }) };
     global.SERVICE.DefaultMediaStorageProviderRegistryService = { read: async ({ maximumBytes }) => {
         limits.push(maximumBytes); return buffer;
     } };

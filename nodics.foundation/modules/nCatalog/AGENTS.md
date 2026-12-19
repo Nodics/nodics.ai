@@ -27,3 +27,5 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+- [Catalogue save estimates](llm/contracts/README.md#catalogue-save-estimates). Delegate bounded code-keyed saveAll previews to nImport through the catalogue schema.

@@ -141,6 +141,14 @@ test('scan and purge share the tenant cleanup batch and require a verified negat
     delete SERVICE.DefaultMediaReferenceService;
     await assert.rejects(cleanup.hasActiveReferences({ code: 'item' }, { tenant: 'east' }));
     SERVICE.DefaultMediaReferenceService = { get };
+    await assert.rejects(cleanup.hasActiveReferences({ code: 'item' }, { tenant: 'east' }));
+    SERVICE.DefaultMediaSetEntryService = { get };
+    for (const response of [{ code: 'ERR_FIND_00001' }, { count: 1 }, { total: 1 }, { totalCount: 1 },
+        { failed: true }, { data: [] }, { errors: ['unavailable'] }]) {
+        SERVICE.DefaultMediaReferenceService = { get: async () => ({ ...response, result: [] }) };
+        await assert.rejects(cleanup.hasActiveReferences({ code: 'item' }, { tenant: 'east' }));
+    }
+    SERVICE.DefaultMediaReferenceService = { get };
     assert.equal(await cleanup.hasActiveReferences({ code: 'item' }, { tenant: 'east' }), false);
     assert.equal(seen.at(-1).skipcache, true);
     assert.equal(seen.at(-1).tenant, 'east');

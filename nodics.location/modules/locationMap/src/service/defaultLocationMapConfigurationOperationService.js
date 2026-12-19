@@ -13,6 +13,7 @@
 
 // The cache holds only packaged Sample values, never tenant rows or provider settings.
 const sampleViewports = new WeakMap();
+const review = require('../../../../../nodics.foundation/modules/nAuth/src/utils/reviewedCommand');
 const { isDeepStrictEqual } = require('node:util');
 
 /**
@@ -23,6 +24,66 @@ const { isDeepStrictEqual } = require('node:util');
  * @override A later active module can extend DefaultLocationMapConfigurationOperationService through the service loader using the same artifact name.
  */
 module.exports = {
+    /** Change only one published map surface, preserving all other choices and the original usage revision. */
+    reviewSurface: async function (request) {
+        const input = review.input(request, ['usageCode', 'surfaceCode']);
+        const { tenant } = this.context(request);
+        const { usageCode, surfaceCode } = input;
+        const owner = SERVICE.DefaultLocationMapUsageService;
+        const fail = () => this.fail('ERR_LOCATION_MAP_PUBLIC_USAGE_DENIED', 'Map access could not be verified');
+        // Use the same owner command as the Axis review workspace. Request metadata cannot choose the permission.
+        const route = require('../router/routers').locationMap?.reviewSettings?.surface;
+        const permission = route?.permission;
+        const authorize = () => {
+            const security = SERVICE.DefaultSecuredRequestPipelineService;
+            if (CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
+                !route || require('../router/routers').locationMap?.reviewSettings?.surface !== route ||
+                route.active !== true || route.secured !== true || route.publicAccess === true ||
+                route.controller !== 'DefaultLocationMapReviewSettingsController' || route.operation !== 'surface' ||
+                !isDeepStrictEqual(route.authTokenTypes, ['access']) ||
+                !Array.isArray(route.accessGroups) || !route.accessGroups.length ||
+                route.accessGroups.some(group => !['adminGroup', 'platformAdministratorUserGroup'].includes(group)) ||
+                typeof permission !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*(?:\.[a-zA-Z][a-zA-Z0-9_-]*)+$/.test(permission) ||
+                route.permission !== permission || route.permissions !== undefined || route.permissionConfig !== undefined ||
+                !security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}) ||
+                tenant !== request.authData.tenant || ![usageCode, surfaceCode].every(code => typeof code === 'string' &&
+                    /^[A-Z][A-Z0-9_]{0,47}$/.test(code)) || surfaceCode === 'SHARED') fail();
+        };
+        authorize();
+        const context = { tenant, authData: request.authData, options: { recursive: false, skipItemCache: true } };
+        const response = await owner.get({ ...context, query: { tenant, code: usageCode },
+            searchOptions: { pageNumber: 1, pageSize: 2 } });
+        if (!UTILS.isCompleteGeneratedFind(response, 1)) fail();
+        const [row] = response.result;
+        if (row?.active === false || row?.status !== 'ACTIVE' || row?.tenant !== tenant || row.code !== usageCode || !Number.isSafeInteger(row.revision) ||
+            row.revision < 0 || row.revision >= Number.MAX_SAFE_INTEGER ||
+            !Array.isArray(row.surfaceCodes) || !row.surfaceCodes.includes(surfaceCode)) fail();
+        const settings = this.settings();
+        const admitted = await this.publicApplicationAdmission(context, usageCode, surfaceCode);
+        const prior = row.publicApplicationSurfaceCodes ?? row.surfaceCodes.filter(code =>
+            code !== 'SHARED' && settings.publicSurfaceCodes?.includes(code));
+        if (!Array.isArray(prior) || new Set(prior).size !== prior.length ||
+            prior.some(code => code === 'SHARED' || !row.surfaceCodes.includes(code))) fail();
+        const selected = prior.includes(surfaceCode);
+        if (selected !== (admitted ?? !!settings.publicSurfaceCodes?.includes(surfaceCode))) fail();
+        const active = input.action === 'enable';
+        if (active && (!settings.publicUsageCodes?.includes(usageCode) ||
+            settings.publicSurfaceCodes != null && !settings.publicSurfaceCodes.includes(surfaceCode) ||
+            !settings.applicationOverrides?.[surfaceCode]?.[usageCode] && !this.sampleViewport(usageCode, surfaceCode))) fail();
+        const next = active ? [...prior, surfaceCode] : prior.filter(code => code !== surfaceCode);
+        authorize();
+        const result = review.check(request, 'map', input, { prior, revision: row.revision },
+            { Usage: usageCode, Surface: surfaceCode, Access: selected ? 'Public' : 'Closed' },
+            input.action !== 'inspect' && selected !== active && next.length <= 32);
+        if (result) return result;
+        const changed = await owner.update({ ...context, query: { tenant, code: usageCode, revision: row.revision, status: row.status, surfaceCodes: row.surfaceCodes,
+            publicApplicationSurfaceCodes: row.publicApplicationSurfaceCodes ?? { $exists: false } },
+            model: { $set: { publicApplicationSurfaceCodes: next, revision: row.revision + 1 } } });
+        if (!UTILS.isConfirmedGeneratedRevisionUpdate(changed) ||
+            await this.publicApplicationAdmission(context, usageCode, surfaceCode) !== active) fail();
+        return { saved: true };
+    },
+
     /** Throws a Nodics-compatible error when available. */
     fail: function (code, message) {
         let error = typeof CLASSES !== 'undefined' && CLASSES.NodicsError ? new CLASSES.NodicsError(code, message) : new Error(message);
@@ -75,6 +136,19 @@ module.exports = {
             byCode[code] = Object.assign({}, byCode[code] || {}, provider);
         });
         return Object.keys(byCode).sort().map(code => byCode[code]);
+    },
+
+    /** Bind each new usage to the authenticated persistence route, including each saveAll member. */
+    pinUsage: function (request) {
+        const { tenant, authData } = this.context(request);
+        const row = request.model;
+        if (typeof tenant !== 'string' || !tenant.trim() || authData?.tenant !== tenant ||
+            !row || Array.isArray(row) || typeof row !== 'object' ||
+            (Object.hasOwn(row, 'tenant') && row.tenant !== tenant)) {
+            this.fail('ERR_LOCATION_MAP_RUNTIME_TENANT_REQUIRED', 'Matching runtime tenant context is required');
+        }
+        row.tenant = tenant;
+        return true;
     },
 
     /** Builds runtime context for generated service calls. */

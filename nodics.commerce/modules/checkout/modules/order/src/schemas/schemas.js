@@ -81,7 +81,7 @@ module.exports.order.orderReviewPolicyRecord = {
     placement: { type: "object", required: true, description: "Verified Order receiver and publication context." },
     decisions: { type: "object", required: true, description: "Reviewed first-use eligibility for each separately enabled operation." },
     source: { type: "object", required: true, description: "Current EXPLICIT Sample identity, version and checksum." },
-    selectorHistory: { type: "array", required: false, description: "Previous signed release and unchanged Store scope reviewed for a module handoff." },
+    selectorHistory: { type: "array", required: false, description: "Prior signed release, unchanged Store scope, and original receipt for a reviewed selector handoff." },
   },
   indexes: { individual: { orderReviewPolicyIdentity: { name: "code", enabled: true, options: { unique: true } } } },
 };
@@ -116,3 +116,12 @@ Object.assign(module.exports.order.commerceOrder.definition, {
   shippingMethod: { type: 'string', required: false, description: 'Fulfillment-approved method code at original Checkout.' },
   deliveryReference: { type: 'string', required: false, description: 'Opaque shopper, Store and Order scoped Fulfillment reference. Shipping address stays with its owner.' }
 });
+
+module.exports.order.orderReviewSelection = {
+  super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+  definition: {
+    entries: { type: 'array', required: true, description: 'Reviewed Store choices. An empty selection withdraws access.' },
+    baseline: { type: 'string', required: true, description: 'Original immutable owner decision digest.' },
+    checksum: { type: 'string', required: true, description: 'Digest of current Store choices.' },
+  },
+};

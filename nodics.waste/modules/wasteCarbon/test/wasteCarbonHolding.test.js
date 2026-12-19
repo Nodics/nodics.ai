@@ -124,7 +124,9 @@ test('loaded Carbon vocabulary preserves wire keys and an added operation cannot
     assert.equal(f.get('wasteCarbonLot', lot.code).operations[0].status, 'RESERVED');
 });
 test('new schemas enable provider-atomic revisions and disable generic mutations', () => {
-    const { wasteCarbonRuntimeReceiverApproval, ...holdings } = schemas;
+    const { wasteCarbonRuntimeReceiverApproval, wasteCarbonOperationControl, ...holdings } = schemas;
+    assert.equal(wasteCarbonOperationControl.super, 'runtimeOperationControl');
+    assert.equal(wasteCarbonOperationControl.router.enabled, false);
     assert.equal(wasteCarbonRuntimeReceiverApproval.super, 'runtimeReceiverApprovalRecord');
     assert.deepEqual(wasteCarbonRuntimeReceiverApproval.runtimeReceiverApprovalScopes,
         { mockEvidenceProvider: null, syntheticEvidence: null });
@@ -272,7 +274,7 @@ test('explicit permission release has correct bytes and grants no role assignmen
     const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
     const manifest = require('../data/manifest.json'), section = manifest.sections.permissionCatalogue;
     const forward = manifest.sections.transferFinalizationPermission;
-    assert.equal(forward.selectionPolicy, 'EXPLICIT'); assert.equal(forward.version, '0.0.2');
+    assert.equal(forward.selectionPolicy, 'EXPLICIT'); assert.equal(forward.version, '0.0.0');
     for (const [file, expected] of Object.entries(forward.files))
         assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.resolve(__dirname, '../data', file))).digest('hex'), expected);
     const finalization = require('../data/init-v001/records/identity/wasteCarbonFinalizationPermissionData');
@@ -391,6 +393,10 @@ function governedMock(t) {
     f.put('wasteCarbonMockEvidence', evidenceRow);
     SERVICE.DefaultRuntimeReceiverApprovalService = approvals;
     SERVICE.DefaultModuleService = { isLocalModuleActive: name => name === runtime.moduleName };
+    SERVICE.DefaultWasteCarbonOperationControlService = { get: async input => {
+        approvals.guardRead(input);
+        return { code: 'SUC_FIND_00000', count: 0, result: [] };
+    } };
     SERVICE.DefaultWasteCarbonRuntimeReceiverApprovalService = {
         /** Returns only the exact private tenant-and-code selection. */
         get: async function (input) {

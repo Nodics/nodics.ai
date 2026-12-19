@@ -325,12 +325,11 @@ module.exports = {
                     }),
                 ),
             );
-            let page = response && (response.data || response.result);
-            if (!response || response.error || response.acknowledged === false || response.success === false ||
-                ['FAILED', 'UNAVAILABLE'].includes(response.status) ||
+            const page = response?.data ?? response?.result;
+            if (!isAcknowledgedModuleResponse(response) || !isAcknowledgedModuleResponse(page) ||
+                [response.status, page.status].some(status => ['FAILED', 'UNAVAILABLE'].includes(status)) ||
                 response.code !== undefined && !/^SUC_/.test(response.code) ||
-                response.errors !== undefined && (!Array.isArray(response.errors) || response.errors.length) ||
-                !page || !Array.isArray(page.records) || page.records.length > pageSize ||
+                !Array.isArray(page.records) || page.records.length > pageSize ||
                 !Number.isSafeInteger(page.totalCount) || page.totalCount < 0 ||
                 page.totalCount < records.length + page.records.length ||
                 page.pageNumber !== undefined && page.pageNumber !== pageNumber ||

@@ -1,5 +1,8 @@
 # Local reset contract
 
+For normal work use the [project command](../../../nTooling/llm/contracts/tooling-governance-contracts.md#installed-project-command).
+A running reset and [offline maintenance](../../../nTooling/llm/contracts/offline-maintenance.md) have independent authorization and results.
+
 ## Record Reset Is Not A Deployment Reset
 
 The provider is a running, authenticated owner API for selected model records

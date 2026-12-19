@@ -30,12 +30,16 @@ module.exports = {
   canonicalizeSolution: function (solution, catalogue) {
     if (!solution?.capabilities || !solution?.data) return solution;
 
+    const packs = [...(catalogue.frameworkDataPacks || []), ...(catalogue.customerDataPacks || [])];
+    for (const entries of [catalogue.capabilities || [], packs]) {
+      if (new Set(entries.map(item => item.code)).size !== entries.length)
+        throw new Error("Ambiguous Builder catalogue identity");
+    }
     const capabilityModules = Object.fromEntries((catalogue.capabilities || []).map(
       ({ code, kind, runtimeModule }) => [code, { metaData: { nodics: { kind, runtimeModule } } }],
     ));
     const packModules = Object.fromEntries(
-      [...(catalogue.frameworkDataPacks || []), ...(catalogue.customerDataPacks || [])]
-        .map(({ code }) => [code, { metaData: { nodics: { kind: "content-pack" } } }]),
+      packs.map(({ code }) => [code, { metaData: { nodics: { kind: "content-pack" } } }]),
     );
     const resolve = (codes, modules, field) => {
       if (!Array.isArray(codes)) return codes;
@@ -734,6 +738,18 @@ module.exports = {
           structural.errors.join("\n- "),
       );
     }
-    return Object.freeze(plan);
+    return this.freezePlan(plan);
+  },
+
+  /** Detaches and freezes the reviewed operation graph without freezing the caller's catalogue. */
+  freezePlan: function (plan) {
+    const freeze = value => {
+      if (value && typeof value === "object") {
+        Object.values(value).forEach(freeze);
+        Object.freeze(value);
+      }
+      return value;
+    };
+    return freeze(structuredClone(plan));
   },
 };

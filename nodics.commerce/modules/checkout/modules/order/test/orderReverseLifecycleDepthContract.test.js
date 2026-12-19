@@ -60,6 +60,9 @@ test.beforeEach(() => {
         }
     };
     accessFixture.install();
+    SERVICE.DefaultFulfillmentOperationService = {
+        returnMethods: async () => ({ methods: [{ code: 'STORE_RETURN' }] })
+    };
     SERVICE.DefaultOrderLifecycleRequestService = { get: async request => {
         assert.equal(request.query.tenant, 'default');
         assert.equal(request.query.enterpriseCode, 'enterpriseX');
@@ -95,7 +98,7 @@ test('reverse lifecycle preview exposes cancellation return and refund customer 
     assert.equal(cancellation.eligible, true);
     assert.equal(cancellation.itemSelectionRequired, true);
     assert(cancellation.reasonCodes.includes('CUSTOMER_CHANGED_MIND'));
-    assert.deepEqual(returnPreview.returnMethods, ['PICKUP', 'DROP_OFF', 'STORE_RETURN']);
+    assert.deepEqual(returnPreview.returnMethods, ['STORE_RETURN']);
     assert.match(returnPreview.rmaCode, /^order-1:RMA:/);
     assert.equal(returnPreview.refundPreview.status, 'REQUIRES_BACKOFFICE_CALCULATION');
     assert(returnPreview.automationPlan.some(step => step.step === 'return-logistics' && step.owner === 'fulfillment'));
@@ -540,4 +543,16 @@ test("provider partial failure records compensation evidence with completed owne
     "INVENTORY",
   ]);
   assert.equal(compensation.error, "provider unavailable");
+});
+
+test('a Store return cannot select an unavailable method or bypass the owner on submission', async () => {
+    const request = { tenant:'default', storeCode:'merchantStore', enterpriseCode:'enterpriseX',
+        orderCode:'order-1', ownerId:'customer-1', payload:{requestType:'RETURN', returnMethod:'DROP_OFF'} };
+    SERVICE.DefaultFulfillmentOperationService = { returnMethods: async input => {
+        assert.equal(input.storeCode, request.storeCode);
+        return {methods:[{code:'STORE_RETURN'}]};
+    }};
+    await assert.rejects(service.preview(request),/unavailable for this Store/);
+    request.payload.returnMethod='STORE_RETURN';
+    assert.deepEqual((await service.preview(request)).returnMethods,['STORE_RETURN']);
 });

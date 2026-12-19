@@ -33,3 +33,9 @@ Validate the whole bounded unique selection before reads. Never mix operation
 keys, mutation commands, paths or storage selectors into the integrity batch.
 Two pointer batches around this integrity batch use three remote calls while
 still hashing every retained asset; ordinary router rate limits remain enabled.
+
+For an unpublished asset, a missing pointer gives a null status and delivery
+refuses with `ERR_MED_00012`. A changed pointer during a read requires a new
+read of the current selection. Never use imported bytes as a fallback.
+
+When inspecting a proposed use, compare the returned Media dependency with the exact source version and checksum. A verified Online version for yesterday's bytes cannot qualify a replacement with the same code. Reopen the current selection after a change to its source or rights.

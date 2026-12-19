@@ -42,3 +42,9 @@ facts before a routing-only descriptor can participate. Original permissions,
 tenant/destination checks, source checksums, lifecycle and receipt guards remain
 independent. See nService's Optional release projection contract and its
 activationDataRouting.test.js for default, override, replica and refusal coverage.
+
+## First Enterprise draft
+
+The secured definitions list accepts the single query `authoringChoices=true`. Active registered property catalogues may expose an inert authoring choice. An eligible human receives their own Enterprise, the consumer and policy type, plus separate definition and band creation capabilities. No engine-wide list of accelerator names is maintained.
+
+The existing creation operations accept an explicit draft provider, expected Enterprise and policy type, code and name. Rules resolves the owner again before insert. A score-based definition reserves a logical link by name only. The separate band operation verifies that the matching editable definition is present. Inspect the original draft after interruption. Empty drafts have no published effect. Existing simulation, review and publication decisions remain necessary.

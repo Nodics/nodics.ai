@@ -32,9 +32,9 @@ function fixture(environmentVariables = { NODICS_IDENTITY_ASSESSMENT_ENABLED: 't
     );
     global.CONFIG = { get: key => ({ defaultTenant: 'root', defaultEnterprise: 'platform',
         identityGovernance: { principalPolicy: { serviceGroup: 'renamedServiceGroup' }, migration: { assessment: policy } },
-        enterpriseManagement: {} }[key]) };
+        enterpriseManagement: properties.enterpriseManagement }[key]) };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
-    global.ENUMS = { ProfileRegistrationPhase: { COMPLETE: { key: 'COMPLETE' } },
+    global.ENUMS = { ContactType: { EMAIL: { key: 'EMAIL' } }, ProfileRegistrationPhase: { COMPLETE: { key: 'COMPLETE' } },
         ProfileIdentityAssessmentConsistency: { TWO_PASS_OBSERVED_MATCH: { key: 'TWO_PASS_OBSERVED_MATCH' } } };
     const service = { ...source }, data = new Map(), calls = [];
     const request = { tenant: 'root', identityMigration: {}, authData: { tokenType: 'access',
@@ -50,7 +50,8 @@ function fixture(environmentVariables = { NODICS_IDENTITY_ASSESSMENT_ENABLED: 't
         global.SERVICE[descriptor.service] = {
             get: async input => {
                 calls.push({ kind, ...input });
-                const rows = data.get(input.tenant + ':' + kind) || [];
+                const records = data.get(input.tenant + ':' + kind) || [];
+                const rows = kind === 'businessContacts' ? records.filter(row => input.query.code.$in.includes(row.code)) : records;
                 const start = (input.searchOptions.pageNumber - 1) * input.searchOptions.pageSize;
                 const response = { code: 'SUC_FIND_00000', count: rows.length,
                     result: structuredClone(rows.slice(start, start + input.searchOptions.pageSize)) };
@@ -272,4 +273,92 @@ test('assessment refuses the retained and current service roles on otherwise qua
         assert.throws(() => f.service.assessmentContext(f.request), error => error.code === 'ERR_PROFILE_IDENTITY_ASSESSMENT');
         assert.equal(f.calls.length, 0);
     }
+});
+
+test('registry coverage observes linked contacts and exact enterprise assignments without granting access', async () => {
+    const f = fixture();
+    const admin = { _id: 'reference-1', code: 'admin-code', enterpriseCode: 'retail', tenantCode: 'root',
+        scopeType: 'ENTERPRISE', scopeCode: 'retail', normalizedEmail: 'owner@example.test',
+        roleCode: properties.enterpriseManagement.create.defaultAdministrator.roleCode, status: 'REGISTERED', active: true };
+    const enterprise = { _id: 'store-id', code: 'retail', tenant: 'root', active: true,
+        contacts: ['primary', 'billing'], adminEmail: 'Owner@Example.test', defaultAdminAssignmentCode: admin.code };
+    f.data.get('root:enterprises').push(enterprise);
+    f.data.set('root:assignments', [admin]);
+    f.data.set('root:businessContacts', [
+        { _id: 'office', code: 'primary', type: 'EMAIL', active: true, value: 'office@example.test' },
+        { _id: 'finance', code: 'billing', type: 'EMAIL', active: true, value: 'OFFICE@example.test' },
+        { _id: 'private', code: 'customer', type: 'EMAIL', active: true, value: 'private@example.test' },
+    ]);
+    const observe = async () => (await f.service.assessIdentities(f.request)).data.administratorCoverage;
+    const result = await observe();
+    assert.equal(result.observations[0].administrator, 'bootstrap');
+    assert.ok(result.observations.every(item => item.remediation.disposition === 'preserve' &&
+        !item.remediation.contactReview && item.remediation.canApply === false));
+    const row = result.observations[1];
+    assert.match(row.reference, /^[a-f0-9]{64}$/);
+    assert.equal(row.administrator, 'registeredLink');
+    assert.equal(row.contact, 'unique');
+    assert.equal(row.registeredAssignments, 1);
+    assert.equal(result.reviewRequired, false);
+    assert.doesNotMatch(JSON.stringify(result), /retail|admin-code|office|@example|billing|primary/);
+    const lookups = f.calls.filter(item => item.kind === 'businessContacts');
+    assert.equal(lookups.length, 4);
+    assert(lookups.every(item => item.tenant === 'root' && item.query.code.$in.join() === 'billing,primary'));
+    admin.status = 'PENDING';
+    const pending = (await observe()).observations[1];
+    assert.equal(pending.administrator, 'pending');
+    assert.deepEqual(pending.remediation, { disposition: 'inspectOriginalInvitation', contactReview: false, canApply: false });
+    for (const mutation of [{ status: 'REVOKED' }, { status: 'SUSPENDED' }, { active: false }, { scopeCode: 'other' }, { tenantCode: 'other' },
+        { enterpriseCode: 'other' }, { roleCode: 'OPERATOR' }, { normalizedEmail: 'other@example.test' }, { expiresAt: new Date(1) }]) {
+        f.data.set('root:assignments', [{ ...admin, ...mutation }]);
+        const held = await observe();
+        assert.equal(held.observations[1].administrator, 'unresolved');
+        const disposition = mutation.expiresAt ? 'holdInvitation' : mutation.status || mutation.active === false ?
+            'preserveRestriction' : 'holdIdentityConflict';
+        assert.deepEqual(held.observations[1].remediation, { disposition, contactReview: false, canApply: false });
+        assert.equal(held.reviewRequired, true);
+    }
+    delete enterprise.adminEmail;
+    delete enterprise.defaultAdminAssignmentCode;
+    f.data.get('root:businessContacts')[1].value = 'separate@example.test';
+    const missing = (await observe()).observations[1];
+    assert.equal(missing.administrator, 'missing');
+    assert.equal(missing.contact, 'ambiguous');
+    assert.deepEqual(missing.remediation, { disposition: 'inspectOriginalSetup', contactReview: true, canApply: false });
+    enterprise.contacts = ['unknown'];
+    assert.equal((await observe()).observations[1].contact, 'unresolved');
+    enterprise.active = false;
+    assert.deepEqual((await observe()).observations[1].remediation,
+        { disposition: 'preserve', contactReview: false, canApply: false });
+});
+
+test('unrequested business contacts, changed values and malformed reference lists cannot qualify a registry pass', async () => {
+    for (const mode of ['extra', 'drift', 'list']) {
+        const f = fixture();
+        f.data.get('root:enterprises')[0].contacts = mode === 'list' ? [''] : ['office'];
+        f.data.set('root:businessContacts', [{ _id: 'link', code: 'office', active: true, type: 'EMAIL', value: 'first@example.test' }]);
+        let reads = 0;
+        f.faults.read = (response, kind) => {
+            if (kind === 'businessContacts') {
+                if (mode === 'extra') response.result[0].code = 'someone-else';
+                if (++reads === 2) response.result[0].value = 'changed@example.test';
+            }
+            return response;
+        };
+        await assert.rejects(f.service.assessIdentities(f.request), { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+    }
+});
+
+test('the contact page budget applies across all reference batches and never permits a directory scan', async () => {
+    const f = fixture();
+    const context = f.service.assessmentContext(f.request);
+    await assert.rejects(f.service.assessmentInventory(context, 'root', f.service.assessmentSources().businessContacts,
+        { records: 0, contactPages: 0 }), { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+    assert.equal(f.calls.length, 0);
+    f.policy.maximumPages = 2;
+    const refs = ['a', 'b', 'c'];
+    f.data.get('root:enterprises')[0].contacts = refs;
+    f.data.set('root:businessContacts', refs.map(code => ({ _id: code, code, type: 'PHONE', active: true })));
+    await assert.rejects(f.service.assessIdentities(f.request), { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+    assert.equal(f.calls.filter(call => call.kind === 'businessContacts').length, 2);
 });

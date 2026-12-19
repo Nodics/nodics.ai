@@ -164,6 +164,7 @@ module.exports = {
     validateDraftComposition: async function (request) {
         let draft = this.normalizeDraft(request.cmsDesigner || request.body || {});
         let evidence = await this.validateDraftGraph(request, draft);
+        await this.assertPagePlacementScope(request, draft);
         return { result: Object.assign({ valid: true, status: 'VALID_DRAFT' }, evidence) };
     },
 
@@ -182,6 +183,7 @@ module.exports = {
             }
         }
         const placementPlan = await this.planDraftPlacements(request, draft, scope);
+        await this.assertPagePlacementScope(request, draft);
         for (const move of placementPlan.moves)
             await this.saveRecord('DefaultCmsComponentDetailService', request, move);
         let saved = {};
@@ -324,6 +326,8 @@ module.exports = {
     submitForPublication: async function (request) {
         this.access().authorize(request, 'cms.authoring.write');
         let draft = this.normalizeDraft(request.cmsDesigner || request.body || {});
+        if ((request.cmsDesigner || request.body)?.sharedEdit === 'COPY')
+            throw this.error('ERR_CMS_00111', 'Save the page copy and reopen it before publication.');
         const current = (await this.getDraftComposition(request)).result;
         if (!current.editable || draft.sourceVersion !== undefined && current.sourceVersion !== draft.sourceVersion)
             throw this.error('ERR_CMS_00111', 'The saved composition changed or needs another editor. Reopen it before requesting publication.');
@@ -336,6 +340,9 @@ module.exports = {
         const entry = this.navigationEntry(routeIntent, draft.navigation && this.navigationIntent(draft));
         if (!require('node:util').isDeepStrictEqual(route.navigationEntry || null, entry || null))
             throw this.error('ERR_CMS_00106', 'Save the page with its current menu entry before submitting for publication');
+        const confirmed = (await this.getDraftComposition(request)).result;
+        if (!confirmed.editable || confirmed.sourceVersion !== current.sourceVersion)
+            throw this.error('ERR_CMS_00111', 'The page or menu changed during review. Reopen the saved composition.');
         let sourceVersion = route.versionId === undefined ? route.revision : route.versionId;
         if (sourceVersion === undefined || sourceVersion === null) {
             throw this.error('ERR_CMS_00106', 'Saved CMS route version is required before submitting to Publishing');
@@ -376,23 +383,14 @@ module.exports = {
 
     /** Resolves the exact saved route version for a Page Designer draft. */
     resolveSavedRouteVersion: async function (request, routeIntent) {
-        let routes = await this.safeGet('DefaultCmsPageRouteService', request, {
-            code: routeIntent.code,
-            active: true
-        });
-        if (!routes.length) {
-            routes = await this.safeGet('DefaultCmsPageRouteService', request, {
-                site: routeIntent.site,
-                path: routeIntent.path,
-                locale: routeIntent.locale,
-                channel: routeIntent.channel,
-                active: true
-            });
-        }
-        if (!routes.length) throw this.error('ERR_CMS_00106', 'Save the CMS route before submitting the draft to Publishing');
-        routes = routes.filter(route => route.code === routeIntent.code || route.path === routeIntent.path);
-        if (!routes.length) throw this.error('ERR_CMS_00106', 'Saved CMS route does not match the draft route intent');
-        return routes.sort((left, right) => Number(right.versionId || right.revision || 0) - Number(left.versionId || left.revision || 0))[0];
+        const scope = await this.access().scope(request, 'cms.authoring.write');
+        const rows = await this.access().assertIdentity('DefaultCmsPageRouteService', request, routeIntent.code, scope);
+        const route = SERVICE.DefaultCmsDesignerReadService.heads(rows)[0];
+        // A path can be reused by a different audience. Only the exact saved route is eligible.
+        if (!route || route.active !== true || route.page !== routeIntent.page || route.site !== scope.siteCode ||
+            !require('node:util').isDeepStrictEqual(this.routeIntent(route), routeIntent))
+            throw this.error('ERR_CMS_00106', 'The saved route changed. Reopen the page before submitting it.');
+        return route;
     },
 
     /** Normalizes the complete Catalog-first draft envelope. */
@@ -405,6 +403,7 @@ module.exports = {
             siteCode: this.requiredCode(draft.siteCode, 'siteCode'),
             templateCode: this.requiredCode(draft.templateCode, 'templateCode'),
             ...(draft.sourceVersion === undefined ? {} : { sourceVersion: this.sourceVersion(draft.sourceVersion) }),
+            ...(draft.sharedEdit === 'ALL' ? { sharedEdit: 'ALL' } : {}),
             page: {
                 code: pageCode,
                 name: this.requiredText(page.name || page.code || draft.pageCode, 'page.name'),
@@ -491,7 +490,20 @@ module.exports = {
             component.media.forEach((media, index) => planned.push(['DefaultCmsComponentMediaService', this.mediaModel(component, media, index)]));
         }
         if (draft.route) planned.push(['DefaultCmsPageRouteService', this.routeIntent(draft)]);
-        if (draft.navigation) planned.push(['DefaultCmsNavigationNodeService', this.navigationIntent(draft)]);
+        if (draft.navigation) {
+            const navigation = this.navigationIntent(draft);
+            if (navigation.nodeType === 'ROUTE') {
+                const route = draft.route && this.routeIntent(draft);
+                if (!route || navigation.targetRoute !== route.code || navigation.targetPage || navigation.externalUrl)
+                    throw this.error('ERR_CMS_00106', 'Choose the menu entry for this saved route.');
+                // A route link requires an existing target before the menu can be saved.
+                const history = await this.access().assertIdentity('DefaultCmsPageRouteService', request, route.code, scope, true);
+                const saved = SERVICE.DefaultCmsDesignerReadService.heads(history)[0];
+                if (saved.active !== true || saved.page !== route.page || saved.site !== route.site)
+                    throw this.error('ERR_CMS_00106', 'The menu target is no longer the saved page route.');
+            }
+            planned.push(['DefaultCmsNavigationNodeService', navigation]);
+        }
         for (const [serviceName, model] of planned) {
             await this.access().assertIdentity(serviceName, request, model.code, scope);
             await this.assertModelScope(serviceName, request, model, scope, planned);
@@ -522,6 +534,18 @@ module.exports = {
         }));
         visit(draft.sections, draft.page.code, 0);
         return entries;
+    },
+
+    /**
+     * A page save rewrites its component records. Check current inbound placements before the first write.
+     * @param {Object} request Original signed Designer request.
+     * @param {Object} draft Normalized page graph including nested components.
+     * @returns {Promise<void>} Resolves when all placed components belong to this edit.
+     */
+    assertPagePlacementScope: async function (request, draft) {
+        const scope = await this.access().scope(request, 'cms.authoring.write');
+        const issue = await SERVICE.DefaultCmsDesignerReadService.placementIssue(request, draft, scope);
+        if (issue) throw this.error('ERR_CMS_00111', issue);
     },
 
     /** Plans collision-free versioned moves without retiring omitted placements or assuming an atomic graph save. */
@@ -806,9 +830,12 @@ module.exports = {
 
     /** Projects an active, same-page menu entry into the route version; other navigation stays private. */
     navigationEntry: function (route, navigation) {
-        if (!navigation || navigation.status !== 'ACTIVE' || navigation.parent || navigation.restrictions.length ||
+        if (!navigation || navigation.active === false || navigation.status !== 'ACTIVE' || navigation.parent ||
+            !Array.isArray(navigation.restrictions) || navigation.restrictions.length ||
             navigation.site !== route.site || navigation.locale !== route.locale || navigation.channel !== route.channel ||
-            route.routeType !== 'PAGE' || navigation.nodeType !== 'PAGE' || navigation.targetPage !== route.page ||
+            route.routeType !== 'PAGE' || navigation.externalUrl ||
+            !(navigation.nodeType === 'PAGE' && navigation.targetPage === route.page && !navigation.targetRoute ||
+              navigation.nodeType === 'ROUTE' && route.code && navigation.targetRoute === route.code && !navigation.targetPage) ||
             typeof navigation.title !== 'string' || !navigation.title.trim() || navigation.title.length > 512 ||
             !Number.isSafeInteger(navigation.position) || navigation.position < 0) return undefined;
         return { code: navigation.code, title: navigation.title.trim(), position: navigation.position };
@@ -817,6 +844,8 @@ module.exports = {
     /** Builds or normalizes navigation assignment intent. */
     navigationIntent: function (draft) {
         let navigation = draft.navigation && typeof draft.navigation === 'object' && !Array.isArray(draft.navigation) ? draft.navigation : draft;
+        if (navigation.restrictions !== undefined && !Array.isArray(navigation.restrictions))
+            throw this.error('ERR_CMS_00106', 'Review the saved menu restrictions before changing this entry.');
         let pageCode = draft.page && draft.page.code || navigation.targetPage || navigation.pageCode;
         let pageName = draft.page && draft.page.name || navigation.name || navigation.title || pageCode;
         return {
@@ -826,7 +855,7 @@ module.exports = {
             name: navigation.name || navigation.title || pageName,
             title: navigation.title || navigation.name || pageName,
             nodeType: navigation.nodeType || 'PAGE',
-            targetPage: navigation.targetPage || navigation.pageCode || pageCode,
+            targetPage: navigation.nodeType === 'ROUTE' ? navigation.targetPage : navigation.targetPage || navigation.pageCode || pageCode,
             targetRoute: navigation.targetRoute,
             externalUrl: navigation.externalUrl,
             position: Number.isInteger(Number(navigation.position)) ? Number(navigation.position) : 100,
@@ -879,6 +908,10 @@ module.exports = {
             rows.some(row => row.authoringScope.siteCode !== modelScope.siteCode)) this.access().deny();
         let service = this.service(serviceName);
         const current = rows.length ? SERVICE.DefaultCmsDesignerReadService.heads(rows)[0] : {};
+        if (serviceName === 'DefaultCmsNavigationNodeService' && current.restrictions !== undefined &&
+            (!Array.isArray(current.restrictions) ||
+                !require('node:util').isDeepStrictEqual(current.restrictions, model.restrictions)))
+            throw this.error('ERR_CMS_00106', 'Review access rules in the navigation workspace before changing this menu entry.');
         // Preserve attributes outside this command's projection. Undefined optional
         // values do not erase saved SEO, extensions or nested relationships.
         const merged = Object.assign({}, current, Object.fromEntries(Object.entries(model).filter(([, value]) => value !== undefined)));

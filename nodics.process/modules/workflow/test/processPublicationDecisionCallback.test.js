@@ -26,8 +26,12 @@ global.CONFIG = { get: key => key === 'process' ? { publicationDecisionCallback:
     targetAuthority: { publication: 'STAGED' }, moduleName: 'cms', connectionName: 'cmsStaged', connectionType: 'abstract', timeoutMs: 1000, maxAttempts: 2
 } } } : undefined };
 global.NODICS = { getInternalAuthToken: tenant => tenant === 'default' ? 'service-token' : undefined };
+const cmsOwnerGraph = {
+    selectedModuleMetadata: (_, publication) => publication === 'STAGED' ? [{ moduleName: 'cms', value: 'capability' }] : [],
+    readSelectedModuleProperty: () => require('../../../../nodics.wcms/modules/cms/config/properties').process.actionAdapters.definitions,
+};
 let descriptor;
-global.SERVICE = { DefaultProcessActionAdapterRegistryService: require('../src/service/operation/defaultProcessActionAdapterRegistryService'), DefaultModuleService: {
+global.SERVICE = { DefaultDeploymentModuleOwnershipService: { ...cmsOwnerGraph }, DefaultProcessActionAdapterRegistryService: require('../src/service/operation/defaultProcessActionAdapterRegistryService'), DefaultModuleService: {
     invokeModule: async input => {
         descriptor = input;
         return input.responseSelector({ code: 'SUC_CMS_00000', result: { publicationCode: 'home-v2', state: 'ONLINE', revision: 7, targetVersion: 'exact-manifest' } });
@@ -56,6 +60,7 @@ const service = require('../src/service/operation/defaultProcessPublicationDecis
     global.CONFIG = { get: () => ({ publicationDecisionCallback: { target: automatic } }) };
     assert.throws(() => service.target(), /target is unavailable/);
     SERVICE.DefaultDeploymentModuleOwnershipService = {
+        ...cmsOwnerGraph,
         staticModuleReceiver: (moduleName, authority) => {
             assert.strictEqual(moduleName, 'cms');
             assert.deepStrictEqual(authority, { publication: 'STAGED' });

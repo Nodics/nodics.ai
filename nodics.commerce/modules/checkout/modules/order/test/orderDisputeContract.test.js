@@ -64,7 +64,7 @@ test.beforeEach(() => {
     deniedScopes: [],
   };
   global.CONFIG = {
-    get: () => ({ disputes: { enabled: true, orderCodePrefixes: ["ORDER_"] } }),
+    get: () => ({ disputes: { enabled: true, storeCodes: { shop: true } } }),
   };
   global.CLASSES = {
     NodicsError: class extends Error {
@@ -76,6 +76,9 @@ test.beforeEach(() => {
   };
   global.SERVICE = {
     DefaultOrderDisputeService: service,
+    DefaultCartService: { get: async () => ({ code: "SUC_FIND_00000", count: 1, result: [
+      { code: "cart", tenant: "runtime", enterpriseCode: "enterprise", ownerId: "buyer", storeCode: "shop" },
+    ] }) },
     DefaultOrderRefundExceptionService: require("../src/service/defaultOrderRefundExceptionService"),
     DefaultOrderReviewAdmissionService: { decision: async () => undefined },
     DefaultOrderReviewPolicyService: { firstUse: async (_request, _operation, policy) => ({ policy, governed: false }) },
@@ -88,7 +91,7 @@ test.beforeEach(() => {
       read: async (r) => {
         if (r.ownerId !== "buyer" || r.orderCode !== "ORDER_1")
           throw Error("not found");
-        return { order: { code: "ORDER_1", ownerId: "buyer", enterpriseCode: "enterprise" } };
+        return { order: { code: "ORDER_1", ownerId: "buyer", enterpriseCode: "enterprise", cartCode: "cart", evidence: { storeCode: "shop" } } };
       },
     },
     DefaultOrderLifecycleRequestService: {
@@ -339,14 +342,16 @@ test("governed first use and individual review hold exact legacy eligibility, ow
     getSelectedEnvironmentName: () => "local",
     getServerName: () => "commerce",
   };
-  const disputes = { enabled: true, orderCodePrefixes: ["CIRCA_ORDER_"] };
+  const applicationStores = [{ storeCode: "digitalStore", applicationCode: "application" }];
+  const disputes = { enabled: true, applicationStores };
   const refunds = { enabled: true, storeCodes: { apparelStore: true }, ownerByStore: { apparelStore: "fulfillmentCore" } };
   const runtimeRole = { code: "COMMERCE", publication: "OPERATIONAL" };
   let vetoTenant;
   CONFIG.get = (key, tenant) => ({ runtimeRole,
     defaultTenant: "default", order: vetoTenant && tenant === vetoTenant ? { disputes: { enabled: false }, refunds: { enabled: false } } : { disputes, refunds } })[key];
   const historical = { tenant: "runtime", enterpriseCode: "enterprise", ownerId: "buyer", code: "CIRCA_ORDER_22",
-    totalAmount: "12", currency: "POINTS", revision: 3 };
+    totalAmount: "12", currency: "POINTS", revision: 3, cartCode: "digital-cart", evidence: { storeCode: "digitalStore" },
+    applicationCode: "application", channelCode: "WEB", salesChannelCode: "firstChannel" };
   const physical = { ...historical, code: "APPAREL_23", cartCode: "cart", evidence: { storeCode: "apparelStore" } };
   const orders = [historical, physical];
   const before = structuredClone(orders), admissions = new Map();
@@ -374,9 +379,10 @@ test("governed first use and individual review hold exact legacy eligibility, ow
     DefaultOrderRefundExceptionService: require("../src/service/defaultOrderRefundExceptionService"),
     DefaultOrderRefundExceptionApprovalGovernanceService: require("../src/service/defaultOrderRefundExceptionApprovalGovernanceService"),
     DefaultCommerceOrderService: { get: async ({ query }) => response(orders.filter(order => scoped(order, query))) },
-    DefaultCartService: { get: async () => response([
+    DefaultCartService: { get: async ({ query }) => response([
       { code: "cart", tenant: "runtime", enterpriseCode: "enterprise", ownerId: "buyer", storeCode: "apparelStore" },
-    ]) },
+      { code: "digital-cart", tenant: "runtime", enterpriseCode: "enterprise", ownerId: "buyer", storeCode: "digitalStore" },
+    ].filter(cart => scoped(cart, query))) },
     DefaultOrderReviewAdmissionRecordService: {
       get: async request => {
         owner.guardRead(request);
@@ -413,13 +419,13 @@ test("governed first use and individual review hold exact legacy eligibility, ow
   assert.throws(() => owner.guardRead({}), { code: "ERR_ORDER_DISPUTE_INVALID" });
   assert.throws(() => owner.guardWrite({}), { code: "ERR_ORDER_DISPUTE_INVALID" });
   const preflight = { ...command, payload: undefined, idempotencyKey: undefined };
-  assert.deepEqual(await owner.preflight(preflight), { orderCode: historical.code, operation: "DISPUTE", status: "READY", revision: 3 });
+  await assert.rejects(owner.preflight(preflight), "a caller configuration does not approve an application and Store");
   await assert.rejects(owner.preflight({ ...preflight, authData: { ...preflight.authData, principalType: "service" } }));
   await assert.rejects(owner.preflight({ ...preflight, payload: { storeCode: "callerStore" } }));
   assert.equal(admissions.size, 0);
   await assert.rejects(owner.approve({ ...command, payload: { ...command.payload, storeCode: "callerStore" } }));
   const payload = { contractVersion: 1, tenant: "runtime", placement: owner.placement(), decisions: {
-    DISPUTE: { orderCodePrefixes: ["CIRCA_ORDER_"], stores: [] },
+    DISPUTE: { applicationStores, stores: [] },
     REFUND: { orderCodePrefixes: [], stores: [{ storeCode: "apparelStore", ownerPort: "fulfillmentCore", moduleName: "apparel" }] },
   } };
   SERVICE.DefaultDataReleaseService = { matchesContributionTenant, readContributionPayload: async (_release, _installer, file) => {
@@ -443,7 +449,7 @@ test("governed first use and individual review hold exact legacy eligibility, ow
   assert.equal((await reviewPolicy.installContribution(adoption)).data.status, "INSTALLED");
   delete disputes.enabled;
   delete refunds.enabled;
-  delete disputes.orderCodePrefixes;
+  delete disputes.applicationStores;
   delete refunds.storeCodes;
   delete refunds.ownerByStore;
   assert.equal((await reviewPolicy.installContribution(adoption)).data.status, "CURRENT");
@@ -462,6 +468,8 @@ test("governed first use and individual review hold exact legacy eligibility, ow
   await assert.rejects(reviewPolicy.preflightContribution(dedicated));
   assert.equal(policyRows.size, 1);
   vetoTenant = undefined;
+  payload.decisions.DISPUTE = { orderCodePrefixes: ["OLD_"], stores: [] };
+  payload.decisions.REFUND.orderCodePrefixes = ["OLD_"];
   assert.equal((await reviewPolicy.installContribution(dedicated)).data.status, "INSTALLED");
   assert.deepEqual([...policyRows.values()].map(row => row.tenant).sort(), ["retailer-tenant", "runtime"]);
   assert.equal((await owner.preflight(preflight)).status, "READY");
@@ -480,8 +488,15 @@ test("governed first use and individual review hold exact legacy eligibility, ow
   const approved = await owner.approve(command);
   assert.deepEqual(await owner.approve(command), approved);
   assert.deepEqual(await owner.preflight(preflight), approved);
-  assert.equal([...admissions.values()][0].decision.basis, "LEGACY_ORDER");
-  assert.equal(await service.policyAdmission(customer, historical, {}), undefined);
+  const approvedRow = [...admissions.values()][0];
+  assert.equal(approvedRow.decision.basis, "APPLICATION_STORE");
+  assert.equal(await service.policyAdmission(customer, historical, {}), "digitalStore");
+  await assert.rejects(service.policyAdmission(customer, { ...historical, channelCode: "MOBILE" }, {}));
+  // Earlier signed individual decisions retain their original proof, even after policy retirement.
+  const currentDecision = structuredClone(approvedRow.decision);
+  approvedRow.decision = { basis: "LEGACY_ORDER", storeAllowed: false, physicalAllowed: false, ownerPort: null };
+  assert.equal(await service.policyAdmission(customer, historical, {}), "digitalStore");
+  approvedRow.decision = currentDecision;
   await assert.rejects(service.resolvePolicyAdmission(customer, historical, {}, "REFUND"));
 
   await owner.approve({ ...command, code: physical.code, operation: "REFUND",
@@ -615,10 +630,165 @@ test("governed first use and individual review hold exact legacy eligibility, ow
   assert.deepEqual(policyRows.get(ownerCode).selectorHistory[0].decisions, priorRecord.decisions);
   assert.deepEqual([...admissions.entries()], retainedCases);
   assert.deepEqual(orders, before);
+  // The origin decision installs as a distinct family, even when Release 0 follows a later pre-release.
+  const previousReleaseCode = committedPolicy.source.releaseCode;
+  const previousReceipt = { ...structuredClone(receipt), code: previousReleaseCode, sectionCode: previousReleaseCode.split(":")[1] };
+  const previousImage = structuredClone(previousReceipt);
+  const applicationStore = { storeCode: "digitalStore", applicationCode: "application" };
+  Object.assign(successor.contribution, { releaseCode: "projectCore:orderOriginPolicy", sectionCode: "orderOriginPolicy",
+    checksum: "e".repeat(64), version: "0.0.0" });
+  Object.assign(body, { previousReleaseCode, releaseCode: successor.contribution.releaseCode, replacePrefix: "OLD_",
+    applicationStore, previous: { version: previousReceipt.version, checksum: previousReceipt.checksum },
+    successor: { version: successor.contribution.version, checksum: successor.contribution.checksum } });
+  delete body.fromModule;
+  delete body.toModule;
+  for (const decision of Object.values(payload.decisions)) {
+    delete decision.orderCodePrefixes;
+    decision.applicationStores = [applicationStore];
+  }
+  payload.contractVersion = 3;
+  payload.previousReleaseCode = previousReleaseCode;
+  delete payload.placement;
+  let receiverAvailable = true;
+  SERVICE.DefaultRuntimeReceiverApprovalService = { matchesDeploymentReceiver(role, modules, physical) {
+    assert.equal(role, runtimeRole.code);
+    assert.deepEqual(modules, ["order"]);
+    const { project, environment, server } = owner.placement();
+    assert.deepEqual(physical, { project, environment, server });
+    return receiverAvailable;
+  } };
+  let newReceipt;
+  releases.installationCode = (_tenant, release) => release.releaseCode;
+  releases.getInstallations = async () => [previousReceipt, ...(newReceipt ? [newReceipt] : [])].map(row => structuredClone(row));
+  releases.dispatchGovernedRelease = async ({ originalRequest, authorization, dataType, mode }) => {
+    assert.equal(originalRequest, original);
+    assert.equal(authorization, original.httpRequest.headers.authorization);
+    assert.equal(dataType, "sample");
+    if (mode === "preflight") {
+      const checked = await reviewPolicy.preflightContribution(successor);
+      const status = newReceipt?.status || "NOT_INSTALLED";
+      return { data: { tenant: successor.tenant, releases: [{ ...successor.contribution, status,
+        installedVersion: newReceipt?.version, installedChecksum: newReceipt?.checksum }],
+        validation: { ready: checked.ready, skipped: ["CURRENT", "RUNNING"].includes(status) } } };
+    }
+    assert.equal(mode, "execute");
+    claimed = true;
+    newReceipt = { ...previousReceipt, ...successor.contribution, code: body.releaseCode, status: "RUNNING",
+      version: undefined, checksum: undefined, availableVersion: body.successor.version, availableChecksum: body.successor.checksum,
+      executionId: "new-family-execution", revision: (newReceipt?.revision || 0) + 1 };
+    try {
+      const result = await reviewPolicy.installContribution(successor);
+      if (loseAcknowledgement) throw Error("new family receipt pending");
+      Object.assign(newReceipt, body.successor, { status: "CURRENT" });
+      return result;
+    } finally {
+      claimed = false;
+      if (newReceipt.status === "RUNNING") newReceipt.status = "FAILED";
+    }
+  };
+  await assert.rejects(reviewPolicy.installContribution(successor), "ordinary selection cannot replace a retained owner policy");
+  const originalPrivatePolicy = structuredClone(policyRows.get(ownerCode));
+  policyRows.delete(ownerCode);
+  await assert.rejects(reviewPolicy.preflightContribution(successor), "an existing installation with missing owner evidence stays held");
+  policyRows.set(ownerCode, originalPrivatePolicy);
+  receiverAvailable = false;
+  await assert.rejects(verify());
+  receiverAvailable = true;
+  body.previousReleaseCode = body.releaseCode;
+  await assert.rejects(verify());
+  body.previousReleaseCode = previousReleaseCode;
+  body.replacePrefix = "WRONG_";
+  await assert.rejects(verify());
+  body.replacePrefix = "OLD_";
+  previousReceipt.checksum = "0".repeat(64);
+  await assert.rejects(verify());
+  previousReceipt.checksum = previousImage.checksum;
+  assert.equal((await verify()).data.validation.ready, true);
+  loseAcknowledgement = true;
+  await assert.rejects(adopt(), /receipt pending/);
+  const originPolicy = structuredClone(policyRows.get(ownerCode));
+  const last = originPolicy.selectorHistory.at(-1);
+  assert.deepEqual(last.source, committedPolicy.source);
+  assert.deepEqual(last.decisions, committedPolicy.decisions);
+  assert.deepEqual(last.successor, reviewPolicy.release(successor.contribution));
+  assert.deepEqual(last.originalInstallation, { revision: previousImage.revision, executionId: previousImage.executionId });
+  assert.equal(last.reviewedBy, original.authData.loginId);
+  assert.equal(last.enterpriseCode, original.authData.entCode);
+  assert.equal(newReceipt.status, "FAILED");
+  newReceipt.status = "RUNNING";
+  await assert.rejects(adopt());
+  newReceipt.status = "FAILED";
+  loseAcknowledgement = false;
+  await adopt();
+  await adopt();
+  assert.deepEqual(policyRows.get(ownerCode), originPolicy);
+  assert.deepEqual(previousReceipt, previousImage);
+  assert.equal(newReceipt.status, "CURRENT");
+  assert.deepEqual([...admissions.entries()], retainedCases);
+  const restarted = { ...reviewPolicy, read: async () => null };
+  releases.getInstallations = async () => [previousImage];
+  await assert.rejects(restarted.preflightContribution(successor), "a restarted process still detects lost private owner evidence");
+  releases.getInstallations = async () => [];
+  assert.equal((await restarted.preflightContribution(successor)).data.status, "READY");
+  await assert.rejects(restarted.installContribution(successor), "a new owner insert requires the live nImport claim");
+  const stagedPayload = structuredClone(payload);
+  delete stagedPayload.decisions.REFUND;
+  runtimeRole.code = "COMMERCE_STAGED";
+  runtimeRole.publication = "STAGED";
+  successor.contribution.destinationRole = runtimeRole.code;
+  releases.readContributionPayload = async () => stagedPayload;
+  assert.equal((await restarted.preflightContribution(successor)).data.status, "READY");
+  stagedPayload.decisions.REFUND = structuredClone(payload.decisions.REFUND);
+  await assert.rejects(restarted.preflightContribution(successor), "Staged admits disputes only");
+  runtimeRole.code = "COMMERCE";
+  runtimeRole.publication = "OPERATIONAL";
   delete SERVICE.DefaultOrderReviewAdmissionService;
   await assert.rejects(service.policyAdmission(customer, historical, disputes), /admission is unavailable/);
   SERVICE.DefaultOrderReviewAdmissionService = { decision: async () => null };
   await assert.rejects(service.policyAdmission(customer, historical, disputes), /admission is unavailable/);
+});
+
+test("application review needs a matching original Store, channel and application and never grants a physical action", async () => {
+  const owner = require("../src/service/defaultOrderReviewPolicyService");
+  const applicationStores = [{ storeCode: "store", applicationCode: "APP" }];
+  const decisions = { DISPUTE: { applicationStores, stores: [] } };
+  const policy = { ...owner.project(owner.decisions(decisions).DISPUTE), enabled: true };
+  const original = { code: "purchase-any-code", tenant: "tenant", enterpriseCode: "merchant", ownerId: "buyer",
+    evidence: { storeCode: "store" }, applicationCode: "APP", channelCode: "WEB", salesChannelCode: "appWeb" };
+  for (const channelCode of ["WEB", "TELEGRAM"]) {
+    const order = { ...original, channelCode };
+    assert.deepEqual(service.configuredAdmission(order, policy, "store"), {
+      basis: "APPLICATION_STORE", storeAllowed: false, physicalAllowed: false, ownerPort: null,
+      origin: { applicationCode: "APP", channelCode, salesChannelCode: original.salesChannelCode },
+    });
+  }
+  const historicalOrigin = { ...original };
+  delete historicalOrigin.salesChannelCode;
+  assert.deepEqual(service.configuredAdmission(historicalOrigin, policy, "store").origin, { applicationCode: "APP", channelCode: "WEB" });
+  for (const different of [{ applicationCode: "OTHER" }, { channelCode: "" }, { salesChannelCode: null },
+    { evidence: { storeCode: "other" } }, { evidence: {} }, { applicationCode: undefined, code: "CIRCA_ORDER_1" }]) {
+    assert.throws(() => service.configuredAdmission({ ...original, ...different }, policy, "store"), /outside/);
+  }
+  assert.throws(() => service.configuredAdmission(original, policy, "other"), /outside/);
+  const retired = { enabled: true, orderCodePrefixes: ["CIRCA_ORDER_"], storeCodes: {} };
+  assert.throws(() => service.configuredAdmission({ code: "CIRCA_ORDER_1" }, retired), /outside/);
+  SERVICE.DefaultOrderReviewPolicyService = { firstUse: async () => ({ policy, governed: true }) };
+  await assert.rejects(service.firstUseAdmission({ tenant: "other", enterpriseCode: "merchant" }, original, "store", "DISPUTE", {}));
+  await assert.rejects(service.firstUseAdmission({ tenant: "tenant", enterpriseCode: "other" }, original, "store", "DISPUTE", {}));
+});
+
+test("an original case and exact command remain readable when first use closes, while a revocation denies replay", async () => {
+  const original = await service.create(input());
+  CONFIG.get = () => ({ disputes: { enabled: true, storeCodes: {} } });
+  assert.equal((await service.listOwn(input())).cases[0].code, original.code);
+  assert.equal((await service.listOwn(input())).reviewEligibility.eligible, false);
+  assert.deepEqual(await service.create(input()), original);
+  await assert.rejects(service.create(input({ idempotencyKey: "another-review-command" })), /outside/);
+  await assert.rejects(service.create(input({ payload: { ...input().payload, comment: "different details" } })), /different details/);
+  SERVICE.DefaultOrderReviewAdmissionService.decision = async () => service.fail("revoked");
+  await assert.rejects(service.create(input()), /revoked/);
+  await assert.rejects(service.listOwn(input()), /revoked/);
+  assert.equal(rows.size, 1);
 });
 
 test("the Order policy Mongo validator accepts the selector-history array on new and existing collections", async t => {

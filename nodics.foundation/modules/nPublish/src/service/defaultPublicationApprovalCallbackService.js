@@ -19,7 +19,7 @@ module.exports = {
     /** Claims a single current action; controller scope is trusted code, never request data. */
     claimExecution: async function (request, scope) {
         const workflow = this.workflow();
-        const policy = workflow.policy(scope && scope.domain);
+        let policy = workflow.policy(scope && scope.domain);
         workflow.assertSource(policy);
         if (!scope || scope.actionKey !== policy.actionKey) {
             throw new CLASSES.NodicsError('ERR_PUB_00002', 'Publication callback owner does not match');
@@ -49,6 +49,7 @@ module.exports = {
         });
         const instance = execution && execution.instance;
         const context = instance && instance.context;
+        if (context?.workflowVersion !== undefined) policy = workflow.policy(scope.domain, true);
         if (!instance || instance.code !== input.instanceCode || instance.definitionCode !== policy.definitionCode ||
             !Number.isSafeInteger(instance.version) || instance.version < 1 ||
             execution.executionCode !== input.executionCode || !execution.nodeCode || !execution.taskCode || !execution.actor ||
@@ -64,9 +65,9 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Claimed publication revision is invalid');
         }
         ['nodeCode', 'taskCode', 'actor'].forEach(key => workflow.requireText(execution[key], key));
-        const reference = workflow.reference({ code: context.publicationCode, domain: context.domain,
+        const reference = workflow.referenceForPolicy({ code: context.publicationCode, domain: context.domain,
             rootType: context.rootType, rootCode: context.rootCode, sourceVersion: context.sourceVersion,
-            correlationId: context.correlationId, revision: context.publicationRevision });
+            correlationId: context.correlationId, revision: context.publicationRevision }, policy);
         if (reference !== instance.code) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Claimed publication source identity does not match');
         }

@@ -1,5 +1,8 @@
 # Durable Payment Denial Cleanup
 
+Distinguish a confirmed denial from an unknown payment outcome. Clean up only the original attempt.
+See [purchase recovery](forward-purchase-recovery.md#original-purchase-forward-recovery).
+
 Checkout coordinates original Enterprise coupon cleanup; Payment translates
 canonical Loyalty decisions; Digital independently verifies payment safety before
 input release. Loyalty Wallet/Reservation own the decision and accounting. See

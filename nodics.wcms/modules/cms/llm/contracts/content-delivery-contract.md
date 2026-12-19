@@ -91,3 +91,7 @@ separately under the original employee context.
 policy/default-tenant selection, pinned Site bundles, unchanged employee context,
 forged scope, denied/nonhuman access, missing publication, and ordinary tenant
 delivery. These are source-level regressions, not runtime publication acceptance.
+
+## Route and menu scope
+
+For individual snapshots and site bundles, check the active pointer against the requested site, path, language, channel and resolved audience. Require the pinned active manifest and the same scope on the selected page before returning the page or its menu. A mismatched snapshot is unavailable. An additional restriction on a Designer menu remains outside the supported projection. Never drop it to obtain a visible link.

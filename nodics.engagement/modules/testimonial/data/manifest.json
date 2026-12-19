@@ -25,6 +25,30 @@
         "init-v001/headers/identity/testimonialPermissionHeader.js": "7959ac5ad2fc25765a52113aa72de9d73cbb2e238f2a38c44cb00029a6709458",
         "init-v001/records/identity/testimonialPermissionData.js": "3815e17932169f1741bab41daa8b93e749cf1e50e8747eb7820945869e8f013e"
       }
+    },
+    "participantPermissions": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Testimonial participant permissions",
+      "description": "Define signed submissions and participant decisions. Profile administrators assign permissions separately.",
+      "owningDomain": "testimonial",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/testimonialParticipantPermissionHeader.js": "a6a5fc4ab17da5889a2b9a895e5fe58fc8db265495f12bb263c3f7fbdce54906",
+        "init-v001/records/identity/testimonialParticipantPermissionData.js": "3322ca52cca34fd9d3be0e349d2588c2470d2edbda0e5d3348358af399314441"
+      }
     }
   }
 }

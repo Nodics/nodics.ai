@@ -119,6 +119,10 @@ test('governed Digital outlet mode reaches the real Store reader without either 
     SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {}, { digitalCore: {
         merchantRedemption: () => entries
     } });
+    SERVICE.DefaultRuntimeReceiverApprovalService.selectionDecision = async function (...args) {
+        const proof = await this.open(...args);
+        return { entries: proof.entries, current: {}, verify: () => this.assertCurrent(proof) };
+    };
     for (const invalid of [[], [{ ...selected, enterpriseCode: 'foreign' }],
         [{ ...selected, tenant: 'foreign' }], [selected, { ...selected, outletPolicy: 'ENTERPRISE_ONLY' }]]) {
         entries = invalid;

@@ -29,6 +29,20 @@ module.exports = {
                 key: '/business/waste/:schemaName/search', method: 'POST', controller: 'DefaultWasteBusinessWorkbenchController', operation: 'search' },
         },
         internal: {
+            inspectOpeningControl: {
+                secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'],
+                permission: 'waste.review.approve', apiExposure: 'wasteInternal',
+                key: '/waste/opening/availability', method: 'GET',
+                controller: 'DefaultWasteInternalController', operation: 'inspectOpeningControl',
+                help: { requestType: 'secured', message: 'Manage opening availability for one release and Enterprise' }
+            },
+            changeOpeningControl: {
+                secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'],
+                permission: 'waste.review.approve', apiExposure: 'wasteInternal',
+                key: '/waste/opening/availability', method: 'POST',
+                controller: 'DefaultWasteInternalController', operation: 'changeOpeningControl',
+                help: { requestType: 'secured', message: 'Manage opening availability for one release and Enterprise' }
+            },
             inspectInstalledData: {
                 secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'],
                 permission: 'waste.audit.read', apiExposure: 'wasteInternal',
@@ -199,4 +213,19 @@ module.exports = {
             }
         }
     }
+};
+
+module.exports.wasteApi.ownerAccess = {
+        inspectOwnerAccess: {
+            active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'],
+            permission: 'waste.review.approve', apiExposure: 'wasteInternal', requestPrivacy: { sensitive: true },
+            cache: { enabled: false }, key: '/waste/simulation-access/:kind/:operation', method: 'GET',
+            controller: 'DefaultWasteSimulationAccessController', operation: 'inspect'
+        },
+        changeOwnerAccess: {
+            active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'],
+            permission: 'waste.review.approve', apiExposure: 'wasteInternal', requestPrivacy: { sensitive: true },
+            cache: { enabled: false }, key: '/waste/simulation-access/:kind/:operation', method: 'POST',
+            controller: 'DefaultWasteSimulationAccessController', operation: 'change'
+        }
 };

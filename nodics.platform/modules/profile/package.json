@@ -19,6 +19,7 @@
     "nodics": {
         "kind": "capability",
         "runtimeModule": true,
+        "initializationProfiles": true,
         "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",

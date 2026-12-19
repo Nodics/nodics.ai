@@ -79,6 +79,9 @@ See the [configuration inheritance contract](../../../nConfig/llm/contracts/conf
 
 ## Structural Non-Runtime Module Groups
 
+Use the [generation and audit matrix](../standards/nodics-structure-matrix.md#generation-checklist-matrix)
+for package shape. The participation flags below govern loader behavior.
+
 A structural group standardizes organization and tooling without becoming part
 of the running application. Customer project `modules/` and `envs/` containers
 are structural groups.

@@ -1,5 +1,8 @@
 # Physical Order Reversal
 
+Keep inspection, inventory and settlement outcomes separate. A support view cannot authorize another shipment or refund.
+See [purchase recovery](../../../../../checkout/modules/checkoutCore/llm/contracts/forward-purchase-recovery.md#original-purchase-forward-recovery).
+
 ## Ownership And Authority
 
 Fulfillment owns actual consignment, shipment, return intent, package receipt and
@@ -100,6 +103,8 @@ confirmation, tracking verification or a qualified live carrier integration.
 The route reuses the existing physical-operation permission; no new grant is created.
 
 ## Persistence And Recovery
+
+Check the complete scoped lookup, inserted identity and exact revision change through nDatabase before accepting readback. A matching row inside the transaction cannot override a refused write. An uncertain commit still follows the original recovery path.
 
 Consignment, Shipment, FulfillmentReturn, ReturnReceipt and ReturnInspection require
 installed nonversioned models, unconditional unique code indexes, compare-and-set,

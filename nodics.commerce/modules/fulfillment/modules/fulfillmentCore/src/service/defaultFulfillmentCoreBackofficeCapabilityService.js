@@ -52,6 +52,8 @@ module.exports = {
             category: 'commerce',
             icon: 'commerce',
             navigation: [
+                ...(d.reviewWorkspaces?.('fulfillmentCore', require('../router/routers').fulfillmentCore.reviewSettings,
+                    [['delivery', 'Delivery and returns', ['OPERATIONAL']]], 1881) || []),
                 item('fulfillment-operations', 'Fulfillment Workspace', '/commerce/fulfillment', 'consignment', 1000, 'commerce.fulfillment.read', 'Review fulfillment orders, planning, picking, packing, dispatch handover, pickup, returns, exceptions, and insights.', fulfillmentGroup, consignmentColumns),
                 item('fulfillment-orders', 'Fulfillment Orders', '/commerce/fulfillment/orders', 'consignment', 1010, 'commerce.fulfillment.read', 'Inspect open, partial, completed, and cancelled fulfillments.', fulfillmentGroup, consignmentColumns),
                 item('fulfillment-planning', 'Fulfillment Planning', '/commerce/fulfillment/planning', 'consignment', 1020, 'commerce.fulfillment.read', 'Planned fulfillment location, item grouping, split/partial fulfillment, backorder, and allocation status workspace.', fulfillmentGroup, consignmentColumns, 'DISABLED'),

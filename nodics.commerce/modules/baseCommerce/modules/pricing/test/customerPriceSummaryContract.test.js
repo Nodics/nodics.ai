@@ -130,3 +130,28 @@ test('customer summary accepts confirmed rows and rejects failures before interp
     }
     assert.throws(() => summary.records({}), /not confirmed/);
 });
+
+test('competing eligible rows suppress the summary even when an older selector also names a winner', async () => {
+    const request = { tenant: 'default', enterpriseCode: 'enterprise-a', productCodes:['sampleProduct'], currency:'USD', quantity:'1' };
+    SERVICE.DefaultPriceRowService.get = async () => ({ result: [rows[0], {...rows[0],code:'other',unitAmount:'120'}] });
+    assert.deepEqual(await summary.summarize(request), {});
+    SERVICE.DefaultPriceSelectionService = {select:()=>({selected:rows[0],conflicts:['other']})};
+    assert.deepEqual(await summary.summarize(request), {});
+});
+
+test('an incomplete book or tier page cannot decide the displayed customer price', async () => {
+    const input = { tenant: 'default', enterpriseCode: 'enterprise-a', productCodes: ['sampleProduct'], currency: 'USD' };
+    for (const [name, row] of [['DefaultPriceBookService', books[0]], ['DefaultPriceRowService', rows[0]]]) {
+        const original = SERVICE[name].get;
+        for (const page of [{ count: 2, result: [row] }, { total: 2, data: [row] },
+            { data: { totalCount: 2, result: [row] } }, { result: [row], hasMore: true },
+            { result: [row, row] }]) {
+            SERVICE[name].get = async () => page;
+            assert.deepEqual(await summary.summarize(input), {});
+        }
+        SERVICE[name].get = original;
+    }
+    assert.deepEqual(summary.candidates({ result: rows }, rows.length - 1), []);
+    assert.deepEqual(summary.candidates({ count: rows.length, result: rows }, rows.length), rows);
+    assert.deepEqual((await summary.summarize(input)).sampleProduct, { currency: 'USD', unitAmount: '129' });
+});

@@ -74,6 +74,10 @@ global.SERVICE = {
         return { status: 'DEGRADED', providerType: 'private-endpoint', rootMode: 'private-root',
             message: 'private-adapter-reason', details: { endpoint: 'private-endpoint' } };
     } };
+    let probes = 0;
+    global.SERVICE.DisabledProbe = { summarizeHealth: () => { probes++; return { status: 'AVAILABLE' }; } };
+    assert.equal(registry.projectProviderSummary('offline', { enabled: false, service: 'DisabledProbe' }, false, 'dedicated').health.status, 'DISABLED');
+    assert.equal(probes, 0, 'disabled providers cannot receive a health probe');
     const health = registry.projectProviderSummary('partner', custom, true, 'dedicated').health;
     assert.deepStrictEqual(health, { status: 'DEGRADED', message: 'Provider reports degraded health.', pathExposed: false });
     global.SERVICE.PartnerHealth.summarizeHealth = () => { throw new Error('private-adapter-reason'); };
@@ -81,6 +85,20 @@ global.SERVICE = {
     global.CONFIG.media.storage.keyStrategies = { default: 'partnerPlacement' };
     assert.equal(registry.summarizeProviders({ tenant: 'dedicated' }).keyStrategyName, 'partnerPlacement');
 
+    const scoped = Object.create(registry);
+    let writes = 0;
+    const source = {}, destination = { store: () => ++writes };
+    let active = destination;
+    scoped.resolveProvider = ({ providerCode }) => ({ code: providerCode, policy: {},
+        service: providerCode === 'source' ? source : active });
+    const transfer = { tenant: 'dedicated', sourceProviderCode: 'source', targetProviderCode: 'destination',
+        sourceStorageKey: 'image', maximumBytes: 10, buffer: Buffer.from('image') };
+    scoped.read = async () => Buffer.from('image');
+    await scoped.transfer(transfer);
+    scoped.read = async () => { active = { ...destination }; return Buffer.from('image'); };
+    global.CLASSES = { NodicsError: class extends Error {} };
+    await assert.rejects(scoped.transfer(transfer), /ERR_MED_00012/);
+    assert.equal(writes, 1);
     console.log('media storage provider summary contract validated');
 })().catch(error => {
     console.error(error);

@@ -16,19 +16,69 @@
  * @owner publish
  * @override Projects may replace request mapping while retaining lifecycle permissions, optimistic revision, tenant, and audit contracts.
  */
+const { isDeepStrictEqual } = require('node:util');
+
 module.exports = {
+    /** Keeps receiver-local delegation reads and conditional writes private to this administrator. */
+    enterpriseDelegation: function (operation, request, callback) {
+        request.httpResponse?.setHeader?.('Cache-Control', 'no-store');
+        const pending = SERVICE.DefaultPublicationApprovalWorkflowService.manageEnterprise(request, operation);
+        if (!callback) return pending;
+        return pending.then(result => callback(null, { code: 'SUC_PUB_00000', result }), callback);
+    },
+    /** Routes the list operation through the signed receiver. */
+    listEnterpriseDelegations: function (request, callback) {
+        return this.enterpriseDelegation('list', request, callback);
+    },
+    /** Routes the inspect operation through the signed receiver. */
+    inspectEnterpriseDelegation: function (request, callback) {
+        return this.enterpriseDelegation('inspect', request, callback);
+    },
+    /** Routes the change operation through the signed receiver. */
+    changeEnterpriseDelegation: function (request, callback) {
+        return this.enterpriseDelegation('change', request, callback);
+    },
     /** Lists or confirms one owner rollout revision with the existing tenant administrator's authority. */
     deliveryPolicy: function (operation, request, callback) {
         const owner = SERVICE.DefaultPublicationDeliverySelectionService;
         const moduleName = request.httpRequest?.params?.ownerModule;
         const pending = Promise.resolve().then(() => {
             if (operation === 'confirm') return owner.approve(request, moduleName, request.httpRequest?.body);
+            if (operation === 'draft') return owner.saveDraft(request, moduleName, request.httpRequest?.body);
             owner.operator(request);
-            return owner.read(request.tenant, moduleName);
+            if (operation === 'owners') return owner.eligibleOwners();
+            const { tenant, verify } = owner.operatorCommand(request);
+            return owner.read(tenant, moduleName).then(policy => {
+                verify();
+                return policy;
+            });
         });
         if (!callback) return pending;
         return pending.then(result => callback(null, { code: 'SUC_PUB_00000', result }), callback);
     },
+    /** Lists active Stores via the selected domain's Store authority and rechecks the signed administrator on return. */
+    deliveryPolicyStores: function (request, callback) {
+        const pending = Promise.resolve().then(async () => {
+            const owner = SERVICE.DefaultPublicationDeliverySelectionService;
+            const actor = owner.operator(request);
+            const tenant = request.tenant, authData = structuredClone(request.authData);
+            const moduleName = request.httpRequest?.params?.ownerModule;
+            const authority = owner.owner(moduleName).storeAuthority;
+            const { pageNumber = '1', ...extra } = request.httpRequest?.query || {};
+            if (Object.keys(extra).length || !/^[1-9][0-9]*$/.test(String(pageNumber)) ||
+                !['number', 'string'].includes(typeof pageNumber)) owner.fail();
+            const result = await SERVICE[authority].listActiveMerchantStores({ tenant, authData }, Number(pageNumber));
+            if (request.tenant !== tenant || !isDeepStrictEqual(request.authData, authData) ||
+                owner.operator(request) !== actor || owner.owner(moduleName).storeAuthority !== authority) owner.fail();
+            return result;
+        });
+        if (!callback) return pending;
+        return pending.then(result => callback(null, { code: 'SUC_PUB_00000', result }), callback);
+    },
+    /** Lists the delivery owners on this receiver for an authorized rollout operator. */
+    deliveryPolicyOwners: function (request, callback) { return this.deliveryPolicy('owners', request, callback); },
+    /** Creates or corrects an inert draft through the human owner command. */
+    deliveryPolicyDraft: function (request, callback) { return this.deliveryPolicy('draft', request, callback); },
     /** Reads the draft or approved Store rollout to be reviewed. */
     deliveryPolicyRead: function (request, callback) { return this.deliveryPolicy('read', request, callback); },
     /** Applies a separately confirmed exact revision, never automatically during import. */

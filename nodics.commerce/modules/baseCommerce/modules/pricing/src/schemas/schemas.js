@@ -83,6 +83,7 @@ module.exports = {
     ),
     priceRow: Object.assign(
       {
+        dataRelease: { importParent: { schema: "priceBook", field: "priceBookCode", service: "DefaultPricingRowImportService" } },
         super: "base",
         model: true,
         schemaPolicies: ["tenantOwned", "publicationVersioned"],
@@ -706,5 +707,53 @@ module.exports.pricing.pricingRuntimeReceiverApproval = {
         merchantEvidence: ["pricing", "merchantEvidence", "businessCallers", "callers"],
         publicationSource: ["pricing", "publication", "sourceAuthority", "callers"],
         publicationTarget: ["pricing", "publication", "target", "callers"],
+    },
+};
+
+/** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
+module.exports.pricing.pricingDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Pricing', permission: 'commerce.product.publish', category: 'commerceManagement', order: 1850 },
+    delegationActions: {
+        "automaticBundleListing": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Inspect bundle prices",
+                    "resolve": "DefaultPricingBundleListingService.inspectionTarget"
+                }
+            ]
+        },
+        "merchantEvidence": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Check merchant prices",
+                    "callerModule": "digitalCore",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true
+                }
+            ]
+        },
+        "publicationSource": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Receive approved prices from Staged",
+                    "callerModule": "pricing",
+                    "publication": "STAGED"
+                }
+            ]
+        },
+        "publicationTarget": {
+            "receiver": "STAGED",
+            "choices": [
+                {
+                    "label": "Confirm a publication for the serving receiver",
+                    "callerModule": "pricing",
+                    "publication": "OPERATIONAL"
+                }
+            ]
+        }
     },
 };

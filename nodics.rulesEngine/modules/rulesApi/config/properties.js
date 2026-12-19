@@ -37,6 +37,7 @@ module.exports = {
                         moduleName: 'rulesApi',
                         targetAuthority: { publication: 'OPERATIONAL' },
                         apiName: '/workflow/actions/applyDecision',
+                        reviewedOwnerRecord: true,
                         requiresCompletedTask: true
                     }
                 }

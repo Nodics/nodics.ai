@@ -31,14 +31,14 @@ function fixture() {
     const scope = { tenant, candidateCode: candidate };
     const projections = Array.from({ length: 205 }, (_, i) => ({
         ...scope, code: 'p' + String(i).padStart(3, '0'), status: 'PUBLISHED',
-        revision: 0, channel: 'WEB', region: 'AE', locale: 'fr', attribution: { name: 'Customer' }, versionCode: 'v1', projectionVersion: 1,
+        revision: 0, channel: 'WEB', region: 'AE', locale: 'fr', attribution: { name: 'Customer' }, versionCode: 'v1', projectionVersion: 1, publicText: 'Merci',
     }));
-    const consent = { ...scope, code: 'consent', ownerId: owner, status: 'GRANTED', version: 1, policyVersion: '1',
+    const consent = { ...scope, code: 'consent', ownerId: owner, evidence: { versionCode: 'v1', locale: 'fr' }, status: 'GRANTED', version: 1, policyVersion: '1',
         attribution: { name: 'Customer' }, validFrom: '2025-01-01', channels: ['WEB'], regions: ['AE'] };
-    const version = { ...scope, code: 'v1', version: 1, status: 'APPROVED', mediaCodes: [] };
+    const version = { ...scope, code: 'v1', version: 1, locale: 'fr', sanitizedText: 'Merci', status: 'APPROVED', mediaCodes: [] };
     const other = { ...projections[0], code: 'other', candidateCode: 'candidateTwo' };
     const foreign = { ...projections[0], code: 'foreign', tenant: 'otherTenant' };
-    const data = { testimonialProjection: [...projections, other, foreign], testimonialConsent: [consent], testimonialVersion: [version] };
+    const data = { testimonialCandidate: [{ tenant, code: candidate, ownerId: owner }], testimonialProjection: [...projections, other, foreign], testimonialConsent: [consent], testimonialVersion: [version] };
     const reads = [], writes = [], failure = {}, settings = { recovery: { batchSize: 100 }, publication: { defaultLocale: 'fr' } };
     function service(type) {
         return {
@@ -276,8 +276,91 @@ test('owner limits allow later tenant overrides and reject invalid numbers befor
     f.settings.recovery.batchSize = 0;
     await assert.rejects(repository.consentsFor(f.tenant, f.candidate), RangeError);
     assert.equal(f.reads.length, 0);
-    const before = { status: 'GRANTED', channels: ['WEB'], regions: ['AE'], expiresAt: '2030-01-01' };
-    const projected = policy.project({ ...f.request, code:'c' }, { code:'v', status:'APPROVED', version:1 }, before,
+    const before = { ...f.consent, status: 'GRANTED', channels: ['WEB'], regions: ['AE'], expiresAt: '2030-01-01' };
+    const projected = policy.project(f.data.testimonialCandidate[0], f.version, before,
         { channel:'WEB', region:'AE', expiresAt:'2031-01-01' }, '2029-01-01');
     assert.equal(projected.expiresAt, before.expiresAt);
+});
+
+test('a grant cannot follow a different edition, participant, locale or altered public wording', async () => {
+    const f = fixture(), projection = f.data.testimonialProjection[0], candidate = f.data.testimonialCandidate[0];
+    const target = { channel: 'WEB', region: 'AE' };
+    const request = { tenant: f.tenant, query: { ...target, limit: 2 } };
+    const release = { rootCode: f.candidate, sourceVersion: projection.code };
+    f.consent.version = 8;
+    assert.equal((await operations.listPublished(request)).length, 2);
+    for (const type of ['testimonialVersion', 'testimonialCandidate'])
+        assert.equal(f.reads.filter(read => read.type === type).length, 1);
+    for (const [record, key, changed] of [
+        [f.consent, 'evidence', {}], [f.consent.evidence, 'versionCode', 'v2'], [f.consent.evidence, 'locale', 'en'],
+        [candidate, 'ownerId', 'other'], [f.version, 'candidateCode', 'other'], [f.version, 'locale', 'en'],
+        [f.version, 'sanitizedText', 'Rewritten'], [f.version, 'status', 'REJECTED'], [f.version, 'mediaCodes', ['added']],
+    ]) {
+        const before = record[key];
+        record[key] = changed;
+        assert.deepEqual(await operations.listPublished(request), []);
+        assert.equal((await publication.validate(release, { ...projection, status: 'PREVIEW' }, f.request)).valid, false);
+        record[key] = before;
+    }
+    for (const patch of [{ versionCode: 'v2' }, { publicText: 'Edited' }, { locale: 'en' }, { projectionVersion: 2 }])
+        assert.throws(() => lifecycle.restore({ ...projection, ...patch, status: 'HIDDEN' }, f.version, f.consent),
+            { code: 'ERR_TESTIMONIAL_00003' });
+    assert.throws(() => lifecycle.prepareProjection({ ...candidate, ownerId: 'other' }, f.version, f.consent, target),
+        { code: 'ERR_TESTIMONIAL_00003' });
+    assert.equal((await operations.listPublished(request)).length, 2);
+});
+
+test('Engagement confirms scoped moderator and participant outcomes without exposing internal projection rows', async () => {
+    const f = fixture();
+    const api = require('../../engagementApi/src/facade/defaultEngagementApiFacade');
+    const configuration = require('../../engagementApi/config/properties').engagementApi;
+    const get = CONFIG.get;
+    CONFIG.get = (name, tenant) => name === 'engagementApi' ? configuration : get(name, tenant);
+    Object.assign(SERVICE, {
+        DefaultEngagementApiPolicyService: require('../../engagementApi/src/service/defaultEngagementApiPolicyService'),
+        DefaultEngagementApiProjectionService: require('../../engagementApi/src/service/defaultEngagementApiProjectionService'),
+        DefaultEngagementDomainGatewayService: require('../../engagementApi/src/service/defaultEngagementDomainGatewayService'),
+    });
+    const request = { ...f.request, correlationId: 'scoped-review' };
+    const moderator = { ...request, authData: { tenant: f.tenant, principalId: 'reviewer' } };
+    const descriptor = require('../src/service/defaultTestimonialBackofficeCapabilityService').getCapability()
+        .navigation.find(entry => entry.id === 'testimonial-publications');
+    const route = require('../../engagementApi/src/router/routers').engagementApi.operator.actOnTestimonial;
+    const controller = require('../../engagementApi/src/controller/defaultEngagementApiController');
+    const selected = f.data.testimonialProjection[0];
+    assert.notEqual(selected.code, selected.candidateCode);
+    const invoke = async actionCode => {
+        const descriptorAction = descriptor.lifecycleActions.find(item => item.operationRoute.endsWith('/' + actionCode));
+        assert.equal(descriptorAction.permission, route.permission);
+        assert.equal(descriptorAction.ownerModule, 'engagementApi');
+        const url = descriptorAction.operationRoute.replace(/:(\w+)/g, (_, field) => selected[field]);
+        assert.equal(url, route.key.replace(':testimonialCode', f.candidate).replace(':actionCode', actionCode));
+        const previous = global.FACADE;
+        global.FACADE = { DefaultEngagementApiFacade: api };
+        try {
+            const result = await controller.actOnTestimonial({ tenant: f.tenant, authData: moderator.authData,
+                correlationId: moderator.correlationId, httpRequest: {
+                    params: { testimonialCode: selected.candidateCode, actionCode },
+                    body: { identity: { code: selected.code }, model: { candidateCode: 'other' } }
+                } });
+            return result.data;
+        } finally { global.FACADE = previous; }
+    };
+    const hidden = await invoke('EMERGENCY_HIDE');
+    assert.deepEqual(hidden, { testimonialCode: f.candidate, status: 'HIDDEN', hiddenCount: 205 });
+    const result = await invoke('RECONCILE');
+    assert.deepEqual(Object.keys(result).sort(), ['examined', 'repaired', 'testimonialCode']);
+    assert.equal(result.examined, 205);
+    const before = f.writes.length;
+    await assert.rejects(api.withdrawOwnTestimonialConsent({ ...request,
+        authData: { tenant: f.tenant, loginId: f.consent.ownerId } }), { code: 'ERR_TESTIMONIAL_00001' });
+    assert.equal(f.writes.length, before);
+    const withdrawn = await api.withdrawOwnTestimonialConsent(request);
+    assert.equal(withdrawn.consentCode, f.consent.code);
+    assert.equal(withdrawn.status, 'WITHDRAWN');
+    assert.equal(withdrawn.ownerId, undefined);
+    assert.equal(withdrawn.tenant, undefined);
+    assert.equal(withdrawn.projections, undefined);
+    const repeated = await api.withdrawOwnTestimonialConsent(request);
+    assert.equal(+new Date(repeated.withdrawnAt), +new Date(withdrawn.withdrawnAt));
 });

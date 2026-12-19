@@ -95,3 +95,16 @@ assert.deepStrictEqual(commits, { framework: 'abc123' });
 console.log('Deployment qualification contract validated');
 
 assert(plan.local.slice(0, 3).every(step => step.command === process.execPath && step.args[0].startsWith('/framework/')), 'Mandatory framework gates must not delegate to customer npm aliases');
+
+const { recoveryComparison, qualificationSources } = await import('../src/service/project/defaultProjectQualificationEvidenceService.mjs');
+const original = qualificationSources({ framework: '/framework', project: '/project' }, (_, args) =>
+  ({ status: 0, stdout: args[0] === 'status' ? '' : 'a'.repeat(40) }));
+const pair = ['project-fresh-acceptance', 'project-retained-acceptance'].map(id => ({ id, state: 'PASSED', exitCode: 0 }));
+const compare = (after, steps = pair) => recoveryComparison(original, after, steps, 'qa');
+assert.equal(compare(original).comparable, true);
+assert.equal(compare(original).browserAcceptance, 'SEPARATE');
+assert.equal(compare({ ...original, clean: false }).comparable, false);
+assert.equal(compare({ clean: true, commits: { ...original.commits, project: 'b'.repeat(40) } }).comparable, false);
+assert.equal(compare(original, pair.slice(1)).comparable, false);
+assert.equal(compare(original, [...pair, pair[0]]).comparable, false);
+assert.equal(compare(original, [pair[0], { ...pair[1], exitCode: 1 }]).comparable, false);

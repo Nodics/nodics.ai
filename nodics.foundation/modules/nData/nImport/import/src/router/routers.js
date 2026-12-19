@@ -48,6 +48,11 @@ const releasePlanRequest = {
         "Legacy selector; use releaseCodes when a module owns multiple sections.",
       items: { type: "string", pattern: "^[A-Za-z][A-Za-z0-9._-]{0,127}$" },
     },
+    expectedChecksums: {
+      type: "object", maxProperties: 256,
+      description: "Exact source digests confirmed by the employee for selected releases.",
+      additionalProperties: { type: "string", pattern: "^[a-f0-9]{64}$" },
+    },
     expectedReleases: {
       type: "object",
       maxProperties: 256,

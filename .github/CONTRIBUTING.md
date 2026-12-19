@@ -46,8 +46,10 @@ acceptance checks.
 
 ## Authoring data before the first production release
 
-Keep the latest reviewed Init, Core and Sample data for each dataset in its owning module's existing `init-v001`, `core-v001` or `sample-v001` folder. Set the active section's manifest version to `0.0.0`. The folder is the source location and the manifest identifies the release. Apply the same convention to current documentation in `docs-v001`. Independent datasets, destinations and approval scopes keep their own sections.
+Keep the latest reviewed Init, Core and Sample data for each dataset in its owning module's existing `init-v001`, `core-v001` or `sample-v001` folder. Set each active section’s manifest version to `0.0.0`. Keep the latest reviewed content together in that section, including required relationships and assets. The folder is the source location and the manifest identifies the release. Apply the same convention to current documentation in `docs-v001`. Independent datasets, destinations and approval scopes keep their own sections.
 
 Update exact prerequisite versions and checksums together with the consumers that select them. Preserve historical receipts, reviewed setup revisions and the sources required to reproduce them outside the shipping data. Source consolidation does not change business record versions or grant authority to reimport, downgrade or publish.
+
+A folder suffix, business record version, Workflow graph version or reviewed setup revision cannot select a data release. Use the exact section version and checksum observed during planning. An existing receipt identifies its original bytes even during pre-release development.
 
 This is a temporary convention for authors of Framework, accelerator and customer data. After Nodics first ships to partners or the community, freeze the released data and author subsequent changes in sequential releases. Importers and exporters continue to follow the selected owner definitions.

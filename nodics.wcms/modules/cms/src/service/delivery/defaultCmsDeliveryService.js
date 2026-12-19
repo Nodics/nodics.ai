@@ -42,8 +42,10 @@ module.exports = {
     /** Reads the exact local deployment decision before selecting any delivery storage. */
     immutableDelivery: async function (request) {
         const policy = CONFIG.get('cms')?.publication || {};
-        if (typeof NODICS === 'undefined' || !NODICS.getModule?.('cms') ||
-            !['STAGED', 'ONLINE'].includes(policy.runtimeRole)) return policy.enabled === true;
+        if (typeof NODICS === 'undefined' || !NODICS.getModule?.('cms')) return policy.enabled === true;
+        const role = CONFIG.get('runtimeRole')?.publication;
+        if (!['STAGED', 'ONLINE'].includes(role) && !['STAGED', 'ONLINE'].includes(policy.runtimeRole))
+            return policy.enabled === true;
         const { tenant } = request;
         if (!tenant || (request.authData?.tenant !== undefined && request.authData.tenant !== tenant))
             throw this.error('ERR_CMS_00090', 'Publication delivery tenant is unavailable');
@@ -53,13 +55,13 @@ module.exports = {
             const approval = await owner.read(scope);
             if (tenant !== request.tenant || owner.scope(tenant, 'cms', 'immutableDelivery').code !== scope.code)
                 throw new Error('Publication selection changed');
-            if (!approval) {
-                if (policy.enabled != null || policy.runtimeRole !== 'ONLINE') return policy.enabled === true;
-                const requiresDecision = await owner.requiresOwnOnlineDecision(scope);
-                if (tenant !== request.tenant || typeof requiresDecision !== 'boolean') throw new Error();
-                if (!requiresDecision) return false;
-            } else if (policy.enabled !== false && approval.status === 'APPROVED' &&
-                this.isImmutableDelivery(approval.entries)) return true;
+            // A participating receiver always protects its own content, including a newly placed Enterprise.
+            const current = CONFIG.get('cms')?.publication;
+            const local = CONFIG.get('cms', tenant)?.publication;
+            if (scope.receiver.publication !== role || role !== policy.runtimeRole || current?.runtimeRole !== role ||
+                (local?.runtimeRole != null && local.runtimeRole !== policy.runtimeRole)) throw new Error();
+            if ([current.enabled, local?.enabled].every(value => value == null || value === true) &&
+                (approval === undefined || (approval.status === 'APPROVED' && this.isImmutableDelivery(approval.entries)))) return true;
         } catch (_) {
             throw this.error('ERR_CMS_00090', 'Publication delivery selection is unavailable');
         }
@@ -154,30 +156,27 @@ module.exports = {
             site: context.site, path: context.path, locale: context.locale, channel: context.channel,
             accessMode: accessMode, active: true
         }, 'ERR_CMS_00090');
-        if (composition && (typeof pointer.manifestCode !== 'string' || !pointer.manifestCode || pointer.manifestCode.length > 256)) {
-            throw this.error('ERR_CMS_00091', 'shared composition manifest pin is invalid');
-        }
+        const matchesScope = row => row?.accessMode === accessMode &&
+            ['site', 'path', 'locale', 'channel'].every(key => row[key] === context[key]);
+        if (!matchesScope(pointer) || pointer.active !== true || typeof pointer.manifestCode !== 'string' ||
+            !pointer.manifestCode.trim() || (composition && pointer.manifestCode.length > 256) ||
+            (requirePublicProof && accessMode !== 'PUBLIC'))
+            throw this.error('ERR_CMS_00091', 'published route identity is invalid');
         let manifest = await read('manifest', SERVICE.DefaultCmsPublicationManifestService,
             { code: pointer.manifestCode, active: true }, 'ERR_CMS_00091');
-        if (requirePublicProof && (pointer.active !== true || manifest.active !== true || manifest.code !== pointer.manifestCode ||
-            pointer.accessMode !== 'PUBLIC' || ['site', 'path', 'locale', 'channel'].some(key => pointer[key] !== context[key])))
-            throw this.error('ERR_CMS_00091', 'Public publication identity is invalid');
+        if (manifest.active !== true || manifest.code !== pointer.manifestCode)
+            throw this.error('ERR_CMS_00091', 'published manifest identity is invalid');
         let snapshot = manifest.snapshot;
         if (snapshot && [0, 2].includes(snapshot.contractVersion) && snapshot.bundleType === 'SITE') {
             if (composition && snapshot.site !== context.site) throw this.error('ERR_CMS_00091', 'shared composition Site is invalid');
-            let matches = (snapshot.routes || []).filter(route => route.site === context.site && route.path === context.path &&
-                route.locale === context.locale && route.channel === context.channel &&
-                route.accessMode === accessMode);
+            const matches = (snapshot.routes || []).filter(matchesScope);
             if (matches.length !== 1) throw this.error('ERR_CMS_00091', 'published bundle route is missing or ambiguous');
             snapshot = this.expandSharedComponents(matches[0], manifest.snapshot && manifest.snapshot.sharedComponents);
             snapshot = this.filterDocumentationNavigation(snapshot, manifest.snapshot.routes, manifest.snapshot.sharedComponents);
         }
-        if (composition && (!snapshot || ![0, 1, 2].includes(snapshot.contractVersion) ||
-            !snapshot.page || manifest.code !== pointer.manifestCode ||
-            ['site', 'path', 'locale', 'channel'].some(field => snapshot[field] !== context[field] || pointer[field] !== context[field]) ||
-            snapshot.accessMode !== 'AUTHENTICATED' || pointer.accessMode !== 'AUTHENTICATED')) {
-            throw this.error('ERR_CMS_00091', 'shared composition publication scope is invalid');
-        }
+        if (!matchesScope(snapshot) || !snapshot.page ||
+            (composition && (![0, 1, 2].includes(snapshot.contractVersion) || accessMode !== 'AUTHENTICATED')))
+            throw this.error('ERR_CMS_00091', 'published page and menu scope is invalid');
         const page = this.documentationPageHeadings(snapshot?.page);
         return { result: page === snapshot?.page ? snapshot : { ...snapshot, page } };
     },

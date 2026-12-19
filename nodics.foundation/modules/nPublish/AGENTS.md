@@ -58,8 +58,12 @@ signed requester/execution claims and permission guards.
 Approval is permission-based, including for the original requesting user.
 Shared deployment callbacks retain signed deployment identity; separately bind
 the exact claimed business enterprise to the stored publication. Cross-enterprise
-use requires the current receiver-local nAuth `publish/runtimeEnterprises`
-approval. The existing explicit false disables cross-enterprise use. An
+use requires receiver-local evidence under nAuth `publish/runtimeEnterprises`.
+Reuse a retained selection or the specific Enterprise control managed through
+Axis. Never seed receiver or tenant lists in project data. Placement and role
+discovery alone grant nothing. A retained list limits the scope, a revocation
+stays terminal and a control revision change invalidates in-flight evidence.
+The existing explicit false disables cross-enterprise use. An
 explicit true permits a legacy list only after confirmed absence. Recheck the original signed
 request and exact approval before writes or returning evidence. An enterprise
 header supplies no authority. Preserve the separate human and domain grants.
@@ -129,3 +133,9 @@ verified bytes and match any explicit pin. Reuse the same bounded
 module-confined reader; a path move cannot change bytes, authority, revision or
 profile/stage identities. Missing deployed bytes must fail closed. See the
 [plan contract](llm/contracts/setup-observation.md#reviewed-plan).
+
+Follow [reconciliation selection continuity](llm/contracts/README.md#reconciliation-selection-continuity). Check the same tenant, actor, credential and optional publication code after audit, outbox, selection and each receiver call.
+
+- [Audit recovery](llm/contracts/README.md#audit-recovery). Verify the journal, publication, authority, tenant and repository across asynchronous recovery before using the recorded result.
+
+- [Ordered setup roots](llm/contracts/README.md#ordered-setup-roots). Resolve dependsOn from earlier roots in the same plan.

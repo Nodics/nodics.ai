@@ -58,8 +58,61 @@ module.exports = {
         }
         return true;
     },
-    /** Verifies the version and consent are eligible for publication. */
-    assertEligible: function (version, consent, target, now) { if (!version || version.status !== 'APPROVED') throw this.error('ERR_TESTIMONIAL_00004', 'approved editorial version is required'); this.assertConsent(consent, target, now); if ((version.mediaCodes || []).length && consent.mediaAllowed !== true) throw this.error('ERR_TESTIMONIAL_00003', 'media use is not consented'); return true; },
+    /** Consent has its own revision. Its evidence identifies the immutable editorial edition. */
+    coversEdition: function (consent, code, locale) {
+        return typeof code === 'string' && Boolean(code.trim()) && typeof locale === 'string' && Boolean(locale.trim()) &&
+            consent?.evidence?.versionCode === code && consent.evidence.locale === locale;
+    },
+    /** Keep a grant with the participant who supplied this candidate. */
+    ownsConsent: function (candidate, consent) {
+        return Boolean(candidate?.tenant && candidate.code && typeof candidate.ownerId === 'string' && candidate.ownerId.trim() &&
+            candidate.tenant === consent?.tenant && candidate.code === consent.candidateCode && candidate.ownerId === consent.ownerId);
+    },
+    /** Verify the original participant's exact short quotation and exclusions at every handoff. */
+    matchesProposal: function (candidate, version, consent) {
+        const terms = version?.proposal;
+        return !!terms && this.ownsConsent(candidate, consent) && candidate.active === true && !candidate.anonymizedAt &&
+            candidate.enterpriseCode && candidate.enterpriseCode === consent.enterpriseCode && consent.active === true &&
+            version.active === true && terms.digest === SERVICE.DefaultTestimonialModerationService.digest(candidate, version) &&
+            this.coversEdition(consent, version.code, version.locale) && consent.evidence.digest === terms.digest &&
+            isDeepStrictEqual(consent.channels, [terms.channel]) && isDeepStrictEqual(consent.regions, [terms.region]) &&
+            consent.policyVersion === terms.policyVersion && isDeepStrictEqual(consent.attribution, { name: terms.attribution }) &&
+            consent.mediaAllowed === false && consent.likenessAllowed === false &&
+            this.time(consent.expiresAt) === this.time(terms.expiresAt) && Number.isFinite(this.time(consent.validFrom)) &&
+            (version.status === 'PENDING_CUSTOMER_CONFIRMATION' || version.status === 'REJECTED' ||
+                this.time(version.customerConfirmedAt) === this.time(consent.validFrom));
+    },
+    /** Verify the approved text, placement and rights before preparation, restoration or delivery. */
+    assertEligible: function (version, consent, target, now) {
+        if (version?.status !== 'APPROVED' || !Number.isSafeInteger(version.version) || version.version < 1 ||
+            typeof version.sanitizedText !== 'string' || !version.sanitizedText.trim())
+            throw this.error('ERR_TESTIMONIAL_00004', 'approved editorial version is required');
+        this.assertConsent(consent, target, now);
+        if (version.proposal && (consent.evidence?.digest !== version.proposal.digest ||
+            consent.enterpriseCode !== version.enterpriseCode || consent.mediaAllowed !== false || consent.likenessAllowed !== false ||
+            version.proposal.channel !== target.channel || version.proposal.region !== target.region ||
+            this.time(consent.expiresAt) !== this.time(version.proposal.expiresAt) ||
+            !isDeepStrictEqual(consent.attribution, { name: version.proposal.attribution })))
+            throw this.error('ERR_TESTIMONIAL_00003', 'publication scope differs from the reviewed proposal');
+        if (!version.tenant || version.tenant !== consent.tenant || !version.candidateCode ||
+            version.candidateCode !== consent.candidateCode || !this.coversEdition(consent, version.code, version.locale) ||
+            (target.locale != null && target.locale !== version.locale))
+            throw this.error('ERR_TESTIMONIAL_00003', 'consent does not cover this editorial version');
+        if (version.mediaCodes != null && (!Array.isArray(version.mediaCodes) ||
+            (version.mediaCodes.length && consent.mediaAllowed !== true)))
+            throw this.error('ERR_TESTIMONIAL_00003', 'media use is not consented');
+        return true;
+    },
+    /** Reject altered wording or attribution even when the version identifier is unchanged. */
+    assertProjection: function (projection, version, consent, now) {
+        this.assertEligible(version, consent, projection, now);
+        if (projection.tenant !== version.tenant || projection.candidateCode !== version.candidateCode ||
+            projection.versionCode !== version.code || projection.projectionVersion !== version.version ||
+            projection.locale !== version.locale || projection.publicText !== version.sanitizedText ||
+            !isDeepStrictEqual(projection.attribution, consent.attribution))
+            throw this.error('ERR_TESTIMONIAL_00003', 'projection differs from the consented version');
+        return true;
+    },
     /** Finds an unambiguous current grant covering an already prepared projection. */
     currentConsent: function (projection, consents, now) {
         if (!projection?.candidateCode || !projection.tenant) return undefined;
@@ -67,7 +120,8 @@ module.exports = {
         const grants = records.filter(item => {
             try { this.assertConsent(item, projection, now); }
             catch (error) { if (error.code === 'ERR_TESTIMONIAL_00003') return false; throw error; }
-            return isDeepStrictEqual(item.attribution, projection.attribution);
+            return this.coversEdition(item, projection.versionCode, projection.locale) &&
+                isDeepStrictEqual(item.attribution, projection.attribution);
         });
         if (grants.length !== 1) return undefined;
         const grant = grants[0];
@@ -75,11 +129,29 @@ module.exports = {
         // A later explicit grant and a projection created after withdrawal can establish eligibility again.
         for (const item of records) {
             if (item.status !== 'WITHDRAWN' && item.status !== 'DENIED' && item.withdrawnAt == null) continue;
+            // A declined proposal never authorizes that edition. It cannot revoke an unrelated edition.
+            if (item.status === 'DENIED' && item.evidence?.digest && item.evidence.versionCode !== projection.versionCode) continue;
             const revoked = this.time(item.withdrawnAt);
             if (!(this.time(grant.validFrom) > revoked && this.time(projection.created) > revoked)) return undefined;
         }
         return grant;
     },
     /** Produces a bounded public projection without evidence or owner identifiers. */
-    project: function (candidate, version, consent, target, now) { this.assertEligible(version, consent, target, now); return { tenant: candidate.tenant, candidateCode: candidate.code, versionCode: version.code, projectionVersion: version.version, publicText: version.sanitizedText, attribution: consent.attribution, disclosures: candidate.materialRelationship ? [candidate.materialRelationship] : [], channel: target.channel, region: target.region, locale: version.locale, wcmsPlacementCodes: target.wcmsPlacementCodes || [], status: target.scheduledAt ? 'SCHEDULED' : 'PREVIEW', scheduledAt: target.scheduledAt, expiresAt: target.expiresAt != null && (consent.expiresAt == null || this.time(target.expiresAt) < this.time(consent.expiresAt)) ? target.expiresAt : consent.expiresAt, revision: 0, correlationId: target.correlationId || candidate.correlationId }; }
+    project: function (candidate, version, consent, target, now) {
+        this.assertEligible(version, consent, target, now);
+        if (version.proposal && !this.matchesProposal(candidate, version, consent))
+            throw this.error('ERR_TESTIMONIAL_00003', 'reviewed quotation differs from consent');
+        if (!this.ownsConsent(candidate, consent))
+            throw this.error('ERR_TESTIMONIAL_00003', 'consent must belong to the candidate owner');
+        return {
+            tenant: candidate.tenant, candidateCode: candidate.code, versionCode: version.code, projectionVersion: version.version,
+            publicText: version.sanitizedText, attribution: consent.attribution,
+            disclosures: candidate.materialRelationship ? [candidate.materialRelationship] : [],
+            channel: target.channel, region: target.region, locale: version.locale, wcmsPlacementCodes: target.wcmsPlacementCodes || [],
+            status: target.scheduledAt ? 'SCHEDULED' : 'PREVIEW', scheduledAt: target.scheduledAt,
+            expiresAt: target.expiresAt != null && (consent.expiresAt == null ||
+                this.time(target.expiresAt) < this.time(consent.expiresAt)) ? target.expiresAt : consent.expiresAt,
+            revision: 0, correlationId: target.correlationId || candidate.correlationId,
+        };
+    }
 };

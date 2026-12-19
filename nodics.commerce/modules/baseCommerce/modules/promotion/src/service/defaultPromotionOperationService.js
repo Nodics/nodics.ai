@@ -13,7 +13,7 @@
 
 const crypto = require("node:crypto");
 const exactAmount = require("../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount");
-const { isCompleteGeneratedFind, isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } =
+const { confirmedGeneratedInsertRow, isCompleteGeneratedFind, isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } =
   require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 const budgetWrites = new WeakMap();
 const merchantValidationFailures = new WeakMap();
@@ -474,17 +474,36 @@ module.exports = {
       throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED", "Activated seller policy owner is unavailable");
     return owner;
   },
+  /** A group selector is only a hint. Require exact membership on the original signed customer. */
+  customerGroup: function (request, participant = request) {
+    const group = request.payload?.customerGroup;
+    const auth = participant?.authData;
+    const enterprise = auth?.entCode ?? auth?.enterpriseCode;
+    if (typeof group !== "string" || !group.trim() || group !== group.trim() ||
+        auth?.principalType !== "customer" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope ||
+        !enterprise || !request.tenant || auth.tenant !== request.tenant || participant.tenant !== request.tenant ||
+        auth.tenantCode !== undefined && auth.tenantCode !== request.tenant ||
+        [auth.enterpriseCode, participant.entCode, participant.enterpriseCode].some(value => value !== undefined && value !== enterprise) ||
+        !request.ownerId || participant.ownerId !== request.ownerId ||
+        !Array.isArray(auth.userGroups) || !auth.userGroups.includes(group)) return undefined;
+    if (participant === request) {
+      if ((auth.principalId || auth.userId || auth.code || auth.loginId) !== request.ownerId ||
+          [request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== enterprise)) return undefined;
+    } else if (!SERVICE.DefaultPromotionDistributionAdmissionService.participantOwner(participant, request, auth)) return undefined;
+    return group;
+  },
   /**
    * Executes `context` as a loader-visible operation owned by this module.
-   * @param {*} request Value defined by the owning module contract.
-   * @returns {*} Result defined by the owning module contract.
-   * @override Later-loaded modules may replace this member through the standard merge contract.
+   * @param {Object} request Scoped promotion request.
+   * @param {Object} [participant] Original signed customer retained across delegated quotes.
+   * @returns {Object} Simulation inputs with checked membership.
+   * @override Preserve original customer proof for any selected group.
    */
-  context: function (request) {
+  context: function (request, participant = request) {
     const payload = request.payload || {};
     return {
       customerId: request.ownerId,
-      customerGroup: payload.customerGroup,
+      customerGroup: this.customerGroup(request, participant),
       subtotal: payload.subtotal || payload.cartSubtotal || "0.00",
       productCodes: payload.productCodes || [],
       currency: payload.currency,
@@ -1139,28 +1158,68 @@ module.exports = {
       (request.payload && request.payload.promotionCode) ||
       (request.payload && request.payload.code);
     if (!code) throw new Error("Promotion code is required");
-    const promotion = await this.getOne(SERVICE.DefaultPromotionService, {
-      tenant: request.tenant,
-      authData: this.serviceAuthData(request),
-      query: this.enterpriseQuery(request, { tenant: request.tenant, code }),
-      pageSize: 1,
+    const service = SERVICE.DefaultPromotionService;
+    if (!service?.get || typeof code !== "string" || !code.trim() || !request.tenant || !request.enterpriseCode)
+      throw new CLASSES.NodicsError("ERR_PROMOTION_DRAFT_UNCONFIRMED");
+    const query = this.enterpriseQuery(request, { tenant: request.tenant, code });
+    const response = await service.get({
+      tenant: request.tenant, authData: this.serviceAuthData(request), query: { ...query },
+      searchOptions: { pageSize: 2, pageNumber: 1 }, options: { recursive: false, skipItemCache: true },
     });
-    if (!promotion) throw new Error("Promotion was not found");
-    return promotion;
+    const row = response?.result?.[0];
+    if (!isCompleteGeneratedFind(response, 1) || !row ||
+        Object.keys(query).some(key => row[key] !== query[key]) ||
+        !Number.isSafeInteger(row.revision) || row.revision < 0)
+      throw new CLASSES.NodicsError("ERR_PROMOTION_DRAFT_UNCONFIRMED");
+    return row;
   },
   /**
-   * Executes `transitionPromotion` as a loader-visible operation owned by this module.
-   * @param {*} request Value defined by the owning module contract.
-   * @returns {*} Result defined by the owning module contract.
-   * @override Later-loaded modules may replace this member through the standard merge contract.
+   * Persist only the operational version reviewed by the actor. An uncertain write requires owner readback.
+   * @param {Object} request Signed operational command.
+   * @param {Object} promotion Original owner record.
+   * @param {Object} model Expected successor.
+   * @returns {Promise<Object>} Confirmed owner state, with no insert fallback.
    */
+  persistLifecycleTransition: async function (request, promotion, model) {
+    const service = SERVICE.DefaultPromotionService;
+    const fail = () => { throw new CLASSES.NodicsError("ERR_PROMOTION_DRAFT_UNCONFIRMED"); };
+    if (!service?.update || !Number.isSafeInteger(model.revision) ||
+        model.revision !== promotion.revision + 1 || promotion.enterpriseCode !== request.enterpriseCode ||
+        promotion.tenant !== request.tenant) fail();
+    const query = this.enterpriseQuery(request, { tenant: request.tenant, code: promotion.code,
+      status: promotion.status, revision: promotion.revision });
+    const update = await service.update({
+      tenant: request.tenant, authData: this.serviceAuthData(request), query, model: structuredClone(model),
+    });
+    if (!isConfirmedGeneratedRevisionUpdate(update)) fail();
+    const fresh = await this.loadPromotion({ ...request, promotionCode: promotion.code });
+    const same = require("node:util").isDeepStrictEqual;
+    // The generated reader can return stored dates as Date objects or serialized instants.
+    const sameInstant = (left, right) => {
+      if (left == null || right == null) return left == null && right == null;
+      return new Date(left).getTime() === new Date(right).getTime();
+    };
+    if (!sameInstant(fresh.validFrom, model.validFrom) || !sameInstant(fresh.validTo, model.validTo) ||
+        fresh.code !== promotion.code || fresh.enterpriseCode !== promotion.enterpriseCode ||
+        fresh.tenant !== promotion.tenant || fresh.revision !== model.revision || fresh.status !== model.status ||
+        fresh.active !== model.active || !same(fresh.approval, model.approval)) fail();
+    return fresh;
+  },
+  /** A fresh submission retains only provenance of the draft, never an earlier decision. */
+  lifecycleEvidence: function (promotion, actionCode) {
+    const previous = promotion.approval;
+    if (actionCode !== "SUBMIT") return { ...previous };
+    const evidence = { conflictCheck: "NOT_RUN" };
+    if (previous?.administrativeAuthoring)
+      evidence.administrativeAuthoring = structuredClone(previous.administrativeAuthoring);
+    return evidence;
+  },
+  /** Requires two identifiable actors for approval on either receiver. */
   assertLifecycleApproval: function (promotion, actionCode, actorId) {
-    if (
-      actionCode === "APPROVE" &&
-      promotion.approval &&
-      promotion.approval.submittedBy &&
-      promotion.approval.submittedBy === actorId
-    ) {
+    const identified = value => typeof value === "string" && value.length > 0 && value === value.trim();
+    if (!identified(actorId) || actionCode === "APPROVE" && !identified(promotion.approval?.submittedBy))
+      throw new CLASSES.NodicsError("ERR_PROMOTION_DRAFT_UNCONFIRMED");
+    if (actionCode === "APPROVE" && promotion.approval.submittedBy === actorId) {
       throw new Error(
         "Maker-checker separation is required for promotion approval",
       );
@@ -1178,25 +1237,31 @@ module.exports = {
     const transition = transitions[actionCode];
     if (!transition || !transition.from.includes(promotion.status))
       throw new CLASSES.NodicsError('ERR_PROMOTION_DRAFT_UNCONFIRMED');
-    if (actionCode !== 'SCHEDULE') return transition.to;
-    const timestamp = new Date(now).getTime(), from = promotion.validFrom ? new Date(promotion.validFrom).getTime() : null;
-    const until = promotion.validTo ? new Date(promotion.validTo).getTime() : null;
+    if (actionCode === 'SUSPEND' || actionCode === 'ARCHIVE') return transition.to;
+    const timestamp = new Date(now).getTime();
+    const instant = value => value == null ? null :
+      typeof value === "string" || value instanceof Date ? new Date(value).getTime() : NaN;
+    const from = instant(promotion.validFrom), until = instant(promotion.validTo);
     const expiry = promotion.couponOffer?.expiry;
     if (!Number.isFinite(timestamp) || from !== null && !Number.isFinite(from) ||
         until !== null && (!Number.isFinite(until) || until <= timestamp) ||
         from !== null && until !== null && from >= until ||
-        expiry?.mode === 'FIXED' && (!Number.isFinite(Date.parse(expiry.at)) || Date.parse(expiry.at) <= timestamp))
+        expiry?.mode === 'FIXED' && (!Number.isFinite(instant(expiry.at)) || instant(expiry.at) <= Math.max(timestamp, from ?? timestamp)))
       throw new CLASSES.NodicsError('ERR_PROMOTION_DRAFT_UNCONFIRMED');
+    if (actionCode !== 'SCHEDULE') return transition.to;
     return from !== null && from > timestamp ? 'SCHEDULED' : 'ACTIVE';
   },
   /** Routes existing lifecycle actions through qualified Staged append-only authoring or the original operational path. */
   transitionPromotion: async function (request) {
     if (this.isStagedPolicyRuntime()) return SERVICE.DefaultPromotionDraftService.transition(request);
-    const payload = request.payload || {};
+    const payload = structuredClone(request.payload || {});
+    request = { ...request, authData: structuredClone(request.authData), payload };
     // Snapshot validated overrides before loading; evaluate precisely the window we persist.
     const dates = {};
     for (const field of ['validFrom', 'validTo']) {
       if (!Object.prototype.hasOwnProperty.call(payload, field)) continue;
+      if (!["SUBMIT", "SCHEDULE"].includes(request.actionCode))
+        throw new CLASSES.NodicsError('ERR_PROMOTION_DRAFT_UNCONFIRMED');
       const value = payload[field];
       if (typeof value !== 'string' || value.length > 40 ||
           !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
@@ -1208,33 +1273,32 @@ module.exports = {
     const promotion = await this.loadPromotion(request);
     const effectivePromotion = Object.assign({}, promotion, dates);
     this.assertLifecycleApproval(promotion, request.actionCode, request.actorId);
-    const now = request.now || new Date().toISOString();
-    const targetStatus = this.lifecycleTargetStatus(effectivePromotion, request.actionCode, new Date());
-    const approvalPatch = Object.assign({}, promotion.approval, {
+    const now = new Date().toISOString();
+    request.now = now;
+    const targetStatus = this.lifecycleTargetStatus(effectivePromotion, request.actionCode, now);
+    const approvalPatch = Object.assign(this.lifecycleEvidence(promotion, request.actionCode), {
       lastAction: request.actionCode,
       lastActionBy: request.actorId,
       lastActionAt: now,
-      reasonCode:
-        payload.reasonCode ||
-        (promotion.approval && promotion.approval.reasonCode),
-      conflictCheck:
-        payload.conflictCheck ||
-        (promotion.approval && promotion.approval.conflictCheck) ||
-        "NOT_RUN",
+      reasonCode: payload.reasonCode,
     });
+    if (approvalPatch.reasonCode === undefined) delete approvalPatch.reasonCode;
     if (request.actionCode === "SUBMIT") {
+      // A new submission cannot attest a previous review or an unperformed check.
+      approvalPatch.conflictCheck = payload.conflictCheck ?? "NOT_RUN";
+      if (!["NOT_RUN", "PASSED", "FAILED"].includes(approvalPatch.conflictCheck))
+        throw new CLASSES.NodicsError("ERR_PROMOTION_DRAFT_UNCONFIRMED");
       approvalPatch.submittedBy = request.actorId;
       approvalPatch.submittedAt = now;
     }
     if (request.actionCode === "APPROVE") {
       approvalPatch.approvedBy = request.actorId;
       approvalPatch.approvedAt = now;
-      approvalPatch.checklist = payload.checklist ||
-        approvalPatch.checklist || [
-          "eligibility reviewed",
-          "budget reviewed",
-          "coupon policy reviewed",
-        ];
+      if (payload.checklist !== undefined &&
+          (!Array.isArray(payload.checklist) ||
+           payload.checklist.some(item => typeof item !== "string" || !item.trim())))
+        throw new CLASSES.NodicsError("ERR_PROMOTION_DRAFT_UNCONFIRMED");
+      approvalPatch.checklist = [...(payload.checklist ?? [])];
     }
     const model = this.withSchemaBase(
       Object.assign({}, promotion, {
@@ -1247,16 +1311,7 @@ module.exports = {
       }),
       request,
     );
-    const updated =
-      (await this.updateOrSave(SERVICE.DefaultPromotionService, {
-        tenant: request.tenant,
-        authData: this.serviceAuthData(request),
-        query: this.enterpriseQuery(request, {
-          tenant: request.tenant,
-          code: promotion.code,
-        }),
-        model,
-      })) || model;
+    const updated = await this.persistLifecycleTransition(request, promotion, model);
     return {
       promotion: updated,
       actionCode: request.actionCode,
@@ -1380,7 +1435,7 @@ module.exports = {
       throw new CLASSES.NodicsError("ERR_PROMOTION_ANALYTICS_UNCONFIRMED");
     return { tenant, enterpriseCode, promotionCode, actorId, authData: structuredClone(auth) };
   },
-  /** Reads one bounded public analytics source and rejects foreign/malformed evidence instead of counting it. No completeness or atomic accounting claim. @param {Object} service Generated read owner. @param {Object} request Captured analytics context. @returns {Promise<Object[]>} Scope-confirmed public rows. @override Preserve exact row-scope checks and original service authority. */
+  /** Requires a bounded, complete owner receipt before totaling a single analytics source. */
   analyticsRows: async function (service, request) {
     const { tenant, enterpriseCode, promotionCode } = request;
     if (typeof service?.get !== "function") throw new CLASSES.NodicsError("ERR_PROMOTION_ANALYTICS_UNCONFIRMED");
@@ -1391,11 +1446,8 @@ module.exports = {
       options: { skipItemCache: true, recursive: false },
       searchOptions: { pageSize: 1000, pageNumber: 1, sort: { code: 1 } },
     });
-    if (response?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(response) ||
-      !Array.isArray(response.result) || response.result.length > 1000 ||
-      [response.count, response.total, response.totalCount].some(total => total !== undefined &&
-        (!Number.isSafeInteger(total) || total < response.result.length ||
-          (response.count !== undefined && total !== response.count))) ||
+    if (!isCompleteGeneratedFind(response, 1000) ||
+      (response.result.length === 1000 && (response.count ?? response.total ?? response.totalCount) === undefined) ||
       !response.result.every(row => row && typeof row === "object" && !Array.isArray(row) &&
         row.tenant === tenant && row.enterpriseCode === enterpriseCode && row.promotionCode === promotionCode))
       throw new CLASSES.NodicsError("ERR_PROMOTION_ANALYTICS_UNCONFIRMED");
@@ -2297,6 +2349,14 @@ module.exports = {
     );
     return coupon;
   },
+  /** A presented coupon selects its owner before overlap rules. Recheck eligibility at redemption. */
+  applicablePolicies: async function (request, policies) {
+    if (!(request.payload?.couponCode || request.couponCode)) return policies;
+    const coupons = await this.loadCouponCandidates(request);
+    return policies.filter(policy => coupons.some(coupon => coupon.promotionCode === policy.code &&
+      (!this.couponOwnershipRequired(policy) || coupon.soldTo === request.ownerId)));
+  },
+
   /**
    * Executes `loadCouponCandidates` as a loader-visible operation owned by this module.
    * @param {*} request Value defined by the owning module contract.
@@ -2669,6 +2729,8 @@ module.exports = {
       ),
       request,
     );
+    if (request.checkoutDecision !== undefined)
+      return this.checkoutInsert(request,SERVICE.DefaultDiscountDecisionService,model);
     if (
       SERVICE.DefaultDiscountDecisionService &&
       SERVICE.DefaultDiscountDecisionService.save
@@ -2713,6 +2775,7 @@ module.exports = {
         discountAmount: decision.discountAmount,
         currency: decision.currency,
         status: "APPLIED",
+        ...(decision.allocation ? {allocation:structuredClone(decision.allocation)} : {}),
         decisionCode: decision.code,
         idempotencyKey: this.idempotencyKey(request, promotion, targetCode),
         correlationId:
@@ -2722,6 +2785,8 @@ module.exports = {
       },
       request,
     );
+    if (request.checkoutDecision !== undefined)
+      return this.checkoutInsert(request,SERVICE.DefaultPromotionRedemptionService,model);
     if (
       SERVICE.DefaultPromotionRedemptionService &&
       SERVICE.DefaultPromotionRedemptionService.save
@@ -2743,14 +2808,15 @@ module.exports = {
    * @override Later-loaded modules may replace this member through the standard merge contract.
    */
   preview: async function (request) {
+    const context = this.context(request);
     const promotions = await this.promotions(request);
     const simulation = SERVICE.DefaultPromotionSimulationService.simulate(
       {
         tenant: request.tenant,
-        context: this.context(request),
+        context,
         now: request.now,
       },
-      promotions,
+      await this.applicablePolicies(request, promotions),
     );
     return Object.assign({}, simulation, {
       ownerId: request.ownerId,
@@ -2795,6 +2861,7 @@ module.exports = {
         sourceHash: "none",
         mutationPerformed: false,
       };
+    const allocation = SERVICE.DefaultPromotionAllocationService?.issue(request,preview.selected,selection);
     const action = selection.promotion.actions || {};
     const decision = SERVICE.DefaultPromotionDecisionService.decide(
       {
@@ -2804,7 +2871,7 @@ module.exports = {
           request.targetType ||
           (request.cartCode ? "CART" : "CUSTOMER_CONTEXT"),
         targetCode: request.cartCode || request.ownerId,
-        discountAmount: this.discountAmount(request, action),
+        allocation, discountAmount: allocation?.total ?? this.discountAmount(request, action),
         currency:
           request.currency || (request.payload && request.payload.currency),
         reasonCode: action.reasonCode || "APPLIED",
@@ -2826,6 +2893,8 @@ module.exports = {
     const owner = SERVICE.DefaultPromotionDistributionAdmissionService;
     if (typeof owner?.trustedPolicies !== "function")
       throw new CLASSES.NodicsError("ERR_PROMOTION_SELLER_UNCONFIRMED");
+    original = structuredClone(original);
+    request = structuredClone(request);
     const policies = await owner.trustedPolicies(original, request);
     const normalized = Object.assign({}, request, {
       payload: Object.assign({}, request.payload, {
@@ -2839,25 +2908,73 @@ module.exports = {
     });
     const preview = Object.assign({}, SERVICE.DefaultPromotionSimulationService.simulate({
       tenant: normalized.tenant,
-      context: this.context(normalized),
+      context: this.context(normalized, original),
       now: normalized.now,
-    }, policies), { ownerId: normalized.ownerId, cartCode: normalized.cartCode, redemptionStateMutation: "NONE" });
+    }, await this.applicablePolicies(normalized, policies)), { ownerId: normalized.ownerId, cartCode: normalized.cartCode, redemptionStateMutation: "NONE" });
     const selection = await this.selectPromotionForRequest(normalized, preview);
     if (!selection.promotion)
       return { discountAmount: "0", reasonCode: "NO_APPLICABLE_PROMOTION", sourceHash: "none", mutationPerformed: false };
+    const allocation = SERVICE.DefaultPromotionAllocationService?.issue(normalized,preview.selected,selection);
     const action = selection.promotion.actions || {};
     const decision = SERVICE.DefaultPromotionDecisionService.decide({
       tenant: normalized.tenant,
       promotionCode: selection.promotion.code,
       targetType: normalized.targetType || (normalized.cartCode ? "CART" : "CUSTOMER_CONTEXT"),
       targetCode: normalized.cartCode || normalized.ownerId,
-      discountAmount: this.discountAmount(normalized, action),
+      allocation, discountAmount: allocation?.total ?? this.discountAmount(normalized, action),
       currency: normalized.currency || normalized.payload.currency,
       reasonCode: action.reasonCode || "APPLIED",
       correlationId: normalized.correlationId || normalized.requestId,
     }, selection.promotion, this.exact());
     return Object.freeze(Object.assign({}, decision, { couponCode: selection.coupon && selection.coupon.code,
       mode: "QUOTE", mutationPerformed: false }));
+  },
+  /** Accept a generated checkout receipt only for this exact reviewed decision or redemption. */
+  checkoutInsert: async function (request,service,model) {
+    const fields = ["code","tenant","promotionCode","targetType","targetCode","discountAmount","currency",
+      "correlationId","sourceHash","ruleVersion","ownerId","couponCode","cartCode","orderCode","decisionCode",
+      "idempotencyKey","status","active"];
+    const expected = structuredClone(model);
+    let saved;
+    try {
+      saved = confirmedGeneratedInsertRow(await service.save({
+        tenant:request.tenant,authData:this.serviceAuthData(request),model
+      }));
+    } catch (error) {
+      if (!expected.allocation || !service.get) throw error;
+    }
+    // A timed-out insert or interrupted checkout may already have written this exact immutable receipt.
+    if (!saved && expected.allocation && service.get) {
+      const response=await service.get({tenant:request.tenant,authData:this.serviceAuthData(request),
+        query:{code:expected.code,tenant:request.tenant},options:{recursive:false,skipItemCache:true},searchOptions:{pageSize:2}});
+      if (isCompleteGeneratedFind(response,1) && response.result?.length===1) saved=response.result[0];
+    }
+    if (!saved || !expected.code || expected.tenant !== request.tenant ||
+        expected.allocation && saved.enterpriseCode!==expected.enterpriseCode ||
+        !require("node:util").isDeepStrictEqual(saved.allocation,expected.allocation) ||
+        fields.some(key => saved[key] !== expected[key]))
+      throw new Error("The Promotion checkout receipt could not be confirmed");
+    return saved;
+  },
+  /** Check the original priced decision before any write. A fresh eligibility result must not swap the paid benefit. */
+  verifyCheckoutDecision: function (request,decision,coupon,selected) {
+    const issued = request.checkoutDecision;
+    if (issued === undefined) return;
+    const fail = () => { throw new Error("The reviewed promotion changed before commitment"); };
+    if (!decision || !issued || issued.mode !== "QUOTE" || issued.mutationPerformed !== false ||
+        issued.tenant !== request.tenant || issued.targetType !== "CART" ||
+        issued.targetCode !== request.payload.cartCode || issued.couponCode !== coupon?.code ||
+        issued.currency !== request.payload.currency || !issued.promotionCode || !issued.ruleVersion ||
+        !/^[a-f0-9]{64}$/.test(issued.sourceHash || "") || !require("node:util").isDeepStrictEqual(issued.allocation,decision.allocation) ||
+        ["tenant","promotionCode","targetType","targetCode","currency","ruleVersion","reasonCode"]
+          .some(key => issued[key] !== decision[key]) ||
+        this.exact().compare(issued.discountAmount,decision.discountAmount) !== 0 ||
+        this.exact().compare(issued.discountAmount,"0") <= 0 ||
+        this.exact().compare(issued.discountAmount,request.payload.subtotal) > 0) fail();
+    // Checkout can have a different correlation id from the saved Cart. Rebuild the exact original evidence.
+    const original = SERVICE.DefaultPromotionDecisionService.decide({...decision,correlationId:issued.correlationId},
+      selected,this.exact());
+    if (original.sourceHash !== issued.sourceHash) fail();
   },
   /**
    * Executes `apply` as a loader-visible operation owned by this module.
@@ -2871,12 +2988,15 @@ module.exports = {
     const selection = await this.selectPromotionForRequest(request, preview);
     const selected = selection.promotion;
     if (!selected) {
+      this.verifyCheckoutDecision(request);
       return Object.assign({}, preview, {
         applied: false,
         reasonCode: "NO_ELIGIBLE_PROMOTION",
         decisions: [],
       });
     }
+    const allocation = request.checkoutDecision?.allocation
+      ? SERVICE.DefaultPromotionAllocationService.issue(request,preview.selected,selection) : undefined;
     const action = selected.actions || {};
     const coupon =
       selection.coupon || (await this.loadCoupon(request, selected));
@@ -2891,7 +3011,7 @@ module.exports = {
             : "CUSTOMER_CONTEXT"),
         targetCode:
           (request.payload && request.payload.cartCode) || request.ownerId,
-        discountAmount: this.discountAmount(request, action),
+        allocation, discountAmount: allocation?.total ?? this.discountAmount(request, action),
         currency: request.payload && request.payload.currency,
         reasonCode: action.reasonCode || "APPLIED",
         correlationId: request.correlationId || request.requestId,
@@ -2899,8 +3019,13 @@ module.exports = {
       selected,
       this.exact(),
     );
+    this.verifyCheckoutDecision(request,decision,coupon,selected);
+    if (request.checkoutDecision !== undefined && (!request.payload.orderCode || !request.ownerId ||
+        typeof SERVICE.DefaultPromotionRedemptionService?.save !== "function" ||
+        typeof SERVICE.DefaultDiscountDecisionService?.save !== "function"))
+      throw new Error("Checkout requires both Promotion receipt owners");
     const persistedDecision = await this.persistDecision(request, decision);
-    await this.consumeBudget(
+    if (!allocation) await this.consumeBudget(
       request,
       selected,
       persistedDecision.discountAmount,
@@ -2942,10 +3067,20 @@ module.exports = {
       },
     );
     if (!redemption) throw new Error("Promotion redemption was not found");
+    if (request.originalRedemption !== undefined) {
+      const original = request.originalRedemption;
+      if (!original || original.code !== code || original.tenant !== request.tenant ||
+          original.ownerId !== request.ownerId || !original.orderCode || !original.decisionCode ||
+          !require("node:util").isDeepStrictEqual(original.allocation,redemption.allocation) ||
+          !original.promotionCode || !original.cartCode || !original.currency || !original.discountAmount ||
+          ["code","tenant","enterpriseCode","ownerId","orderCode","cartCode","decisionCode","promotionCode",
+            "couponCode","idempotencyKey","currency","discountAmount"].some(key => redemption[key] !== original[key]))
+        throw new Error("Checkout compensation requires its original redemption");
+    }
     if (redemption.status === "REVERSED")
       return { reversed: true, redemption, idempotent: true };
-    const releasedCoupon = await this.releaseCoupon(request, redemption);
-    const releasedPromotion = await this.releaseBudget(request, redemption);
+    const releasedCoupon = redemption.allocation ? undefined : await this.releaseCoupon(request, redemption);
+    const releasedPromotion = redemption.allocation ? undefined : await this.releaseBudget(request, redemption);
     const model = this.withSchemaBase(
       Object.assign({}, redemption, {
         status: "REVERSED",
@@ -2957,6 +3092,17 @@ module.exports = {
       }),
       request,
     );
+    if (redemption.allocation) {
+      if (redemption.status!=="APPLIED" || redemption.allocation.mode!=="PRICED" || redemption.couponCode ||
+          redemption.allocation.ownerId!==redemption.ownerId || redemption.allocation.enterpriseCode!==redemption.enterpriseCode ||
+          !Number.isSafeInteger(redemption.revision)) throw Error("Original promotion allocation unavailable");
+      const receipt=await SERVICE.DefaultPromotionRedemptionService.update({tenant:request.tenant,
+        authData:this.serviceAuthData(request),query:this.enterpriseQuery(request,{tenant:request.tenant,code,
+          status:"APPLIED",revision:redemption.revision}),model,options:{upsert:false,recursive:false}});
+      if (!isConfirmedGeneratedRevisionUpdate(receipt)) throw Error("Promotion reversal requires reconciliation");
+      return {reversed:true,redemption:model,idempotent:false,
+        compensation:{couponReleased:false,budgetReleased:false,benefits:redemption.allocation.benefits.slice().reverse()}};
+    }
     const updated = await this.updateOrSave(
       SERVICE.DefaultPromotionRedemptionService,
       {

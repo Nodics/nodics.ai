@@ -74,17 +74,44 @@ module.exports = {
         let rows = await this.select(request);
         return { correlationId: correlationId, publications: rows.filter(item => item.correlationId === correlationId).map(this.safe) };
     },
+    /** Preserve the admitted item and actor across audit, outbox and individual receiver handoffs. */
+    reconciliationGuard: function (request) {
+        const scope = () => [request.tenant, request.publicationCode, request.authorization,
+            request.authData?.tenant, request.authData?.entCode, request.authData?.enterpriseCode,
+            request.authData?.loginId, request.authData?.principalId];
+        const original = scope();
+        return () => {
+            if ((request.authData?.tenant !== undefined && request.tenant !== undefined && request.authData.tenant !== request.tenant) ||
+                scope().some((value, index) => value !== original[index]))
+                throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication reconciliation scope changed');
+        };
+    },
     /** Reconciles audit and outbox projections through owning services. */
     reconcile: async function (request) {
         if (request.publicationCode !== undefined &&
             (typeof request.publicationCode !== 'string' || !request.publicationCode.trim())) {
             throw new CLASSES.NodicsError('ERR_PUB_00001', 'A nonempty publication code is required for scoped reconciliation');
         }
+        const verify = this.reconciliationGuard(request);
+        verify();
         let projection = await SERVICE.DefaultPublicationAuditReconciliationService.reconcile(request);
+        verify();
         let outbox = SERVICE.DefaultCmsPublicationOutboxService && SERVICE.DefaultCmsPublicationOutboxService.reconcile ?
             await SERVICE.DefaultCmsPublicationOutboxService.reconcile(request) : { skipped: true, reason: 'CMS_OUTBOX_NOT_LOADED' };
+        verify();
+        const rows = await this.select(request);
+        verify();
+        const codes = new Set();
+        const tenant = request.tenant ?? request.authData?.tenant;
+        for (const row of rows) {
+            if (typeof row?.code !== 'string' || !row.code.trim() || codes.has(row.code) ||
+                (request.publicationCode !== undefined && row.code !== request.publicationCode) ||
+                (tenant !== undefined && [row.tenant, row.tenantCode].some(value => value !== undefined && value !== tenant)))
+                throw new CLASSES.NodicsError('ERR_PUB_00001', 'Unexpected publication reconciliation selection');
+            codes.add(row.code);
+        }
         let target = [];
-        for (let publication of await this.select(request)) {
+        for (let publication of rows) {
             if (!publication.targetVersion && !publication.activationOperation && publication.state !== 'ACTIVATING') continue;
             try {
                 let provider = SERVICE.DefaultPublicationLifecycleService.getVersionProvider(publication.domain);
@@ -94,6 +121,7 @@ module.exports = {
                 target.push({ publicationCode: publication.code, result: { status: 'FAILED', repaired: false,
                     failureCode: String(error.code || error.name || 'RECONCILIATION_FAILED').slice(0, 128) } });
             }
+            verify();
         }
         return { projection: projection, outbox: outbox, target: target };
     },

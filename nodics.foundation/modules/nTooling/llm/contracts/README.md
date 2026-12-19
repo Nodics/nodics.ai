@@ -36,7 +36,7 @@ See [Reference Change Preparation](tooling-governance-contracts.md#reference-cha
 
 ## Maintenance Outage Evidence
 
-See [Maintenance Outage Evidence](tooling-governance-contracts.md#maintenance-outage-evidence).
+For a separately requested outage use [offline maintenance](offline-maintenance.md).
 
 ## Forward data releases
 

@@ -406,8 +406,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/eWasteDocumentationComponentData.js",
-    "sourceChecksum": "4de6879e15b41a720e37eb1bec34e0fd93a6463449dbcc2149318ecdbfc47acb",
-    "sourceWordCount": 5192,
+    "sourceChecksum": "9112af481de2809ce325141d87e4b7e8b14472fd8dbf59b637960e14dc7b8804",
+    "sourceWordCount": 5171,
     "audience": [
       "business",
       "architect",
@@ -432,7 +432,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 5192,
+    "wordCount": 5171,
     "sourceEvidence": [
       "../../../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/data/manifest.json",
@@ -512,8 +512,6 @@ module.exports = {
       "../../../../../../nodics.kickoff/modules/circa.ewaste/llm/contracts/circa-monetary-outlet-pack.md",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/llm/contracts/circa-local-opening-human-roles.md",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/test/circaMonetaryOutletPack.test.js",
-      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/refund-exception-staff/headers/circaLocalUnusedRefundExceptionStaffHeader.js",
-      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/refund-exception-staff/records/circaLocalUnusedRefundExceptionStaffData.js",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/llm/contracts/circa-local-unused-refund-exception.md",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/test/circaBoundedHumanRoles.test.js",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/test/circaLocalUnusedRefundException.test.js",
@@ -538,7 +536,11 @@ module.exports = {
       "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/customer-digital-participation/records/circaCustomerDigitalParticipationData.js",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/digital-listing-context/headers/circaDigitalBundleListingContextHeader.js",
       "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/digital-listing-context/records/circaDigitalBundleListingContextData.js",
-      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/publication/catalogue/records/publicationPlan.json"
+      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/publication/catalogue/records/publicationPlan.json",
+      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/media-intake/headers/circaPendingMediaUseHeader.js",
+      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/media-intake/records/circaPendingMediaUseData.js",
+      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/network-operators/headers/circaNetworkOperatorHeader.js",
+      "../../../../../../nodics.kickoff/modules/circa.ewaste/data/sample-v001/network-operators/records/circaNetworkOperatorData.js"
     ]
   },
   "record3": {

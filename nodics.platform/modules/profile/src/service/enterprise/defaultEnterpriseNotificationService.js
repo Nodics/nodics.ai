@@ -70,8 +70,14 @@ module.exports = {
     )
       m.fail("CONFLICT");
   },
-  /** Freezes one owner event and reconciles one Communication intent; delivery failure never reverses onboarding. @param {string} code Assignment. @param {string} kind Fixed event. @returns {Promise<Object>} Safe delivery progress. */
-  request: async function (code, kind) {
+  /** Binds a delivery to the original Profile assignment, independently of notification writes. */
+  assignmentIdentity: function (item) {
+    return SERVICE.DefaultEnterpriseMembershipService.digest([
+      item.code, item.enterpriseCode, item.tenantCode, item.normalizedEmail, item.roleCode,
+    ]);
+  },
+  /** Freezes one owner event and reconciles one Communication intent; delivery failure never reverses onboarding. @param {string} code Assignment. @param {string} kind Fixed event. @param {Object} [expected] Owner snapshot at admission. @returns {Promise<Object>} Safe delivery progress. */
+  request: async function (code, kind, expected) {
     const m = SERVICE.DefaultEnterpriseMembershipService;
     try {
       const p = this.policy();
@@ -82,6 +88,10 @@ module.exports = {
       m.policy();
       let { item, enterprise } = await m.assignment(code, true);
       this.assertEvent(item, kind);
+      const identity = this.assignmentIdentity(item);
+      if (item.code !== code || enterprise.code !== item.enterpriseCode ||
+          (expected && (expected.identity !== identity || expected.revision !== item.revision)))
+        m.fail("CONFLICT");
       const declaration = p[kind];
       if (
         !declaration ||
@@ -136,7 +146,10 @@ module.exports = {
           },
         });
       }
+      this.assertEvent(item, kind);
       if (
+        this.assignmentIdentity(item) !== identity ||
+        (kind === "INVITATION" && evidence.message?.variables?.responsibility !== item.roleCode) ||
         evidence.recipient !== item.normalizedEmail ||
         !/^employee-lifecycle:[a-f0-9]{64}$/.test(evidence.idempotencyKey || "")
       )
@@ -208,6 +221,7 @@ module.exports = {
       this.assertEvent(item, kind);
       const frozen = item.lifecycleNotifications?.[kind];
       if (
+        this.assignmentIdentity(item) !== identity ||
         m.digest(frozen?.message) !== m.digest(evidence.message) ||
         frozen?.idempotencyKey !== evidence.idempotencyKey ||
         frozen?.recipient !== evidence.recipient
@@ -241,14 +255,16 @@ module.exports = {
         .base()
         .input(request.body || {}, ["assignmentCode", "revision", "kind"]);
     m.base().input(request.query || {}, []);
-    const { item } = await m.assignment(input.assignmentCode, true);
+    const { assignmentCode, revision, kind } = input;
+    const { item } = await m.assignment(assignmentCode, true);
+    const identity = this.assignmentIdentity(item);
     await m.administrator(request, item.enterpriseCode);
     if (
-      !Number.isSafeInteger(input.revision) ||
-      input.revision !== item.revision ||
-      !["INVITATION", "ACCOUNT_READY"].includes(input.kind)
+      item.code !== assignmentCode ||
+      !Number.isSafeInteger(revision) || revision !== item.revision ||
+      !["INVITATION", "ACCOUNT_READY"].includes(kind)
     )
       m.fail("CONFLICT");
-    return this.request(item.code, input.kind);
+    return this.request(assignmentCode, kind, { revision, identity });
   },
 };

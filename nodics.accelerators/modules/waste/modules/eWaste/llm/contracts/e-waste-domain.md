@@ -73,6 +73,12 @@ and outage behavior. Native UI/customer notification acceptance is separate.
 
 ## Protected Draft-Media Retention
 
+Bind the ordered point codes and their Waste Collection revisions to the
+inspection and to its cursor. Reject missing revisions. Restart from the first
+page after a point revision change, including a move and return to the same
+operator. A changed inventory during a read invalidates that report. A new
+inspection never authorizes deletion. See eWasteDraftMediaRetention tests.
+
 `DefaultEWasteDraftMediaRetentionService` owns read-only candidate eligibility
 inspection. Media owns all metadata/physical cleanup; Waste owns submissions,
 evidence and promotion lifecycles; Cron owns scheduling. This source capability
@@ -129,25 +135,10 @@ No absence observed here is proof that no other module references the bytes.
 | --- | --- | --- |
 | Unsubmitted editable draft | Last persisted `updated` plus reviewed `abandonedDraftMs` | Inactivity is only an abandoned-draft candidate; all current references remain protected |
 | Rejected submission | Persisted `metadata.reviewedAt` plus reviewed `rejectedSubmissionMs` | Rejection is not reference release, legal-hold release or deletion approval |
-| Replaced draft photo | Reviewed `replacedDraftMediaMs`, but no replacement-time anchor is currently available | Never substitute capture time or the draft's latest update for replacement time |
+| Replaced draft photo | Reviewed `replacedDraftMediaMs`, measured from the matching Waste supersession timestamp and revision when the displaced photo is fully evidenced and no longer linked. Historical gaps remain protected | Never substitute capture time or the draft's latest update for replacement time |
 | Accepted/promoted evidence or other workflow state | No draft cleanup eligibility | Always retain; an old timestamp, inactive row or later configuration cannot release it |
 
-The configuration subtree is
-`eWaste.acceptanceReadiness.draftMedia.cleanup`. Its defaults are `enabled:false`,
-`executionEnabled:false`, `deletionEnabled:false`, bounded scan limits and null
-retention durations. No day values are supplied. `enabled:true` permits only
-inspection after runtime admission. Retention durations are positive safe integer
-milliseconds supplied only after the business owner decides them; invalid/null
-values never expire. Duration equality is inclusive. Future/missing timestamps
-remain ineligible. `ageEligible` reports policy age only; `cleanupEligible:false`
-and `protected:true` are unconditional. Media hold, reference, version and
-retained-publication proof remains unconfirmed, never inferred from Waste state.
-Readiness reports these gaps instead of treating a policy-status label as READY.
-It distinguishes implemented owner inspection from unavailable owner cleanup,
-configured duration fields from unestablished retention approval, and scheduler
-activation as `UNKNOWN_NOT_PROVISIONED_BY_EWASTE`. An age observation is not
-approval or evidence of user-created origin, even when a later layer configures
-durations. Execution and deletion remain disabled regardless of those flags.
+The eWaste.acceptanceReadiness.draftMedia.cleanup subtree keeps enabled, executionEnabled and deletionEnabled false. Review periods are 30 days after abandonment, 90 days after rejection and 30 days after replacement. Equality is inclusive. Invalid, missing or future evidence cannot qualify. Age only opens a review. Scheduled inspection remains read-only and never schedules itself. No interval authorizes disposal. Keep all samples, unknown origins and retained records protected.
 
 The shared Media `DefaultMediaReadinessService` currently projects cleanup
 provider availability and policy-review labels but can return READY without
@@ -191,26 +182,9 @@ changed records behind an earlier cursor.
 
 ### Exact Execution Blocker
 
-The existing Media `scanCandidates` selects generic removable/expired records,
-uses its own passive retention defaults and cannot express an exact eWaste
-owner-approved selection with Waste revision/reference fences. `markPassive`
-can retire Media metadata and therefore is not an inspection fallback.
-`runRetentionCleanup` selects a generic status/time batch and has no exact owner
-command, cross-owner reference fence or durable per-artifact retry receipt;
-`deleteExpired` likewise cannot protect a concurrent Waste confirmation/promotion.
-Media's `assertPhysicalCleanup` correctly blocks versioned/retained cleanup, and
-ordinary local deletion rejects retained storage keys. Do not weaken those gates.
+A signed employee may use POST /operations/draft-photo/review with action REVIEW, submissionCode and evidenceCode. Require waste.review.approve and waste.review.evidence.read, current application and point scope, one customer intake and exact evidence. Obtain the Media protection decision locally or over HTTPS on Staged with the employee's original authorization. Media requires media.cleanup.manage. Match checksum, version, tenant and Enterprise.
 
-Resumable mutation requires Media-owned exact identity/checksum/version admission,
-fresh legal-hold/reference/publication protection, a qualified Waste reference
-release/fence preventing concurrent confirmation or promotion, and durable
-per-candidate claim/result receipts with uncertain/partial-provider recovery.
-Separate owner-approved abandoned/rejected/replaced policies and authoritative
-replacement/orphan provenance are also required. These contracts are not safely
-expressible by existing APIs in this scope. Enabling either execution flag does
-not bypass the block, and no Media cleanup API is called. There is no claimed
-cleanup completion, installed acceptance, provider qualification or production
-evidence.
+FENCE repeats the review with its digest and conditionally records metadata.photoRelease on the exact submission revision. Refuse conflicting confirmation or promotion. CANCEL requires the original employee and digest. A changed decision, ambiguous origin, detached upload or protected asset cannot be cleared through this operation. No Waste action grants physical deletion. Keep scheduled execution closed even after a successful review. Require separate owner evidence and the storage lifecycle contract before any disposal.
 
 Developers may override mergeable `settings`, `category`, `eligibility`, `now`
 and projection/inspection members through later module services to narrow
@@ -430,6 +404,12 @@ manifest integrity and framework schema boundaries. Cross-domain crash recovery
 and production merchant/physical delivery acceptance remain deployment gates.
 
 ## Approval reward assessment and settlement
+
+The current draft can display only an ESTIMATED assessment for its own code
+and exact source revision. Clear dependent projections through Waste Submission
+on centre or fact edits. Preserve immutable history and the current environmental
+result if Rules is unavailable. No draft projection confirms or settles a
+reward. Check changed and unchanged conversations, arrival and preparation.
 
 Approval asks the eWaste property provider for normalized, quality-qualified
 facts, then evaluates the effective published Rules definition and score-band
@@ -1146,3 +1126,19 @@ structured-chat and enablement requirements as the unique implicit choice.
 Image and web-search profiles are excluded along with external adapters.
 Guidance still requires current scoped Knowledge evidence. Fixed domain replies
 and completed turn replay bypass model resolution.
+
+## Enterprise authoring and linked certificate navigation
+
+The reward catalogue offers an Enterprise draft only for the current assessment provider. A blank rule supplies no score, qualifying decision or payout. The current Waste owner and revision govern a listed certificate. For a listing without a current market Product code, the workspace uses the configured Store and locale to request available Products. Exact localized asset identity, one complete result and a current matching offer are necessary for navigation. An ambiguous, partial or unavailable response leaves the asset readable without a link. A translated seller label and a historical metadata Product reference cannot grant ownership, purchase or bidding authority.
+
+## Scoped reward selection and replay
+
+Validate the signed customer source before preparation replay. Use the saved Enterprise and campaign with the existing module platform and domain for Rules selection. Do not infer missing scope from the reviewer. Rules supplies the selection time. Match the selected band set and version. Recheck the submission, inputs and effective decision before a new assessment. Match saved scope, stage, source revision, rule and bands, scores, outcome and explanation evidence before reusing an assessment. Preserve the original settlement terms. Keep historical recovery separate.
+
+## Customer evidence, history and notification recovery
+
+Inherit the photo preparation limit from Media's customer upload default through the module reference. A deployment can set a narrower preparation limit. Media enforces its own active limit. Check the returned owner, type and digest of the analyzed bytes before saving evidence. Stop a cancelled or changed preparation before the next write.
+
+Read purchase history under the Profile customer code. Order supplies the retained Store, merchant and buyer. Digital supplies the same buyer and merchant for each joined entitlement. Keep purchase history across merchants. Recheck the original actor and Store across detail reads.
+
+Queue access permits inspection. Notification retry requires the same approver scope as resolution, explicit confirmation and Waste's recorded retry decision. Compare the original review, recipient and public feedback before attaching Communication's acknowledgement. Keep uncertain delivery on its dedicated resolution path.

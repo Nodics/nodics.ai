@@ -94,6 +94,21 @@ global.SERVICE = {
     assert.strictEqual(recovered.state, 'VALIDATING');
     assert.strictEqual(retried.expectedRevision, 2);
     await assert.rejects(service.recover({ publicationCode: 'online' }), error => error.code === 'ERR_PUB_00003');
+    const controlled = Object.create(service);
+    const scope = { tenant: 'tenant-a', publicationCode: 'online' };
+    for (const selection of [[rows[0], rows[0]], [rows[1]], [{ ...rows[0], tenantCode: 'other' }]]) {
+        controlled.select = async () => selection;
+        await assert.rejects(controlled.reconcile(scope), error => error.code === 'ERR_PUB_00001');
+    }
+    await assert.rejects(service.reconcile({ ...scope, authData: { tenant: 'other' } }), error => error.code === 'ERR_PUB_00001');
+    const audit = SERVICE.DefaultPublicationAuditReconciliationService;
+    const original = audit.reconcile;
+    const before = reconciledScopes.length;
+    try {
+        audit.reconcile = async request => { delete request.publicationCode; };
+        await assert.rejects(service.reconcile({ ...scope }), error => error.code === 'ERR_PUB_00001');
+        assert.strictEqual(reconciledScopes.length, before, 'losing the item must not run a batch outbox repair');
+    } finally { audit.reconcile = original; }
     const Config = require('../../nConfig/bin/config');
     const registry = new Config();
     registry.setProperties({ publish: { reconciliation: { correlationSearchLimit: 6, stuckAfterMs: 1000, alertFailureCount: 1 } } });

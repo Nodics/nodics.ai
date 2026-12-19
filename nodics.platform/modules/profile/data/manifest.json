@@ -1,6 +1,24 @@
 {
   "contractVersion": 2,
   "module": "profile",
+  "initializationProfiles": {
+    "enterpriseOnboarding": {
+      "template": "enterpriseOnboarding"
+    }
+  },
+  "initializationProfileTemplates": {
+    "enterpriseOnboarding": {
+      "label": "Enterprise onboarding",
+      "description": "Prepare the roles for a new Enterprise. For this walkthrough, choose an unused Enterprise code (for example, EXAMPLE_WORKSHOP) and a display name (Example Workshop). The first administrator and the new employee each need a separate email address where they can receive a private verification code.",
+      "completionMessage": "Role preparation is complete. In Axis, a platform administrator creates the Enterprise and nominates its first administrator. The nominee opens employee registration, verifies their email, chooses a password and signs in. From that Enterprise, the administrator invites the new employee with the Operator role. The employee verifies their own email, chooses a password and signs in to the same Enterprise.",
+      "steps": [
+        {
+          "dataType": "init",
+          "releaseCodes": ["profile:enterpriseRoles"]
+        }
+      ]
+    }
+  },
   "sections": {
     "runtimeEvidencePermissions": {
       "kind": "DATA_RELEASE",

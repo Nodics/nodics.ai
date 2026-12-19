@@ -30,27 +30,29 @@ context.readModuleProperty = require('../../nodics.foundation/modules/nConfig/sr
 const properties = bindings.merge({}, bindings.resolve({ data: require("../config/properties").data }, {}, context));
 
 const releases = [
-  ["product", "accessGroups", "0.0.4"],
-  ["promotion", "accessGroups", "0.0.4"],
-  ["promotion", "permissionCatalogue", "0.0.3"],
-  ["order", "accessGroups", "0.0.4"],
-  ["inventory", "specialAccessRoles", "0.0.3"],
-  ["digitalCore", "permissionCatalogue", "0.0.2"],
-  ["digitalCore", "bundleParticipantPermissions", "0.0.1"],
-  ["digitalCore", "participantAccessGroups", "0.0.2"],
+  ["product", "accessGroups"],
+  ["promotion", "accessGroups"],
+  ["promotion", "permissionCatalogue"],
+  ["order", "accessGroups"],
+  ["inventory", "specialAccessRoles"],
+  ["digitalCore", "permissionCatalogue"],
+  ["digitalCore", "bundleParticipantPermissions"],
+  ["digitalCore", "participantAccessGroups"],
 ];
 
 test("Commerce exposes its exact selected identity and workflow release definitions", () => {
   const selected = properties.data.dataReleases.contributions;
   assert.equal(new Set(selected.map(item => item.moduleName)).size, selected.length);
-  assert.equal(selected.reduce((sum, item) => sum + item.sections.length, 0), 33);
+  assert.equal(selected.reduce((sum, item) => sum + item.sections.length, 0), 38);
   for (const [moduleName, section] of releases) {
     assert(selected.find(item => item.moduleName === moduleName).sections.includes(section));
   }
   for (const owner of ['product', 'pricing', 'promotion', 'inventory', 'tax']) {
-    assert(selected.find(item => item.moduleName === owner).sections.includes(owner + 'PublicationWorkflow'));
+    const sections = selected.find(item => item.moduleName === owner).sections;
+    assert(sections.includes(owner + 'PublicationWorkflow'));
+    assert(sections.includes(owner + 'EmployeePublicationWorkflow'));
   }
-  for (const [moduleName, sectionCode, version] of releases) {
+  for (const [moduleName, sectionCode] of releases) {
     const modulePath =
       moduleName === "order"
         ? "../modules/checkout/modules/order"
@@ -60,7 +62,7 @@ test("Commerce exposes its exact selected identity and workflow release definiti
     const section = require(modulePath + "/data/manifest.json").sections[
       sectionCode
     ];
-    assert.equal(section.version, version, moduleName);
+    assert.equal(section.version, "0.0.0", moduleName);
     assert.equal(section.destinationRole, "PLATFORM", moduleName);
     assert.equal(section.selectionPolicy, "EXPLICIT", moduleName);
   }
@@ -78,7 +80,7 @@ test("inactive Promotion exposes its catalogue through standard Platform discove
   service.configuration = () => ({ contributions: properties.data.dataReleases.contributions });
   service.error = (code, message) => Object.assign(new Error(message), { code });
   const release = service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "permissionCatalogue" }, "init");
-  assert.equal(release.version, "0.0.3");
+  assert.equal(release.version, "0.0.0");
   assert.equal(release.sourceRoot, "init-v001");
   assert.equal(release.destinationRole, "PLATFORM");
   assert.equal(release.selectionPolicy, "EXPLICIT");
@@ -98,6 +100,6 @@ test("inactive Digital exposes its reminder permission catalogue on Platform", t
   service.configuration = () => ({ contributions: properties.data.dataReleases.contributions });
   service.error = (code, message) => Object.assign(new Error(message), { code });
   const release = service.discoverManifestRelease({ moduleName: owner.name, sectionCode: "permissionCatalogue" }, "init");
-  assert.equal(release.version, "0.0.2");
+  assert.equal(release.version, "0.0.0");
   assert.notEqual(service.discoveryOwners("init").find(item => item.moduleName === owner.name).active, true);
 });

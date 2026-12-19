@@ -94,6 +94,13 @@ const service = require('../src/service/defaultPublicationAuditReconciliationSer
     assert.strictEqual(concurrent.reduce((count, result) => count + result.failed, 0), 0,
         'concurrent reconcilers must rely on deterministic idempotent projection writes');
 
+    const readCodes = repository.getAuditCodes;
+    repository.getAuditCodes = async (code, input) => {
+        input.tenant = 'other';
+        return new Set();
+    };
+    await assert.rejects(service.reconcile({ tenant: 'tenant-a', publicationCode: 'page-a' }), /scope changed/);
+    repository.getAuditCodes = readCodes;
     let originalNow = Date.now;
     let clock = 0;
     Date.now = () => ++clock;

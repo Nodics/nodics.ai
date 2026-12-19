@@ -92,6 +92,11 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
     key === 'runtimeRole' ? { code: 'COMMERCE', publication: 'OPERATIONAL' } : f.configuration[key] },
     SERVICE: { DefaultModuleService: { isLocalModuleActive: name => name === "store" }, DefaultServiceTokenService: runtime, DefaultIdentityGovernanceService: identity, DefaultLoggerService: logger,
       DefaultRuntimeReceiverApprovalService: {
+        /** Simulate the existing receiver decision before any individual change. */
+        selectionDecision: async function (...args) {
+          const proof = await this.open(...args);
+          return { current: {}, entries: proof.entries, adopted: false, verify: () => this.assertCurrent(proof) };
+        },
         open: async (_request, ownerName, scopeCode) => {
           assert.equal(ownerName, 'store'); assert.equal(scopeCode, 'placementRead');
           return { entries: structuredClone(storeConfig.placementRead.callers) };
@@ -474,6 +479,11 @@ test('direct signed create pins the adopted Enterprise catalogue before each wri
   Object.assign(SERVICE, {
     DefaultModuleService: { isLocalModuleActive: name => name === 'product' },
     DefaultRuntimeReceiverApprovalService: runtimeApprovals,
+    DefaultEnterpriseProviderService: { resolveEnterpriseTenant: async code => code === auth.entCode ? tenant : undefined },
+    DefaultProductOperationControlService: { get: async input => {
+      runtimeApprovals.guardRead(input);
+      return { code: 'SUC_FIND_00000', result: [], count: 0 };
+    } },
     DefaultProductRuntimeReceiverApprovalService: { get: async input => {
       assert.equal(runtimeApprovals.guardRead(input), true);
       assert.deepEqual(input.query, { code, tenant });
@@ -486,7 +496,7 @@ test('direct signed create pins the adopted Enterprise catalogue before each wri
     status: 'APPROVED', active: true, adoptedBy: 'operator-a',
     adoptionSource: { moduleName: 'product', releaseCode: 'product:directListingCatalogue', version: '0.0.1', checksum: 'a'.repeat(64) } });
   const entries = [{ enterpriseCode: auth.entCode, catalogVersion: 'catalogStaged' }];
-  await assert.rejects(owner.create(f.request), /ERR_AUTH_00003/);
+  await assert.rejects(owner.create(f.request), /Exact direct Product catalogue is unavailable/);
   row = approved([{ ...entries[0], enterpriseCode: 'other-enterprise' }]);
   await assert.rejects(owner.create(f.request), /Exact direct Product catalogue is unavailable/);
   row = approved([entries[0], { ...entries[0], catalogVersion: 'ambiguous' }]);

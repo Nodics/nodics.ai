@@ -60,17 +60,24 @@ module.exports = {
       response.result.length !== 1
     )
       throw this.contextError("Store is unavailable");
-    const store = response.result[0],
-      ref = store?.enterpriseRef;
+    const identity = this.activeMerchantStore(request.tenant, response.result[0]);
+    if (identity.code !== code || identity.enterpriseCode !== enterpriseCode)
+      throw this.contextError("Store does not belong to the merchant");
+    return identity;
+  },
+
+  /** Projects the same active Store and merchant identity for selection and for write-time confirmation. */
+  activeMerchantStore: function (tenant, store) {
+    const ref = store?.enterpriseRef;
     const owner = typeof ref === "string" ? ref : ref?.code;
     if (
-      !store || store.code !== code ||
-      store.tenant !== request.tenant ||
+      !store || typeof store.code !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(store.code) ||
+      store.tenant !== tenant ||
       store.status !== "ACTIVE" ||
       store.active === false ||
       !Number.isSafeInteger(store.revision) ||
       store.revision < 1 ||
-      owner !== enterpriseCode ||
+      typeof owner !== "string" || !owner ||
       (store.enterpriseCode !== undefined && store.enterpriseCode !== owner) ||
       (typeof ref === "object" &&
         ((ref.moduleName || ref.module || "profile") !== "profile" ||
@@ -84,6 +91,34 @@ module.exports = {
       enterpriseCode: owner,
     };
   },
+  /** Pages active Store choices with the original human's generated Store read authority. */
+  listActiveMerchantStores: async function (request, pageNumber) {
+    const tenant = request.tenant;
+    if (typeof tenant !== "string" || !tenant || request.authData?.tenant !== tenant ||
+        request.authData.principalType !== "human" || request.authData.tokenType !== "access" || request.authData.isSystem ||
+        !Number.isSafeInteger(pageNumber) || pageNumber < 1 || !Number.isSafeInteger(pageNumber * 25) ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("store") !== true)
+      throw this.contextError("Store selection is unavailable");
+    const pageSize = 25;
+    const response = await SERVICE.DefaultStoreService.get({
+      tenant, authData: request.authData, query: { tenant, status: "ACTIVE", active: { $ne: false } },
+      options: { recursive: false, skipItemCache: true },
+      searchOptions: { pageSize, pageNumber, sort: { code: 1 } },
+    });
+    const rows = response?.result, total = response?.count;
+    if (response?.code !== "SUC_FIND_00000" || !UTILS.isAcknowledgedGeneratedFind(response) ||
+        !Array.isArray(rows) || !Number.isSafeInteger(total) || total < 0 ||
+        [response.total, response.totalCount].some(value => value !== undefined && value !== total) ||
+        rows.length !== Math.min(pageSize, Math.max(0, total - (pageNumber - 1) * pageSize)) ||
+        new Set(rows.map(row => row?.code)).size !== rows.length)
+      throw this.contextError("Store selection is unavailable");
+    const stores = rows.map(row => {
+      const { code, name, enterpriseCode } = this.activeMerchantStore(tenant, row);
+      return { code, name: typeof name === "string" && name.trim() ? name : code, enterpriseCode };
+    });
+    return { pageNumber, hasMore: pageNumber * pageSize < total, stores };
+  },
+
   /**
    * Resolves one explicit store reference shared by identity and operation input.
    * This validates identifier shape and agreement, not Store master-data access.

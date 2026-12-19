@@ -11,6 +11,20 @@
 'use strict';
 /** @module engagementApi/src/controller/defaultEngagementApiController @description Maps bounded HTTP inputs to the secured Engagement facade. @layer controller @owner engagementApi @override Later modules may add domain mappings while preserving correlation and DTO boundaries. */
 module.exports = {
+    /** Dispatch the secured approveTestimonial command through the Testimonial owner. */
+    approveTestimonial: function (request, callback) { return this.invoke('approveTestimonial', request, callback); },
+    /** Dispatch the secured proposeTestimonial command through the Testimonial owner. */
+    proposeTestimonial: function (request, callback) { return this.invoke('proposeTestimonial', request, callback); },
+    /** Dispatch the secured inspectTestimonial command through the Testimonial owner. */
+    inspectTestimonial: function (request, callback) { return this.invoke('inspectTestimonial', request, callback); },
+    /** Dispatch the secured selectTestimonials command through the Testimonial owner. */
+    selectTestimonials: function (request, callback) { return this.invoke('selectTestimonials', request, callback); },
+    /** Dispatch the secured decideOwnTestimonial command through the Testimonial owner. */
+    decideOwnTestimonial: function (request, callback) { return this.invoke('decideOwnTestimonial', request, callback); },
+    /** Dispatch the secured inspectOwnTestimonial command through the Testimonial owner. */
+    inspectOwnTestimonial: function (request, callback) { return this.invoke('inspectOwnTestimonial', request, callback); },
+    /** Dispatch the secured submitOwnTestimonial command through the Testimonial owner. */
+    submitOwnTestimonial: function (request, callback) { return this.invoke('submitOwnTestimonial', request, callback); },
     /** Handles invoke within the module-owned contract. */
     invoke: function (operation, request, callback) {
         let http = request.httpRequest || {}; let params = http.params || {};

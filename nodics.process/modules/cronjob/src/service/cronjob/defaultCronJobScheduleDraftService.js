@@ -57,6 +57,61 @@ module.exports = {
       actor: auth.loginId,
     };
   },
+  /** Apply the active router, exposure and permission checks before offering a management operation. */
+  assertManagementRoute: function (request, group, action) {
+    const route = NODICS.getRouter(("cronjob_" + group + "_" + action).toLowerCase(), "cronjob");
+    const native = require("../../router/routers").cronjob[group][action];
+    const access = SERVICE.DefaultSecuredRequestPipelineService;
+    const admission = SERVICE.DefaultRequestHandlerPipelineService;
+    const input = { ...request, router: route, moduleName: "cronjob" };
+    const category = route && admission.getApiExposureCategory(route);
+    if (route?.active !== true || route.secured !== true || route.moduleName !== "cronjob" ||
+        route.operation !== native.operation || route.key !== native.key || route.method !== native.method.toLowerCase() ||
+        route.controller !== native.controller || (category ? !admission.isApiExposureEnabled(category, {
+          requireAdmission: route.apiExposure?.requireAdmission === true
+        }) : route.apiExposure?.requireAdmission === true) || !access.hasAcceptedTokenType(input) || !access.hasAccessGroup(input) || !access.hasRoutePermission(input))
+      this.fail("ERR_JOB_00010");
+  },
+  /** Checks the signed draft author, approved Cron target and installed owner trigger for a dormant Init row. */
+  assertInactiveDraftImport: async function (request, sourceModule, rows) {
+    const scope = this.scope(request);
+    this.assertManagementRoute(request, "scheduleDrafts", "create");
+    if (!Array.isArray(rows) || !rows.length || new Set(rows.map(row => row?.code)).size !== rows.length)
+      this.fail();
+    const snapshot = structuredClone(rows);
+    const targets = structuredClone(await this.targets(request));
+    const selected = [];
+    const matches = (available, row) => available.filter(target =>
+      target.triggerCode === row.jobDetail.processTrigger.triggerCode && target.runOnNode === row.runOnNode &&
+      target.expressions.includes(row.trigger.expression) && !Object.keys(target.context || {}).length && !target.sourceBinding);
+    for (const row of snapshot) {
+      const triggerCode = this.code(row?.jobDetail?.processTrigger?.triggerCode);
+      if (row.active !== false || row.runOnInit !== false || row.state !== "NEW" || row.status !== "NEW" ||
+          typeof row.name !== "string" || !row.name.trim() || row.name.length > 160 || !Number.isSafeInteger(row.priority) ||
+          typeof row.logResult !== "boolean" || !Number.isFinite(Date.parse(row.start)) ||
+          Object.keys(row).some(key => !["code", "name", "active", "runOnInit", "runOnNode", "logResult", "jobDetail",
+            "trigger", "start", "priority", "status", "state"].includes(key)) ||
+          !isDeepStrictEqual(row.jobDetail, { processTrigger: { triggerCode } }) ||
+          !isDeepStrictEqual(row.trigger, { expression: row.trigger?.expression })) this.fail();
+      this.code(row.code);
+      const exact = matches(targets, row);
+      if (exact.length !== 1) this.fail();
+      selected.push(exact[0]);
+      const trigger = await SERVICE.DefaultProcessRuntimeLifecycleService.requireTrigger(request, triggerCode);
+      if (trigger.code !== triggerCode || trigger.triggerType !== "CRON" || trigger.ownerModule !== sourceModule ||
+          trigger.cronJobCode !== row.code || trigger.active !== false || trigger.status !== "DRAFT") this.fail();
+    }
+    // Process may have yielded while an administrator revoked or replaced a target.
+    this.assertScope(request, scope);
+    const current = await this.targets(request);
+    this.assertScope(request, scope);
+    this.assertManagementRoute(request, "scheduleDrafts", "create");
+    if (!isDeepStrictEqual(rows, snapshot) || selected.some((target, index) => {
+      const choices = matches(current, snapshot[index]);
+      return choices.length !== 1 || !isDeepStrictEqual(choices[0], target);
+    })) this.fail();
+    return snapshot.map((row, index) => this.bindReviewedDraft(scope, selected[index], row));
+  },
   /** Rechecks verified actor and scope after asynchronous owner work. */
   assertScope: function (request, { tenantCode, enterpriseCode, actor }) {
     if (!isDeepStrictEqual(this.scope(request), { tenantCode, enterpriseCode, actor }))
@@ -179,11 +234,18 @@ module.exports = {
     const scope = this.scope(request);
     const targets = await this.targets(request);
     this.assertScope(request, scope);
+    let approvalScope;
+    try {
+      approvalScope = SERVICE.DefaultCronJobScheduleTargetService?.approvalScope?.(request);
+    } catch {
+      // An ordinary scheduler must still be able to use existing approvals.
+    }
     return {
       code: "SUC_JOB_00000",
       data: {
         version: 1,
         enterpriseCode: scope.enterpriseCode,
+        ...(approvalScope ? { approvalScope } : {}),
         targets: targets.map(({ context, ...target }) => target),
         presentation: CONFIG.get("cronjob")?.scheduleDrafts?.presentation,
         lifecycle: {
@@ -226,17 +288,9 @@ module.exports = {
     );
     this.assertScope(request, scope);
     if (!target || !target.expressions.includes(body.expression)) this.fail();
-    const reviewed = {
-      scope,
+    const model = this.bindReviewedDraft(scope, target, {
       code,
       name: body.name.trim(),
-      target,
-      expression: body.expression,
-    };
-    const reviewDigest = this.digest(reviewed);
-    const model = {
-      code,
-      name: reviewed.name,
       active: false,
       runOnInit: false,
       runOnNode: target.runOnNode,
@@ -244,28 +298,15 @@ module.exports = {
       state: "NEW",
       status: "NEW",
       priority: 0,
-      jobDetail: {
-        processTrigger: {
-          triggerCode: target.triggerCode,
-          context: target.context,
-        },
-        scheduleDraft: {
-          version: 1,
-          ...scope,
-          targetCode: target.code,
-          reviewDigest,
-        },
-      },
-    };
-    model.jobDetail.scheduleDraft.definitionDigest =
-      this.definitionDigest(model);
+    });
+    const { reviewDigest } = model.jobDetail.scheduleDraft;
     return {
       model,
       data: {
         version: 1,
         enterpriseCode: scope.enterpriseCode,
         code,
-        name: reviewed.name,
+        name: model.name,
         targetCode: target.code,
         targetLabel: target.label,
         expression: body.expression,
@@ -279,6 +320,21 @@ module.exports = {
           : {}),
       },
     };
+  },
+  /** Bind the same owner receipt to a reviewed manual or imported definition without saving or activating it. */
+  bindReviewedDraft: function (scope, target, row) {
+    const reviewDigest = this.digest({
+      scope, code: row.code, name: row.name, target, expression: row.trigger.expression,
+    });
+    const model = {
+      ...row,
+      jobDetail: {
+        processTrigger: { triggerCode: target.triggerCode, context: target.context },
+        scheduleDraft: { version: 1, ...scope, targetCode: this.code(target.code), reviewDigest },
+      },
+    };
+    model.jobDetail.scheduleDraft.definitionDigest = this.definitionDigest(model);
+    return model;
   },
   /** Binds the original inactive definition independently of later target configuration. @param {Object} row Persisted definition. @returns {string} Fingerprint. */
   definitionDigest: function (row) {

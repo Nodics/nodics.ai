@@ -11,3 +11,5 @@ Preserve tenant isolation, idempotency, content-free events, provider neutrality
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+- [Template save estimates](llm/contracts/README.md#template-save-estimates). Use the generated template and template version owners for opted-in code-keyed release counts.

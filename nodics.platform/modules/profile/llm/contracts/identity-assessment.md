@@ -335,3 +335,57 @@ then qualify generated provider projection/count/sort and role/tenant denials on
 approved nonproduction data. Inspect repeated pages, unavailable tenants and drift.
 Only afterward enable an approved target read and retain the redacted report.
 Never proceed to reconciliation apply because the assessment merely returned 200.
+
+## Enterprise administrator coverage
+
+The same disabled-by-default assessment returns `administratorCoverage` with
+a separate review flag and one observation per actual Enterprise. The reference
+is the existing per-run keyed Enterprise handle. No email, contact key, tenant
+name, employee identifier or assignment code leaves this projection. Both
+passes include the nomination, default assignment link, role, scope, expiry
+and only the business contacts referenced by those Enterprise records.
+Require bounded exact code selections. Charge each read, including terminal
+pages, to the contact page limit, and charge rows to the shared record limit.
+A foreign result, invalid relation shape, exceeded limit or change between
+passes blocks the report. Never scan the customer contact directory.
+
+A contact is absent, unique, ambiguous or unresolved. Normalize active EMAIL
+records through Profile. A missing linked row or a malformed address requires
+review. An existing administrator does not require a fallback contact.
+The designated link may be missing, unresolved, pending or registeredLink.
+The inactive and bootstrap categories keep historical and native setup apart
+from invitation repair. Check the configured role, exact Enterprise scope,
+assignment tenant and matching nomination. Count active REGISTERED assignment
+records in that placement separately. These counts cannot establish actual
+sign-in, effective Operator access, active credentials or last-admin eligibility.
+
+A missing or conflicting nomination requires review even if identity findings
+are empty. Keep the separate bootstrap review and the original identity
+findings intact. Never synthesize a grant or permit apply from this report.
+
+## Administrator and contact review
+
+The Profile assessment reviewer has preview permission only on this path. Each
+observation carries a remediation disposition, an independent contact review
+flag and `canApply: false`. The opaque reference cannot identify a subject on
+a write route. The assessment never selects an administrator or a contact.
+
+| Observation | Permitted follow-up |
+| --- | --- |
+| Inactive Enterprise, native bootstrap or registered link | Preserve. Verify effective access independently before considering a team change. |
+| Missing nomination | Inspect the original Enterprise setup. A verified Platform administrator with fresh password proof and `profile.enterprise.create` can resume only through the qualified setup service with its retained intent, current preview and expected revision. An interrupted operation must match its original actor and digest. Without that proof, hold. |
+| Pending nomination | Inspect the original invitation through Profile. Only the intended recipient can complete the enrollment proof. Do not issue an alternative invitation from the report. |
+| Expired or invalid invitation | Hold. Never extend it or substitute a contact during assessment. |
+| Disabled, suspended or revoked exact link | Preserve the restriction. No automatic reinstatement or replacement. |
+| Unresolved identity, Enterprise, placement, scope, role or nomination | Hold. A partial match cannot prove that a different assignment may be changed. |
+| Ambiguous or unresolved linked contacts on an active Enterprise | Require independent review of the original business contact records. A unique or absent fallback supplies no proof of administrator identity. |
+
+A change of designated administrator is a separate team handover. Use the
+existing human administrator check for this Enterprise or Platform and
+`profile.enterpriseAccess.assign`. Review the exact eligible registered target,
+its revision and Enterprise. Use the same operation ID on retry. Keep the team
+lock, last administrator checks, original operation evidence and committed
+result. An uncertain handover cannot be forced through assignment recovery.
+No new contact repair or identity overwrite is authorized. A future correction
+must identify the exact original record and actor, verify independent proof,
+preview a revision-bound change and provide a recoverable owner receipt.

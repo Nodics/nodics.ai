@@ -1,5 +1,8 @@
 # Enterprise Tenant Provisioning
 
+Follow the [employee access and receiver selection path](identity-access-lifecycle.md#employee-access-and-receiver-selection).
+Derive tenant placement from the Enterprise. Provisioning a namespace cannot enroll an employee.
+
 Profile owns new Tenant provenance and durable namespace persistence. nDatabase
 owns pure candidate construction, bounded validation, namespace isolation and
 exact pin enforcement. nService owns proof-bound startup/event orchestration.
@@ -337,3 +340,31 @@ is not proof that all remote runtimes have completed tenant preparation.
 Later Profile layers may tighten permission, privacy and snapshot admission;
 database providers may implement their pure identity helpers. Preserve exact
 pins, protected paths, independent grant authority and before-provider ordering.
+
+## Post-commit Enterprise changes
+
+Queue notifications for the same tenant on the current Profile process.
+Await every post-remove result. Verify fresh active assignments through the
+existing scoped system read. Keep the authority tenant and shared partitions
+open. Remove only a matching inactive Enterprise binding after its exact
+readback. Exclusive local removal awaits tenant cleanup and checks its
+completion and the original binding before removing the internal token.
+A stale or ambiguous placement cannot authorize a different tenant.
+
+The queue controls local hooks only. It supplies no cross-process lock,
+retirement grant or proof for peers. Generic event delivery cannot command
+remote cleanup. Credentials, private configuration and approval records remain
+outside the event. Physical deletion and employee lifecycle permissions are
+unchanged.
+
+### Inactive original assignments
+
+The authenticated bootstrap inventory can return a minimal inactive entry for
+an approved dedicated deployment. Require the original deployment scope, setup
+key, setup hash, Enterprise and tenant. An empty active result alone is
+insufficient. Read the exact inactive record without cache and verify again
+that no active assignment exists. Return only the Enterprise code, inactive
+state and active tenant identity. Keep default placement, grants, namespace
+pins and stored receipts unchanged. nService filters these entries at startup
+and uses them for non-destructive retirement on renewal. Never infer inactivity
+from an event, a missing Enterprise, a denied scope or a failed read.

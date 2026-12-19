@@ -49,11 +49,57 @@ module.exports = {
         if (promotion.validFrom && new Date(promotion.validFrom).getTime() > time) return 'NOT_STARTED';
         if (promotion.validTo && new Date(promotion.validTo).getTime() <= time) return 'EXPIRED';
         if (conditions.minimumSubtotal !== undefined && !(service.comparison(context.subtotal, conditions.minimumSubtotal) >= 0)) return 'MINIMUM_SUBTOTAL';
-        if (Array.isArray(conditions.customerGroups) && !conditions.customerGroups.includes(context.customerGroup)) return 'CUSTOMER_GROUP';
+        if (conditions.customerGroups !== undefined && (!Array.isArray(conditions.customerGroups) ||
+            typeof context.customerGroup !== 'string' || !context.customerGroup.trim() ||
+            !conditions.customerGroups.includes(context.customerGroup))) return 'CUSTOMER_GROUP';
         if (Array.isArray(conditions.productCodes) && !(context.productCodes || []).some(code => conditions.productCodes.includes(code))) return 'PRODUCT';
         if (conditions.couponRequired === true && !context.couponCode) return 'COUPON_REQUIRED';
         if (promotion.budget && !(service.comparison(promotion.budget.spent === undefined ? '0' : promotion.budget.spent, promotion.budget.limit) < 0)) return 'BUDGET_EXHAUSTED';
         return 'ELIGIBLE';
+    },
+
+    /** Both rule owners must explicitly permit each other. A missing list is non-stackable. */
+    compatible: function (left, right) {
+        const allows = (a, b) => a.actions?.exclusive !== true && Array.isArray(a.actions?.compatiblePromotionCodes) &&
+            a.actions.compatiblePromotionCodes.includes(b.code);
+        return left.code !== right.code && allows(left, right) && allows(right, left);
+    },
+
+    /**
+     * Allocate mutually compatible benefits in selection order against the remaining exact subtotal.
+     * @param {Object} context Selected currency and subtotal.
+     * @param {Array} selected Policies already evaluated by this simulation.
+     * @returns {Object|undefined} Non-settling per-policy amounts. Missing/unsupported monetary terms never imply a quote.
+     */
+    allocations: function (context, selected) {
+        if (selected.length < 2 || !/^[A-Z]{3}$/.test(context.currency || '') ||
+            new Set(selected.map(row => row.code)).size !== selected.length) return;
+        const operation = global.SERVICE?.DefaultPromotionOperationService;
+        if (typeof operation?.discountAmount !== 'function') return;
+        try {
+            const subtotal = decimal.normalize(this.operand(context.subtotal));
+            if (decimal.compare(subtotal, '0') < 0) return;
+            let remaining = subtotal, total = '0';
+            const lines = [];
+            for (const promotion of selected) {
+                const action = promotion.actions;
+                if (!action || !['PERCENT','AMOUNT','FIXED'].includes(action.discountType) ||
+                    [promotion.currency, action.currency, promotion.budget?.currency].some(value =>
+                        value !== undefined && value !== context.currency)) return;
+                const percent = action.discountType === 'PERCENT';
+                const value = decimal.normalize(this.operand(percent ? action.discountValue ?? action.percent : action.discountAmount));
+                if (decimal.compare(value, '0') <= 0 || percent && decimal.compare(value, '100') > 0) return;
+                const requested = decimal.normalize(operation.discountAmount({ subtotal:remaining },
+                    { ...action, ...(percent ? { discountValue:value } : { discountAmount:value }) }));
+                const amount = decimal.compare(requested, remaining) > 0 ? remaining : requested;
+                if (promotion.budget && decimal.compare(decimal.add(this.operand(promotion.budget.spent ?? '0'), amount),
+                    this.operand(promotion.budget.limit)) > 0) return;
+                lines.push({ promotionCode:promotion.code, revision:promotion.revision, basis:remaining, amount });
+                total = decimal.add(total, amount);
+                remaining = decimal.add(remaining, decimal.multiply(amount, '-1'));
+            }
+            return { mode:'SIMULATION', currency:context.currency, subtotal, total, remaining, lines };
+        } catch { return; }
     },
 
     /** Returns selected promotions and full explainability without redemption side effects. */
@@ -66,6 +112,8 @@ module.exports = {
             let reason = this.eligible(promotion, request.context || {}, request.now);
             let exclusionGroup = promotion.actions && promotion.actions.exclusionGroup;
             if (reason === 'ELIGIBLE' && exclusionGroup && excludedGroups.has(exclusionGroup)) reason = 'EXCLUDED_BY_HIGHER_PRIORITY';
+            if (reason === 'ELIGIBLE' && promotion.actions?.exclusive !== true &&
+                selected.some(prior => !this.compatible(prior, promotion))) reason = 'NOT_STACKABLE';
             if (reason === 'ELIGIBLE') {
                 selected.push(promotion);
                 if (exclusionGroup) excludedGroups.add(exclusionGroup);
@@ -78,6 +126,7 @@ module.exports = {
             selected = exclusive ? [exclusive] : selected;
             explanation.forEach(item => { if (exclusive && item.promotionCode !== exclusive.code && item.eligible) { item.eligible = false; item.reason = 'EXCLUDED_BY_EXCLUSIVE_PROMOTION'; } });
         }
-        return { mode: 'SIMULATION', mutationPerformed: false, selected: selected, explanation: explanation };
+        const allocation = this.allocations(request.context || {}, selected);
+        return { mode: 'SIMULATION', mutationPerformed: false, selected, explanation, ...(allocation ? { allocation } : {}) };
     }
 };

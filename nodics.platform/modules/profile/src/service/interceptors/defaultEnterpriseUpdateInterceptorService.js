@@ -18,6 +18,9 @@
  */
 const { isAcknowledgedGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
+// Serialize post-commit notifications on this Profile process. This is not a distributed lease.
+const pendingChanges = new Map();
+
 module.exports = {
     /** Retains Enterprise history; public physical removal cannot bypass session retirement and the governed lifecycle. */
     guardPublicRemoval: function (request) {
@@ -143,135 +146,90 @@ module.exports = {
 
      */
 
-    enterpriseRemoveEvent: function (request, response) {
-        return new Promise((resolve, reject) => {
-            resolve(true);
-            if (request.result && request.result.models && request.result.models.length > 0) {
-                request.result.models.forEach(model => {
-                    this.triggerEnterpriseUpdateEvent(model, true).then(success => {
-                        this.LOG.debug('All modules have been informed about Enterprise model changes: ' + model.code);
-                    }).catch(error => {
-                        this.LOG.error('Failed to update modules about Enterprise model changes: ' + model.code);
-                        this.LOG.error(error);
-                    });
-                });
-            }
-        });
+    enterpriseRemoveEvent: async function (request, response) {
+        const models = request.result?.models || response?.success?.result?.models || [];
+        await Promise.all(models.map(model => this.triggerEnterpriseUpdateEvent(model, true)));
+        return true;
     },
 
-    /**
-
-     * Processes enterprise update event behavior.
-
-     *
-
-     * @param {*} enterprise Method input.
-
-     * @param {*} isRemoved Method input.
-
-     * @returns {*} Method result.
-
-     */
-
+    /** Queue changes for a single placement, retaining no actor, credential or mutable model in the queue. */
     triggerEnterpriseUpdateEvent: async function (enterprise, isRemoved) {
-        if (enterprise.active && enterprise.tenant && !isRemoved) {
-            const tenantCode = typeof enterprise.tenant === 'object' ? enterprise.tenant.code : enterprise.tenant;
-            const tenants = await SERVICE.DefaultEnterpriseTenantProvisioningService.rows('DefaultTenantService', { code: tenantCode });
-            if (tenants.length !== 1 || tenants[0].active !== true) {
+        const tenant = typeof enterprise?.tenant === 'object' ? enterprise.tenant?.code : enterprise?.tenant;
+        const code = enterprise?.code;
+        if (typeof code !== 'string' || !code.trim() || typeof tenant !== 'string' || !tenant.trim() ||
+            (!isRemoved && typeof enterprise.active !== 'boolean'))
+            throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+        const active = !isRemoved && enterprise.active === true;
+        const prior = pendingChanges.get(tenant) || Promise.resolve();
+        const pending = prior.catch(() => undefined).then(() => this.applyEnterpriseChange(code, tenant, active));
+        pendingChanges.set(tenant, pending);
+        try { return await pending; }
+        finally { if (pendingChanges.get(tenant) === pending) pendingChanges.delete(tenant); }
+    },
+
+    /** Read the current active assignment without using the requesting employee's visibility or cached records. */
+    activeAssignment: async function (query, defaultTenant) {
+        const response = await SERVICE.DefaultEnterpriseService.get({
+            tenant: defaultTenant,
+            authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+            options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageNumber: 1, pageSize: 1 },
+            query: { ...query, active: true }
+        });
+        if (response?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(response.result) || response.result.length > 1 ||
+            [response.count, response.total, response.totalCount].some(total => total !== undefined &&
+                (!Number.isSafeInteger(total) || total < 0 || Math.min(total, 1) !== response.result.length ||
+                    (query.code && total > 1))))
+            throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+        const [row] = response.result;
+        if (!response.result.length) return undefined;
+        const tenant = typeof row?.tenant === 'object' ? row.tenant?.code : row?.tenant;
+        if (row?.active !== true || typeof row.code !== 'string' || !row.code.trim() ||
+            typeof tenant !== 'string' || !tenant.trim() || (query.code && row.code !== query.code) ||
+            (query.tenant && tenant !== query.tenant))
+            throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+        return { code: row.code, tenant };
+    },
+
+    /** Apply only the current local placement. The event carries no retirement entitlement. */
+    applyEnterpriseChange: async function (code, tenant, active) {
+        const profile = CONFIG.get('profileModuleName') || 'profile';
+        const authority = CONFIG.get('defaultTenant') || 'default';
+        if (active) {
+            const tenants = await SERVICE.DefaultEnterpriseTenantProvisioningService.rows('DefaultTenantService', { code: tenant });
+            if (tenants.length !== 1 || tenants[0].active !== true || tenants[0].code !== tenant)
                 throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
-            }
-            // Events carry identity only. Receivers use authenticated inventory
-            // for configuration; future private Enterprise fields cannot leak.
-            enterprise = { code: enterprise.code, active: true, tenant: { code: tenantCode, active: true } };
         }
-        enterprise = { code: enterprise.code, active: enterprise.active === true,
-            tenant: { code: typeof enterprise.tenant === 'object' ? enterprise.tenant.code : enterprise.tenant,
-                active: enterprise.tenant?.active === true } };
-        return new Promise((resolve, reject) => {
-            let profileModuleName = CONFIG.get('profileModuleName') || 'profile';
-            let defaultTenant = CONFIG.get('defaultTenant') || 'default';
-            let event = {
-                tenant: defaultTenant,
-                sourceName: profileModuleName,
-                sourceId: CONFIG.get('nodeId'),
-                target: profileModuleName,
-                state: "NEW",
-                type: "SYNC",
-                active: true,
-                targetType: ENUMS.TargetType.MODULE_NODES.key,
-                data: {
-                    enterprise: enterprise
-                }
-            };
-            if ((isRemoved || !enterprise.active || !enterprise.tenant.active) && NODICS.getActiveTenants().includes(enterprise.tenant.code)) {
-                SERVICE.DefaultEnterpriseService.get({
-                    tenant: defaultTenant,
-                    authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-                    options: { recursive: false, skipItemCache: true },
-                    searchOptions: { pageNumber: 1, pageSize: 1 },
-                    query: {
-                        tenant: enterprise.tenant.code,
-                        active: true
-                    }
-                }).then(success => {
-                    // This is an internal existence check after persistence, not
-                    // an unauthenticated public read or cached inventory.
-                    if (success?.code !== 'SUC_FIND_00000' || !isAcknowledgedGeneratedFind(success) ||
-                        !Array.isArray(success.result) || success.result.length > 1 ||
-                        [success.count, success.total, success.totalCount].some(total => total !== undefined &&
-                            (!Number.isSafeInteger(total) || total < 0 || Math.min(total, 1) !== success.result.length)) ||
-                        success.result.some(row => row?.active !== true ||
-                            (typeof row.tenant === 'object' ? row.tenant?.code : row.tenant) !== enterprise.tenant.code)) {
-                        throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
-                    }
-                    if (success.result.length === 0) {
-                        SERVICE.DefaultTenantHandlerService.removeTenants([enterprise.tenant.code]).then(success => {
-                            NODICS.removeInternalAuthToken(enterprise.tenant.code);
-                            NODICS.removeActiveEnterprise(enterprise.code);
-                            this.LOG.debug('Tenant: ' + enterprise.tenant.code + ' has been successfully deactivated from profile module');
-                            event.event = 'removeEnterprise';
-                            this.LOG.debug('Pushing event for enterprise removed or deactivated');
-                            SERVICE.DefaultEventService.publish(event).then(success => {
-                                this.LOG.debug('Event successfully posted');
-                                resolve(success);
-                            }).catch(error => {
-                                this.LOG.error('While posting model change event : ', error);
-                                reject(error);
-                            });
-                        }).catch(error => {
-                            this.LOG.error('Tenant: ' + enterprise.tenant.code + ' can not be deactivated from profile module');
-                            this.LOG.error(error);
-                            reject(error);
-                        });
-                    } else {
-                        this.LOG.debug('Tenant: ' + enterprise.tenant.code + ' is already being used with other enterprises as well');
-                        resolve(success);
-                    }
-                }).catch(error => {
-                    this.LOG.error('Failed to check if current tenant is associated with other active enterprises as well : ', error);
-                    reject(error);
-                });
-            } else if (enterprise.active && enterprise.tenant.active) {
-                SERVICE.DefaultEnterpriseHandlerService.buildEnterprise([enterprise]).then(success => {
-                    this.LOG.debug('Enterprise: ' + enterprise.code + ' has been successfully activated within profile module');
-                    event.event = 'addEnterprise';
-                    this.LOG.debug('Pushing event for enterprise activation');
-                    SERVICE.DefaultEventService.publish(event).then(success => {
-                        this.LOG.debug('Event successfully posted');
-                        resolve(success);
-                    }).catch(error => {
-                        this.LOG.error('While posting model change event : ', error);
-                        reject(error);
-                    });
-                }).catch(error => {
-                    this.LOG.error('Enterprise: ' + enterprise.code + ' can not be activated within profile module');
-                    this.LOG.error(error);
-                    reject(error);
-                });
-            } else {
-                this.LOG.warn('For enterprise: ' + enterprise.code + ' no action required');
-                resolve(true);
+        const enterprise = { code, active, tenant: { code: tenant, active } };
+        if (active) {
+            await SERVICE.DefaultEnterpriseHandlerService.buildEnterprise([enterprise], async () => {
+                const current = await this.activeAssignment({ code }, authority);
+                if (current?.tenant !== tenant) throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+            });
+        } else {
+            if (!NODICS.getActiveTenants().includes(tenant)) return true;
+            const other = await this.activeAssignment({ tenant }, authority);
+            if (other?.code === code) return true;
+            if (other || tenant === authority) {
+                // Another Enterprise needs this partition. Only retire the old exact binding.
+                if (NODICS.getTenantForEnterprise(code) === tenant &&
+                    !(await this.activeAssignment({ code }, authority)) &&
+                    NODICS.getTenantForEnterprise(code) === tenant) NODICS.removeActiveEnterprise(code);
+                return true;
             }
+            if (NODICS.getTenantForEnterprise(code) !== tenant)
+                throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+            await SERVICE.DefaultTenantHandlerService.removeTenants([tenant]);
+            if (NODICS.getActiveTenants().includes(tenant) || NODICS.getTenantForEnterprise(code) !== tenant)
+                throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+            NODICS.removeInternalAuthToken(tenant);
+            NODICS.removeActiveEnterprise(code);
+        }
+        return SERVICE.DefaultEventService.publish({
+            tenant: authority, sourceName: profile, sourceId: CONFIG.get('nodeId'), target: profile,
+            state: 'NEW', type: 'SYNC', active: true, targetType: ENUMS.TargetType.MODULE_NODES.key,
+            event: active ? 'addEnterprise' : 'removeEnterprise', data: { enterprise }
         });
     }
 };

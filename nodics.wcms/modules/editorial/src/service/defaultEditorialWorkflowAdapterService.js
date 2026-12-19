@@ -16,6 +16,8 @@
  * @owner editorial
  * @override A later active module can extend DefaultEditorialWorkflowAdapterService through the service loader using the same artifact name.
  */
+const { isDeepStrictEqual } = require('node:util');
+const { isAcknowledgedModuleResponse, confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
 const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 module.exports = {
@@ -103,6 +105,7 @@ module.exports = {
             }
             throw new CLASSES.NodicsError('ERR_EDT_00010');
         }
+        if (!isAcknowledgedModuleResponse(payload)) throw new CLASSES.NodicsError('ERR_EDT_00010');
         return originalCommand?.preserveEnvelope ? payload : payload.result || payload.data || payload;
     },
 
@@ -152,7 +155,7 @@ module.exports = {
             !trigger || typeof trigger !== 'object' || trigger.code !== runtimeOperation.code ||
             trigger.definitionCode !== runtimeOperation.definitionCode || trigger.ownerModule !== runtimeOperation.ownerModule ||
             trigger.triggerType !== runtimeOperation.triggerType || trigger.status !== runtimeOperation.status ||
-            trigger.cronJobCode !== runtimeOperation.cronJobCode || trigger.schedule?.runAt !== runtimeOperation.schedule.runAt ||
+            trigger.cronJobCode !== runtimeOperation.cronJobCode || !isDeepStrictEqual(trigger.schedule, runtimeOperation.schedule) ||
             [result, trigger].some(row => row.error || row.success === false || row.acknowledged === false ||
                 (row.errors !== undefined && (!Array.isArray(row.errors) || row.errors.length)))) {
             throw new CLASSES.NodicsError('ERR_EDT_00010');
@@ -205,8 +208,17 @@ module.exports = {
             { params: { taskCode }, body });
     },
 
+    /** Verifies saved CMS website ownership without changing the authenticated reader. */
+    verifyReviewSites: async function (request, article, enterprise) {
+        if (!Array.isArray(article.siteCodes) || !article.siteCodes.length || article.siteCodes.length > 20 || !enterprise)
+            throw new CLASSES.NodicsError('ERR_EDT_00008', 'A saved Enterprise website is required for this review.');
+        const group = SERVICE.DefaultEditorialDraftCommandService.siteGroup(request, article.siteCodes, enterprise);
+        await SERVICE.DefaultEditorialDraftCommandService.verifyReferenceGroups(request, [group]);
+    },
+
     /** Starts the configured published Process definition with exact article revision correlation. */
     submit: async function (request) {
+        const tenantAtStart = request.tenant, actorAtStart = request.authData?.loginId, enterpriseAtStart = request.authData?.entCode;
         const input = await SERVICE.DefaultEditorialArticleAuthoringService.storedInput(request);
         if (!input.article || input.article.status !== 'READY')
             throw new CLASSES.NodicsError(
@@ -229,20 +241,44 @@ module.exports = {
         if (!Number.isInteger(revision) || revision < 1)
             throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial revision is required');
         const byline = await SERVICE.DefaultEditorialAuthorPolicyService.capture(request, input.article);
+        // Shipped NEWS and BLOG content types retain the earlier built-in name.
+        const selected = input.contentType.workflowDefinitionCode || settings.definitionCode;
+        const employeeReview = ['editorialApproval', 'editorialEmployeeApproval'].includes(selected);
+        const definitionCode = employeeReview ? 'editorialEmployeeApproval' : selected;
+        let reviewScope;
+        if (employeeReview) {
+            SERVICE.DefaultEditorialDraftCommandService.authorize(request, 'editorial.workflow.submit');
+            const { tenant, entCode, loginId } = request.authData;
+            if (!loginId || !entCode || tenant !== request.tenant || tenant !== tenantAtStart || loginId !== actorAtStart || entCode !== enterpriseAtStart)
+                throw new CLASSES.NodicsError('ERR_EDT_00008', 'The original employee and Enterprise are required for review.');
+            await this.verifyReviewSites(request, input.article, entCode);
+            reviewScope = { enterpriseCode: entCode, requestedBy: loginId };
+        }
+        const verifySubmitter = () => {
+            if (!employeeReview) return;
+            SERVICE.DefaultEditorialDraftCommandService.authorize(request, 'editorial.workflow.submit');
+            if (request.tenant !== tenantAtStart || request.authData.entCode !== reviewScope.enterpriseCode ||
+                request.authData.loginId !== reviewScope.requestedBy)
+                throw new CLASSES.NodicsError('ERR_EDT_00008', 'Inspect the original employee review before continuing.');
+        };
+        verifySubmitter();
         let result = await this.startProcessInstance(request, {
-            definitionCode: input.contentType.workflowDefinitionCode || settings.definitionCode,
+            definitionCode,
             instanceCode: 'editorial-' + input.article.code + '-r' + revision,
             name: 'Editorial review: ' + input.article.internalName,
             context: {
                 ownerModule: 'editorial',
                 articleCode: input.article.code,
                 articleRevision: revision,
+                ...reviewScope,
                 byline,
                 contentTypeCode: input.article.contentTypeCode,
                 ...(request.correlationId || request.requestId ? { correlationId: request.correlationId || request.requestId } : {}),
             },
         });
-        let data = (result && result.data) || result;
+        verifySubmitter();
+        const data = confirmedModuleResponsePayload(result, 1);
+        if (!data || !isAcknowledgedModuleResponse(data.instance || data)) throw new CLASSES.NodicsError('ERR_EDT_00010');
         let workflowInstanceCode = (data && data.instance && data.instance.code) || (data && data.code);
         if (workflowInstanceCode !== 'editorial-' + input.article.code + '-r' + revision) {
             throw new CLASSES.NodicsError('ERR_EDT_00002',
@@ -250,8 +286,14 @@ module.exports = {
         }
         const instance = data?.instance || data;
         const detail = instance.context?.byline ? undefined : await this.getProcessInstanceDetail(request, workflowInstanceCode);
-        const started = detail ? (detail.data || detail.result || detail).instance : instance;
+        const started = detail ? confirmedModuleResponsePayload(detail, 1)?.instance : instance;
+        if (!isAcknowledgedModuleResponse(started)) throw new CLASSES.NodicsError('ERR_EDT_00010');
         const original = started?.code === workflowInstanceCode ? started.context : undefined;
+        if (employeeReview && (started?.definitionCode !== definitionCode || !Number.isSafeInteger(started.version) || started.version < 1 ||
+            original?.enterpriseCode !== reviewScope.enterpriseCode || original.requestedBy !== reviewScope.requestedBy))
+            throw new CLASSES.NodicsError('ERR_EDT_00008', 'Inspect the original employee review and Enterprise before continuing.');
+        const decisionEvidence = { byline, ...(reviewScope ? { reviewScope: { ...reviewScope, tenant: request.tenant,
+            siteCodes: [...input.article.siteCodes], definitionCode, version: started.version } } : {}) };
         if (original?.ownerModule !== 'editorial' || original.articleCode !== input.article.code || original.articleRevision !== revision ||
             original.contentTypeCode !== input.article.contentTypeCode ||
             original.byline?.digest !== byline.digest || !SERVICE.DefaultEditorialAuthorPolicyService.publicAuthorsMatch(input.article.authorCodes, original.byline.authors) ||
@@ -259,6 +301,7 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_EDT_00008', 'Inspect the original Process review before continuing; the submitted byline could not be confirmed.');
         }
         if (input.notification && SERVICE.DefaultCommunicationRequestService && request.communicationPorts) {
+            verifySubmitter();
             await SERVICE.DefaultCommunicationRequestService.request(
                 {
                     tenant: request.tenant,
@@ -283,16 +326,17 @@ module.exports = {
                 CONFIG.get('communication', request.tenant) || {},
             );
         }
+        verifySubmitter();
         const updated = await SERVICE.DefaultEditorialArticleService.update({
             tenant: request.tenant,
             authData: request.authData,
             query: { code: input.article.code, revision: revision, status: 'READY' },
             model: {
-                $set: { status: 'IN_REVIEW', workflowInstanceCode: workflowInstanceCode, decisionEvidence: { byline } },
+                $set: { status: 'IN_REVIEW', workflowInstanceCode: workflowInstanceCode, decisionEvidence },
             },
             options: { recursive: false },
         });
-        if (SERVICE.DefaultModelsUpdateInitializerService.getAffectedCount(updated) !== 1) {
+        if (!isConfirmedGeneratedRevisionUpdate(updated)) {
             throw new CLASSES.NodicsError('ERR_EDT_00002',
                 'Process accepted the review, but the article changed before its status was confirmed; inspect the exact Process instance before continuing');
         }
@@ -302,7 +346,7 @@ module.exports = {
             workflowInstanceCode: workflowInstanceCode,
             article: Object.assign({}, input.article, {
                 status: 'IN_REVIEW',
-                workflowInstanceCode: workflowInstanceCode, decisionEvidence: { byline },
+                workflowInstanceCode: workflowInstanceCode, decisionEvidence,
             }),
             processResult: data,
         };
@@ -327,8 +371,9 @@ module.exports = {
         // Process may have accepted submission before the source transition was confirmed.
         // Only the source-derived deterministic identity is eligible for that inquiry.
         const result = await this.getProcessInstanceDetail(request, expected);
-        const detail = result && (result.data || result.result || result);
-        const instance = detail && detail.instance;
+        const detail = confirmedModuleResponsePayload(result, 1);
+        const instance = detail?.instance;
+        if (!isAcknowledgedModuleResponse(instance)) throw new CLASSES.NodicsError('ERR_EDT_00008');
         const context = instance && instance.context;
         if (!instance || instance.code !== expected || !context || context.ownerModule !== 'editorial' ||
             context.articleCode !== code || context.articleRevision !== article.revision) {
@@ -386,6 +431,17 @@ module.exports = {
             (decision.approved === true ? 'APPROVE' : decision.approved === false ? 'REJECT' : undefined);
         const nodeCode = execution.nodeCode || (execution.node && execution.node.code);
         const previous = article.decisionEvidence || {};
+        if (execution.reviewedSubject) {
+            const scope = previous.reviewScope, subject = execution.reviewedSubject;
+            if (!scope || scope.tenant !== request.tenant || subject.tenant !== scope.tenant ||
+                !subject.enterpriseCode || scope.enterpriseCode !== subject.enterpriseCode || scope.enterpriseCode !== context.enterpriseCode ||
+                !scope.requestedBy || scope.requestedBy !== context.requestedBy || scope.version !== instance.version ||
+                scope.definitionCode !== instance.definitionCode || !subject.taskCode || subject.taskCode !== execution.taskCode ||
+                !subject.actor || subject.actor !== execution.actor || article.contentTypeCode !== context.contentTypeCode ||
+                !isDeepStrictEqual(scope.siteCodes, article.siteCodes) || !previous.byline || previous.byline.digest !== context.byline?.digest)
+                throw new CLASSES.NodicsError('ERR_EDT_00008', 'The completed employee task differs from the original article and Enterprise.');
+            await this.verifyReviewSites(request, article, scope.enterpriseCode);
+        }
         if (article.status !== 'IN_REVIEW') {
             if (
                 nodeCode &&
@@ -428,6 +484,7 @@ module.exports = {
         });
         Object.assign(patch.decisionEvidence, {
             ...(byline ? { byline } : {}),
+            ...(previous.reviewScope ? { reviewScope: previous.reviewScope } : {}),
             workflowInstanceCode: instance.code,
             nodeCode: nodeCode,
             executionCode: execution.executionCode,
@@ -491,11 +548,17 @@ module.exports = {
         }
         const reason = this.rejectionReason(action, input.reason);
         let completed = await this.completeReviewTask(request, task.code, action, reason);
-        let articleStatus = action === 'APPROVE' ? 'APPROVED' : 'CHANGES_REQUESTED';
+        const saved = await SERVICE.DefaultEditorialPublicationService.savedSource(request, input.article.code, input.article.revision);
+        const expectedStatus = action === 'APPROVE' ? 'APPROVED' : 'CHANGES_REQUESTED';
+        if (saved.status !== expectedStatus || saved.workflowInstanceCode !== task.instanceCode ||
+            saved.decisionEvidence?.workflowInstanceCode !== task.instanceCode || saved.decisionEvidence.action !== action) {
+            throw new CLASSES.NodicsError('ERR_EDT_00008',
+                'Inspect the original review task. Editorial has yet to confirm its decision on this article revision.');
+        }
         return {
-            articleCode: input.article.code,
-            articleRevision: input.article.revision,
-            article: Object.assign({}, input.article, { status: articleStatus }),
+            articleCode: saved.code,
+            articleRevision: saved.revision,
+            article: saved,
             processResult: completed,
         };
     },

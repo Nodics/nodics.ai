@@ -90,6 +90,10 @@ module.exports = {
             data.status !== "CANCELLED"
           )
             protocol.fail();
+        } else if (kind === "retry" && body.waitCode !== undefined) {
+          if (response.code !== "SUC_PROCESS_00000" || data.instance?.code !== instanceCode ||
+              data.waitCode !== body.waitCode || !["WAITING", "COMPLETED", "FAILED"].includes(data.instance.status))
+            protocol.fail();
         } else if (kind === "retry") {
           const instance = protocol.result({
             code: response.code,

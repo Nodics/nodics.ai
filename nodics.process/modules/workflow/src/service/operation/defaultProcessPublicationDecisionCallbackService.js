@@ -28,8 +28,8 @@ module.exports = {
     },
     /** Resolves the same Staged CMS authority for evidence reads and decisions. */
     target: function () {
-        const target = CONFIG.get('process')?.publicationDecisionCallback?.target || {};
-        if (target.moduleName !== 'cms' || target.targetAuthority?.publication !== 'STAGED') {
+        const target = SERVICE.DefaultProcessActionAdapterRegistryService.cmsDecisionTarget();
+        if (!target) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Publication decision callback target is unavailable');
         }
         return SERVICE.DefaultProcessActionAdapterRegistryService.resolveRemoteTarget(target, target);

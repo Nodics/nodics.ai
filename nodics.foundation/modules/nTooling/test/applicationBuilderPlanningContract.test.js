@@ -139,6 +139,10 @@ const solution = JSON.parse(
   fs.readFileSync(path.join(fixtureRoot, "solution-apparel-nexus.json"), "utf8"),
 );
 const originalSolution = JSON.stringify(solution);
+for (const field of ["capabilities", "frameworkDataPacks"]) {
+  const duplicated = { ...catalogue, [field]: [...catalogue[field], catalogue[field][0]] };
+  assert(planningService.validateSolution(solution, duplicated).errors.includes("Ambiguous Builder catalogue identity"));
+}
 const validation = planningService.validateSolution(solution, catalogue);
 assert.strictEqual(validation.valid, true, validation.errors.join("\n"));
 assert(
@@ -163,6 +167,18 @@ const firstPlan = planningService.createPlan(
   catalogue,
   planningClock,
 );
+assert(Object.isFrozen(firstPlan.backendGraph.nodes));
+assert(Object.isFrozen(firstPlan.approval));
+const generation = require("../src/service/applicationBuilder/defaultApplicationBuilderGenerationService");
+const reviewed = generation.approvePlan(firstPlan, "review-1", planningClock.createdAt);
+assert(Object.isFrozen(reviewed.approval));
+assert.throws(() => reviewed.backendGraph.nodes.push("forged"));
+const beforeCreation = "2026-08-16T07:59:59.000Z";
+assert.throws(() => generation.approvePlan(firstPlan, "review-1", beforeCreation), /creation/);
+assert.throws(() => generation.approvePlan(firstPlan, "review-1", planningClock.expiresAt), /expired/);
+assert(generation.validateApprovedPlan(reviewed, solution, catalogue, planningClock.createdAt).valid);
+assert(!generation.validateApprovedPlan(reviewed, solution, catalogue, beforeCreation).valid);
+assert.throws(() => firstPlan.backendGraph.nodes.push("forged"));
 const secondPlan = planningService.createPlan(
   solution,
   catalogue,

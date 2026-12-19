@@ -60,8 +60,9 @@ The guarded local `fulfillmentCore` provider now implements full physical
 cancellation/return using retained consignment, shipment, package receipt and
 inspection authority. Generic actions remain denied. Exact enabled `storeCodes`
 admission uses the retained Cart Store, never a body selector; `ownerByStore` uses
-only the matching Order-pinned Store. Preserve legacy prefix/external default-owner
-behavior. Physical effects recheck current Profile permission/scope and persisted
+only the matching Order-pinned Store. Keep original individual approvals and the explicit external default owner.
+New application-specific first use requires the immutable Checkout application,
+channel and matching retained Cart/Order Store. Pin the original SalesChannel when present. Order codes grant no eligibility. Physical effects recheck current Profile permission/scope and persisted
 reviewed approval on every attempt. Do not treat manual warehouse evidence as live
 carrier or financial-provider qualification.
 
@@ -151,3 +152,10 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Use order:reviewAdministration only for an explicit Local selection on Platform.
+Its parent-free group and Enterprise role contain no assignments. Profile decides
+membership and delegation under identity.migration.apply. The signed operator
+still needs administrative standing, the appropriate Order permissions and the
+original sample permission. Never enumerate employees or partitions. Preserve
+installed roles, narrower assignments, scope denials and withdrawn access.

@@ -170,3 +170,11 @@ module.exports.pricing.policyPublicationTarget.applyPublicationDecision = {
   controller: "DefaultPricingPublicationTargetController",
   operation: "applyPublicationDecision",
 };
+
+module.exports.pricing.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.product.publish', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultPricingDelegationController', operation: 'review',
+    },
+};

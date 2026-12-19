@@ -26,6 +26,30 @@
         "init-v001/records/identity/taxPermissionData.js": "970b7454ea63143aa2c35360c4368cf795cabf2fa1999059722c886c4221b98c"
       }
     },
+    "taxEmployeePublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Tax Publication Employee Review",
+      "description": "Employee review of the exact Staged publication for this Enterprise.",
+      "owningDomain": "tax",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/taxEmployeePublicationWorkflowDefinitionData.js": "3824734407657a3dce599826498dc2b4cefb5974465ad1ae4f6bb8b41ecd272a"
+      }
+    },
     "taxPublicationWorkflow": {
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",

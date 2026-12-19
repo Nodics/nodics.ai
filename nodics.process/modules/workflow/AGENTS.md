@@ -69,21 +69,20 @@ selects application history. A completed task is a read-only competing outcome
 even after instance advancement. Preserve immutable execution identity and reject
 generic upserts/update pipelines that evade retirement fences.
 
-Service-owned starts require exact adopted receiver data by default and remain
+Service-owned starts require an exact retained adoption or an explicit Workflow
+control for the published owner review on the authenticated receiver. Cross-Enterprise
+dispatch is managed separately per business Enterprise. Preserve existing limits,
+revocations and the revision bound to a new single-use claim. Service starts remain
 scoped to the published domain owner/version. Preserve existing start/replay and
 immutable task actor policy; never substitute human credentials for a service
 principal. See `llm/contracts/README.md#service-owned-starts-and-human-review`.
 
-Explicit allowed action strings can resolve remote declarations from discovered
-inactive owners through the existing action registry. Keep the allowlist with
-the deployment. Resolve typed remote targets from the declared runtime graph
-unless the deployment supplies a deliberate connection override. Use verified
-HTTPS and preserve scoped authentication and claim checks. Read domain
-declarations without activating their modules. See `llm/contracts/README.md`.
-The deployment must include each selected inactive owner's group in its existing
-`runtimeModuleRoots` discovery metadata. A remote identity grant or allowed action
-string does not discover source declarations. Verify the real prepared graph,
-not only a mocked owner lookup, and keep the remote owner inactive.
+Use nConfig's selected capability metadata and module property reader for
+Workflow action declarations. Discovery depends on the declared publication and
+unique receiver in the current deployment. Validate executed actions against the
+signed Workflow approval, exact workflow node and existing human or service
+authority. A governed-only adapter requires its separately approved receiver.
+See `llm/contracts/README.md` for historical approval replay.
 
 Preserve create-only start persistence and exact original-input replay evidence.
 The trusted preSave hook must retain exact insert-only identity constraints;
@@ -155,3 +154,13 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Scheduled firing identity
+
+Follow the [owner contract](llm/contracts/README.md#scheduled-firing-identity). Validate the Cron service principal, deployment instance, job, Enterprise and trigger on both sides of asynchronous owner reads.
+
+- [Action attempt identity](llm/contracts/README.md#action-attempt-identity). Compare the action key and recorded owner scope in the conditional attempt update.
+
+- [UTC wait calendar](llm/contracts/README.md#utc-wait-calendar). Validate one-shot timer deadlines in the graph and at runtime.
+
+- [Waiting step inspection](llm/contracts/README.md#waiting-step-inspection). Require both native command authorizations and durable recording before offering a continuation in Axis.

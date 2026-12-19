@@ -1700,8 +1700,7 @@ module.exports = {
         "Which Nodics capability or idea helped most?",
         "What should other teams know before they start?"
       ],
-      "testimonialLinkLabel": "Submit",
-      "testimonialStatus": "Your note becomes a governed testimonial candidate. Axis users can review, curate, approve, and publish it later."
+      "testimonialLinkLabel": "Submit"
     }
   },
   "record46": {

@@ -30,6 +30,9 @@ connections; it is not live Redis qualification.
 
 ## Adapter Capability Resolution
 
+Use the [channel example](../../../../nSetup/llm/contracts/customer-config-classification-contract.md#cache-adapter-example) for an intentional override.
+Resolve the effective channel before inspecting the selected engine.
+
 The cache configuration owner resolves adapter capabilities for engine startup,
 cache operations and bounded rate limits. A value under `capabilities` takes
 precedence, including an explicit false. Flat flags remain a fallback for legacy

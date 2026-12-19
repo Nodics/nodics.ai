@@ -169,6 +169,13 @@ module.exports = {
         return response.result[0];
     },
 
+    /** Keeps transient session-revocation coordinates inside the Process action handler. */
+    inspectableInstance: function (instance) {
+        if (!instance?.activeRemoteAction?.reviewerSession) return instance;
+        const { reviewerSession, ...action } = instance.activeRemoteAction;
+        return { ...instance, activeRemoteAction: action };
+    },
+
     /**
      * Lists runtime instances using safe filters.
      *
@@ -179,7 +186,7 @@ module.exports = {
         const response = await this.readInspectionPage(this.instanceService(), request,
             this.safeQuery(request, ['definitionCode', 'status']),
             { pageSize: this.listLimit(request), pageNumber: 1, sort: { startedAt: -1 } });
-        return { code: 'SUC_PROCESS_00000', data: response.result };
+        return { code: 'SUC_PROCESS_00000', data: response.result.map(row => this.inspectableInstance(row)) };
     },
 
     /** Lists declared trigger relationships with paging controls separate from safe record filters and original human scope. */
@@ -206,7 +213,7 @@ module.exports = {
     getInstance: async function (request) {
         const instance = await this.readInspectionRecord(this.instanceService(), request, request.instanceCode,
             'ERR_PROCESS_00007', 'Process instance was not found');
-        return { code: 'SUC_PROCESS_00000', data: instance };
+        return { code: 'SUC_PROCESS_00000', data: this.inspectableInstance(instance) };
     },
 
     /**

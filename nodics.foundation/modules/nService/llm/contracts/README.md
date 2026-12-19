@@ -295,3 +295,40 @@ cleanup but must preserve completion and active-scope validation.
 registry validator and covers deferred, failed, empty and multi-tenant cleanup.
 
 The reusable BackOffice registration request deadline defaults to 5000 ms in nService. Keep it bounded below the lease and operational-state lifetime. Runtime batches must finish owner admission and return acknowledgement before they count as successful; neither persisted leases nor a longer timeout may bypass the existing readiness, identity, ownership or stale-state checks. Deployment overrides require actual transport constraints.
+
+### Enterprise change notifications
+
+A positive activation must match the signed Profile inventory before preparation
+and again before the runtime registers the Enterprise. A generic removal event
+identifies a placement only. An active tenant, an exact remaining Enterprise
+binding or the authority tenant returns a held callback. An already absent
+dedicated placement acknowledges the duplicate without touching any mapping,
+token, model or provider. A missing inventory row never proves retirement.
+
+Profile performs local cleanup after its own current read. Remote teardown
+requires independent current authority and exclusion against new assignments.
+Do not synthesize that authority from an event or extend route exposure.
+
+## Dedicated Enterprise retirement at credential renewal
+
+On a Profile-provisioned runtime, reuse the existing internal token renewal
+cycle to reconcile dedicated mappings. Require two authenticated inventories
+naming the same inactive Enterprise and tenant. Require an unchanged credential,
+the original local mapping, no sibling on that tenant and no preparation in
+flight. Invalidate the mapping and token together without an intervening await.
+A delayed renewal must never restore the removed token.
+
+Ordinary ready requests do not enumerate Enterprises. Inactivity takes effect
+on a peer at reconciliation. Missing proof cannot retire a placement. On reuse
+of an open provider, check current placement and the namespace pin around
+credential issuance. Keep provider resources under the runtime lifecycle.
+This operation has no authority to drop a database, remove a namespace,
+rewrite a grant or delete history.
+
+## Signed registration observations
+
+Reuse the current operational state, signed tenant credential, active modules and existing heartbeat. Keep at most one refresh in flight and discard results when admission changes. A failed refresh must not trigger a business retry. Do not transmit values, caller names, headers, routes, addresses or errors. Preserve normal transport, redirect and retry policies. A response does not attest every grant.
+
+## Temporary diagnostic scope
+
+Check trusted routing aliases against the authenticated Enterprise and tenant before changing a logger. Preserve the existing permission, audit and expiry checks.

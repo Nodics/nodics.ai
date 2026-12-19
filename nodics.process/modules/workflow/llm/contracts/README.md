@@ -1,5 +1,58 @@
 # Workflow AI Contracts
 
+## Manual and automatic steps
+
+1. The implementing module declares its action. Workflow discovers eligible
+   declarations from active modules and resolves the exact receiver. A module
+   can ship a reusable definition as owner data. A partner can author a graph
+   in Axis. Discovery grants no execution right.
+2. The workflow author chooses manual and automatic steps within the action
+   owner's constraints. A TASK waits for an eligible employee. A DECISION
+   follows the declared transition for the recorded inputs. An ACTION invokes
+   its declared operation. A published definition pins the running graph.
+3. For a reviewed step, deliver the original completed decision through the
+   declared callback. Verify the reviewer, permission, Enterprise, subject,
+   version and receiver. Use the original claim and recorded outcome on retry.
+   A callback cannot substitute its own decision. A partner need not copy
+   the action catalogue into Kickoff or grant the same human decision again.
+4. A scheduled start, unattended action or independent business effect needs
+   its own current authority. Preserve explicit denials, withdrawal and
+   one-use claims. An automatic step cannot stand in for a required reviewer.
+
+See [decision recovery](workflow-runtime-governance.md#completed-decision-action-recovery)
+and [service starts](workflow-runtime-governance.md#service-owned-starts-and-human-review).
+
+## Durable waits and governed continuation
+
+Workflow stores a future TIMER as a WAITING process instance with a single
+`runtimeWait` occurrence. A delay is a whole number of milliseconds. Zero
+continues immediately. Cron owns recurring schedules. Wait nodes require one
+unconditional exit. A later Decision owns any branching.
+
+A SUB_PROCESS wait pins a published child definition version and one child
+instance identity. A protected domain start or nested subprocess is outside
+this path. A new graph using a durable wait needs a signed employee start
+within one Enterprise. No employee token or independent service grant is stored.
+
+Read the current instance through Process inspection. On the existing secured
+retry operation the body `{"waitCode":"<runtimeWait.code>"}` requests exactly
+that continuation. Use a new idempotency key for a new command and inspect
+the existing receipt for an uncertain result. This is explicit operator recovery.
+There is no automatic background dispatch or new scheduler. The operator needs
+retry authority in the original Enterprise. A first child launch also checks
+the active start route and its permissions. An incomplete or conflicting child
+never counts as success. An existing child must finish under its own published
+version. Retry or compensate a failed child on its own incident. Cancellation
+or compensation never follows the success edge. Cancel the parent separately
+with its normal authority after cancelling or compensating the child.
+
+An early wake-up leaves the wait intact. A conditional owner update consumes
+the occurrence once, even after a service restart. If the acknowledgement or
+next effect is uncertain, inspect the instance and original owner evidence.
+Do not repeat effects. The timer and child recovery checks in
+`../../../../test/processRuntimeLifecycleService.test.js` cover isolated service
+reload and competing commands. Cross-node takeover is a separate qualification.
+
 ## Static Action Diagnostics
 
 An action adapter may return an optional top-level `diagnosticCode`. The existing
@@ -64,6 +117,9 @@ the Process suite and Axis Process tests. These isolated tests establish source
 behavior; installed-runtime and browser acceptance remain separate evidence.
 
 ## Publication Definition Bootstrap
+
+The owner-specific bootstrap below uses normal Init selection and leaves human decisions in the Workflow.
+See [selection and execution](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#from-an-owner-manifest-to-execution).
 
 When the CMS approval definition is missing, select only
 `cms:cmsPublicationApproval` from the existing init release catalogue, require one
@@ -313,7 +369,7 @@ publication selectors reject before credential lookup or execution-handle creati
 Declared actions remain inert until explicitly allowlisted; discovery does not
 activate a module or select an action.
 
-Workflow enrolls four private, tenant-scoped scopes with nAuth's signed
+Workflow registers five private scopes with nAuth's signed
 receiver approval installer. `ownedStarts` selects the exact definitions for
 service starts. An explicit `runtime.internalStarts.enabled: false` denies it,
 and explicit `true` preserves legacy selection after acknowledged absence.
@@ -326,25 +382,56 @@ record admits the selected operation by default. An explicit
 existing legacy selections after acknowledged absence. An adopted scope is
 authoritative and revocation denies the operation.
 
+For a fresh receiver with no retained selection, an administrator can inspect
+and change one service-start or dispatch delegation in Axis Workflow access.
+The secured `processManagement` operations under `/operations/delegations`
+require the signed administrator, the receiver's existing operator permissions
+and an exact subject. Options use Profile placement in the current partition.
+A change requires the inspected control identity, revision, reason and intended
+state. Missing decisions grant nothing. A retained selection remains an upper
+bound. No setting overrides a revocation or an explicit deployment denial.
+
+New starts bind the published definition, version, checksum and verified Init
+owner to a declared review callback. Workflow checks the original service
+permission, Enterprise and requester separately from the employee review.
+Dispatch binds the original Enterprise to the persisted instance and signed
+Process identity. New cross-Enterprise handles pin the control revision until
+the single-use claim. Suspension and re-enrollment invalidate earlier handles.
+An already claimed action keeps its outcome and replay evidence.
+
 The `deployedActionAdapters` scope holds the exact ordered operation keys of
 an existing Workflow deployment. Keys resolve through the same Framework
 declarations as the configured compatibility list. A scoped nAuth read must
 acknowledge the record's absence before Workflow can use that list. After
 adoption, only recorded operations can use this selection. Revocation denies
-execution and Workflow-derived Init installation. An exact reviewed Sample
-can supply detached catalogue candidates when the deployment inherits the
-Workflow default. nImport validates the Sample source and requires stored
-approval before those candidate recipes can be installed. A request for an exact
-Init release can also use an approved operation owner's existing recipe. The
-owner manifest still supplies the destination and selection policy.
+execution and Workflow-derived Init installation. nConfig's selected capability
+metadata and owner properties identify available actions on eligible receivers.
+nImport uses those declarations for detached recipe discovery. The signed
+installation still requires the relevant approved operations and the exact owner
+manifest destination and selection policy. Additional governed receiver actions
+use the separate approval described below.
 Dispatch and claim confirm the exact live approval while using the existing
 transport, signed module claims, publication context and human task checks.
 The local CMS dispatcher remains local to Workflow and rechecks its separate
 authenticated Staged call. The framework no-op retains its standard default.
 
+With the inherited selection, an employee can complete a CMS, Media, Product,
+Pricing, Promotion, Inventory or Tax review using the definition recorded for
+the submission. New employee Commerce submissions use the owning module's
+employee-review Init definition. Select it on Process through signed Init import
+before the first submission. Existing instances keep their original definition. Workflow restores the
+single completed predecessor from the pinned owner version, checks the exact
+reviewer, current permission, Enterprise and tenant, and uses its recorded
+decision. The fixed CMS decision verifies its native employee start and
+publication revision. A remote native publication decision must also match its
+owner's selected Staged binding, review node and nPublish source digest.
+The target receiver claims the resulting handle once using its own runtime
+identity. Explicit receiver pins, narrowed selections and revocations continue
+to apply. For an unattended owner-declared action on a single-action graph, Cron records the approved Enterprise target, the version, publication receiver and exact Process trigger relationship when an operator activates the schedule. An actual owner-created timer supplies the firing. Workflow retains the firing on the instance, checks the current Cron and Process decisions at dispatch and claim, and records one callback attempt. Cancelling and reactivating a relationship gives it a new identity. The new activation cannot recover the old attempt. An ordinary instance or a caller-provided context cannot supply this authority. Existing separately delegated actions retain their original scope and replay path.
+
 The separate governed-only `additionalActionAdapters` scope holds reviewed
 `{ actionKey, targetAuthority: { publication, server, environment } }`
-selections. Workflow resolves a matching inactive owner declaration and
+selections. Workflow resolves the selected owner declaration and
 requires exactly the stored target through deployment ownership resolution.
 The record never activates the domain or authorizes credentials. Dispatch
 requires the existing scoped runtime token for the module and rechecks the
@@ -407,3 +494,23 @@ rejected, narrowing/removal and no-execution examples.
 ## Workflow graph validation feedback
 
 Draft save, validation and publication use the Workflow graph validator. A rejected graph returns the existing 422 validation envelope. Each finding carries its owner wording and the validation response status. Axis displays the bounded findings and leaves the draft available for correction. Node metadata stays in the owner validation result.
+
+## Scheduled firing identity
+
+Validate the Cron service principal, deployment instance, job, Enterprise and trigger on both sides of asynchronous owner reads. Recheck the original Process instance, definition version, action, receiver and approved activation before a claim or retry.
+
+## Action attempt identity
+
+Compare the action key and recorded owner scope in the conditional attempt update. Preserve the trigger identity in scheduled evidence.
+
+## UTC wait calendar
+
+Validate one-shot timer deadlines in the graph and at runtime. weekdays contains UTC days from Sunday zero to Saturday six. closedDates contains distinct ISO calendar dates. Retain the approved continuation actor.
+
+## Waiting step inspection
+
+Require both native command authorizations and durable recording before offering a continuation in Axis. Preserve the original signed actor through child dispatch and timer continuation. The original occurrence and target remain pinned through compare and set. The operator decides when to continue.
+
+## An employee review as a child step
+
+A parent may pin the Workflow-owned signed employee review shaped like the manual review Sample. It has one task between Start and End. Preserve the original requester and Enterprise in its published actor policy and the one dispatch occurrence. On interruption re-read the child and its exact task. Only the active completed task with an affirmative decision and completion evidence can advance the parent. Rejected, compensated and unresolved children stay separate. A signed employee still starts and resumes the step with current permissions. No unattended takeover or delegated domain start is implied.

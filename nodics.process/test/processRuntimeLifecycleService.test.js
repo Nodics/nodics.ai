@@ -50,13 +50,16 @@ function matches(model, query) {
     const expected = query[key];
     if (expected && typeof expected === "object" && !Array.isArray(expected)) {
       if (Object.prototype.hasOwnProperty.call(expected, "$exists")) {
-        return Object.prototype.hasOwnProperty.call(model, key) === expected.$exists;
+        const parts = key.split(".");
+        const property = parts.pop();
+        const record = parts.reduce((value, part) => value?.[part], model);
+        return Boolean(record && Object.prototype.hasOwnProperty.call(record, property)) === expected.$exists;
       }
       if (Object.prototype.hasOwnProperty.call(expected, "$eq")) {
         return JSON.stringify(model[key]) === JSON.stringify(expected.$eq);
       }
     }
-    return model[key] === expected;
+    return key.split(".").reduce((value, part) => value?.[part], model) === expected;
   });
 }
 
@@ -70,6 +73,7 @@ function createGeneratedService(store, databaseIdentity = false) {
     },
     save: async function (request) {
       const row = clone(request.model);
+      if (request.options?.insertOnly && store.some(item => item.code === row.code)) throw new Error("duplicate");
       if (databaseIdentity) row._id = "audit-" + String(store.length + 1);
       store.push(row);
       return { code: "SUC_SAVE_00000", result: clone(row) };
@@ -80,6 +84,7 @@ function createGeneratedService(store, databaseIdentity = false) {
       store.forEach((item) => {
         if (matches(item, request.query)) {
           Object.assign(item, clone(update));
+          for (const key of Object.keys(request.model.$unset || {})) delete item[key];
           count += 1;
         }
       });
@@ -179,6 +184,12 @@ const versions = [
     graph: clone(graph),
   },
 ];
+const employee = { loginId: "operator", principalType: "human", tokenType: "access", tenant: "default", entCode: "first" };
+definitions.push({ code: "childApproval", status: "PUBLISHED", currentVersion: 1 });
+versions.push({ code: "childApproval_v1", definitionCode: "childApproval", status: "PUBLISHED", version: 1, graph: {
+  nodes: [{code: "start", type: "START"}, {code: "end", type: "END"}],
+  transitions: [{source: "start", target: "end", code: "done"}],
+} });
 const instances = [];
 const tasks = [];
 const auditEvents = [];
@@ -217,7 +228,7 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
 (async function run() {
   let started = await runtimeService.startInstance({
     tenant: "default",
-    authData: { loginId: "operator" },
+    authData: employee,
     runtimeOperation: {
       definitionCode: "contentApproval",
       instanceCode: "contentApproval-001",
@@ -272,7 +283,23 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
   });
   assert.strictEqual(completed.code, "SUC_PROCESS_00008");
   assert.strictEqual(tasks[0].status, "COMPLETED");
+  assert.strictEqual(instances[0].status, "WAITING");
+  const parent = instances[0], firstWait = parent.runtimeWait;
+  assert.strictEqual(firstWait.definitionCode, "childApproval");
+  const wake = (instance, wait, authData = employee) => ({
+    tenant: "default", authData, instanceCode: instance.code, runtimeOperation: { waitCode: wait.code },
+  });
+  await assert.rejects(runtimeService.retryInstance(wake(parent, firstWait)), { code: "ERR_PROCESS_00029" });
+  assert.strictEqual(instances.length, 1);
+  SERVICE.DefaultProcessCommandCapabilityService = {
+    routeAuthorization: async (_, operation) => operation === "startInstance" ? "AUTHORIZED" : "DENIED",
+  };
+  await runtimeService.retryInstance(wake(parent, firstWait));
+  const joined = instances.find(item => item.code === firstWait.childCode);
+  assert.strictEqual(joined.parentWaitCode, firstWait.code);
+  assert.strictEqual(joined.status, "COMPLETED");
   assert.strictEqual(instances[0].status, "COMPLETED");
+  await assert.rejects(runtimeService.retryInstance(wake(parent, firstWait)), { code: "ERR_PROCESS_00023" });
   assert.strictEqual(instances[0].currentNode, "end");
   assert.strictEqual(
     auditEvents.some((event) => event.eventType === "process.task.completed"),
@@ -305,9 +332,53 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
     true,
   );
 
+  // Start a future timer, reconstruct the service, and race two authorized continuations.
+  definitions.push({code: "delayReview", status: "PUBLISHED", currentVersion: 1});
+  const timerGraph = {
+    nodes: [{code: "start", type: "START"}, {code: "wait", type: "TIMER", timer: { delayMs: 60000 }},
+      {code: "review", type: "TASK"}, {code: "end", type: "END"}],
+    transitions: [{source: "start", target: "wait"}, {source: "wait", target: "review"}, {source: "review", target: "end"}],
+  };
+  versions.push({code: "delayReview_v1", definitionCode: "delayReview", version: 1, status: "PUBLISHED", graph: timerGraph});
+  const initial = {tenant: "default", authData: employee, runtimeOperation: {
+    definitionCode: "delayReview", instanceCode: "delay-review-1" }};
+  const delayed = (await runtimeService.startInstance(initial)).data.instance;
+  assert.strictEqual(delayed.status, "WAITING");
+  assert.strictEqual(tasks.length, 1);
+  const previousOwners = { ...SERVICE };
+  SERVICE.DefaultProcessCommandCapabilityService = { routeAuthorization: async () => "AUTHORIZED" };
+  SERVICE.DefaultProcessInstanceCommandReceiptService = { authorize: async () => true };
+  SERVICE.DefaultModelCommandReceiptService = { enabled: () => true };
+  assert.deepEqual(await runtimeService.continuation(initial, delayed), {
+    type:"TIMER", code:delayed.runtimeWait.code, dueAt:delayed.runtimeWait.dueAt, ready:false });
+  assert.equal(await runtimeService.continuation({ ...initial, authData:{ ...employee, entCode:"other" } }, delayed), undefined);
+  SERVICE.DefaultProcessCommandCapabilityService.routeAuthorization = async () => "DENIED";
+  assert.equal(await runtimeService.continuation(initial, delayed), undefined);
+  for (const key of ["DefaultProcessCommandCapabilityService","DefaultProcessInstanceCommandReceiptService","DefaultModelCommandReceiptService"])
+    SERVICE[key] = previousOwners[key];
+  const timer = delayed.runtimeWait;
+  await assert.rejects(runtimeService.retryInstance(wake(delayed, timer)), {code: "ERR_PROCESS_00023"});
+  await assert.rejects(runtimeService.retryInstance(wake(delayed, timer, {...employee, entCode:"other"})), {code: "ERR_PROCESS_00029"});
+  await assert.rejects(runtimeService.retryInstance({...wake(delayed, timer), runtimeOperation: {waitCode:timer.code,decision:{approved:true}}}),
+    {code:"ERR_PROCESS_00023"});
+  const originalNow = Date.now;
+  try {
+    Date.now = () => Date.parse(timer.dueAt);
+    const owner = require.resolve("../modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService");
+    delete require.cache[owner];
+    const restarted = require(owner);
+    const results = await Promise.allSettled([runtimeService, restarted].map(service => service.retryInstance(wake(delayed,timer))));
+    assert.strictEqual(results.filter(item => item.status === "fulfilled").length,1);
+    assert.strictEqual(tasks.filter(item => item.instanceCode === delayed.code).length,1);
+    assert.strictEqual(auditEvents.filter(item => item.eventType === "process.timer.elapsed").length,1);
+    await assert.rejects(restarted.retryInstance(wake(delayed,timer)), {code:"ERR_PROCESS_00023"});
+  } finally {
+    Date.now = originalNow;
+  }
+
   let permissionApproved = await runtimeService.startInstance({
     tenant: "default",
-    authData: { loginId: "operator" },
+    authData: employee,
     runtimeOperation: {
       definitionCode: "contentApproval",
       instanceCode: "contentApproval-002",
@@ -324,7 +395,7 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
 
   let multi = await runtimeService.startInstance({
     tenant: "default",
-    authData: { loginId: "operator" },
+    authData: employee,
     runtimeOperation: {
       definitionCode: "contentApproval",
       instanceCode: "contentApproval-003",
@@ -360,7 +431,7 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
 
   let emergency = await runtimeService.startInstance({
     tenant: "default",
-    authData: { loginId: "operator" },
+    authData: employee,
     runtimeOperation: {
       definitionCode: "contentApproval",
       instanceCode: "contentApproval-004",
@@ -447,7 +518,7 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
 
   let executedTrigger = await runtimeService.executeTrigger({
     tenant: "default",
-    authData: { loginId: "scheduler-runtime" },
+    authData: { ...employee, loginId: "scheduler-runtime" },
     triggerCode: "dailyContentApproval",
     runtimeOperation: {
       correlationId: "cron-fire-001",
@@ -623,6 +694,46 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
     true,
   );
 
+  // Child failure stays on the original incident. Only its own successful retry can join.
+  const definition = (code, middle) => {
+    definitions.push({code, status: "PUBLISHED", currentVersion: 1});
+    versions.push({code: code + "_v1", definitionCode: code, version: 1, status: "PUBLISHED", graph: {
+      nodes: [{code:"start",type:"START"}, middle, {code:"end",type:"END"}],
+      transitions: [{source:"start",target:middle.code}, {source:middle.code,target:"end"}],
+    }});
+  };
+  const noop = { moduleName: "nodics.process", operation: "noop" };
+  definition("dependent", {code:"work",type:"ACTION",action:noop,compensation:noop,
+    retry:{ maximumAttempts:3, delayMs:60000 }});
+  definition("supervisor", {code:"child",type:"SUB_PROCESS",subProcessDefinitionCode:"dependent"});
+  const failedOwner = { ...runtimeService, executeActionNode:async () => { throw new Error("offline"); } };
+  for (const path of ["retry", "compensate"]) {
+    const pending = (await runtimeService.startInstance({tenant:"default",authData:employee,
+      runtimeOperation:{definitionCode:"supervisor",instanceCode:"supervisor-" + path}})).data.instance;
+    const command = wake(pending, pending.runtimeWait);
+    await assert.rejects(failedOwner.retryInstance(command), /offline/);
+    const child = instances.find(row => row.code === pending.runtimeWait.childCode);
+    assert.strictEqual(child.status, "FAILED");
+    await assert.rejects(runtimeService.retryInstance(command), {code: "ERR_PROCESS_00023"});
+    const recover = {tenant:"default",authData:employee,instanceCode:child.code, runtimeOperation:{expectedAttempt:1}};
+    await assert.rejects(runtimeService.retryInstance(recover), {code:"ERR_PROCESS_00023"});
+    if (path === "retry") {
+      try {
+        Date.now = () => Date.parse(incidents.find(row=>row.code===child.incidentCode).nextRetryAt);
+        const race = await Promise.allSettled([runtimeService.retryInstance(recover),runtimeService.retryInstance(recover)]);
+        assert.strictEqual(race.filter(item=>item.status === "fulfilled").length,1);
+      } finally { Date.now = originalNow; }
+      assert.strictEqual((await runtimeService.retryInstance(command)).data.instance.status, "COMPLETED");
+    } else {
+      const race = await Promise.allSettled([runtimeService.compensateInstance(recover),runtimeService.compensateInstance(recover)]);
+      assert.strictEqual(race.filter(item=>item.status === "fulfilled").length,1);
+      assert.strictEqual(child.compensationStatus, "COMPLETED");
+      await assert.rejects(runtimeService.retryInstance(command),{code:"ERR_PROCESS_00023"});
+      assert.strictEqual((await runtimeService.requireInstance(command,pending.code)).status,"WAITING");
+    }
+    assert.strictEqual(instances.filter(row=>row.parentWaitCode===pending.runtimeWait.code).length,1);
+  }
+
   await assert.rejects(
     () =>
       runtimeService.claimTask({ tenant: "default", taskCode: tasks[0].code }),
@@ -677,3 +788,12 @@ require("node:test")(
     }
   },
 );
+
+{
+  const graph = require("../modules/workflow/src/service/designer/defaultProcessGraphValidationService");
+  const now = Date.parse("2026-12-18T15:01:00Z");
+  const timer = { delayMs: 0, weekdays: [1, 2, 3, 4], closedDates: ["2026-12-21"] };
+  assert.equal(graph.timerDeadline(timer, now).toISOString(), "2026-12-22T15:01:00.000Z");
+  for (const invalid of [{weekdays: []}, {weekdays: [7]}, {closedDates: ["2026-02-30"]}, {autoContinue: false}])
+    assert.equal(graph.timerDeadline({...timer, ...invalid}, now), null);
+}

@@ -16,6 +16,7 @@
  * @owner profile
  * @override Identity providers may supply authenticated service principals; deployment grants remain governed Profile assignments and cannot be inferred from caller declarations.
  */
+const { NativeRuntimePrincipal } = require('../../../../../../nodics.foundation/modules/nAuth/src/utils/enums');
 const { isDeepStrictEqual } = require('node:util');
 const { confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
@@ -66,7 +67,7 @@ module.exports = {
             const scope = model.runtimeScope;
             const bootstrap = SERVICE.DefaultMandatoryIdentityBootstrapService;
             const code = bootstrap.runtimeDeploymentGrantCode(scope.environmentCode, scope.serverCode);
-            if (model.principalCode !== 'apiAdmin' || model.code !== code ||
+            if (model.principalCode !== NativeRuntimePrincipal.definition[0] || model.code !== code ||
                 model.enterpriseCode !== await SERVICE.DefaultEnterpriseTenantProvisioningService.authorizeRuntimeBootstrapScope(tenant, scope)) fail();
             const authorityTenant = CONFIG.get("defaultTenant") || "default";
             const principal = { tenant: authorityTenant, entCode: CONFIG.get("defaultAuthDetail", authorityTenant)?.entCode,
@@ -197,7 +198,7 @@ module.exports = {
         const policy = CONFIG.get('authSecurity')?.internalToken;
         if (!policy?.routePermission || !policy.moduleNamePattern) this.deny();
         if (auth.tokenType || auth.isSystem || auth.sessionContext || auth.runtimeScope ||
-            principal.principalType !== 'service' || principal.loginId !== 'apiAdmin' || principal.code !== 'apiAdmin' ||
+            principal.principalType !== 'service' || principal.loginId !== NativeRuntimePrincipal.definition[0] || principal.code !== principal.loginId ||
             principal.active !== true || principal.disabled === true || principal.apiKeyStatus !== 'active' ||
             (principal.enterpriseCode && principal.enterpriseCode !== auth.entCode) ||
             !request.tenant || auth.tenant !== request.tenant || !detail.entCode || auth.entCode !== detail.entCode ||

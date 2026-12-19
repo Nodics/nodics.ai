@@ -58,3 +58,35 @@ assert.equal(extension.eligible({ status: 'ACTIVE', conditions: { minimumSubtota
 assert.deepEqual(operands, [5, '4']);
 
 console.log('Promotion simulation and explainability contract passed');
+
+for (const groups of [null, 'members', [undefined], []]) {
+    assert.equal(simulation.eligible({ status: 'ACTIVE', conditions: { customerGroups: groups } }, {}), 'CUSTOMER_GROUP');
+}
+
+const stack = [{ tenant: 't1', status: 'ACTIVE', code: 'a', actions: {} },
+    { tenant: 't1', status: 'ACTIVE', code: 'b', actions: {} }];
+const chosen = () => simulation.simulate({ tenant: 't1' }, stack).selected.map(row => row.code);
+assert.deepEqual(chosen(), ['a']);
+stack[0].actions.compatiblePromotionCodes = ['b'];
+assert.deepEqual(chosen(), ['a']);
+stack[1].actions.compatiblePromotionCodes = ['a'];
+assert.deepEqual(chosen(), ['a', 'b']);
+
+global.SERVICE = { DefaultPromotionOperationService:require('../src/service/defaultPromotionOperationService') };
+const benefits = ['first','second'].map((code, index) => ({
+    tenant:'t1', code, status:'ACTIVE', priority:2-index, revision:index+1,
+    actions:{ discountType:'PERCENT', discountValue:'10', compatiblePromotionCodes:[index ? 'first' : 'second'] }
+}));
+const previewStack = () => simulation.simulate({tenant:'t1', context:{subtotal:'10.55',currency:'USD'}}, [...benefits].reverse());
+const amounts = previewStack().allocation;
+assert.deepStrictEqual(amounts.lines.map(line => [line.promotionCode, line.amount]), [['first','1.055'],['second','0.9495']]);
+assert.strictEqual(amounts.remaining, '8.5455');
+benefits[1].budget = { limit:'1', spent:'0.1' };
+assert.strictEqual(previewStack().allocation, undefined);
+delete benefits[1].budget;
+benefits[1].actions.currency = 'EUR';
+assert.strictEqual(previewStack().allocation, undefined);
+delete benefits[1].actions.currency;
+Object.assign(benefits[1].actions, { discountType:'FIXED', discountAmount:'40' });
+assert.strictEqual(previewStack().allocation.remaining, '0');
+assert.strictEqual(previewStack().allocation.total, '10.55');

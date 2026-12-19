@@ -223,3 +223,19 @@ private-field removal, proxy/accessor rejection and Date/Buffer checks. For a
 provider scalar it passes the trusted schema model to the database owner's
 `isSafePublicScalar`; it must not infer provider identity from a value or load a
 database driver itself. A rejected scalar fails the entire projection.
+
+## Onboarding decision identity
+
+Bind the original customer subject and tenant throughout Enterprise placement and policy evaluation. Accept only the governance receipt for the computed decision ID and outcome. Return only the decision ID and eligibility.
+
+## Shopper signup admission
+
+Bind the selected endpoints and request to the original review. Recheck authority and placement before applying the expected revision.
+
+## Customer self service and review
+
+Keep the original private request through every account membership check. Match the signed customer, Enterprise and original name version before changing names. Retained eligibility review requires active Enterprise placement and cannot override Rules.
+
+## Shopper destinations and onboarding review
+
+Use Profile customer address codes and verify the current linked owner and active customer through the original signed private request. Match the full book revision. Create a replacement and change the customer link in one qualified Profile transaction. Never rewrite historical destinations. An eligibility inspection rechecks current policy, participation and verified email privately. The employee receives a next action only. Neither email nor terms are proof of personal identity.

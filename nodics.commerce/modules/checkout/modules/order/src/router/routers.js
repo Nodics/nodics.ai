@@ -27,6 +27,7 @@ module.exports = {
         accessGroups: ["customerUserGroup", "employeeUserGroup"],
         permission: "commerce.order.own.read",
         apiExposure: "commerceCustomer",
+        restrictedPurpose: "PHYSICAL_PURCHASE",
         key: "/orders/:orderCode",
         method: "GET",
         controller: "DefaultOrderCustomerController",
@@ -38,6 +39,7 @@ module.exports = {
         accessGroups: ["customerUserGroup", "employeeUserGroup"],
         permission: "commerce.order.own.read",
         apiExposure: "commerceCustomer",
+        restrictedPurpose: "PHYSICAL_PURCHASE",
         key: "/orders",
         method: "GET",
         controller: "DefaultOrderCustomerController",
@@ -221,3 +223,16 @@ module.exports.order.business = Object.fromEntries([
   apiExposure: "commerceManagement", controller: "DefaultOrderBusinessWorkbenchController",
   cache: { enabled: false }, operation, method, key, permission,
 }]));
+
+module.exports.order.reviewSettings = {
+    dispute: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.dispute.review', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/dispute', method: 'POST', controller: 'DefaultOrderReviewSettingsController', operation: 'dispute',
+    },
+    refund: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.refund.execute', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/refund', method: 'POST', controller: 'DefaultOrderReviewSettingsController', operation: 'refund',
+    },
+};

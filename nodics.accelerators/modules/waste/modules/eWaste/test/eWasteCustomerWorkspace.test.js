@@ -191,3 +191,17 @@ test("workspace validates returned owner, entered tenant and related submission 
  store.list = async () => { detail.authData.code = "other"; return [original]; };
  await assert.rejects(workspace.detail(detail), /not found/i);
 });
+
+test("unresolved authored Product hints never open a different listing or grant a listing action", async () => {
+ const record=asset("MINE","LISTED");
+ record.metadata.commerceProductRef={code:"unverified"};
+ records.wasteAsset=[record];
+ const input=request({view:"assets"});
+ const actions=async()=> (await workspace.search(input)).items[0].actions;
+ assert.deepEqual(await actions(),[]);
+ SERVICE.DefaultEWasteCatalogueService={listedProducts:async(_,selected)=>new Map(selected.map(row=>[row.code,"CURRENT"]))};
+ const selected=await actions();
+ assert.deepEqual(selected.map(row=>[row.code,row.targetCode]),[["OPEN_LISTING","CURRENT"]]);
+ SERVICE.DefaultEWasteCatalogueService.listedProducts=async()=>{throw Error("unavailable");};
+ assert.deepEqual(await actions(),[]);
+});

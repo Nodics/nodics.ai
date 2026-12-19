@@ -49,6 +49,7 @@ module.exports = {
                 }
             },
             updateClass: {
+                active: false,
                 secured: true,
                 accessGroups: ['userGroup'],
                 permission: 'dynamo.class.update',
@@ -62,11 +63,12 @@ module.exports = {
                     requestType: 'secured',
                     contentType: 'PLAIN|TEXT',
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
-                    body: 'definition of JavaScript litteral object'
+                    body: 'Retired. Use a reviewed owner module.'
                 }
             },
 
             executeClass: {
+                active: false,
                 secured: true,
                 accessGroups: ['userGroup'],
                 permission: 'dynamo.class.execute',

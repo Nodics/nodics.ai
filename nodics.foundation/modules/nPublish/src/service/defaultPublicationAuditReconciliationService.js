@@ -51,16 +51,26 @@ module.exports = {
         const maxDurationMs = this.bound(request.maxDurationMs, config, 'maxDurationMs');
         let startedAt = Date.now();
         let repository = this.getRepository();
-        let publications = await repository.list(request, request.publicationCode ? 1 : batchSize);
+        const { tenant, publicationCode } = request;
+        const actor = structuredClone(request.authData);
+        const verify = () => {
+            if (request.tenant !== tenant || request.publicationCode !== publicationCode ||
+                !require('node:util').isDeepStrictEqual(actor, request.authData) || this.getRepository() !== repository)
+                throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication reconciliation scope changed');
+        };
+        const publications = await repository.list(request, publicationCode ? 1 : batchSize);
+        verify();
         let summary = { scanned: 0, journalEntries: 0, missing: 0, restored: 0, failed: 0, timedOut: false, failures: [] };
         for (let publication of publications) {
             if (Date.now() - startedAt >= maxDurationMs) { summary.timedOut = true; break; }
             summary.scanned++;
-            let entries = Array.isArray(publication.auditTrail) ? publication.auditTrail : [];
+            const entries = Array.isArray(publication.auditTrail) ? structuredClone(publication.auditTrail) : [];
             summary.journalEntries += entries.length;
             let existing = await repository.getAuditCodes(publication.code, request, entries, batchSize);
+            verify();
             for (let entry of entries) {
                 if (Date.now() - startedAt >= maxDurationMs) { summary.timedOut = true; break; }
+                verify();
                 if (existing.has(this.getAuditCode(entry))) continue;
                 summary.missing++;
                 try {
@@ -73,6 +83,7 @@ module.exports = {
                         errorCode: error && (error.code || error.name) || 'RECONCILIATION_FAILED' });
                 }
             }
+            verify();
             if (summary.timedOut) break;
         }
         summary.durationMs = Date.now() - startedAt;

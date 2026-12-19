@@ -46,12 +46,14 @@ module.exports = {
         eligible.sort((left, right) => exact.compare(right.minQuantity || '1', left.minQuantity || '1') || String(left.code).localeCompare(String(right.code)));
         if (!eligible[0]) return { selected: undefined, quantity: quantity, conflicts: [], explanation: considered.map(row => ({ rowCode: row.code, eligible: false, reason: activeCodes.has(row.priceBookCode) ? 'QUANTITY_OR_WINDOW' : 'PRICE_BOOK_INACTIVE' })) };
         let sameTier = eligible.filter(row => exact.compare(row.minQuantity || '1', eligible[0].minQuantity || '1') === 0);
-        let conflicts = sameTier.slice(1).map(row => row.code);
+        const conflicts = sameTier.length > 1 ? sameTier.map(row => row.code) : [];
+        const selected = conflicts.length ? undefined : eligible[0];
         return {
-            selected: eligible[0],
+            selected,
             quantity: quantity,
             conflicts: conflicts,
-            explanation: considered.map(row => ({ rowCode: row.code, eligible: eligible.includes(row), selected: row.code === eligible[0].code, reason: row.code === eligible[0].code ? 'HIGHEST_APPLICABLE_TIER' : eligible.includes(row) ? 'LOWER_PRECEDENCE' : 'INELIGIBLE' }))
+            explanation: considered.map(row => ({ rowCode: row.code, eligible: eligible.includes(row), selected: row === selected,
+                reason: conflicts.length && sameTier.includes(row) ? 'AMBIGUOUS_TIER' : row === selected ? 'HIGHEST_APPLICABLE_TIER' : eligible.includes(row) ? 'LOWER_PRECEDENCE' : 'INELIGIBLE' }))
         };
     }
 };

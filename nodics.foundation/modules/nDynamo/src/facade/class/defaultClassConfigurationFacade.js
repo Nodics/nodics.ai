@@ -9,7 +9,6 @@
 
  */
 
-const RequireFromString = require('require-from-string');
 
 /**
  * @module nodics.foundation/modules/nDynamo/src/facade/class/defaultClassConfigurationFacade

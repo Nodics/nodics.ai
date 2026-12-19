@@ -33,7 +33,7 @@ let installError;
 let installRequest;
 let tasks = [{ code: 'approval-task', status: 'OPEN' }];
 global.SERVICE = {
-    DefaultProcessDefinitionService: { get: async () => ({ result: definition ? [definition] : [] }) },
+    DefaultProcessDefinitionService: { get: async () => ({ code: 'SUC_FIND_00000', result: definition ? [definition] : [] }) },
     DefaultDataReleaseService: {
         getCatalogue: async request => { catalogueRequest = request;
             return catalogue || { data: [{ releaseCode: 'cms:cmsPublicationApproval', version: releaseVersion }] }; },
@@ -45,9 +45,9 @@ global.SERVICE = {
         let query = request.query || {};
         let values = [].concat(tasks || []).filter(task => !query.status || !query.status.$in ||
             query.status.$in.includes(task.status));
-        return { result: values };
+        return { code: 'SUC_FIND_00000', result: values.map(task => ({ instanceCode: query.instanceCode, ...task })) };
     } },
-    DefaultProcessInstanceService: { get: async () => ({ result: existing ? [existing] : [] }) },
+    DefaultProcessInstanceService: { get: async () => ({ code: 'SUC_FIND_00000', result: existing ? [existing] : [] }) },
     DefaultProcessRuntimeLifecycleService: { requireVersion: async (_request, definitionCode, version) => ({definitionCode, version, policy: {taskPermission: 'cms.publication.approve'}}), startInstance: async request => { startRequest = request;
         return { data: { instance: { code: request.runtimeOperation.instanceCode } } }; } }
 };
@@ -126,7 +126,9 @@ const request = { tenant: 'default', publicationApproval: { publicationCode: 'ho
     const beforeRepairInstallCount = definitionInstallCount;
     SERVICE.DefaultProcessRuntimeLifecycleService.requireVersion = async () => ({ definitionCode: 'cmsPublicationApproval', version: 1, graph: {} });
     SERVICE.DefaultProcessRuntimeLifecycleService.findNode = () => ({ code: 'review', type: 'TASK' });
-    SERVICE.DefaultProcessRuntimeLifecycleService.createTaskForNode = async (input, instance, node, options) => {
+    SERVICE.DefaultProcessRuntimeLifecycleService.createTaskForNode = async (input, instance, node, options, pinned) => {
+        assert.equal(pinned.version, instance.version);
+        assert.equal(pinned.definitionCode, instance.definitionCode);
         repairedTaskCount++;
         assert.strictEqual(instance, existing);
         assert.strictEqual(options.taskCode, existing.code + '-review');
@@ -134,6 +136,21 @@ const request = { tenant: 'default', publicationApproval: { publicationCode: 'ho
         return tasks[0];
     };
     startRequest = undefined;
+    const readTask = SERVICE.DefaultProcessTaskService.get;
+    const lookup = { tenant:'default', runtimeOperation:{ workflowRef:existing.code } };
+    for (const invalid of [{}, {code:'SUC_FIND_00000', result:[], count:1}, {code:'ERR_PROCESS_00001', result:[]},
+        {code:'SUC_FIND_00000', result:[{code:'foreign',instanceCode:'another'}]},
+        {code:'SUC_FIND_00000', result:[{code:'first',instanceCode:existing.code},{code:'second',instanceCode:existing.code}]}]) {
+        SERVICE.DefaultProcessTaskService.get = async () => invalid;
+        await assert.rejects(service.diagnose(lookup), {code:'ERR_PROCESS_00028'});
+        await assert.rejects(service.start(request), {code:'ERR_PROCESS_00028'});
+    }
+    SERVICE.DefaultProcessTaskService.get = readTask;
+    tasks = [{code:'completed', status:'COMPLETED', decision:{approved:true}}];
+    assert.equal((await service.start(request)).data.task.code, 'completed');
+    assert.equal((await service.diagnose(lookup)).data.status, 'DECISION_CALLBACK_PENDING');
+    assert.equal(repairedTaskCount, 0);
+    tasks = [];
     const repaired = await service.start(request);
     assert.strictEqual(repaired.data.instance, existing);
     assert.strictEqual(repaired.data.replay, true);

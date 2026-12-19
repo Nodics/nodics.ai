@@ -20,8 +20,16 @@
 
 module.exports = {
     publish: {
+        publicationEnterpriseDelegation: {
+            listEnterpriseDelegations: { secured: true, accessGroups: ['adminGroup', 'platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/enterprise-delegations', method: 'GET', controller: 'DefaultPublicationLifecycleController', operation: 'listEnterpriseDelegations' },
+            inspectEnterpriseDelegation: { secured: true, accessGroups: ['adminGroup', 'platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/enterprise-delegations/:enterpriseCode', method: 'GET', controller: 'DefaultPublicationLifecycleController', operation: 'inspectEnterpriseDelegation' },
+            changeEnterpriseDelegation: { secured: true, accessGroups: ['adminGroup', 'platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/enterprise-delegations/:enterpriseCode', method: 'POST', controller: 'DefaultPublicationLifecycleController', operation: 'changeEnterpriseDelegation' },
+        },
         publicationDeliveryPolicy: {
+            deliveryPolicyOwners: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies', method: 'GET', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyOwners' },
             deliveryPolicyRead: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies/:ownerModule', method: 'GET', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyRead' },
+            deliveryPolicyDraft: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies/:ownerModule/draft', method: 'POST', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyDraft' },
+            deliveryPolicyStores: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies/:ownerModule/stores', method: 'GET', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyStores' },
             deliveryPolicyConfirm: { secured: true, accessGroups: ['platformAdministratorUserGroup'], permission: 'publish.lifecycle.withdraw', authTokenTypes: ['access'], apiExposure: 'publicationLifecycle', cache: { enabled: false }, key: '/delivery-policies/:ownerModule/confirm', method: 'POST', controller: 'DefaultPublicationLifecycleController', operation: 'deliveryPolicyConfirm' },
         },
         publicationLifecycle: {

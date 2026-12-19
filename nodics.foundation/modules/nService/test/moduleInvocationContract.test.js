@@ -50,7 +50,8 @@ global.CLASSES = {
 };
 global.CONFIG = {
 	    get: key => {
-	        if (key === 'defaultContentType') return 'application/json';
+	        if (key === 'backofficeRegistration') return { maxModulesPerRegistration: 8 };
+            if (key === 'defaultContentType') return 'application/json';
 	        if (key === 'defaultTenant') return 'default';
 	        if (key === 'contextRoot') return 'nodics';
 	        if (key === 'runtimeRole') return { code: 'INVENTORY', publication: 'OPERATIONAL' };
@@ -280,6 +281,17 @@ const service = Object.assign({}, definition, {
     assert.strictEqual(fetchedRequest.nodicsContext.moduleName, 'workflow');
     assert.strictEqual(fetchedRequest.headers.Authorization, 'Bearer service-token');
     NODICS.getRawModule = name => name === 'workflow' ? { metaData: { prefix: 'process' } } : undefined;
+    registryOwners[0].endpoint = 'https://registry.test';
+    await service.invokeModule({ moduleName: 'workflow', local: false, apiName: '/private' });
+    const outcome = () => service.recentPeerOutcomes(30000).find(row => row.instanceId === 'process-one');
+    assert.equal(outcome().outcome, 'RESPONDED');
+    const fetch = service.fetch;
+    service.fetch = async () => { throw Object.assign(new Error('private'), { status: 403 }); };
+    await assert.rejects(service.invokeModule({ moduleName: 'workflow', local: false, apiName: '/private' }));
+    assert.equal(outcome().outcome, 'DENIED');
+    assert.doesNotMatch(JSON.stringify(outcome()), /private|service-token|registry.test/);
+    assert.equal(service.recentPeerOutcomes(0).length, 0);
+    service.fetch = fetch;
     registryOwners[0].endpoint = 'http://registry.test';
     await service.invokeModule({ moduleName: 'workflow', local: false, apiName: '/instances/example/actions/claim' });
     assert.strictEqual(fetchedRequest.uri, 'http://registry.test/nodics/process/v0/instances/example/actions/claim');

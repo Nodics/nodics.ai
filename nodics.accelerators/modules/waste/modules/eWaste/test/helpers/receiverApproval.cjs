@@ -46,6 +46,10 @@ module.exports = function receiverApproval() {
       return { code: "SUC_FIND_00000", count: result.length, result };
     },
   };
+  SERVICE.DefaultEWasteDelegationControlService = { get: async request => {
+    authority.guardRead(request);
+    return { code: "SUC_FIND_00000", count: 0, result: [] };
+  } };
   SERVICE.DefaultEWasteRuntimeReceiverApprovalService = store;
   return store;
 };

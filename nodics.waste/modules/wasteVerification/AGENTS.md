@@ -62,3 +62,9 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+- [Assignment evidence](llm/contracts/README.md#assignment-evidence). Use Waste Core to resolve review access across all assignment pages.
+
+- [Point authorization coverage](llm/contracts/README.md#point-authorization-coverage). Exercise the core point scope checks with canonical and conflicting owner references.
+
+- [Point ownership before review](llm/contracts/README.md#point-ownership-before-review). Use Waste Core ownership checks for every scoped point.

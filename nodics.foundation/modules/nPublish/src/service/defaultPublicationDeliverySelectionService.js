@@ -39,6 +39,17 @@ module.exports = {
             !['OPERATIONAL', 'ONLINE'].includes(CONFIG.get('runtimeRole')?.publication)) this.fail();
         return metadata;
     },
+    /** Lists effective local owners for the current delivery receiver using their registered metadata. */
+    eligibleOwners: function () {
+        if (!['OPERATIONAL', 'ONLINE'].includes(CONFIG.get('runtimeRole')?.publication)) return [];
+        return [...new Set(NODICS.getActiveModules())].sort().flatMap(ownerModule => {
+            const metadata = NODICS.getRawModule(ownerModule)?.metaData?.nodics;
+            if (!metadata?.publicationDeliveryPolicy || SERVICE.DefaultModuleService.isLocalModuleActive(ownerModule) !== true) return [];
+            const { rootCodesRequired } = this.owner(ownerModule);
+            return [{ ownerModule, rootCodesRequired,
+                ...(typeof metadata.displayName === 'string' && metadata.displayName ? { displayName: metadata.displayName } : {}) }];
+        });
+    },
     /** Normalizes one bounded, exact Store list including dormant composition selections and permanent tombstones. */
     stores: function (values, owner) {
         if (!Array.isArray(values) || values.length > 100 ||
@@ -84,7 +95,7 @@ module.exports = {
         if (row.tenant !== tenant || row.ownerModule !== moduleName || row.code !== code || row.active === false ||
             !Number.isSafeInteger(row.revision) || row.revision < 0) this.fail();
         const stores = this.stores(row.stores, owner);
-        if (row.status === 'DRAFT' && row.revision === 0 && row.approval == null) {
+        if (row.status === 'DRAFT' && row.approval == null) {
             if (observed.has(observation)) this.fail();
         } else {
             if (row.status !== 'ACTIVE' || row.revision < 1 || !this.key(row.approval?.actorCode) ||
@@ -139,11 +150,12 @@ module.exports = {
     /** Fences generated save/update/remove, including ordinary nImport and schema CRUD. */
     protect: function (request) {
         const admitted = writes.get(request);
-        if (!admitted || !isDeepStrictEqual(admitted, { tenant: request.tenant, authData: request.authData, query: request.query, model: request.model })) this.fail();
+        admitted?.verify?.();
+        if (!admitted || !isDeepStrictEqual(admitted.command, { tenant: request.tenant, authData: request.authData, query: request.query, model: request.model })) this.fail();
         return true;
     },
     /** Performs the single exact guarded write and verifies fresh durable readback. */
-    persist: async function (model, previous) {
+    persist: async function (model, previous, verify) {
         const repository = SERVICE.DefaultPublicationDeliveryPolicyService;
         const authData = SERVICE.DefaultIdentityGovernanceService?.getSystemAuthData?.();
         if (!repository || !authData) this.fail();
@@ -160,7 +172,8 @@ module.exports = {
                 nextSuccess: resolve, error: (_request, _response, error) => reject(error),
             }));
         }
-        writes.set(request, structuredClone({ tenant: request.tenant, authData, query: request.query, model: request.model }));
+        verify?.();
+        writes.set(request, { command: structuredClone({ tenant: request.tenant, authData, query: request.query, model: request.model }), verify });
         let recordId;
         try {
             if (previous) {
@@ -172,6 +185,7 @@ module.exports = {
             }
         } finally { writes.delete(request); }
         const saved = await this.read(model.tenant, model.ownerModule, recordId);
+        verify?.();
         if (!isDeepStrictEqual(saved, model)) this.fail();
         return saved;
     },
@@ -181,13 +195,22 @@ module.exports = {
         if (!this.key(request.tenant) || contribution?.installer !== installer || contribution.dataType !== 'sample' ||
             contribution.selectionPolicy !== 'EXPLICIT') this.fail();
         const payload = await SERVICE.DefaultDataReleaseService.readContributionPayload(contribution, installer, 'publicationDeliveryPolicies.json');
-        if (!payload || Object.keys(payload).sort().join(',') !== 'contractVersion,policies' || payload.contractVersion !== 1 ||
+        const legacy = payload?.contractVersion === 1;
+        const expectedKeys = legacy ? 'contractVersion,policies' : 'contractVersion,policies,tenant';
+        if (!payload || Object.keys(payload).sort().join(',') !== expectedKeys ||
+            (!legacy && (payload.contractVersion !== 2 || payload.tenant !== request.tenant)) ||
             !Array.isArray(payload.policies) || !payload.policies.length || payload.policies.length > 32 ||
             new Set(payload.policies.map(row => row?.ownerModule)).size !== payload.policies.length) this.fail();
         return payload.policies.map(row => {
-            if (!row || Object.keys(row).sort().join(',') !== 'code,ownerModule,revision,status,stores,tenant' ||
-                row.code !== 'publicationDeliveryPolicy:' + row.ownerModule || row.tenant !== request.tenant || row.revision !== 0 || row.status !== 'DRAFT') this.fail();
-            return { ...row, stores: this.stores(row.stores, this.owner(row.ownerModule)) };
+            const rowKeys = legacy ? 'code,ownerModule,revision,status,stores,tenant' : 'ownerModule,stores';
+            if (!row || Object.keys(row).sort().join(',') !== rowKeys) this.fail();
+            const ownerModule = row.ownerModule;
+            const metadata = this.owner(ownerModule);
+            const code = 'publicationDeliveryPolicy:' + ownerModule;
+            if (legacy && (row.code !== code || row.tenant !== request.tenant ||
+                row.revision !== 0 || row.status !== 'DRAFT')) this.fail();
+            return { code, tenant: request.tenant, ownerModule, status: 'DRAFT', revision: 0,
+                stores: this.stores(row.stores, metadata) };
         });
     },
     /** Validates the draft data shape and reserves no publication or assignment authority. */
@@ -216,25 +239,76 @@ module.exports = {
             !security?.isPermissionGranted?.(approvalPermission, security.getGrantedPermissions(request), {})) this.fail();
         return actorCode;
     },
+    /** Pins the authenticated operator, scoped tenant and exact input across owner lookups and the guarded write. */
+    operatorCommand: function (request, input) {
+        const actorCode = this.operator(request), tenant = request.tenant, authData = structuredClone(request.authData);
+        const command = structuredClone(input);
+        const verify = () => {
+            if (request.tenant !== tenant || !isDeepStrictEqual(authData, request.authData) ||
+                !isDeepStrictEqual(input, command) || this.operator(request) !== actorCode) this.fail();
+        };
+        return { actorCode, tenant, command, verify };
+    },
+    /** Creates an inert, tenant-scoped draft, or corrects a reviewed draft under its current revision. */
+    saveDraft: async function (request, moduleName, input) {
+        const { tenant, command, verify } = this.operatorCommand(request, input);
+        const metadata = this.owner(moduleName);
+        if (!command || Object.keys(command).some(key => !['stores', 'expectedRevision'].includes(key)) ||
+            !Array.isArray(command.stores) || !command.stores.length) this.fail();
+        const edit = Object.hasOwn(command, 'expectedRevision');
+        if (edit && (!Number.isSafeInteger(command.expectedRevision) || command.expectedRevision < 0)) this.fail();
+        const stores = this.stores(command.stores, metadata);
+        const prior = await this.read(tenant, moduleName);
+        if ((prior && prior.status !== 'DRAFT') || (edit && prior?.revision !== command.expectedRevision)) this.fail();
+        if (!edit && prior && (prior.revision !== 0 || !isDeepStrictEqual(prior.stores, stores))) this.fail();
+        for (const row of stores) {
+            const old = prior?.stores.find(entry => entry.storeCode === row.storeCode);
+            if (row.status === 'REVOKED' && !isDeepStrictEqual(row, old)) this.fail();
+            if (old && !isDeepStrictEqual(row.composition, old.composition)) this.fail();
+            if (row.composition && !isDeepStrictEqual(row, old)) this.fail();
+            if (row.status === 'ACTIVE' && this.included(row)) await this.confirmStore(request, moduleName, row);
+        }
+        if (prior?.stores.some(old => old.status === 'REVOKED' && !stores.some(row => isDeepStrictEqual(row, old)))) this.fail();
+        verify();
+        if (prior && isDeepStrictEqual(prior.stores, stores)) {
+            const retained = await this.read(tenant, moduleName);
+            verify();
+            if (!isDeepStrictEqual(retained, prior)) this.fail();
+            return retained;
+        }
+        const revision = prior ? prior.revision + 1 : 0;
+        if (!Number.isSafeInteger(revision)) this.fail();
+        return this.persist({ code: 'publicationDeliveryPolicy:' + moduleName, tenant, ownerModule: moduleName,
+            status: 'DRAFT', revision, stores }, prior, verify);
+    },
     /** Approves a reviewed exact draft or changes an active policy by retaining explicit revocation entries. */
     approve: async function (request, moduleName, input) {
-        const actorCode = this.operator(request), metadata = this.owner(moduleName);
+        const { actorCode, tenant, command, verify } = this.operatorCommand(request, input);
+        const metadata = this.owner(moduleName);
         if (!input || Object.keys(input).some(key => !['confirmed', 'expectedRevision', 'stores'].includes(key)) || input.confirmed !== true ||
             !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) this.fail();
-        const tenant = request.tenant, authData = structuredClone(request.authData), command = structuredClone(input);
         const previous = await this.read(tenant, moduleName);
         if (!previous || previous.revision !== command.expectedRevision || !Number.isSafeInteger(previous.revision + 1)) this.fail();
         const stores = command.stores === undefined ? previous.stores : this.stores(command.stores, metadata);
         if (previous.status === 'DRAFT' && !isDeepStrictEqual(stores, previous.stores)) this.fail();
-        if (previous.status === 'ACTIVE' && previous.stores.some(old => !stores.some(row =>
-            row.storeCode === old.storeCode && row.enterpriseCode === old.enterpriseCode &&
-            (old.status !== 'REVOKED' || row.status === 'REVOKED')))) this.fail();
+        if (previous.status === 'ACTIVE') {
+            for (const old of previous.stores) {
+                const row = stores.find(entry => entry.storeCode === old.storeCode);
+                if (!row || row.enterpriseCode !== old.enterpriseCode ||
+                    (old.status === 'REVOKED' && row.status !== 'REVOKED') ||
+                    (row.status === 'REVOKED' && !isDeepStrictEqual(row, { ...old, status: 'REVOKED' }))) this.fail();
+            }
+            for (const row of stores) {
+                const old = previous.stores.find(entry => entry.storeCode === row.storeCode);
+                if ((row.status === 'REVOKED' && !old) || !isDeepStrictEqual(row.composition, old?.composition)) this.fail();
+                if (row.composition && row.status === 'ACTIVE' && !this.included(row) && !isDeepStrictEqual(row, old)) this.fail();
+            }
+        }
         for (const row of stores) if (row.status === 'ACTIVE' && this.included(row)) await this.confirmStore(request, moduleName, row);
-        if (request.tenant !== tenant || !isDeepStrictEqual(request.authData, authData) ||
-            !isDeepStrictEqual(input, command) || this.operator(request) !== actorCode) this.fail();
+        verify();
         const revision = previous.revision + 1;
         return this.persist({ ...previous, status: 'ACTIVE', revision, stores, approval: {
             actorCode, confirmedAt: new Date().toISOString(), digest: this.digest(tenant, moduleName, revision, stores),
-        } }, previous);
+        } }, previous, verify);
     },
 };

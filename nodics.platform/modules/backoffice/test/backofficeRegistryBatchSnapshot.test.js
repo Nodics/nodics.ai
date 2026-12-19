@@ -519,3 +519,97 @@ test('a ready singleton memory owner reconciles after one lease window without p
     assert.equal(shared.registry.catalogueSnapshotPolicy(now + 30000).completeSnapshot, true);
     assert.equal(shared.registry.catalogueSnapshotPolicy(now + 30000).completeScope, undefined);
 });
+
+test('authenticated System leases retain only contract evidence and reject a foreign assignment or secret', async () => {
+    const f = fixture();
+    const batch = f.batch('runtimeOne', ['system']);
+    const row = batch.registrations[0];
+    const receipt = { checkedAt: Date.now(), state: 'CURRENT', expected: 'a'.repeat(64), applied: 'a'.repeat(64) };
+    const connection = { checkedAt: Date.now(), outcome: 'RESPONDED', instanceId: 'peer', moduleName: 'profile' };
+    row.configurationObservation = receipt;
+    row.peerObservations = [connection];
+    await f.registry.registerBatch(batch, f.auth(batch));
+    const stored = [...f.records.values()][0];
+    assert.deepEqual(stored.configurationObservation, receipt);
+    assert.deepEqual(stored.peerObservations, [connection]);
+    assert.equal(f.registry.projectClientSafe(stored).configurationObservation, undefined);
+    assert.equal(f.registry.projectClientSafe(stored).peerObservations, undefined);
+    const foreign = f.auth(batch);
+    foreign.runtimeScope.instanceCode = 'different';
+    await assert.rejects(f.registry.registerBatch(batch, foreign));
+    for (const change of [{ expected: 'b'.repeat(64) }, { value: 'private' }, { checkedAt: -1 }]) {
+        row.configurationObservation = { ...receipt, ...change };
+        await assert.rejects(f.registry.registerBatch(batch, f.auth(batch)));
+    }
+    row.configurationObservation = receipt;
+    row.peerObservations = [{ ...connection, url: 'private' }];
+    await assert.rejects(f.registry.registerBatch(batch, f.auth(batch)));
+    row.peerObservations = [connection, connection];
+    await assert.rejects(f.registry.registerBatch(batch, f.auth(batch)));
+    row.peerObservations = [connection];
+    row.moduleName = 'another';
+    await assert.rejects(f.registry.registerBatch(batch, f.auth(batch)));
+});
+
+test('memory restart reconciles the missing peer and its return without changing catalogue decisions', async t => {
+    const previous = global.NODICS;
+    t.after(() => { global.NODICS = previous; });
+    let now = 100000;
+    t.mock.method(Date, 'now', () => now);
+    const scope = { projectCode: 'fixtureProject', environmentCode: 'fixtureEnvironment' };
+    const owner = { ...scope, serverCode: 'platform', nodeCode: null, modules: ['backoffice'], remoteModules: [] };
+    global.NODICS = {
+        getEnvironmentName: () => scope.projectCode,
+        getSelectedEnvironmentName: () => scope.environmentCode,
+        getServerName: () => owner.serverCode, getNodeName: () => undefined,
+    };
+    const rows = ['healthy', 'absent'].map((name, index) => ({
+        code: name, projectCode: scope.projectCode, functionalModule: name, technicalModules: [name],
+        runtimeState: 'OFFLINE', observedServers: [], enabled: true, catalogueRevision: index + 4,
+    }));
+    const catalogue = Object.assign({}, require('../src/service/registry/defaultFunctionalModuleCatalogueService'), {
+        getTenant: () => 'default', getPersistenceAuthData: () => ({}), getAllRecords: async () => rows,
+        updateRecord: async ({ query, model }) => {
+            const row = rows.find(item => item.code === query.code);
+            assert.equal(query.catalogueRevision, row.catalogueRevision);
+            Object.assign(row, model);
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+        },
+    });
+    const start = async () => {
+        const f = fixture({ reconcileActive: (...args) => catalogue.reconcileActiveRuntimeLeases(...args) });
+        SERVICE.DefaultFunctionalModuleCatalogueService.buildLeaseFunctionalModuleIndex = batch =>
+            ({ [batch.instanceId]: batch.instanceId });
+        let ready;
+        SERVICE.DefaultRuntimeLifecycleService = { registerContributor: (_, contributor) => { ready = contributor.ready; } };
+        SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => [owner, ...rows.map(row => ({
+            ...scope, serverCode: row.code + 'Server', nodeCode: null, modules: [row.code], remoteModules: [],
+        }))] };
+        f.registry.startSweeper = () => {};
+        await f.registry.init();
+        ready();
+        return f;
+    };
+    const register = async (f, name) => {
+        const batch = f.batch(name, [name]);
+        await f.registry.registerBatch(batch, f.auth(batch));
+    };
+    const before = await start();
+    await register(before, 'healthy');
+    await register(before, 'absent');
+    const original = rows.map(row => [...row.observedServers]);
+    assert.deepEqual(original, [['fixtureEnvironment:healthyServer:default'], ['fixtureEnvironment:absentServer:default']]);
+    const after = await start();
+    now += 29999;
+    await register(after, 'healthy');
+    assert.deepEqual(rows.map(row => row.observedServers), original);
+    now++;
+    await after.registry.expireStale(true);
+    assert.deepEqual(rows.map(row => row.observedServers), [original[0], []]);
+    assert.equal(rows[1].runtimeState, 'OFFLINE');
+    assert.deepEqual(rows.map(row => row.catalogueRevision), [4, 5]);
+    await register(after, 'absent');
+    assert.deepEqual(rows.map(row => row.observedServers), original);
+    assert.deepEqual(rows.map(row => [row.catalogueRevision, row.enabled, row.runtimeState]),
+        [[4, true, 'ACTIVE'], [5, true, 'ACTIVE']]);
+});

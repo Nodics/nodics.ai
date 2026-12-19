@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
+const { matchesPhysicalPurchaseScope } = require('../../../cart/src/utils/utils');
 /**
  * @module checkoutCore/src/service/defaultOrderPlacementService
  * @description Coordinates idempotent placement checkpoints and compensations through domain ports.
@@ -78,9 +79,19 @@ module.exports = {
           calculation.cartRevision !== checkpoint.cartWriteClaim.cartRevision)) {
         throw new CLASSES.NodicsError("ERR_CART_WRITE_CONFLICT");
       }
+      if (request.authData?.accessRestriction !== undefined) {
+        if (!matchesPhysicalPurchaseScope(request, request.merchantScope?.storeCode || request.storeCode) ||
+            !guarded || !ports.preparePhysicalDelivery || request.auctionFunds || request.payload?.couponCode ||
+            calculation.decisions?.discount?.couponCode || !calculation.entries?.length ||
+            calculation.entries.some(({availability:a})=>a?.inventoryStrategy!=="PHYSICAL_STOCK" ||
+              a.productType==="DIGITAL" || a.digitalDeliveryType))
+          throw Error("Guest checkout requires a physical basket at the original Store");
+      }
       if (ports.preparePhysicalDelivery) {
         checkpoint.deliverySelection = await ports.preparePhysicalDelivery(request, calculation);
       }
+      if (request.authData?.accessRestriction && !checkpoint.deliverySelection)
+        throw Error("The original guest delivery is required");
       if (request.ownerRef?.schema === "enterprise") {
         if (typeof ports.enforceParticipantSpend !== "function")
           throw new Error("Enterprise spending admission is unavailable");

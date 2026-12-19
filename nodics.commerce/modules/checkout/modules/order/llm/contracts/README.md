@@ -72,3 +72,7 @@ A newly placed physical Order stores the Fulfillment-approved `shippingMethod` a
 ## Original zero-value checkout cancellation
 
 Order verifies the authenticated customer, retained Store, application and channel, original checkout key, all four zero totals, and empty reservation, entry, consignment and lifecycle records. After Payment verifies the matching terminal void, Order moves the original record from PLACED revision zero to CANCELLED revision one with an evidence-preimage comparison. Recovery reads the original Order even when the shopper’s current Cart changes. An existing cancellation must carry the same retained void.
+
+## Purchase evidence
+
+Restricted physical shoppers retain only their own Order list and read operations. For a restricted session, verify the customer reference, participant Enterprise, merchant and signed Store on retained physical Orders before showing history, reading lines or computing review eligibility. Orders without a retained delivery choice are outside this purpose. Preserve the reviewed promotion allocation with the Order and matching entries. Check original amounts, line identity and total before full reversal. Never allocate a historical refund using current promotion rules.

@@ -19,6 +19,26 @@
  * @override Customer process overlays may add authorization, redaction, or domain enrichment before delegating to operation services.
  */
 module.exports = {
+  /** Resolves the original administrator before exposing any Enterprise choices. */
+  getWorkflowDelegationOptions: function (request) {
+    return SERVICE.DefaultProcessRuntimeLifecycleService.workflowDelegationOptions(request);
+  },
+  /** Passes a single delegation request through Workflow's receiver authority. */
+  changeWorkflowDelegation: function (request) {
+    return SERVICE.DefaultProcessRuntimeLifecycleService.manageWorkflowDelegation(request, true);
+  },
+  /** Passes a single delegation request through Workflow's receiver authority. */
+  inspectWorkflowDelegation: function (request) {
+    return SERVICE.DefaultProcessRuntimeLifecycleService.manageWorkflowDelegation(request, false);
+  },
+  /** Delegates the fixed partition recovery operation under the original employee identity. */
+  changeRequeueAdmission: function (request) {
+    return SERVICE.DefaultProcessRuntimeLifecycleService.requeueAdmission(request, true);
+  },
+  /** Delegates the fixed partition recovery operation under the original employee identity. */
+  getRequeueAdmission: function (request) {
+    return SERVICE.DefaultProcessRuntimeLifecycleService.requeueAdmission(request, false);
+  },
   /** Delegates advisory command metadata to Workflow; never starts or claims work. @param {Object} request Trusted scope. @returns {Promise<Object>} Metadata. */
   getCommandCapabilities: function (request) {
     return SERVICE.DefaultProcessCommandCapabilityService.get(request);

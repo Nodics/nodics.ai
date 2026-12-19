@@ -957,3 +957,117 @@ test('Designer admits declared renderer aliases and active canonical mappings on
         { code: 'child', typeCode: 'component-type', renderer: 'unregistered.renderer', localizations: [] }, {}), { code: 'ERR_CMS_00100' });
     assert.equal(f.writes.length, 0);
 });
+
+test('submission never substitutes a matching path, audience or older active route for the saved identity', async () => {
+    const f = savedPageFixture();
+    const intent = designer.routeIntent({ code: 'route-a', site: 'site-a', path: '/private',
+        locale: 'en', channel: 'web', page: 'page-a', accessMode: 'AUTHENTICATED' });
+    const resolve = () => designer.resolveSavedRouteVersion(f.request, intent);
+    const saved = { ...intent, versionId: 0, authoringScope: f.scope };
+    f.rows.DefaultCmsPageRouteService.push(saved);
+    assert.equal((await resolve()).versionId, 0);
+    for (const change of [{ code: 'public' }, { accessMode: 'PUBLIC' }, { page: 'other' },
+        { locale: 'ar' }, { channel: 'app' }, { path: '/other' }]) {
+        f.rows.DefaultCmsPageRouteService[0] = { ...saved, ...change };
+        await assert.rejects(resolve(), { code: 'ERR_CMS_00106' });
+    }
+    f.rows.DefaultCmsPageRouteService[0] = saved;
+    f.rows.DefaultCmsPageRouteService.push({ ...saved, versionId: 1, active: false });
+    await assert.rejects(resolve(), { code: 'ERR_CMS_00106' });
+    assert.equal(f.writes.length, 0);
+});
+
+test('an unsupported menu restriction cannot become an unrestricted link', async () => {
+    const f = savedPageFixture();
+    const opened = (await designer.getDraftComposition(f.request)).result;
+    for (const restrictions of [false, null, 'staff', { groups: ['staff'] }]) {
+        const body = { ...opened.draft, navigation: { code: 'menu-a', restrictions } };
+        await assert.rejects(designer.saveDraftComposition({ ...f.request, body }), { code: 'ERR_CMS_00106' });
+        assert.equal(f.writes.length, 0);
+    }
+});
+
+test('a page edit cannot rewrite a component after a second page starts using it', async () => {
+    const f = savedPageFixture();
+    const opened = (await designer.getDraftComposition(f.request)).result;
+    const linked = { ...f.rows.DefaultCmsComponentDetailService[0], code: 'second-use', source: 'other-page' };
+    f.rows.DefaultCmsComponentDetailService.push(linked);
+    const impact = (await designer.getDraftComposition(f.request)).result;
+    assert.equal(impact.editable, false);
+    assert.match(impact.issues.join(' '), /outside this draft/);
+    assert.doesNotMatch(JSON.stringify(impact), /other-page/);
+    opened.draft.sections[0].components[0].properties.title = 'One page only';
+    const input = { ...f.request, body: opened.draft };
+    await assert.rejects(designer.validateDraftComposition(input), { code: 'ERR_CMS_00111' });
+    await assert.rejects(designer.saveDraftComposition(input), { code: 'ERR_CMS_00111' });
+    assert.equal(f.writes.length, 0);
+    f.rows.DefaultCmsComponentDetailService.push({ ...linked, active: false, versionId: 1 });
+    await designer.saveDraftComposition(input);
+    assert.ok(f.writes.length > 0);
+});
+
+test('route-bound menu inherits the page audience and a second link or restriction prevents silent changes', async () => {
+    const f = savedPageFixture();
+    const route = { site: 'site-a', code: 'route-a', page: 'page-a', path: '/members', locale: 'en',
+        accessMode: 'AUTHENTICATED', routeType: 'PAGE', channel: 'web', active: true, versionId: 0, authoringScope: f.scope };
+    const node = { site: route.site, code: 'entry', nodeType: 'ROUTE', targetRoute: route.code, status: 'ACTIVE',
+        position: 1, title: 'Members', locale: route.locale, channel: route.channel, active: true, versionId: 0, authoringScope: f.scope };
+    f.rows.DefaultCmsPageRouteService.push(route);
+    f.rows.DefaultCmsNavigationNodeService.push(node);
+    const open = async () => (await designer.getDraftComposition(f.request)).result;
+    const initial = await open();
+    assert.equal(initial.editable, true);
+    assert.equal(initial.draft.navigation.targetRoute, route.code);
+    const link = designer.navigationIntent(initial.draft);
+    assert.deepEqual(designer.navigationEntry(route, link), { code: 'entry', title: 'Members', position: 1 });
+    for (const change of [{ targetRoute: 'other' }, { active: false }, { targetPage: route.page },
+        { restrictions: ['staff'] }, { site: 'other' }, { channel: 'app' }])
+        assert.equal(designer.navigationEntry(route, { ...link, ...change }), undefined);
+    f.rows.DefaultCmsNavigationNodeService.push({ ...node, code: 'sibling', nodeType: 'PAGE',
+        targetRoute: undefined, targetPage: route.page });
+    assert.equal((await open()).editable, false);
+    f.rows.DefaultCmsNavigationNodeService.pop();
+    node.restrictions = ['staff'];
+    assert.equal((await open()).editable, false);
+    await assert.rejects(designer.saveDraftComposition({ ...f.request, body: initial.draft }), { code: 'ERR_CMS_00111' });
+    await assert.rejects(designer.assignNavigation({ ...f.request, body: { ...f.scope, ...link } }), { code: 'ERR_CMS_00106' });
+    assert.equal(f.writes.length, 0);
+});
+
+test('a route menu retains its actual target through a page save and an authenticated route revision', async () => {
+    const f = savedPageFixture();
+    f.rows.DefaultCmsPageRouteService.push({ site: 'site-a', code: 'route-a', page: 'page-a', path: '/members',
+        locale: 'en', channel: 'web', accessMode: 'AUTHENTICATED', routeType: 'PAGE',
+        active: true, versionId: 0, authoringScope: f.scope });
+    f.rows.DefaultCmsNavigationNodeService.push({ site: 'site-a', code: 'entry', nodeType: 'ROUTE',
+        targetRoute: 'route-a', status: 'ACTIVE', position: 2, title: 'Members', locale: 'en', channel: 'web',
+        active: true, versionId: 0, authoringScope: f.scope });
+    const opened = (await designer.getDraftComposition(f.request)).result;
+    await designer.saveDraftComposition({ ...f.request, body: opened.draft });
+    const saved = name => f.writes.find(write => write.serviceName === name).model;
+    const menu = saved('DefaultCmsNavigationNodeService');
+    assert.equal(menu.targetRoute, 'route-a');
+    assert.equal(menu.targetPage, undefined);
+    const route = saved('DefaultCmsPageRouteService');
+    assert.equal(route.accessMode, 'AUTHENTICATED');
+    assert.deepEqual(route.navigationEntry, { code: 'entry', title: 'Members', position: 2 });
+});
+
+test('explicit page-only copy detaches the shared block and all-pages edits require scoped pages', async () => {
+    const f = savedPageFixture();
+    const link = { ...f.rows.DefaultCmsComponentDetailService[0], code: 'another-link', source: 'second-page' };
+    f.rows.DefaultCmsComponentDetailService.push(link);
+    const choose = sharedEdit => designer.getDraftComposition({ ...f.request, body: { ...f.request.body, sharedEdit } });
+    const copy = (await choose('COPY')).result;
+    assert.equal(copy.additionalPlacements, 1);
+    assert.notEqual(copy.draft.sections[0].components[0].code, link.target);
+    await assert.rejects(choose('ALL'));
+    f.rows.DefaultCmsPageService.push({ ...f.rows.DefaultCmsPageService[0], code: link.source });
+    const all = (await choose('ALL')).result;
+    assert.notEqual(all.sourceVersion, copy.sourceVersion);
+    await assert.rejects(designer.submitForPublication({ ...f.request, body: copy.draft }), {code:'ERR_CMS_00111'});
+    assert.equal(all.editable, true);
+    await designer.validateDraftComposition({ ...f.request, body: all.draft });
+    await designer.saveDraftComposition({ ...f.request, body: copy.draft });
+    assert.equal(link.target, all.draft.sections[0].components[0].code);
+});

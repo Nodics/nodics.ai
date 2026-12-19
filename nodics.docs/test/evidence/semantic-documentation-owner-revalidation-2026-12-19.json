@@ -1,0 +1,556 @@
+{
+  "reviewedAt": "2026-12-19",
+  "reviewer": "Codex",
+  "boundary": "Review of the 22 existing article scopes. External citation qualification, publication and live acceptance remain independent.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-04",
+    "reviewer": "Codex",
+    "scope": [
+      "Import/export provider guides"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-import-stream-revalidation-2026-12-04.json",
+    "openItems": []
+  },
+  "originalReleaseGuide": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+  "currentReleaseGuide": "92d073a33015c453027684f2b5493d84622661ba1ef19c559d92a7906f26deef",
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The selected profile still determines which preparation stages run. BackOffice checks the original actor and selected stage, and nPublish reads a plan bound to its module, digest and deployment. An aggregate observation provides status evidence. It does not initiate a stage or establish business approval.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "The setup reader separates action required, pending and running steps. A failed preparation returns the selected group and checksums for inspection. Observation status alone cannot start a repair. The repair route retains its administrator admission.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "876a132df9c70ae3f91629d92395839b94a58204dfeef891eefc21e2015741b5",
+          "reviewedSha256": "11e14e5541d98ac88fc8997e292204c9e182141444a0e11b78fc895417cb2995"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/src/router/routers.js",
+          "previousSha256": "b5bb881750ba1949194cd26d46f0db772d981cc95c4b5cb57a248b81edb13ca0",
+          "reviewedSha256": "be2df8ac0a247a030cd4dd55e7cb018d334490b5b5c8a42a0ed16caf72aa46b2"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md",
+          "previousSha256": "04a78daf7d8996754b3cb700b6e1d1964db4ed167caaf58a95cb9a67e00c1e36",
+          "reviewedSha256": "172be09994f7fcca723677961cb4c7248a62f12eb23005bfc4bad141dafde6fc"
+        },
+        {
+          "file": "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md",
+          "previousSha256": "ee598d26e7bf7580b08933edb96aad192e518317f9e6e331dea0c8ae0769a7dc",
+          "reviewedSha256": "3cfc13bbe78d5a1bbdaab05790fd2ed8e22bbc8f41a9856d14f133b002c57b38"
+        }
+      ]
+    },
+    {
+      "item": "CMS exact source map",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The CMS route table assigns separate operations and permissions to draft composition, validation, documentation governance and publication handoff. The publication contract retains an exact source revision and binds its review to the owner decision. The authoring and delivery paths described in the guide remain distinct.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "CMS keeps the delivery resolver, scoped designer changes and migration checks separate. Publication verifies the manifest identity and the selected Media version. A draft or missing dependency cannot substitute for that publication evidence.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryService.js",
+          "previousSha256": "bb03860515ade44d8960fd3d951f17fe3838577f9bc1c2563a3d1705c81a7a9c",
+          "reviewedSha256": "b521482a47f0830fa5fb6d96c9b1559cdff8a5d3132e83057fe455e3b68ee344"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationManifestOrchestrationService.js",
+          "previousSha256": "4e80060bef6ff692b613f8c2f7668e0a2e43b4e82290f96148d940d139b66ba4",
+          "reviewedSha256": "e7113270f7b70bc29db32f1f5bf8af3ace2c87ddca9452b8619772ea5ee9f2dc"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/migration/defaultCmsMigrationService.js",
+          "previousSha256": "72a52f5e99702c586c6c917af37aee4b463b51224f84a0a1436ca13349b6cf71",
+          "reviewedSha256": "e7566d2fec4f188ee0540efed8263ee6360e17b3146aec763059afca1e3046e5"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/documentation/defaultCmsDocumentationGovernanceService.js",
+          "previousSha256": "dee12f000113a3eb448c53797a8318e7b89077c2a2bf4c6a7f5cb17dce09ba69",
+          "reviewedSha256": "62c722c1234f4fd6835305a5068b603dca3fd273298cdca22d383b0f9579f2e4"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js",
+          "previousSha256": "8f676317af8de94bea5007e639fcd519693b15653fb9c8e0019e53201a072582",
+          "reviewedSha256": "c09c80117ef8b643a29a0253e847f75e6180f418dfcb493d239ab5fa9c166627"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/designer/defaultCmsDesignerCompositionService.js",
+          "previousSha256": "0d7cc2bb350a869d5d4486aee2aa3288ad61371c4e4adebb1f3adef10e317253",
+          "reviewedSha256": "a4ab0277b5fccf2b54a1ba67759ad54cabf6d80e0a21277ed69beb8c42536614"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationAdapterService.js",
+          "previousSha256": "59e0d8fe91678d8103423a259dc7d9a5e0598253d18c6269f3e43d194b444edf",
+          "reviewedSha256": "f5a0502e214ec475ccbb6c8cfb80ce65b1b15768d9c69874d1ff9f9f38bd65d6"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/llm/contracts/publication-manifest-contract.md",
+          "previousSha256": "f3c1fb2ad0a976f838aaf230748b02aa4d54e7a77f1ae6123e10e55befd78ded",
+          "reviewedSha256": "9e254d595fb0be9a71ec36d41a8fe697749e386ca911a1cc11426d7fe13a4d77"
+        }
+      ]
+    },
+    {
+      "item": "Media operations runbook",
+      "previousReview": null,
+      "assessment": "Upload checks the storage request and format. Cleanup consults both direct references and Media set membership and retains legal holds. A scoped transfer and the selected delivery format remain separate checks after upload.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js",
+          "previousSha256": "662c9cbc35769d2009ea3fcdacb87e73550f8c47316c55a3489f27c4839898c0",
+          "reviewedSha256": "b8250aa6f7c915cedab71cbeeeeba3b8ab849a1f744b6307931d64ab4b6a7685"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/storage/defaultMediaCleanupLifecycleService.js",
+          "previousSha256": "159c2791675080b1f4008412003e054f248a3203bbe33d2ba37f68d342a47ea7",
+          "reviewedSha256": "6fa3016b19b48253abf706311ad29c0510ba87800c538131e82476dc7d2ef700"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js",
+          "previousSha256": "22ab339d809a0760ff66c87dabc7428272bbe4a5f992d440d01c51683ca63a1f",
+          "reviewedSha256": "9628de4f94501538c70c24dbbb127f4adf811cf723d53ef82fb027ba3eb87bc4"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js",
+          "previousSha256": "0ff4b810efa4560bf36a76c4682e054a42df5f383cd1c6d3508ad027f9738fb7",
+          "reviewedSha256": "951c81f25fe7993551e005bb5b24cbc8c3bc6efbaa58b9457348b1b97db0c68a"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js",
+          "previousSha256": "8f676317af8de94bea5007e639fcd519693b15653fb9c8e0019e53201a072582",
+          "reviewedSha256": "c09c80117ef8b643a29a0253e847f75e6180f418dfcb493d239ab5fa9c166627"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/storage/defaultMediaDeliveryService.js",
+          "previousSha256": "16560f9a08d5d61704ad1a9d88648ba696eeb8a52e0fc5d0744ccf7d96dabd4a",
+          "reviewedSha256": "4403086d7cbc5dc8256b7cdd4001ad100efaab41b7cff2595c903a2dbc9358e6"
+        }
+      ]
+    },
+    {
+      "item": "Import/export provider guides",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The JSON reader streams a top-level array into the header handler and reports decoder failures separately from filesystem or handler failures. The JS reader accepts keyed exports. The guide describes both shapes and treats generated export provenance as informational. Neither provider selects a release number.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "The export owner now rejects failed or conflicting source replies before producing a file. This preserves the guide's instruction to resolve authorization or provider problems before creating another artifact. Parser and masking contracts have not changed.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nExport/export/src/service/DataExportService.js",
+          "previousSha256": "7c147e415a12c98956d55fbb29a8bd7d7cf158443b49ef71aabf974ad52e900a",
+          "reviewedSha256": "45d5efdff300ba44b78256297d87d4cd6be2baab4716aa9f27213ab61ad60388"
+        }
+      ]
+    },
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Promotion still separates preview from operational coupon issuance. Its commit path requires the applicable purchase evidence and retains idempotency and issuer controls. The instructions for authoring Product, Pricing, Inventory and Fulfillment data continue to distinguish publication from stock receipt, payment and coupon issuance.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "Product inspection uses the Store target. Promotion and Digital check the original customer or Enterprise decision, and order reversal and recovery check the original command and persisted effects. A listing or an opening Inventory receipt cannot establish physical fulfillment or settlement.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductListingAuthoringService.js",
+          "previousSha256": "46dd2e418f0d1704df7fde85523367ef45e7fbe55c1e82288863ff8eb526ce9a",
+          "reviewedSha256": "98d63e6710ee767e4d78aaaa355f8df08d62bd1c53fae8dd83e216cccd146eb5"
+        },
+        {
+          "file": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService.js",
+          "previousSha256": "c56d748dbe4ba0916a04a2123a1d48793abca2f640250107f1510fe0a1b19217",
+          "reviewedSha256": "9423aee296fb3d54c5220ab060b280af08b6483c83644c95e16d402df856e05b"
+        },
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/product/src/router/routers.js",
+          "previousSha256": "11548e9ec7cfdf44b279273b773916b8e0dd8c6b0d87e50c74abaaa363e1d772",
+          "reviewedSha256": "fa82b781e6f4cc5760e8a8dbe98742a4a0400a4f53e468386194ab101376bcc9"
+        },
+        {
+          "file": "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultPhysicalOrderReversalService.js",
+          "previousSha256": "5899f01624ced36db7acfd7c632eb47b8e19e057e5bddb929bae749f624164f1",
+          "reviewedSha256": "6bd07431d52670c62df9d2c571b194b328c90cb9e8c307da36a31556d486d120"
+        },
+        {
+          "file": "nodics.commerce/modules/checkout/modules/order/src/service/defaultOrderRefundRecoveryService.js",
+          "previousSha256": "e7f7099d4f71976ee559e7959f139727166bb76478fad58525c1a40172ff5652",
+          "reviewedSha256": "bf647007c0afc571d1990d766f892905ca2e604791c6e5b2b600a91aaebfb6cb"
+        },
+        {
+          "file": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js",
+          "previousSha256": "073f43cd704d025ea2209bb9bb066da7d6b8a3435ceea7d804890e4bf186f563",
+          "reviewedSha256": "4d34ff5756dce87a7705a92d779bc149bff8404a7982d3908f344463e37da9e3"
+        },
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js",
+          "previousSha256": "95d1c488e89a93ac5be49db42a83d77965afe112b5c009921203fa16d665a0a9",
+          "reviewedSha256": "9036c091389f957ad14a531ae01404802426151f33c0ce1ae89f9c97a2fe6814"
+        },
+        {
+          "file": "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/merchant-redemption-contract.md",
+          "previousSha256": "41e4e9fb95f28f9105820f80f462ea083dd1d97d4a62dadc64ecb7e24084f82b",
+          "reviewedSha256": "8c58dd22ada1f8206771c8b937f784684ddd902b4f0f6c74f9d37a990e3b49d3"
+        }
+      ]
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "CMS resolves the exact content-pack or Sample descriptor before publication. Its Media readiness checks distinguish stored source metadata from verified asset bytes and refuse changed activation evidence. BackOffice preparation and nPublish observation retain separate states. The runbook's Staged review and Online activation steps remain necessary. The manifest authoring service permits pre-production edits before installation. The installed content-pack reader checks the owning update policy, version and checksum for every version. The default rejects different content at the same version. The Staged source projection and publication decision remain independent.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "CMS verifies the approval revision and selected route, Media verifies the retained target, and nPublish records delivery evidence separately. An unverified Online observation still calls for inspection. Staged validation alone cannot justify another publication.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService.js",
+          "previousSha256": "6747b78ca87250073547d5e9eaaf40704197b25177f82c40688695f9d3659132",
+          "reviewedSha256": "e2b9d1167716cfdd148432ff340419be89d6b9134fb93153f1ce607e7eb3914f"
+        },
+        {
+          "file": "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js",
+          "previousSha256": "3a624ed6c46168b69544f078c9d4687ae90c4e2dc448a4b4303b1f2702b3377d",
+          "reviewedSha256": "dda007d939c9468d4d61dd6afba0ca72f56837142e84bfe3dac5a488b617e6fd"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js",
+          "previousSha256": "8f676317af8de94bea5007e639fcd519693b15653fb9c8e0019e53201a072582",
+          "reviewedSha256": "c09c80117ef8b643a29a0253e847f75e6180f418dfcb493d239ab5fa9c166627"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/src/router/routers.js",
+          "previousSha256": "b5bb881750ba1949194cd26d46f0db772d981cc95c4b5cb57a248b81edb13ca0",
+          "reviewedSha256": "be2df8ac0a247a030cd4dd55e7cb018d334490b5b5c8a42a0ed16caf72aa46b2"
+        },
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js",
+          "previousSha256": "876a132df9c70ae3f91629d92395839b94a58204dfeef891eefc21e2015741b5",
+          "reviewedSha256": "11e14e5541d98ac88fc8997e292204c9e182141444a0e11b78fc895417cb2995"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationAdapterService.js",
+          "previousSha256": "59e0d8fe91678d8103423a259dc7d9a5e0598253d18c6269f3e43d194b444edf",
+          "reviewedSha256": "f5a0502e214ec475ccbb6c8cfb80ce65b1b15768d9c69874d1ff9f9f38bd65d6"
+        },
+        {
+          "file": "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTargetService.js",
+          "previousSha256": "a79fc9de2b7973a6e675e8ffe1aa51ce35a10acac94a99a17de9730f92fb1105",
+          "reviewedSha256": "675647633f289d9a16679f79d0f4226f7e4ddbe2b7a57ce987b16ae276767e37"
+        },
+        {
+          "file": "nodics.wcms/modules/cms/test/cmsMediaDependencyReadinessContract.test.js",
+          "previousSha256": "073570d0dd35630d3c4d883a1d1a4e75882764a57dccad4cebe2d218e81dbc46",
+          "reviewedSha256": "33997261d4566140a09eaa558816f784688cf61ca6c1fdfdae4eeacc9c0ccc52"
+        },
+        {
+          "file": "nodics.wcms/modules/media/test/mediaRetainedPublicationContract.test.js",
+          "previousSha256": "bf106b9cdd0d4dbb4e7000489b4738c43cf2d61b2c50bd08453e1c896c128346",
+          "reviewedSha256": "825a1a8023e0eabed92e21abb241fc0216b81c3739f6404607cbed5545586af7"
+        }
+      ]
+    },
+    {
+      "item": "Module Registry journey",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The functional catalogue reads scoped runtime registrations and activation receipts. The registry projects availability using the observations it has for each placement. The documented distinction between a runtime advertising a module, an administrator activating it and its data becoming ready still applies.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "BackOffice now scopes peer observations by the authorized module and system lease. A visible registration still needs its own active dependencies and health evidence. A peer observation cannot grant an operator access.",
+      "sourceFiles": [
+        {
+          "file": "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeRegistryService.js",
+          "previousSha256": "edc8e6191a1cd38ec75e941286d6f1e4c4cd704a9b8a5d2cd6d6102f0361edc3",
+          "reviewedSha256": "575d9cf1248a02b7af08e7b9a6cc6185a68a41b5caa4fbfc5271228f20155bd3"
+        }
+      ]
+    },
+    {
+      "item": "Localization depth",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The Localization public bundle retains the authenticated tenant and Enterprise, server-owned scope, channel, representation validator and Vary header. Management requests select only declared business fields and preserve established scope before the authenticated facade. Public bundles, translation editing, review and Online publication remain distinct in the guide. Returning the callback promise permits one delivery and preserves the original owner refusal.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "The additional CMS management receipt and Product variant and authoring fields do not select a fallback translation. Localization still reads an approved locale within the requested namespace and tenant. Duplicate matches fail before pointer use.",
+      "sourceFiles": [
+        {
+          "file": "nodics.wcms/modules/cms/src/schemas/schemas.js",
+          "previousSha256": "c44ea9c2438206d405f4395e5a4b6a4cb9fa75485c6fb600c1722113d9666e47",
+          "reviewedSha256": "3fff0953986357df3ec4c71ba871f2e9594a5f487f669d4b757748bfacb1f376"
+        },
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/product/src/schemas/schemas.js",
+          "previousSha256": "f0019955486d3d9233914730ce798b96e006c8ddaec8dbb8d61938ffb9ad2915",
+          "reviewedSha256": "c75f10a373f4d3d607b73c9e204ccffe4235ec4f786b12a8d0b1e15e2e6ca903"
+        }
+      ]
+    },
+    {
+      "item": "Payment Core and provider split",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "New payment attempts select a method binding from commerce.payment.providerSelection and the installed provider confirms admission. Capture and refund use the original provider and operation evidence. The Stripe sandbox checks the recorded offline mode and exact capture receipt. The guide distinguishes new-payment selection from historical settlement.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "The Payment guidance keeps the selected method and provider with Commerce. A confirmed capture, original authorization and order recovery remain separate from Checkout admission. A sandbox capture proves no external settlement.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/payment/modules/paymentCore/llm/contracts/README.md",
+          "previousSha256": "b19c5090e262f08a784c63a10469c5dd407c875ce89f201f3b8adaa848266485",
+          "reviewedSha256": "1dcff5ab9ee3f7b8beb0a8804059f83c86ea41f96cd8c205db9e7c1835db47d8"
+        }
+      ]
+    },
+    {
+      "item": "Shopping List Commerce boundary",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Read the canonical Shopping List boundary against its Store owner. Store context now requires both affirmative outlet persistence and an active channel tied to the selected Store, in the original tenant. Shopping List still takes customer identity from the signed token. Saving purchase intent does not adopt a Cart, price, stock reservation or Checkout decision. Existing Store matching and the caller permission are preserved.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "Store resolves an active merchant Store within the Enterprise and checks the selected channel. Shopping List keeps the authenticated customer's Store context and purchase intent. A store code alone provides no customer identity.",
+      "sourceFiles": [
+        {
+          "file": "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js",
+          "previousSha256": "7d21b4da5a6eedd5df6e45a2cfcb89138f9ed8f7efb888abefee11ce6c0af92f",
+          "reviewedSha256": "c60ef40a818ef27fd38f70b0e8ec0f997417ec264cd531a7708bf655307bfcfd"
+        }
+      ]
+    },
+    {
+      "item": "NMS runtime monitoring",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The guide now distinguishes a classified transport outage from a refused authenticated request. A refused peer retains its previous state. Startup notification and periodic checks visit the remaining eligible peers before reporting the first request error. Neither the source nor this release qualifies distributed ownership or automatic revival.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "The node manager limits outstanding probes and classifies outages before publishing state transitions. The owner still defaults nodePingTimeout to 10000 milliseconds. Stopping a timer does not move or complete business work.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js",
+          "previousSha256": "6d10607f431d786e952887acccb263f73f7ee23d68b4d0949a3a205f7ec34e6b",
+          "reviewedSha256": "3fc43ca551717da4f779b77e390c655296d6d2a60b48bf1f42cc43a11a698efd"
+        },
+        {
+          "file": "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js",
+          "previousSha256": "607d8592981e11d3cd36b7ef122cc4f9cc4cdbf3319add01b12e0b9457c23ec6",
+          "reviewedSha256": "7ca1f7f4d9c522ddeaaced21b936f729b4f75ad34611eaf5559bd4a5e5499f26"
+        }
+      ]
+    },
+    {
+      "item": "Communication providers",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "The Communication owner binds delivery claims and transport selection to the intent. Employee email uses its designated sender and credential reference. Telegram resolves its approved delivery slot. The provider runbook keeps template selection, transport configuration and confirmed delivery distinct.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "Communication checks owner settings and channel scope before dispatch. Templates follow the active owner and channel with a bounded file inventory. Retry remains tied to the original intent and cannot turn a preview into delivery evidence.",
+      "sourceFiles": [
+        {
+          "file": "nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService.js",
+          "previousSha256": "e66e2da42a7eddf009686f80b35aaadb0cef7640c04d30c5d10ffb7c6f85cffb",
+          "reviewedSha256": "490c5a3dba985aa40ce651845072b4b1c87f3def7575a82d8b711488db893550"
+        },
+        {
+          "file": "nodics.communication/modules/commsCore/src/service/defaultCommunicationTemplateService.js",
+          "previousSha256": "de3504c9d2fb54480275af755fcd44d6b4afb941a58c896d8ef42b837aff2e51",
+          "reviewedSha256": "9e4e852f9e1d58eee9a730fe16d45428567ac87cf97a1ad413c268793b0ca2fe"
+        }
+      ]
+    },
+    {
+      "item": "Engagement and contact submission",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Verified the canonical Contact article against the effective owner. Customer list queries and item lookup bind the original signed owner before paging, verify returned tenant, owner and exact item, and then still pass through the public DTO check. This changes neither intake/handoff command structure nor the activation and operator permissions described in the article.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "Contact lookup and validation check the definition and version before submission and routing. Testimonial moderation and customer consent use separate Engagement operations. Contact consent alone cannot authorize a testimonial.",
+      "sourceFiles": [
+        {
+          "file": "nodics.engagement/modules/contactSubmission/src/service/defaultContactSubmissionOperationService.js",
+          "previousSha256": "d96173b6e9dd3c7109f6c3560bc3b15a35e252de34f9d2cdcff5e457ece78e5f",
+          "reviewedSha256": "d7ee186efa404c461cc6829b431bbf29e674c9cfa5f78f356a382fa75e40e30b"
+        },
+        {
+          "file": "nodics.engagement/modules/contactSubmission/src/schemas/schemas.js",
+          "previousSha256": "9abec7266a0ac91a7ebb34001de4e83cfe86f25e970d06d5090ed06bd73fac3c",
+          "reviewedSha256": "dcbf3a940f298df6f586a98e8d00456f053eb9f1c89aa4d2b9f4c7decf2cf1ef"
+        },
+        {
+          "file": "nodics.engagement/modules/contactSubmission/src/service/defaultContactValidationService.js",
+          "previousSha256": "6a5a06a77e9e6587a76afc7b9500857439288635c05abccebbdb5c550317a985",
+          "reviewedSha256": "c80435a56343ea28e68bc6b3531279aaf996846c7db5c6dc957b6c2789d7c861"
+        },
+        {
+          "file": "nodics.engagement/modules/contactSubmission/src/service/defaultContactFormQueryService.js",
+          "previousSha256": "2ebe2ecee4403c7ca52fe8ac6e77ffa1479525fbe8a355b31f9eb43052d665a2",
+          "reviewedSha256": "99c2cd43c219ebd1907ad75d92fbb2d2a277158ea1410acc4f02fbd6ce7562d9"
+        },
+        {
+          "file": "nodics.engagement/modules/engagementApi/src/router/routers.js",
+          "previousSha256": "b049c3876823bbc023147bb11c54e705f1dd3f4d1935760ea663b603cb38b549",
+          "reviewedSha256": "6e6b8d3629494e66bfc0ddf42b1aff098c377a614a14bd096a326ae8e3afc72d"
+        },
+        {
+          "file": "nodics.engagement/modules/engagementApi/src/facade/defaultEngagementApiFacade.js",
+          "previousSha256": "e1872f3881775ff6a7ec7d226d18033b5df6affbff384adb7e1133e7a0047563",
+          "reviewedSha256": "13ba22aa416ec2cb589004ed5a50ea197ab0b30d8d9a99c943ac24b737ae1168"
+        }
+      ]
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Process definition publication freezes a specific version. Task decisions use the published actor policy. The publication callback resolves the CMS Staged target and forwards the original authorized context. CMS owns the publication request and the review subject. The source map assigns these responsibilities to the matching owners.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "Workflow retains its versioned instance and task evidence. Process obtains available actions from active owner declarations, and the publication callback resolves the CMS decision target. Human review and unattended execution retain distinct checks.",
+      "sourceFiles": [
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js",
+          "previousSha256": "2987614c6ab99792055deec8a0c844b5ea22c5fb837a415def4a1713ec40805d",
+          "reviewedSha256": "530b1a3965098757b252c407ea0b85674386158d1c0c8cb78716ec9989248947"
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js",
+          "previousSha256": "124f8a62e781e42042c3d3b49e9420b6486242cbea6e60ed1c7f8b8711e1a610",
+          "reviewedSha256": "dfb10486f8426a3e9ef3f83615d56d15fe1070a4218de1f262d38b95d039bd66"
+        },
+        {
+          "file": "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js",
+          "previousSha256": "104ac08210c9caf883eebc0e869dea838d93c47caad087a8b99e38d673e8ae02",
+          "reviewedSha256": "f41d289c0d127cb2a1aab21aa96fda90df414d3edb3d03c040059e64ceafe882"
+        },
+        {
+          "file": "nodics.process/modules/workflow/config/properties.js",
+          "previousSha256": "e12044c7eb263f87d717ead1e19a2df1d94cfff3279583c059a062cecf7d6820",
+          "reviewedSha256": "add7de20730bd9ecb23b4479bf6c33e373b16fc4610394a60d3d4b419d282f29"
+        }
+      ]
+    },
+    {
+      "item": "Cron job data authoring",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Read the Cron data and runtime lifecycle sections against the current scheduler, timer wrapper and pre-save interceptor. Each shares Cron's optional date interpretation. Epoch zero is a real bound, invalid or reversed bounds fail, and start/enforcement retains the selected node and tenant. A declared job or positive data import still does not prove timer activation. The original closure's operational qualification remains in effect.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "assessment": "Cron verifies draft management through the secured route. The saved revision and scheduled action protect activation, and the running job checks firing ownership before dispatch. An inactive definition alone cannot run a scheduled operation.",
+      "sourceFiles": [
+        {
+          "file": "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobRuntimeService.js",
+          "previousSha256": "dab52e16f7e59bae26066d860f186bea882c3959ff1ce1dc7e390fd67bf1a046",
+          "reviewedSha256": "72f690679843a0731ab96080790a540cf19e418d006f7a501141d97211fd5657"
+        },
+        {
+          "file": "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleDraftService.js",
+          "previousSha256": "518fe44731c5895b4f0541acf2799341c5bdd7cdbdd80fad7c9e1fbf994b4507",
+          "reviewedSha256": "e6b7c51edfcd56652acb97838d08c7f59dd2cb1ed80bd0f34ef3ca8aa6178bba"
+        },
+        {
+          "file": "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleLifecycleService.js",
+          "previousSha256": "68553f147bc0670acd78f1f4d21be07c8ebadeadc973972b0b871d2e03182b95",
+          "reviewedSha256": "19ac02fe339c7f717a9e4c32b736ce4960e18dec337c6242804f7cb5fb410449"
+        },
+        {
+          "file": "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md",
+          "previousSha256": "73dba162a2d686b0405e290e29b6367ebc879d929c30037386e910fda767a8eb",
+          "reviewedSha256": "ee867102a415692b0d87ea5fccdee02dd0cae665788bcd41df39da64025d55dc"
+        }
+      ]
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Prerequisite planning accepts an exact numeric version, including zero, and verifies its checksum and current receipt. The first-install recovery reader also validates the original owner manifest and source bytes. Updating a shipping manifest does not edit a receipt. The separately documented explicit forceCurrent behavior and upgrade checks still apply. A completed receipt fixes its checksum at every manifest version, including zero. Planning and the conditional write both enforce that rule. A forced retry requires the existing verified zero-write recovery record, the original tenant, exact source, and current receipt revision. A fresh target still accepts an exact Release 0 manifest and later releases.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "Corrected the Release 0 example. nTooling identifies an unreleased authoring baseline. nImport compares semantic versions and returns INVALID_RELEASE on equal-version checksum drift. The bounded LOCAL recovery checks the unchanged CURRENT receipt and a zero-work run. No installed receipt was modified.",
+      "sourceFiles": [
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js",
+          "previousSha256": "ff38fe5c836a5e41feb46557c91bae901f4178c872cc4089fc798bdafc63455f",
+          "reviewedSha256": "b59321157c3bfd438823179090d392e3004457710b7bb68c73ce67cc4c72c174"
+        },
+        {
+          "file": "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js",
+          "previousSha256": "9396fff0ec28ddd7dc6c334900adefa83c561d513c1fe14089ad0a2edb822043",
+          "reviewedSha256": "9acc91e66c56384d6cee5804bef5812cdd661a8a554a3edb8c7465998c3a40a3"
+        },
+        {
+          "file": "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js",
+          "previousSha256": "3a624ed6c46168b69544f078c9d4687ae90c4e2dc448a4b4303b1f2702b3377d",
+          "reviewedSha256": "dda007d939c9468d4d61dd6afba0ca72f56837142e84bfe3dac5a488b617e6fd"
+        },
+        {
+          "file": "nodics.foundation/modules/nData/nImport/import/llm/contracts/README.md",
+          "previousSha256": "252a26462d2e4ebd7bec5f0fd4e560f855ffd817cfa6f610107362d914661edb",
+          "reviewedSha256": "34cd30cb2f2dda024bf787baba9d2ce75b30ce26f19aa328163219f785658f55"
+        },
+        {
+          "file": "nodics.foundation/modules/nTooling/test/applicationDocumentationContract.test.js",
+          "previousSha256": "44a85f64bdd0c3b2dd3ffd8812738e803267ac0157feba92dd71e39ad585d06f",
+          "reviewedSha256": "7bea33d60775f3ca917b9f89d9ff9fe1eb57cce25bfcecf9f7ce4cf6edfb868f"
+        }
+      ]
+    },
+    {
+      "item": "Internal-only classification register",
+      "previousReview": {
+        "reviewer": "Codex",
+        "assessment": "Communication verification uses bounded attempts, expiry and a scoped challenge revision. The offline Stripe adapter requires a matching payment operation and receipt. Neither is a substitute for a signed user identity or proof of an external provider operation. The source classification and its listed access boundaries remain applicable.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "assessment": "Waste exposes its opening controls through authenticated internal operations. Reward and simulation decisions remain with their owners. Provider qualification, synthetic evidence and the right to perform an operation remain separate. No internal route becomes a public application interface.",
+      "sourceFiles": [
+        {
+          "file": "nodics.waste/modules/wasteApi/src/router/routers.js",
+          "previousSha256": "1268799e250be91d5bed87a577507c367f315509b774e07b8d2b0bc3e106c8f3",
+          "reviewedSha256": "f7e135d2537919cfc8c3804ece2fc340d5b805dbff987cf7a381e68dcc89a80e"
+        },
+        {
+          "file": "nodics.waste/modules/wasteApi/src/controller/defaultWasteInternalController.js",
+          "previousSha256": "347f695acbd18dfa81b290efe0f7a0d01d5d54dac158ea7bacb75906e3a5aa09",
+          "reviewedSha256": "25f470dfb4ec0a20ad25e84a90370f0f6a0fa954f9eac4ecd526b7b276ca4f46"
+        },
+        {
+          "file": "nodics.waste/modules/wasteApi/src/facade/defaultWasteInternalFacade.js",
+          "previousSha256": "157f07e53a3e2a2ac52e6b3353f8223671bcbe02c0f174ac1ff4983cc65bbeab",
+          "reviewedSha256": "de26e82230a5ac9f3db7880767269b889112edb771f1e57496387f99509036a1"
+        },
+        {
+          "file": "nodics.waste/modules/wasteReward/src/schemas/schemas.js",
+          "previousSha256": "944e95c7c066d83efea6220b587f6ff6ab5bee416b1ec3ae2bb90f210d04017a",
+          "reviewedSha256": "9dc8cdf317571d13f4a7c3785bad5fad8efe1ddc9b4eebcb4f0f40f39f976696"
+        },
+        {
+          "file": "nodics.waste/modules/wasteReward/llm/contracts/material-value.md",
+          "previousSha256": "ea831b4468db8950d0752e790f30441601ab1d7f8d9adaffdfb49d681a25c636",
+          "reviewedSha256": "a7c28806a3c36c368d42fc5ccea3b55883ea210e7a2a8f8891e0bc260698fa9c"
+        },
+        {
+          "file": "nodics.waste/modules/wasteReward/AGENTS.md",
+          "previousSha256": "f06cb305b9b7ffeaaf3645b04178b2c8dc8fe362130c3a46635b75e49efcdd50",
+          "reviewedSha256": "c8109246fce72438cf1392cde9ab7d617eb50b6dbcb05d979c5be90c58fe03c7"
+        }
+      ]
+    }
+  ]
+}

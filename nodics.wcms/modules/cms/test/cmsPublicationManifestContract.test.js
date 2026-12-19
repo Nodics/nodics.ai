@@ -153,7 +153,9 @@ const generated = list => ({
     },
     save: async request => {
         if (request.transactionContext) transactionContexts.push(request.transactionContext);
-        list.push(Object.assign({}, request.model)); return { result: [request.model] };
+        list.push(Object.assign({}, request.model));
+        if (list === data.manifests) return { code: 'SUC_SAVE_00000', result: request.model };
+        return { result: [request.model] };
     },
     update: async request => {
         if (request.transactionContext) transactionContexts.push(request.transactionContext);
@@ -178,9 +180,10 @@ global.SERVICE = {
     DefaultCmsPublicationDeploymentReceiptService: generated(data.receipts),
     DefaultCmsPublicationEventOutboxService: generated(data.outbox),
     DefaultCmsExperiencePlacementService: generated(data.experiencePlacements),
+    DefaultMediaLibraryService: require('../../media/src/service/defaultMediaLibraryService'),
     DefaultMediaPublicationTransferService: {
         exportReferenced: async codes => codes.map(code => ({ code: code, checksum: code + '-checksum', checksumAlgorithm: 'sha256',
-            sizeBytes: 1, contentBase64: 'eA==' })),
+            sizeBytes: 1, reusable: true, contentBase64: 'eA==' })),
         importReferenced: async assets => assets
     },
     DefaultDatabaseTransactionService: {
@@ -227,7 +230,12 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     let root = await adapter.getVersion(publication, request);
     await assert.rejects(adapter.getVersion({ ...publication, siteCode: 'another-site' }, request),
         { code: 'ERR_CMS_00114' });
+    const originalTemplates = SERVICE.DefaultCmsPageTemplateService;
+    SERVICE.DefaultCmsPageTemplateService = generated([]);
+    await assert.rejects(adapter.resolveDependencies(publication, root, request), /template/);
+    SERVICE.DefaultCmsPageTemplateService = originalTemplates;
     let dependencies = await adapter.resolveDependencies(publication, root, request);
+    assert.ok(dependencies.some(item => item.schema === 'cmsPageTemplate' && item.code === 'main' && item.version === '1'));
     assert(dependencies.some(item => item.schema === 'cmsPage' && item.code === 'home' && item.version === '3'));
     assert(dependencies.some(item => item.schema === 'cmsComponent' && item.code === 'hero' && item.version === '4'));
     assert(dependencies.some(item => item.schema === 'cmsComponent' && item.code === 'section-11' && item.version === '1'),
@@ -266,6 +274,25 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     publication.dependencies = dependencies;
     await assert.rejects(manifests.buildSnapshot({ ...publication, siteCode: 'another-site' }, request),
         { code: 'ERR_CMS_00114' });
+    const loop = { componentRef: 'nested' };
+    await assert.rejects(manifests.assertMediaUses({ routes: [{ page: { components: [loop] } }],
+        sharedComponents: { nested: { code: 'nested', components: [loop] } } }, [], request),
+        { code: 'CMS_PUBLICATION_MANIFEST_INTEGRITY' });
+    const manifestPort = SERVICE.DefaultCmsPublicationManifestService;
+    const draft = { code: 'pending', active: true, contentHash: 'digest', publicationCode: 'publication',
+        rootType: 'pageRoute', rootCode: 'route', sourceVersion: '2', dependencies: [], snapshot: { path: '/news' } };
+    for (const failure of [{ failed: true, result: [] }, { code: 'SUC_FIND_00000', count: 2, result: [draft] }]) {
+        SERVICE.DefaultCmsPublicationManifestService = { ...manifestPort, get: async () => failure };
+        await assert.rejects(manifests.saveManifestModel(draft, [], request), { code: 'CMS_PUBLICATION_MANIFEST_CONFLICT' });
+    }
+    for (const failure of [{}, { code: 'SUC_SAVE_00000', acknowledged: false, result: draft },
+        { code: 'SUC_SAVE_00000', result: { ...draft, rootCode: 'other' } },
+        { code: 'SUC_SAVE_00000', result: { ...draft, snapshot: { path: '/different' } } }]) {
+        SERVICE.DefaultCmsPublicationManifestService = { ...manifestPort, save: async () => failure };
+        await assert.rejects(manifests.saveManifestModel(draft, [], request), { code: 'CMS_PUBLICATION_MANIFEST_CONFLICT' });
+    }
+    SERVICE.DefaultCmsPublicationManifestService = manifestPort;
+    assert.equal(data.manifests.length, 0);
     let manifest = await manifests.persist(publication, request);
     assert.strictEqual(manifest.snapshot.page.components.length, 12,
         'publication manifest must freeze every active component detail beyond the default generated-service page size');
@@ -322,22 +349,100 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     assert.strictEqual(data.outbox.length, 1);
     assert.strictEqual(data.outbox[0].status, 'DELIVERED');
     let lineage = await provider.getLineage(Object.assign({}, publication, { targetVersion: manifest.code }), request);
-    assert.strictEqual((await provider.reconcile(Object.assign({}, publication, { targetVersion: manifest.code, revision: 4 }), request)).status,
+    assert.strictEqual((await provider.reconcile(Object.assign({}, publication, { targetVersion: manifest.code, revision: 4, state: 'ONLINE' }), request)).status,
         'CONSISTENT', 'aligned manifest, pointer, receipt, and outbox evidence must reconcile without mutation');
+    const selected = { ...publication, targetVersion: manifest.code, revision: 4, state: 'ONLINE' };
+    const evidence = await provider.inspectDelivery(selected, request);
+    assert.equal(evidence.status, 'CONSISTENT');
+    assert.equal(evidence.receiptCode, data.receipts[0].code);
+    assert.equal(evidence.routes[0].pageCode, 'home');
+    assert.equal(evidence.routes[0].page, undefined);
+    assert.equal((await provider.inspectDelivery({ ...selected, rootCode: 'other' }, request)).status, 'UNVERIFIED');
+    assert.equal((await provider.inspectDelivery({ ...selected, siteCode: 'other' }, request)).status, 'UNVERIFIED');
+    data.pointers.push({ ...data.pointers[0] });
+    await assert.rejects(provider.inspectDelivery(selected, request), { code: 'ERR_CMS_00117' });
+    data.pointers.pop();
+    data.pointers[0].active = false;
+    assert.deepEqual(await provider.inspectDelivery(selected, request), { status: 'POINTER_DRIFT' });
+    data.pointers[0].active = true;
     data.receipts.length = 0;
     data.outbox.length = 0;
-    let diagnosed = await provider.reconcile(Object.assign({}, publication, { targetVersion: manifest.code, revision: 4 }), request);
+    assert.deepEqual(await provider.inspectDelivery(selected, { ...request, repairEvidence: true }), { status: 'EVIDENCE_GAP' });
+    assert.equal(data.receipts.length + data.outbox.length, 0);
+    let diagnosed = await provider.reconcile(Object.assign({}, publication, { targetVersion: manifest.code, revision: 4, state: 'ONLINE' }), request);
     assert.strictEqual(diagnosed.status, 'EVIDENCE_GAP');
     assert.strictEqual(diagnosed.repaired, false);
-    let repaired = await provider.reconcile(Object.assign({}, publication, { targetVersion: manifest.code, revision: 4 }),
+    const approved = { ...publication, revision: 4, targetVersion: manifest.code, state: 'ONLINE',
+        activationOperation: { key: publication.code + ':activate:0' } };
+    const originalRead = manifests.getManifest;
+    const beforeRepair = structuredClone(data.pointers);
+    for (const runtime of ['STAGED', 'ONLINE']) {
+        for (const [fault, expected] of [['missing', 'MANIFEST_MISSING'], ['page', 'PAYLOAD_UNAVAILABLE'],
+            ['altered', 'PAYLOAD_UNAVAILABLE']]) {
+            manifests.getManifest = async (code, context) => {
+                const stored = await originalRead.call(manifests, code, context);
+                if (properties.cms.publication.runtimeRole !== runtime || code !== manifest.code) return stored;
+                if (fault === 'missing') return undefined;
+                const copy = structuredClone(stored);
+                if (fault === 'page') delete copy.snapshot.page;
+                else copy.snapshot.page.name = 'different approved bytes';
+                return copy;
+            };
+            const held = await provider.reconcile(approved, { ...request, repairEvidence: true });
+            assert.equal(held.status, expected);
+            assert.equal(held.repairRefused, true);
+            assert.equal((await provider.getLineage(approved, request)).status, expected);
+            assert.deepEqual(data.pointers, beforeRepair);
+            assert.equal(data.receipts.length + data.outbox.length, 0);
+        }
+    }
+    manifests.getManifest = originalRead;
+    assert.equal((await provider.getLineage(approved, { ...request, repairEvidence: true })).status, 'EVIDENCE_GAP');
+    assert.equal(data.receipts.length + data.outbox.length, 0, 'read-only lineage never repairs');
+    assert.equal((await provider.reconcile({ ...approved, state: 'WITHDRAWN' },
+        { ...request, repairEvidence: true })).repaired, false);
+    assert.equal(data.receipts.length + data.outbox.length, 0);
+    let repaired = await provider.reconcile(Object.assign({}, publication, { targetVersion: manifest.code, revision: 4, state: 'ONLINE' }),
         Object.assign({}, request, { repairEvidence: true }));
     assert.strictEqual(repaired.status, 'REPAIRED');
+    assert.equal(repaired.before, 'EVIDENCE_GAP');
+    assert.equal(repaired.after, 'CONSISTENT');
+    const repairedPointers = structuredClone(data.pointers);
+    assert.equal((await provider.reconcile(approved, { ...request, repairEvidence: true })).status, 'CONSISTENT');
+    assert.deepEqual(data.pointers, repairedPointers);
+    assert.equal((await provider.getLineage(approved, request)).status, 'CONSISTENT');
+    const originalEvent = structuredClone(data.outbox[0]);
+    const getEvent = SERVICE.DefaultCmsPublicationEventOutboxService.get;
+    SERVICE.DefaultCmsPublicationEventOutboxService.get = async () => ({ code: 'SUC_FIND_00000', count: 1, result: [] });
+    assert.equal((await provider.reconcile(approved, { ...request, repairEvidence: true })).status, 'RECEIPT_MISMATCH');
+    SERVICE.DefaultCmsPublicationEventOutboxService.get = getEvent;
+    const originalReconcile = SERVICE.TestCmsTargetTransport.reconcile;
+    data.outbox.length = 0;
+    SERVICE.TestCmsTargetTransport.reconcile = async (payload, context) => {
+        const result = await originalReconcile(payload, context);
+        assert.equal(result.status, 'REPAIRED');
+        assert.equal(result.outboxRepaired, true);
+        assert.equal(result.receiptRepaired, false);
+        throw new Error('Lost acknowledgement after repair');
+    };
+    await assert.rejects(provider.reconcile(approved, { ...request, repairEvidence: true }), /Lost acknowledgement/);
+    SERVICE.TestCmsTargetTransport.reconcile = originalReconcile;
+    const afterLoss = structuredClone([data.pointers, data.receipts, data.outbox]);
+    assert.equal((await provider.reconcile(approved, { ...request, repairEvidence: true })).status, 'CONSISTENT');
+    assert.deepEqual([data.pointers, data.receipts, data.outbox], afterLoss);
+    assert.equal(data.outbox[0].code, originalEvent.code);
+    data.outbox[0].operationKey = 'other';
+    assert.equal((await provider.reconcile(approved, { ...request, repairEvidence: true })).status, 'RECEIPT_MISMATCH');
+    data.outbox[0].operationKey = originalEvent.operationKey;
+    data.receipts.push(structuredClone(data.receipts[0]));
+    assert.equal((await provider.reconcile(approved, { ...request, repairEvidence: true })).status, 'RECEIPT_MISMATCH');
+    data.receipts.pop();
     assert.strictEqual(data.receipts.length, 1);
     assert.strictEqual(data.outbox.length, 1);
     const exactReceipt = structuredClone(data.receipts[0]);
     for (const change of [{ sourceVersion: 'wrong' }, { publicationCode: 'other' }, { targetVersion: 'other' }, { active: false }]) {
         Object.assign(data.receipts[0], exactReceipt, change);
-        const mismatch = await provider.reconcile({ ...publication, targetVersion: manifest.code, revision: 4 }, { ...request, repairEvidence: true });
+        const mismatch = await provider.reconcile({ ...publication, targetVersion: manifest.code, revision: 4, state: 'ONLINE' }, { ...request, repairEvidence: true });
         assert.strictEqual(mismatch.status, 'RECEIPT_MISMATCH');
         assert.strictEqual(mismatch.repairRefused, true);
         assert.strictEqual(data.receipts.length, 1, 'Conflicting evidence must not be overwritten or duplicated');
@@ -353,7 +458,7 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     const updateForRepair = SERVICE.DefaultCmsOnlinePublicationPointerService.update;
     const missingReceipt = data.receipts.pop();
     SERVICE.DefaultCmsOnlinePublicationPointerService.update = async () => ({ result: { modifiedCount: 0 } });
-    await assert.rejects(provider.reconcile({ ...publication, targetVersion: manifest.code, revision: 4 },
+    await assert.rejects(provider.reconcile({ ...publication, targetVersion: manifest.code, revision: 4, state: 'ONLINE' },
         { ...request, repairEvidence: true }), { code: 'ERR_CMS_00116' });
     assert.strictEqual(data.receipts.length, 0, 'A lost pointer fence must prevent receipt repair');
     SERVICE.DefaultCmsOnlinePublicationPointerService.update = updateForRepair;
@@ -406,7 +511,32 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     assert.strictEqual(data.outbox.length, outboxCountBeforeLoss + 1, 'response-loss recovery must reuse the committed outbox event');
     const originalKey = lossPublication.code + ':activate:1';
     const retainedRetry = { ...lossPublication, revision: 9, activationOperation: { key: originalKey } };
+    for (const state of ['ACTIVATING','FAILED']) {
+        const interrupted = await provider.reconcile({ ...retainedRetry, state }, request);
+        assert.equal(interrupted.status, 'CONSISTENT');
+        assert.equal(interrupted.manifestCode, recoveredLoss.version);
+    }
+    let repeatDeploys = 0;
+    SERVICE.TestCmsTargetTransport.deploy = async () => { repeatDeploys++; throw new Error('Unexpected redeploy'); };
     const resumed = await provider.activate(retainedRetry, request);
+    assert.equal(repeatDeploys, 0);
+    const originalOnlineRead = manifests.getManifest;
+    manifests.getManifest = async (code, context) => properties.cms.publication.runtimeRole === 'ONLINE' &&
+        code === recoveredLoss.version ? undefined : originalOnlineRead.call(manifests,code,context);
+    await assert.rejects(provider.activate(retainedRetry, request), { code: 'ERR_CMS_00117' });
+    manifests.getManifest = originalOnlineRead;
+    assert.equal((await provider.activate(retainedRetry, request)).version, recoveredLoss.version);
+    assert.equal(repeatDeploys, 0);
+    const previousApproval = { ...approved, revision: 9 };
+    const laterPointer = structuredClone(data.pointers);
+    const conflict = await provider.reconcile(previousApproval, { ...request, repairEvidence: true });
+    assert.equal(conflict.status, 'POINTER_DRIFT');
+    assert.equal(conflict.drift[0].state, 'DIFFERENT_MANIFEST');
+    await assert.rejects(originalTransportDeploy({manifest, operationKey: approved.activationOperation.key}, request),
+        { code: 'ERR_CMS_00117' });
+    await assert.rejects(provider.activate(previousApproval, request), { code: 'ERR_CMS_00117' });
+    assert.deepEqual(data.pointers, laterPointer);
+    assert.equal(repeatDeploys, 0);
     assert.strictEqual(resumed.version, recoveredLoss.version, 'Recovery must retain the original manifest revision');
     assert.strictEqual(data.receipts.length, receiptCountBeforeLoss + 1);
     assert.strictEqual(data.outbox.length, outboxCountBeforeLoss + 1);
@@ -453,8 +583,11 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     assert.strictEqual(withdrawn.version, previous.code);
     assert.strictEqual(data.pointers[0].active, false, 'withdrawal must remove the route from delivery without deleting its manifest');
     assert(data.receipts.some(receipt => receipt.operation === 'WITHDRAW' && receipt.manifestCode === previous.code));
-    assert.strictEqual((await provider.activate(publication, request)).version, manifest.code,
-        'a withdrawn immutable release must be safely reactivated through the normal deployment path');
+    await assert.rejects(provider.activate(publication, request), { code: 'ERR_CMS_00117' });
+    assert.strictEqual(data.pointers[0].active, false, 'activation replay cannot undo withdrawal');
+    assert.strictEqual((await provider.activate({ ...publication, recoveryFromState: 'WITHDRAWN',
+        targetVersion: manifest.code }, request)).version, manifest.code,
+        'only explicit withdrawal recovery can restore a retained release');
     assert.strictEqual(data.pointers[0].active, true);
 
     let tampered = JSON.parse(JSON.stringify(manifest));
@@ -485,7 +618,7 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     let originalPointerGet = SERVICE.DefaultCmsOnlinePublicationPointerService.get;
     let originalPointerSave = SERVICE.DefaultCmsOnlinePublicationPointerService.save;
     let racePointer;
-    SERVICE.DefaultCmsOnlinePublicationPointerService.get = async () => ({ result: racePointer ? [racePointer] : [] });
+    SERVICE.DefaultCmsOnlinePublicationPointerService.get = async () => ({ code: 'SUC_FIND_00000', count: racePointer ? 1 : 0, result: racePointer ? [racePointer] : [] });
     SERVICE.DefaultCmsOnlinePublicationPointerService.save = async saveRequest => {
         if (racePointer) throw new NodicsError('DUPLICATE_POINTER', 'Duplicate pointer');
         racePointer = Object.assign({}, saveRequest.model);
@@ -528,6 +661,14 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     SERVICE.DefaultCmsPublicationDeploymentReceiptService.save = originalReceiptSave;
 
     data.pointers.splice(0);
+    const designer = require('../src/service/designer/defaultCmsDesignerCompositionService');
+    const privateRoute = data.routes.find(route => route.code === 'dashboard-route');
+    const menu = { code: 'dashboard-link', status: 'ACTIVE', restrictions: [], site: privateRoute.site,
+        locale: privateRoute.locale, channel: privateRoute.channel, nodeType: 'PAGE', targetPage: privateRoute.page,
+        title: 'Dashboard', position: 1 };
+    for (const mismatch of [{ restrictions: ['reviewers'] }, { site: 'other' }, { targetPage: 'other' }])
+        assert.equal(designer.navigationEntry(privateRoute, { ...menu, ...mismatch }), undefined);
+    privateRoute.navigationEntry = designer.navigationEntry(privateRoute, menu);
     const sitePublication = { code: 'publish-site-a', domain: 'cms', rootType: 'site', rootCode: 'site-a', sourceVersion: '0' };
     const siteRoot = await adapter.getVersion(sitePublication, request);
     sitePublication.dependencies = await adapter.resolveDependencies(sitePublication, siteRoot, request);
@@ -553,6 +694,19 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     let siteDelivery = await delivery.resolvePage({ tenant: 'tenant-a', authData: {}, router: { publicAccess: true },
         delivery: { site: 'site-a', path: '/home', locale: 'en', channel: 'web' } });
     assert.strictEqual(siteDelivery.result.path, '/home');
+    assert.equal(siteDelivery.result.navigation, undefined);
+    const dashboard = { ...request, delivery: { site: 'site-a', path: '/dashboard', locale: 'en', channel: 'web' } };
+    const scoped = await delivery.resolvePage(dashboard);
+    assert.deepEqual(scoped.result.navigation, [{ code: 'dashboard-link', title: 'Dashboard', position: 1,
+        path: '/dashboard', pageCode: 'home' }]);
+    await assert.rejects(delivery.resolvePage({ ...dashboard, router: { publicAccess: true } }), { code: 'ERR_CMS_00090' });
+    const exactScope = { ...dashboard.delivery, accessMode: 'AUTHENTICATED' };
+    for (const mismatch of [{ accessMode: 'PUBLIC' }, { path: '/other' }, { locale: 'ar' }, { site: 'other' }, { channel: 'mobile' }]) {
+        const stale = { ...delivery, getSingle: async (_service, _request, query) => query.path ?
+            { ...exactScope, active: true, manifestCode: 'single' } :
+            { active: true, code: 'single', snapshot: { ...scoped.result, ...mismatch } } };
+        await assert.rejects(stale.resolvePage(dashboard), { code: 'ERR_CMS_00091' });
+    }
     properties.cms.publication.enabled = false;
     let siteWithdrawal = await provider.withdraw(Object.assign({}, sitePublication,
         { targetVersion: siteManifest.code }), request);
@@ -579,6 +733,17 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     assert(data.pointers.every(pointer => pointer.manifestCode !== previewIndex.code),
         'chunked site publication must activate route pointers to prepared route manifests, not the index manifest');
     assert.strictEqual((await provider.getOnlineVersion(chunkedSitePublication, request)).version, previewIndex.code);
+    const indexed = { ...chunkedSitePublication, targetVersion: previewIndex.code, state: 'ONLINE' };
+    assert.equal((await provider.getLineage(indexed, request)).status, 'CONSISTENT');
+    manifests.getManifest = async (code, context) => properties.cms.publication.runtimeRole === 'ONLINE' &&
+        code === previewIndex.snapshot.routes[1].manifestCode ? undefined : originalRead.call(manifests, code, context);
+    assert.equal((await provider.reconcile(indexed, { ...request, repairEvidence: true })).status, 'PAYLOAD_UNAVAILABLE');
+    const heldCount = data.receipts.length;
+    assert.equal((await SERVICE.TestCmsTargetTransport.verifyOnline({manifestCode:previewIndex.code}, request)).verified, false);
+    assert.equal((await SERVICE.TestCmsTargetTransport.supportBundle({manifestCode:previewIndex.code}, request)).status, 'PAYLOAD_UNAVAILABLE');
+    assert.equal(data.receipts.length, heldCount);
+    manifests.getManifest = originalRead;
+    assert.equal((await provider.getLineage(indexed, request)).status, 'CONSISTENT');
     const chunkedVerification = await SERVICE.TestCmsTargetTransport.verifyOnline({ manifestCode: previewIndex.code }, request);
     assert.strictEqual(chunkedVerification.status, 'VERIFIED');
     const chunkedWithdrawal = await provider.withdraw(Object.assign({}, chunkedSitePublication,
@@ -634,6 +799,9 @@ const request = { tenant: 'tenant-a', authData: { principalId: 'publisher-a' }, 
     assert.deepEqual(localizedManifest.snapshot.routes.map(route => route.locale), ['en', 'ar']);
     const activatedLocales = await provider.activate(localizedPublication, request);
     assert.equal(activatedLocales.routeCount, 2);
+    const localizedEvidence = await provider.inspectDelivery({ ...localizedPublication, state: 'ONLINE',
+        targetVersion: localizedManifest.code }, request);
+    assert.deepEqual(localizedEvidence.routes.map(route => [route.path, route.locale]), [['/localized', 'en'], ['/localized', 'ar']]);
     assert.equal((await provider.getOnlineVersion(localizedPublication, request)).version, localizedManifest.code);
     const localePointers = data.pointers.filter(pointer => pointer.site === 'locale-site');
     assert.deepEqual(localePointers.map(pointer => pointer.locale), ['en', 'ar']);

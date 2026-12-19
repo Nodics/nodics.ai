@@ -28,3 +28,14 @@ Verification covers route authentication metadata, tenant and customer ownership
 
 Route-category defaults belong to this capability; deployments supply only intentional overrides.
 Preserve nRouter enforcement and independent route authorization. See [exposure ownership](../../../nodics.foundation/modules/nRouter/llm/contracts/README.md#capability-owned-exposure-defaults).
+
+## Testimonial actions
+
+The calendar targets the candidate behind a displayed publication. Emergency
+hide and reconciliation keep the original reviewer and return a summary.
+A participant may withdraw only their own consent. A successful action never
+creates approval. See the [owner contract](llm/contracts/README.md).
+
+## Private testimonial commands
+
+[Signed moderation](llm/contracts/README.md#signed-moderation) provides scoped employee and participant operations. Keep public intake separate and leave ownership, rights and review decisions to Testimonial.

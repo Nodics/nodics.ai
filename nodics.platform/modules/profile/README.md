@@ -6,12 +6,14 @@ Profile reads the tenant from the Enterprise and checks the saved deployment app
 
 The default-off `profileTeam` workspace lets an authorized native administrator withdraw unused invitations through the serialized owner. Started and registered accounts retain their state. [Team scope, transport and recovery](llm/contracts/enterprise-membership.md#current-enterprise-team-workspace)
 
-Verified Contact evaluates consent versions, expiry limits and delivery qualification for the admitted tenant. When an Enterprise membership resolves to a canonical Contact in another identity partition, Profile reads and writes evidence at that original identity. [Verified Contact and consent](llm/contracts/verified-contact-consent.md)
+[Verified Contact](llm/contracts/verified-contact-consent.md) checks tenant consent
+versions, expiry and delivery qualification. Across partitions, read and write
+evidence at the original canonical Contact.
 
-Canonical notification guidance is now the selected
-[CMS recipient article](data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js).
-The records target WCMS Staged. Installed receipts and Online publication are verified through CMS. [Whole-gift recipients](llm/contracts/gift-notification-recipients.md)
-join transfer, coupon and auction wrappers on the existing shared selector.
+The [CMS recipient article](data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js)
+targets WCMS Staged. Verify installation and Online publication through CMS.
+[Whole gifts](llm/contracts/gift-notification-recipients.md), transfers, coupons
+and auctions share recipient selection.
 
 [Coupon reminder recipients](llm/contracts/coupon-notification-recipients.md) use
 Digital source proof, current preferences and explicit authorized Enterprise staff
@@ -42,38 +44,28 @@ code through generated query preparation. Only the exact derived primary-code
 selector is accepted during that awaited insert-only save; expiry, copied
 requests and changed identities or selectors confer no admission.
 
-The enterprise administration task combines authorised registry and staff
-assignment work. Platform administrators also receive enterprise creation;
-scoped administrators do not receive that unsupported form. Its Profile-owned
-navigation retains the existing baseline permission set, including
-`profile.enterprise.create`.
-The normal BackOffice filter therefore excludes the shipped Operator/Viewer
-responsibilities while retaining Enterprise Administrator access. This is
-presentation admission; API access groups and fresh actor/scope checks still
-enforce every operation. Installing definitions or changing navigation grants no access.
+Enterprise administration combines registry and staff assignments.
+Navigation requires baseline permissions including `profile.enterprise.create`.
+This admits Enterprise Administrators and excludes shipped Operators and
+Viewers. APIs still check access groups, current actor and scope. Navigation
+and installed definitions grant no access.
 
-Enterprise administration registers the native `profile.enterpriseManagement`
-entry. Its secured, no-store GET `/enterprises/workspace` binds the signed current
-Enterprise and rejects query selectors. Fresh persisted, active, delegable role
-labels populate invitation choices. Installed business areas retain their explicit
-area/level mapping; non-area responsibilities use a separate named selector when
-both are present. Without installed areas, the named responsibility selector remains
-usable and no ordinary business-access editor is advertised. Application review
-tabs compose in the same owner projection, including when intake is paused.
-No static role list grants access or substitutes for unavailable catalogue reads.
+`profile.enterpriseManagement` uses secured, no-store GET `/enterprises/workspace`
+for the signed Enterprise. Reject query selectors. Invitations use current
+active, delegable role labels. Preserve installed area/level mappings and
+separate named responsibilities. Without areas, offer only named responsibilities.
+Keep review tabs available during intake pauses. Never substitute static roles
+for missing catalogue evidence.
 
-Enterprise Commerce setup uses domain-owned `product:accessGroups`,
-`promotion:accessGroups` and `publish:accessGroups` Init contributions.
-They create missing Employee-derived definitions without assigning staff or
-enabling qualification. Profile's duplicate Core packs are removed.
-See [setup roles and existing-employee adoption](llm/contracts/commerce-setup-roles.md).
+Init contributions `product:accessGroups`, `promotion:accessGroups` and
+`publish:accessGroups` supply missing Employee-derived definitions without
+assignments, qualification or duplicate Profile packs.
+[Setup roles](llm/contracts/commerce-setup-roles.md)
 
-Predefined application demo responsibilities may be separate explicitly selected
-reference-release instructions through `DefaultEmployeeService.addReferenceGroupsAll`.
-The owner preserves current groups and password references, uses generated CAS
-updates and normal security-stamp hooks, and returns code-only results. Installing
-role definitions alone still assigns nobody. See
-[release-backed reference adoption](llm/contracts/commerce-setup-roles.md#release-backed-reference-adoption).
+[Selected demo instructions](llm/contracts/commerce-setup-roles.md#release-backed-reference-adoption)
+use `DefaultEmployeeService.addReferenceGroupsAll`. Preserve existing groups,
+password references, generated CAS updates, security-stamp hooks and code-only
+results. Definitions alone assign nobody.
 
 The [Profile manifest](data/manifest.json) selects the current Init and its
 module-owned permission, group and role prerequisites before
@@ -93,12 +85,10 @@ The earlier Local variable remains an accepted fallback. An unset launch
 inherits nDatabase's disabled default. Profile's owner and the global journal
 gates remain explicit.
 
-Opt-in original enterprise-create and invitation receipts preserve Profile's
-native authority. See [the original-result guide](data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js)
-for configuration, private persistence, inspection and uncertain-outcome limits.
-Creation checks the current administrator responsibility before recording a new
-command. Its registered pre-write prerequisite refusal directs the operator to
-Data Import; existing unknown results retain their original inspection hold.
+[Optional command receipts](data/docs-v001/records/documentation/profileDocumentationRelease003ComponentData.js)
+preserve Profile authority for creation and invitations. Check administrator
+responsibility before recording creation. Resolve missing prerequisites in
+Data Import. Hold uncertain outcomes for inspection.
 
 Profile owns enterprise, employee and customer identity, registration, access assignments and session-context decisions.
 
@@ -185,27 +175,20 @@ See [Application review recovery](llm/contracts/profile-identity-onboarding-guid
 
 The [Profile manifest](data/manifest.json) selects `documentation@0.0.0`. Its source retains the article bodies, stable routes and provenance corrections reviewed in 0.0.3. Restore the prior selection from the [historical manifest](test/fixtures/preproductionDocumentationReview/manifest.json). Installation and publication require their existing owner workflows.
 
-Enterprise creation reports missing default-administrator reference prerequisites
-before native writes with command recording enabled or disabled. Prepare the
-existing responsibility pack through Data Import, then submit the retained draft;
-other unknown outcomes remain held. See [account access](llm/contracts/account-access-journeys.md#application-tasks).
+With or without command recording, resolve missing administrator responsibilities
+through Data Import before resubmitting the draft. Hold unknown outcomes.
+See [account access](llm/contracts/account-access-journeys.md#application-tasks).
 
-Browser refresh misses preserve concurrent session cookies. The existing
-unauthenticated result remains no-store and carries no replacement credentials
-or cookie writes; explicit protected logout owns cleanup. This covers Employee
-and Customer namespaces and avoids a delayed losing rotation erasing a newer
-session. See the browser-session section of `identity-access-lifecycle.md` and
-`test/profileBrowserLogoutRecovery.test.js`.
+Employee and Customer refresh misses return no-store without credential or cookie
+writes. This preserves newer sessions during concurrent rotation. Protected logout
+owns cleanup. See `identity-access-lifecycle.md` and `test/profileBrowserLogoutRecovery.test.js`.
 
-The fresh management task omits Platform-only creation for scoped enterprise
-administrators, while retaining their enterprise registry and employee invitation
-sections. The command keeps its independent Platform-context check. Shared
-workspace guidance describes authorised enterprise and employee work; its
-reusable default remains in Profile configuration.
+Scoped administrators retain registry and invitation tools. Only Platform
+administrators see creation. The command independently checks Platform context.
+Profile owns workspace guidance.
 
-Invitations require a future expiry before the owner writes them. Existing
-assignments still expire normally and retain their history; mailbox verification
-cannot revive an expired invitation or create an employee from it.
+Invitations require future expiry. Preserve assignment history. Mailbox
+verification cannot revive expired invitations or enroll their recipients.
 
 ## Ordinary native identity editing
 
@@ -214,3 +197,34 @@ See the [ordinary native identity editing reference](llm/contracts/identity-acce
 ### Notification recipient limits
 
 Profile resolves callback timeouts, response sizes, recipient counts and Employee group ancestry limits in the authenticated tenant. A tenant can withdraw qualification, require HTTPS or narrow an admitted event list. Runtime qualification, source routes, recipient field mappings and permissions come from the deployed Profile owner. A conflicting source or identity definition refuses the request. After source or contact reads, Profile checks that the original tenant policy is still current. Administrators manage rosters, preferences and grants through their existing records.
+
+### Account access messages
+
+Profile pairs registration and recovery messages with Arabic proposals in
+`src/service/localization/workflowMessages.json`. Localization reviews and publishes
+them in scope. Update both entries for label or password rule changes. Axis
+preserves custom text on source mismatch. Exclude routes, credentials and
+invitation subjects. Run `test/enterpriseRegistrationJourney.test.js`.
+
+For local deactivation and held remote notices see
+[post-commit Enterprise changes](llm/contracts/enterprise-tenant-provisioning.md#post-commit-enterprise-changes).
+
+## First administrator and existing links
+
+Platform administrators can nominate by email or select an existing business
+email contact by its code. Follow the [setup contract](llm/contracts/enterprise-setup-continuation.md#existing-business-email-contact).
+For an operator-approved assessment window, use the existing
+[read-only inventory](llm/contracts/identity-assessment.md#enterprise-administrator-coverage)
+to review ambiguous or missing links. Never pre-assign access from that report.
+
+## Inspecting interrupted setup
+
+[Setup progress](llm/contracts/enterprise-setup-continuation.md#progress-and-recovery-acknowledgement) distinguishes activation and nomination from employee sign-in. Keep the original request and inspect after an uncertain response.
+
+## Preview identity reference imports
+
+Axis can estimate changes to permissions, roles and groups before an Init import. The [catalogue contract](llm/contracts/identity-access-lifecycle.md#identity-reference-estimates) preserves installed decisions.
+
+- [Customer self service and review](llm/contracts/README.md#customer-self-service-and-review). Keep the original private request through every account membership check.
+
+- [Shopper destinations and onboarding review](llm/contracts/README.md#shopper-destinations-and-onboarding-review). Use Profile customer address codes and verify the current linked owner and active customer through the original signed private request.

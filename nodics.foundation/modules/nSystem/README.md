@@ -39,7 +39,7 @@ Sensitive system routes must declare action-specific permissions:
 - content-pack status and execution use `import.contentPack.view` and
   `import.contentPack.run`; System exposes these routes while nImport remains
   manifest, staging, execution and history authority;
-- log-level mutation uses `system.log.level.update`;
+- temporary verbose diagnostics require `system.log.level.update`;
 - schema index rebuild uses `system.schema.index.rebuild`;
 - test execution uses `system.test.unit.run` or `system.test.nodics.run`;
 - OpenAPI and Swagger UI documentation use the `openApiContract` exposure category;
@@ -183,14 +183,12 @@ unbounded diagnostic endpoint.
 
 ## Common Mistakes
 
-- Treating `publicProbe` as a general unsecured business-route flag.
-- Returning module lists, paths, provider endpoints, tenant details, or secrets
-  from public liveness.
-- Relying on permission alone while leaving a sensitive exposure category
-  enabled unnecessarily.
-- Mounting Swagger, files, or tests through hidden Express middleware.
-- Mutating tenant configuration directly instead of using `nDynamo` lifecycle.
-- Allowing a client bridge to become the operational source of truth.
+- Using `publicProbe` for business routes.
+- Disclosing modules, paths, endpoints, tenants or secrets in public liveness.
+- Leaving unnecessary exposure categories enabled.
+- Mounting Swagger, files or tests through hidden Express middleware.
+- Bypassing `nDynamo` for tenant changes.
+- Treating a client bridge as operational authority.
 
 ## Continue
 
@@ -229,3 +227,9 @@ Secured service-registry API exposure defaults to enabled for runtime registrati
 ## Complete runtime schema admission
 
 See the [complete runtime schema admission reference](llm/contracts/README.md#complete-runtime-schema-admission-reference) for exact admission, failure and recovery boundaries.
+
+## Node configuration evidence
+
+The secured governance summary reports individual tenant schema revisions alongside the property acknowledgement. Runtime edits are serialized per record. A missed update can be adopted from the original record during normal registration. A restart-only edit waits for startup.
+
+- [Diagnostic request review](llm/contracts/README.md#diagnostic-request-review). Keep logManagement closed by default and preserve system.log.level.update for both employees.

@@ -252,3 +252,11 @@ references. Empty defaults never invent credentials or enable a provider. See
 [registry ownership](README.md#empty-registry-defaults) and
 `test/runtimeConfigurationDefaults.test.js` for masking, sensitivity and later
 configuration-override evidence.
+
+## Node configuration evidence
+
+Keep schema acknowledgement read-only in the secured summary. The registration agent supplies trusted admission for reconciliation. Serialize local save, reload and recovery by deterministic record key. Only install active tenant-default records from a verified generated read. Never execute values from an event, repeat a save or flatten a narrower scope. Keep protected values out of all receipts. Rolling updates must preserve the original generated record and notification contract.
+
+## Diagnostic request review
+
+Keep logManagement closed by default and preserve system.log.level.update for both employees. A pending proposal is not an active log change.

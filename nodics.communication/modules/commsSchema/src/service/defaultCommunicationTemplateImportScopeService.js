@@ -35,12 +35,31 @@ module.exports = {
         return tenant;
     },
 
+    /** Project a portable template only into the single signed destination already admitted by nImport. */
+    selectedRow: function (request, header, row) {
+        if (header.options.useRequestTenant !== true) return row;
+        const auth = request.authData;
+        const tenant = this.tenant(request);
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        if (!row || typeof row !== 'object' || Array.isArray(row) || Object.hasOwn(row, 'tenant') ||
+            auth?.tenant !== tenant || auth.principalType !== 'human' || auth.tokenType !== 'access' ||
+            !auth.loginId || !auth.entCode || auth.isSystem || auth.runtimeScope ||
+            [request.entCode, request.enterpriseCode, auth.enterpriseCode].some(value => value !== undefined && value !== auth.entCode) ||
+            !security?.isPermissionGranted('import.sample.run', security.getGrantedPermissions(request), {})) {
+            throw new CLASSES.NodicsError('ERR_AUTH_00003', 'A signed template destination is required');
+        }
+        return { ...row, tenant };
+    },
+
     /** Narrows ordinary direct imports before the common handler counts or writes each source row. */
     selectDirect: function (request) {
         if (!this.owns(request.header?.options)) return;
         if (!Array.isArray(request.models)) throw new CLASSES.NodicsError('ERR_IMP_00003');
         const options = request.header.options;
-        for (const row of request.models) this.tenant(row);
+        if (options.useRequestTenant && !options.finalizeData)
+            request.models = request.models.map(row => this.selectedRow(request, request.header, row));
+        if (!options.useRequestTenant || !options.finalizeData)
+            for (const row of request.models) this.tenant(row);
         // Finalized input is partitioned after nImport resolves the allowed and active destination tenants.
         if (options.finalizeData) return;
         const tenant = this.tenant(request);
@@ -58,7 +77,8 @@ module.exports = {
         try {
             const source = Object.entries(data.models || {});
             const groups = new Map();
-            for (const [key, row] of source) {
+            for (const [key, original] of source) {
+                const row = this.selectedRow(request, data.header, original);
                 const tenant = this.tenant(row);
                 if (!groups.has(tenant)) groups.set(tenant, []);
                 groups.get(tenant).push([key, row]);

@@ -935,6 +935,15 @@ async function reviewFixture() {
   global.SERVICE.DefaultServiceTokenService = runtimeAuthority;
   const ownedStarts = new WeakMap();
   global.SERVICE.DefaultRuntimeReceiverApprovalService = {
+    operationControl: async (request, owner, scope, target) => {
+      assert.equal(request.authData, f.profileRuntime);
+      assert.equal(owner, "workflow");
+      assert.equal(scope, "ownedStarts");
+      assert.deepEqual(target, {
+        sourceModule: "profile", definitionCode: definitionSource.code, version: 1, checksum: null,
+      });
+      return { revision: 0 };
+    },
     open: async (request, owner, scope, options) => {
       assert.equal(request.authData, f.profileRuntime);
       assert.equal(request.tenant, f.profileRuntime.tenant);
@@ -1173,6 +1182,20 @@ for (const approved of [true, false])
         );
     },
   );
+test("Profile verifies the original employee review subject against its saved application", async () => {
+  for (const mutation of [{}, { enterpriseCode: "another" }, { tenant: "another" }, { taskCode: "other" }, { actor: "other" }]) {
+    const f = await reviewFixture();
+    await f.review.start(f.context, f.session, f.record());
+    const request = f.prepareDecision();
+    const handle = [...f.instances.values()][0].activeRemoteAction;
+    handle.reviewedSubject = { tenant: request.tenant, enterpriseCode: "company", taskCode: handle.taskCode, actor: handle.actor, ...mutation };
+    if (Object.keys(mutation).length) {
+      await assert.rejects(f.review.applyDecision(request));
+      assert.equal(f.record().status, "AWAITING_REVIEW");
+    } else assert.equal((await f.review.applyDecision(request)).status, "COMPLETED");
+  }
+});
+
 test("consumed Process handle cannot be replayed; a new claim for the same task does not repeat the decision write", async () => {
   const f = await reviewFixture();
   await f.review.start(f.context, f.session, f.record());
@@ -1347,13 +1370,14 @@ test("employee application callback declaration resolves through canonical Proce
   const previous = global.NODICS;
   global.NODICS = { getRawModule: name => name === "profile" ? { path: require("node:path").resolve(__dirname, "..") } : undefined };
   try {
-    const definition = registry.ownerDefinition("profile.applyEmployeeApplicationDecision");
+    const definition = registry.ownerDefinition("profile.applyEmployeeApplicationDecision", require("../config/properties").process.actionAdapters.definitions["profile.applyEmployeeApplicationDecision"]);
     assert.equal(definition.moduleName, "profile");
     assert.equal(definition.operation, "applyEmployeeApplicationDecision");
     assert.equal(definition.remote.moduleName, "profile");
     assert.equal(definition.remote.target, "profile");
     assert.equal(definition.remote.apiName, "/enterprise-access/applications/process-decision");
     assert.equal(definition.remote.requiresCompletedTask, true);
+    assert.equal(definition.remote.reviewedOwnerRecord, true);
     assert.deepEqual(definition.remote.targetAuthority, { publication: "OPERATIONAL" });
     assert.equal(Object.hasOwn(definition.remote, "runtimeRole"), false);
     assert.equal(registry.validRemoteAuthority({ ...definition.remote, runtimeRole: "PLATFORM" }), false);

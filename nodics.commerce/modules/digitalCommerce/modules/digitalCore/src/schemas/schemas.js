@@ -137,6 +137,13 @@ for (const name of ['digitalBundleOwnerPolicy', 'digitalParticipationCommand']) 
     });
 }
 
+/** Private owner decision. No schema CRUD, generic administration or customer property. */
+module.exports.digitalCore.digitalCoreOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    selectionScope: 'merchantRedemption',
+    definition: { selection: { type: 'string', required: true, description: 'Outlet requirement chosen by the participating Enterprise.' } },
+};
+
 module.exports.digitalCore.digitalCoreRuntimeReceiverApproval = {
     super: 'runtimeReceiverApprovalRecord',
     model: true,
@@ -151,5 +158,128 @@ module.exports.digitalCore.digitalCoreRuntimeReceiverApproval = {
     },
     runtimeReceiverApprovalValidators: {
         merchantRedemption: 'DefaultDigitalCommerceMerchantService.validateRedemptionEnrollment',
+    },
+};
+
+/** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
+module.exports.digitalCore.digitalCoreDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Digital', permission: 'commerce.digital.bundle.configure', category: 'commerceManagement', order: 1854 },
+    delegationActions: {
+        "couponAcquisitionSource": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Verify coupon reservation",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "phases": [
+                        "reserve"
+                    ]
+                },
+                {
+                    "label": "Verify coupon consumption",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "phases": [
+                        "consume"
+                    ]
+                },
+                {
+                    "label": "Verify coupon release",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "phases": [
+                        "release"
+                    ]
+                }
+            ]
+        },
+        "ownershipEvidence": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Verify listings",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "kinds": [
+                        "LISTING"
+                    ]
+                },
+                {
+                    "label": "Verify bindings",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "kinds": [
+                        "BINDING"
+                    ]
+                },
+                {
+                    "label": "Verify purchases",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "kinds": [
+                        "PURCHASE"
+                    ]
+                },
+                {
+                    "label": "Verify refunds",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "kinds": [
+                        "REFUND"
+                    ]
+                },
+                {
+                    "label": "Admit a binding",
+                    "callerModule": "digitalCore",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true,
+                    "kinds": [
+                        "ADMIT_BINDING"
+                    ]
+                }
+            ]
+        },
+        "sourceCallers": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Read coupon reminders from Profile",
+                    "callerModule": "profile",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true
+                }
+            ]
+        },
+        "sweepCallers": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Find expiring coupons from Workflow",
+                    "callerModule": "workflow",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true
+                }
+            ]
+        },
+        "dispatchCallers": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Dispatch coupon reminders from Communication",
+                    "callerModule": "commsApi",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true
+                }
+            ]
+        }
     },
 };

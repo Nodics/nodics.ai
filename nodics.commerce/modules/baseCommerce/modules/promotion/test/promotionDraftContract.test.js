@@ -855,3 +855,19 @@ test('administrative review binds the actual Profile client while preserving nat
     assert.equal(f.profileCalls.length, 0);
     assert.equal(f.inserted.length, 0);
 });
+
+test('Staged resubmission retains author provenance only and starts a fresh review', t => {
+    fixture(t);
+    const approval = { submittedBy: 'old', approvedBy: 'checker', approvedAt: 'old', checklist: ['old'],
+        administrativeAuthoring: { actorEnterpriseCode: 'platform' }, administrativeReview: {}, conflictCheck: 'PASSED' };
+    const current = { status: 'DRAFT', approval, revision: 3 };
+    const submitted = owner.lifecycleModel(current, { action: 'SUBMIT', query: { revision: 3 }, reason: 'Submitted' }, { actorId: 'maker' });
+    assert.deepEqual(submitted.approval.administrativeAuthoring, approval.administrativeAuthoring);
+    assert.equal(submitted.approval.submittedBy, 'maker');
+    assert.equal(submitted.approval.conflictCheck, 'NOT_RUN');
+    for (const key of ['approvedBy', 'approvedAt', 'checklist', 'administrativeReview'])
+        assert.equal(Object.hasOwn(submitted.approval, key), false);
+    assert.equal(current.approval.approvedBy, 'checker');
+    assert.throws(() => owner.lifecycleModel({ ...current, status: 'SUBMITTED', approval: {} },
+        { action: 'APPROVE', query: { revision: 3 }, reason: 'Review' }, { actorId: 'checker' }));
+});

@@ -20,7 +20,7 @@ const crypto = require('crypto');
 
 const runtimeSettings = require('../../utils/cmsRuntimeSettings');
 
-const { isAcknowledgedGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 module.exports = {
     /** Initializes target publication operations. */
@@ -100,6 +100,23 @@ module.exports = {
         if (persisted) return persisted;
         throw failure || new CLASSES.NodicsError('ERR_CMS_00117');
     },
+    /** Read exactly the deployment records, independently of the length of verification or withdrawal history. */
+    deploymentRecords: async function (manifestCode, request) {
+        const read = service => service.get({ tenant: request.tenant, authData: request.authData,
+            transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true },
+            query: { manifestCode, operation: 'DEPLOY' }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+        const receipts = await read(SERVICE.DefaultCmsPublicationDeploymentReceiptService);
+        const events = await read(SERVICE.DefaultCmsPublicationEventOutboxService);
+        if (!isCompleteGeneratedFind(receipts, 1) || !isCompleteGeneratedFind(events, 1) ||
+            [...receipts.result, ...events.result].some(item => item.operation !== 'DEPLOY' ||
+                item.manifestCode !== manifestCode || (item.tenant !== undefined && item.tenant !== request.tenant))) return undefined;
+        return { receipt: receipts.result[0], event: events.result[0] };
+    },
+    /** A transport replay must return to Staged reconciliation before it can affect Online delivery. */
+    assertFirstDeployment: async function (code, request) {
+        const records = await this.deploymentRecords(code, request);
+        if (!records || records.receipt || records.event) throw new CLASSES.NodicsError('ERR_CMS_00117');
+    },
     /** Imports a complete release before atomically switching its target-local Online pointer. */
     deploy: async function (request) {
         this.assertOnlineRuntime();
@@ -131,6 +148,8 @@ module.exports = {
         }
         if (this.manifests().isSiteIndexManifest(input.manifest)) return this.deploySiteIndex(input.manifest, request);
         let committed = await this.transaction(request, async transactionRequest => {
+            const manifest = await this.manifests().importManifest(input.manifest, transactionRequest);
+            await this.assertFirstDeployment(manifest.code, transactionRequest);
             if ((input.manifest.mediaAssets || []).length) {
                 if (!SERVICE.DefaultMediaPublicationTransferService) {
                     throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_UNAVAILABLE', 'CMS Online media publication service is unavailable');
@@ -139,7 +158,6 @@ module.exports = {
                     Object.assign({}, transactionRequest, { publicationCode: input.manifest.publicationCode,
                         manifestCode: input.manifest.code }));
             }
-            let manifest = await this.manifests().importManifest(input.manifest, transactionRequest);
             let activation = await this.manifests().activate(manifest, transactionRequest);
             await this.recordReceipt('DEPLOY', manifest, activation, transactionRequest);
             let event = await SERVICE.DefaultCmsPublicationOutboxService.enqueue('DEPLOY', manifest, transactionRequest);
@@ -167,6 +185,7 @@ module.exports = {
         let routes = [].concat(indexManifest.snapshot && indexManifest.snapshot.routes || []);
         if (!routes.length) throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_MISSING', 'CMS site-index publication contains no delivery scope');
         let committed = await this.transaction(request, async transactionRequest => {
+            await this.assertFirstDeployment(indexManifest.code, transactionRequest);
             let imported = await this.manifests().importManifest(indexManifest, transactionRequest);
             let activations = [];
             for (let route of routes) {
@@ -207,9 +226,13 @@ module.exports = {
         if (input.manifestCode) {
             let manifest = await this.manifests().getManifest(input.manifestCode, request);
             if (!manifest) return undefined;
-            let receipts = await SERVICE.DefaultCmsPublicationDeploymentReceiptService.get({ tenant: request.tenant,
+            const records = input.deploymentOnly === true ? await this.deploymentRecords(manifest.code, request) : undefined;
+            if (input.deploymentOnly === true && !records) throw new CLASSES.NodicsError('ERR_CMS_00117');
+            let receipts = records ? { result: records.receipt ? [records.receipt] : [] } :
+                await SERVICE.DefaultCmsPublicationDeploymentReceiptService.get({ tenant: request.tenant,
                 authData: request.authData, transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true }, query: { manifestCode: input.manifestCode }, searchOptions: { pageNumber: 1, pageSize: 100 } });
-            let events = await SERVICE.DefaultCmsPublicationEventOutboxService.get({ tenant: request.tenant,
+            let events = records ? { result: records.event ? [records.event] : [] } :
+                await SERVICE.DefaultCmsPublicationEventOutboxService.get({ tenant: request.tenant,
                 authData: request.authData, transactionContext: request.transactionContext, options: { recursive: false, skipItemCache: true }, query: { manifestCode: input.manifestCode }, searchOptions: { pageNumber: 1, pageSize: 100 } });
             let safeReceipt = item => ({ code: item.code, active: item.active, publicationCode: item.publicationCode, manifestCode: item.manifestCode, sourceVersion: item.sourceVersion, operation: item.operation, status: item.status,
                 targetVersion: item.targetVersion, previousOnlineVersion: item.previousOnlineVersion,
@@ -245,6 +268,8 @@ module.exports = {
         if (!input.manifestCode) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_MISSING', 'CMS Online verification manifest is required');
         let manifest = await this.manifests().getManifest(input.manifestCode, request);
         if (!manifest) return { status: 'MANIFEST_MISSING', manifestCode: input.manifestCode, verified: false };
+        if (!await this.manifests().retainedProof(manifest, request))
+            return { status: 'PAYLOAD_UNAVAILABLE', manifestCode: input.manifestCode, verified: false };
         this.applyCorrelation(request, input, manifest);
         let scopes = this.manifests().deliveryScopes(manifest);
         let drift = [];
@@ -295,6 +320,8 @@ module.exports = {
         if (!input.manifestCode) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_MISSING', 'CMS support bundle manifest is required');
         let manifest = await this.manifests().getManifest(input.manifestCode, request);
         if (!manifest) return { status: 'MANIFEST_MISSING', manifestCode: input.manifestCode };
+        if (!await this.manifests().retainedProof(manifest, request))
+            return { status: 'PAYLOAD_UNAVAILABLE', manifestCode: input.manifestCode, verified: false };
         this.applyCorrelation(request, input, manifest);
         let status = await this.getStatus(Object.assign({}, request, { cmsPublicationTarget: { manifestCode: manifest.code } }));
         let scopes = this.manifests().deliveryScopes(manifest);
@@ -328,29 +355,43 @@ module.exports = {
         let input = request.cmsPublicationTarget || request;
         if (!input.manifestCode) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_MISSING', 'CMS reconciliation manifest is required');
         let manifest = await this.manifests().getManifest(input.manifestCode, request);
-        if (!manifest) return { status: 'MANIFEST_MISSING', manifestCode: input.manifestCode, repaired: false };
+        const refuse = status => ({ status, manifestCode: input.manifestCode, repaired: false, repairRefused: true });
+        if (!manifest) return refuse('MANIFEST_MISSING');
+        const proof = await this.manifests().retainedProof(manifest, request);
+        if (!proof || !input.expectedProof || proof !== input.expectedProof) return refuse('PAYLOAD_UNAVAILABLE');
+        const prefix = manifest.publicationCode + ':activate:';
+        const revision = typeof input.operationKey === 'string' && input.operationKey.startsWith(prefix) &&
+            input.operationKey.slice(prefix.length);
+        const expectedCode = [manifest.publicationCode, manifest.sourceVersion, revision].join('_') +
+            (this.manifests().isSiteIndexManifest(manifest) ? '_index' : '');
+        if (!/^(0|[1-9][0-9]*)$/.test(revision) || expectedCode !== manifest.code || manifest.code !== input.manifestCode)
+            return refuse('RECEIPT_MISMATCH');
         this.applyCorrelation(request, input, manifest);
         let scopes = this.manifests().deliveryScopes(manifest);
         if (!Array.isArray(scopes) || !scopes.length) throw new CLASSES.NodicsError('CMS_PUBLICATION_ROUTE_MISSING', 'CMS publication contains no delivery scope');
         let drift = [];
         for (let scope of scopes) {
             let pointer = await this.manifests().getStoredPointer(scope, request);
-            if (!pointer || pointer.active === false || pointer.manifestCode !== this.expectedPointerManifestCode(manifest, scope)) drift.push({ site: scope.site, path: scope.path,
+            if (!pointer || pointer.active !== true || pointer.manifestCode !== this.expectedPointerManifestCode(manifest, scope)) drift.push({ site: scope.site, path: scope.path,
                 locale: scope.locale, channel: scope.channel, accessMode: scope.accessMode,
                 state: !pointer ? 'MISSING' : pointer.active === false ? 'INACTIVE' : 'DIFFERENT_MANIFEST' });
         }
-        let evidence = await this.getStatus(Object.assign({}, request, { cmsPublicationTarget: { manifestCode: manifest.code } }));
-        const deployReceipts = evidence.receipts.filter(item => item.operation === 'DEPLOY');
-        const mismatchedReceipt = deployReceipts.some(item => item.active !== true || item.status !== 'ONLINE' ||
-            item.manifestCode !== manifest.code || item.publicationCode !== manifest.publicationCode ||
-            item.sourceVersion !== manifest.sourceVersion || item.targetVersion !== manifest.code);
-        if (mismatchedReceipt) return { status: 'RECEIPT_MISMATCH', manifestCode: manifest.code, repaired: false, repairRefused: true };
-        let missingReceipt = !deployReceipts.length;
-        let missingOutbox = !evidence.outbox.some(item => item.operation === 'DEPLOY');
+        const records = await this.deploymentRecords(manifest.code, request);
+        if (!records) return refuse('RECEIPT_MISMATCH');
+        const { receipt, event } = records;
+        if ([receipt, event].some(item => item && (item.active !== true || item.operationKey !== input.operationKey ||
+            item.publicationCode !== manifest.publicationCode)) ||
+            (receipt && (receipt.status !== 'ONLINE' || receipt.sourceVersion !== manifest.sourceVersion ||
+                receipt.targetVersion !== manifest.code))) return refuse('RECEIPT_MISMATCH');
+        const missingReceipt = !receipt;
+        const missingOutbox = !event;
         if (drift.length) return { status: 'POINTER_DRIFT', manifestCode: manifest.code, repaired: false,
             repairRefused: true, drift: drift, missingReceipt: missingReceipt, missingOutbox: missingOutbox };
-        if (input.repairEvidence !== true || (!missingReceipt && !missingOutbox)) return { status: missingReceipt || missingOutbox ? 'EVIDENCE_GAP' : 'CONSISTENT',
-            manifestCode: manifest.code, repaired: false, missingReceipt: missingReceipt, missingOutbox: missingOutbox };
+        if (!missingReceipt && !missingOutbox) return { status: 'CONSISTENT', manifestCode: manifest.code,
+            repaired: false, missingReceipt, missingOutbox,
+            ...(manifest.rootType === 'pageRoute' ? { receiptCode: receipt.code } : {}) };
+        if (input.repairEvidence !== true) return { status: 'EVIDENCE_GAP', manifestCode: manifest.code,
+            repaired: false, missingReceipt, missingOutbox };
         let committed = await this.transaction(request, async transactionRequest => {
             const observed = await this.reconcile(Object.assign({}, transactionRequest, {
                 cmsPublicationTarget: { ...input, repairEvidence: false }
@@ -372,11 +413,14 @@ module.exports = {
             const result = { version: manifest.code, previousOnlineVersion: predecessors.size === 1 ? [...predecessors][0] : undefined };
             if (observed.missingReceipt) await this.recordReceipt('DEPLOY', manifest, result, transactionRequest);
             const event = observed.missingOutbox ? await SERVICE.DefaultCmsPublicationOutboxService.enqueue('DEPLOY', manifest, transactionRequest) : undefined;
+            const after = await this.reconcile({ ...transactionRequest, cmsPublicationTarget: { ...input, repairEvidence: false } });
+            if (after.status !== 'CONSISTENT') throw new CLASSES.NodicsError('ERR_CMS_00117');
             return { event, receiptRepaired: observed.missingReceipt, outboxRepaired: observed.missingOutbox };
         });
         if (committed.diagnostic) return committed.diagnostic;
         if (committed.event) await SERVICE.DefaultCmsPublicationOutboxService.deliver(committed.event, request);
         return { status: 'REPAIRED', manifestCode: manifest.code, repaired: true,
+            before: 'EVIDENCE_GAP', after: 'CONSISTENT',
             receiptRepaired: committed.receiptRepaired, outboxRepaired: committed.outboxRepaired };
     },
     /** Collects orphaned published media while protecting every active/recoverable pointer and its rollback predecessor. */
@@ -388,19 +432,45 @@ module.exports = {
         let input = request.cmsPublicationTarget || request;
         const retention = CONFIG.get('cms')?.publication?.mediaGarbageCollection;
         const maximum = runtimeSettings.integer(retention, runtimeSettings.defaults.publication.mediaGarbageCollection, 'maximumProtectedManifests');
-        let pointers = await this.manifests().getRetentionPointers(request);
-        let manifestCodes = Array.from(new Set(pointers.reduce((codes, pointer) => {
-            if (pointer.manifestCode) codes.push(pointer.manifestCode);
-            if (pointer.previousManifestCode) codes.push(pointer.previousManifestCode);
+        const owner = this.manifests();
+        const incomplete = () => { throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE',
+            'Current and rollback Media protection could not be confirmed.'); };
+        const identifier = code => typeof code === 'string' && code.length && code.trim() === code;
+        const protectedManifests = async () => {
+            const pointers = await owner.getRetentionPointers(request);
+            if (!Array.isArray(pointers)) incomplete();
+            const codes = new Set();
+            for (const pointer of pointers) {
+                if (!identifier(pointer?.manifestCode)) incomplete();
+                codes.add(pointer.manifestCode);
+                if (pointer.previousManifestCode != null) {
+                    if (!identifier(pointer.previousManifestCode)) incomplete();
+                    codes.add(pointer.previousManifestCode);
+                }
+            }
+            if (codes.size > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_BOUNDARY', 'CMS protected manifest boundary exceeded');
             return codes;
-        }, [])));
-        if (manifestCodes.length > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_BOUNDARY', 'CMS protected manifest boundary exceeded');
-        let protectedCodes = new Set();
-        for (let code of manifestCodes) {
-            let manifest = await this.manifests().getManifest(code, request);
-            if (!manifest) throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE', 'A rollback-capable CMS manifest is unavailable');
-            [].concat(manifest.mediaAssets || []).forEach(asset => asset && asset.code && protectedCodes.add(asset.code));
+        };
+        const manifestCodes = await protectedManifests();
+        const protectedCodes = new Set();
+        for (const code of manifestCodes) {
+            const manifest = await owner.getManifest(code, request, true);
+            if (manifest?.code !== code || !manifest.snapshot || owner.isSiteIndexManifest(manifest) ||
+                manifest.mediaAssets !== undefined && !Array.isArray(manifest.mediaAssets)) incomplete();
+            const scopes = owner.deliveryScopes(manifest);
+            if (!scopes.length || scopes.some(route => !identifier(route?.page?.code) ||
+                !Array.isArray(route.page.components))) incomplete();
+            for (const asset of manifest.mediaAssets || []) {
+                if (!identifier(asset?.code)) incomplete();
+                protectedCodes.add(asset.code);
+            }
+            for (const referenced of owner.collectMediaCodes(manifest.snapshot)) {
+                if (!identifier(referenced)) incomplete();
+                protectedCodes.add(referenced);
+            }
         }
+        const confirmed = await protectedManifests();
+        if (confirmed.size !== manifestCodes.size || [...confirmed].some(code => !manifestCodes.has(code))) incomplete();
         return SERVICE.DefaultMediaPublicationTransferService.collectGarbage({ tenant: request.tenant,
             authData: request.authData, protectedMediaCodes: Array.from(protectedCodes),
             dryRun: input.dryRun !== false, now: input.now });

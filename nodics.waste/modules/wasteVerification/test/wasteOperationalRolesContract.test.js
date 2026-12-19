@@ -155,10 +155,10 @@ test.beforeEach(() => {
         assert.equal(descriptor.followRedirects, false);
         const login = descriptor.header.Authorization.slice(7);
         return {
-          data: scopeAuthority.resolveAssignments(
-            request(login).authData,
-            scopeResponses[login],
-          ),
+          data: {
+            ...scopeAuthority.resolveAssignments(request(login).authData, scopeResponses[login]),
+            enterprise: { code: "default" },
+          },
         };
       },
     },
@@ -338,7 +338,7 @@ test("co-hosted Profile scope uses the signed self-read and preserves its route 
       assert.deepEqual(descriptor.request, {
         tenant: current.tenant, authData: current.authData, authorization: current.authorization,
       });
-      return { principalCode: "verifier", scopes: [scope("verifier")], deniedScopes: [] };
+      return { principalCode: "verifier", enterprise: { code: "default" }, scopes: [scope("verifier")], deniedScopes: [] };
     },
   });
   assert.equal((await access.context(current)).principalCode, "verifier");
@@ -758,4 +758,46 @@ test('flagged approval needs explicit human acknowledgement, which is audited an
  approval.payload.evidenceReviewed=false;
  assert.notEqual(verification.commandDigest(approval),originalDigest);
  await assert.rejects(verification.review(approval),{code:'ERR_WASTE_EVIDENCE_ACKNOWLEDGEMENT_REQUIRED'});
+});
+
+test("Profile grants cannot follow an employee into another Enterprise or survive an actor change", async () => {
+  const denied = { code: "ERR_WASTE_REVIEW_FORBIDDEN" };
+  for (const change of [
+    input => { input.authData.entCode = "other"; },
+    input => { input.authData.loginId = "operator"; },
+    input => { input.tenant = input.authData.tenant = "other"; },
+    input => { input.authorization = "Bearer replacement"; },
+    input => { input.enterpriseCode = "other"; },
+  ]) {
+    const input = request();
+    await access.context(input);
+    change(input);
+    await assert.rejects(access.context(input), denied);
+  }
+  const input = request();
+  input.authData.entCode = "other";
+  await assert.rejects(access.context(input), denied);
+  const pending = request();
+  const read = access.context(pending);
+  pending.authData.entCode = "other";
+  await assert.rejects(read, denied);
+  assert.equal(writes.length, 0);
+});
+
+test("a direct staff grant is not transferable across employee Enterprises and cannot override a denial", async () => {
+  const foreign = { ...scope("verifier"), enterpriseCode: "another" };
+  assert.equal(access.matchesOperation(foreign, "waste.review.queue.read", request()), false);
+  assert.equal(access.matchesOperation({ ...foreign, effect: "DENY" }, "waste.review.queue.read", request()), true);
+  assert.equal(access.matchesOperation(scope("verifier"), "waste.review.queue.read", request()), true);
+});
+
+test("Profile refusal, ambiguous grants or a foreign partition never establish staff scope", async () => {
+  const value = { enterprise: { code: "default" }, principalCode: "verifier",
+    scopes: [scope("verifier")], deniedScopes: [] };
+  for (const response of [{ success: false, data: value }, { data: { result: value, failed: true } },
+    { data: value, result: value }, { ...value, code: "ERR_SCOPE_DENIED" }, { ...value, tenant: "other" }]) {
+    SERVICE.DefaultModuleService.invokeModule = async () => response;
+    await assert.rejects(access.context(request()), { code: "ERR_WASTE_REVIEW_FORBIDDEN" });
+  }
+  assert.equal(writes.length, 0);
 });

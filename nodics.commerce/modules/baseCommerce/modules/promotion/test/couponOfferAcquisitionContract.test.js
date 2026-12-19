@@ -40,7 +40,7 @@ const presentation = require('../data/backoffice/promotionCouponOfferPresentatio
 
 const fixture = require('./helpers/couponAcquisitionFixture');
 
-test('workspace preserves its DTO and signed scope for the exact governed reporting options', async t => {
+test('workspace preserves its signed presentation without reading the historical channel catalogue', async t => {
     const f = fixture(t);
     const employee = { tenant: 't', entCode: 'issuer',
         authData: { tenant: 't', entCode: 'issuer', principalType: 'human', tokenType: 'access', loginId: 'author' } };
@@ -57,52 +57,10 @@ test('workspace preserves its DTO and signed scope for the exact governed report
         getGrantedPermissions: () => ['commerce.promotion.read', 'commerce.promotion.manage'],
         isPermissionGranted: (permission, permissions) => permissions.includes(permission),
     };
-    let rows = [];
-    const empty = { code: 'SUC_FIND_00000', count: 0, result: [] };
-    const owner = SERVICE.DefaultPromotionReportChannelCatalogueService = {
-        get: async request => {
-            assert.deepEqual(request, { tenant: 't', authData: trusted,
-                query: { tenant: 't', code: 'reportChannels' }, options: { recursive: false, skipItemCache: true },
-                searchOptions: { pageSize: 2, pageNumber: 1 } });
-            return { ...empty, count: rows.length, result: structuredClone(rows) };
-        },
-    };
-    const read = owner.get;
+    SERVICE.DefaultPromotionReportChannelCatalogueService = { get: () => assert.fail('Unused historical catalogue') };
     const result = await offer.workspace(employee);
-    assert.equal(checked, 2);
+    assert.equal(checked, 1);
     assert.deepEqual(result, { ...structuredClone(presentation), limits: structuredClone(f.settings.couponOffers), reportChannels: [], canCreate: true });
-    f.settings.acquisitionReporting.channelOptions = [{ code: 'partner-site', name: 'Partner website' }];
-    const selected = await offer.workspace(employee);
-    assert.deepEqual(selected.reportChannels, [{ code: 'partner-site', name: 'Partner website' }]);
-    selected.reportChannels[0].name = 'MUTATED';
-    assert.equal((await offer.workspace(employee)).reportChannels[0].name, 'Partner website');
-    const record = { tenant: 't', code: 'reportChannels', active: true,
-        channels: [{ code: 'web', name: 'Website' }, { code: 'shop', name: 'Shop' }] };
-    rows = [record];
-    const maximumStores = f.settings.couponOffers.maximumStores;
-    f.settings.couponOffers.maximumStores = 1;
-    assert.deepEqual((await offer.workspace(employee)).reportChannels, record.channels);
-    f.settings.couponOffers.maximumStores = maximumStores;
-    rows = [{ ...record, active: false }];
-    assert.deepEqual((await offer.workspace(employee)).reportChannels, []);
-    rows = [{ ...record, channels: [] }];
-    assert.deepEqual((await offer.workspace(employee)).reportChannels, []);
-    for (const invalid of [[{ ...record, tenant: 'foreign' }], [record, record], [{ ...record, channels: {} }]]) {
-        rows = invalid;
-        await assert.rejects(offer.workspace(employee), { code: 'ERR_PROMOTION_COUPON_OFFER_INVALID' });
-    }
-    for (const invalid of [{ ...empty, success: false }, { ...empty, count: 1 }, { ...empty, total: 1 }, { ...empty, code: 'SUC_SAVE_00000' }]) {
-        owner.get = async () => invalid;
-        await assert.rejects(offer.workspace(employee), { code: 'ERR_PROMOTION_COUPON_OFFER_INVALID' });
-    }
-    const changed = structuredClone(employee);
-    owner.get = async () => { changed.authData.entCode = 'foreign'; return empty; };
-    await assert.rejects(offer.workspace(changed));
-    owner.get = read;
-    rows = [];
-    f.settings.acquisitionReporting.channelOptions.push({ code: 'partner-site', name: 'Duplicate' });
-    await assert.rejects(offer.workspace(employee), { code: 'ERR_PROMOTION_COUPON_OFFER_INVALID' });
-    f.settings.acquisitionReporting.channelOptions = [];
     assert.equal(defaults.promotion.couponOfferPresentation, undefined);
     result.labels.title = 'MUTATED';
     assert.equal((await offer.workspace(employee)).labels.title, presentation.labels.title);

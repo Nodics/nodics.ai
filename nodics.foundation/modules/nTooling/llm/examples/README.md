@@ -129,3 +129,11 @@ and let nPublish read only that selected file. This is an illustrative pin, not
 approved evidence or permission to enable receivers. Reject a plan envelope under
 config even when its JSON shape is valid; reject extra permission/default fields
 on the scalar reference. Later deployment selections still use existing layers.
+
+## Unambiguous plan inputs
+
+If a project pack repeats a Framework pack code, resolve the conflict in the source catalogue and plan again. A dry run grants no write.
+
+## Builder review boundaries
+
+An approval at the expiry instant is invalid. A caller cannot append a node to an approved graph.

@@ -49,6 +49,9 @@ module.exports = {
             !this.isIdentifier(moduleName) || !this.isIdentifier(scopeCode) || !approvals.validEntries(entries) || !entries.length ||
             SERVICE.DefaultModuleService.isLocalModuleActive(moduleName) !== true)
             throw new Error('Select an active receiver owner, an exact scope and bounded business entries');
+        const receiver = { project: NODICS.getEnvironmentName(), environment: NODICS.getSelectedEnvironmentName(), server: NODICS.getServerName() };
+        if (!approvals.matchesDeploymentReceiver(CONFIG.get('runtimeRole')?.code, [moduleName], receiver))
+            throw new Error('The selected owner must have one logical receiver in this deployment role');
         const schema = NODICS.getModule(moduleName)?.rawSchema?.[moduleName + 'RuntimeReceiverApproval'];
         if (!schema?.runtimeReceiverApprovalValidators || !Object.hasOwn(schema.runtimeReceiverApprovalValidators, scopeCode) ||
             !schema.runtimeReceiverApprovalScopes || !Object.hasOwn(schema.runtimeReceiverApprovalScopes, scopeCode))
@@ -66,10 +69,12 @@ module.exports = {
         const [tenant] = partitions;
         if (partitions.size !== 1 || !this.isIdentifier(tenant)) throw new Error('Enterprises must resolve to one exact receiver partition');
         const technical = entries.map(entry => ({ ...entry, tenant }));
-        await approvals.validateNewApproval({tenant, receiver: {moduleName}, scopeCode},technical);
-        const receiver = { project: NODICS.getEnvironmentName(), environment: NODICS.getSelectedEnvironmentName(), server: NODICS.getServerName() };
-        return { contractVersion: 1, tenant, receiver, policies: [{ moduleName, scopeCode, action: 'ADOPT',
-            digest: approvals.digest(technical), entries: technical }] };
+        const bound = technical.some(entry => Object.hasOwn(entry, 'callerRole'));
+        const resolved = bound ? approvals.resolveCallerEntries(technical, receiver) : technical;
+        if (!resolved) throw new Error('Caller role must resolve to one enrolled deployment placement');
+        await approvals.validateNewApproval({tenant, receiver: {moduleName}, scopeCode},resolved);
+        return { contractVersion: bound ? 4 : 3, tenant, policies: [{ moduleName, scopeCode, action: 'ADOPT',
+            digest: approvals.digest(resolved), entries: technical }] };
     },
 
     /** Runs from the customer project and emits an exclusive local draft. The Profile access token is read from stdin. */

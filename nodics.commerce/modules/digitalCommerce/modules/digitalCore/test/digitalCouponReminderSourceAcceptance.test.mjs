@@ -104,6 +104,15 @@ test('source prerequisites use the owner release, exact receiver grants and nati
   assert.equal(inspect().reasonCode, 'COUPON_REMINDER_COMMUNICATION_BINDING_REQUIRED'); comm.payload.tenants = [tenant];
   comm.payload.policies[0].action = 'REVOKE';
   assert.equal(inspect().reasonCode, 'COUPON_REMINDER_COMMUNICATION_BINDING_REQUIRED'); comm.payload.policies[0].action = 'ADOPT';
+  comm.payload.contractVersion = 3;
+  delete comm.payload.receiver;
+  assert.equal(inspect().reasonCode, 'COUPON_REMINDER_COMMUNICATION_BINDING_REQUIRED');
+  comm.reviewedReceiver = { project: 'partner', environment: 'qa', server: process.properties.runtimeIdentity.serverCode,
+    payloadDigest: approvals.digest(comm.payload) };
+  assert.equal(inspect().ready, true);
+  comm.reviewedReceiver.server = 'wrong';
+  assert.equal(inspect().reasonCode, 'COUPON_REMINDER_COMMUNICATION_BINDING_REQUIRED');
+  comm.reviewedReceiver.server = process.properties.runtimeIdentity.serverCode;
   selection.sources[0].enterpriseCode = 'foreign';
   assert.equal(inspect().reasonCode, 'COUPON_REMINDER_DIGITAL_BINDING_REQUIRED'); selection.sources[0].enterpriseCode = enterprise;
   digital.payload.policies[1].entries[0].instanceCode = 'wrong';

@@ -304,3 +304,54 @@ test('invalid owner evidence or a negative generated acknowledgement never admit
         await assert.rejects(handoffs.claim({ ...model, revision: 0, status: 'PENDING' }, 'worker', clock, 1000), { code: 'ERR_ENG_00003' });
     }
 });
+
+test('named Contact records require the current form on first use and retain exact replay after replacement', async () => {
+    const payload = { ...request.payload, formDefinitionCode: 'company', formVersion: 2 };
+    let version = 1;
+    SERVICE.DefaultContactFormQueryService = { getActiveForm: async selection => {
+        assert.equal(selection.tenant, request.tenant);
+        return { definitionCode: 'company', version };
+    } };
+    const send = data => service.submit({ ...request, payload: data });
+    await assert.rejects(send(payload), { code: 'ERR_CONTACT_00000' });
+    await assert.rejects(send({ ...payload, formVersion: '2' }), { code: 'ERR_CONTACT_00000' });
+    assert.equal(tables.core.creates, 0);
+    version = 2;
+    const first = await send(payload);
+    assert.equal(first.contact.formDefinitionCode, 'company');
+    assert.equal(first.contact.formVersion, 2);
+    version = 3;
+    assert.equal((await send(payload)).referenceCode, first.referenceCode);
+    await assert.rejects(send({ ...payload, formVersion: 3 }), { code: 'ERR_ENG_00003' });
+    assert.deepEqual(Object.values(tables).map(table => table.creates), [1, 1, 1]);
+});
+
+test('only direct receiver selection enables Contact in the absence of an explicit override', t => {
+    const prior = global.NODICS;
+    t.after(() => { global.NODICS = prior; });
+    let selected = [], enabled;
+    CONFIG.get = () => ({ capabilities: { contactSubmission: enabled } });
+    global.NODICS = { getServerName: () => 'custom', getSelectedEnvironmentName: () => 'custom-env',
+        resolveTopologyModule: (name, kind, env) => {
+            assert.deepEqual([name, kind, env], ['custom', 'server', 'custom-env']);
+            return { metaData: { nodics: { extends: selected } } };
+        }, isModuleActive: () => true };
+    assert.throws(() => service.assertEnabled('one'), { code: 'ERR_CONTACT_00006' });
+    selected = ['engagement'];
+    service.assertEnabled('one');
+    enabled = false;
+    assert.throws(() => service.assertEnabled('one'), { code: 'ERR_CONTACT_00006' });
+});
+
+test('authenticated forms require a verified customer in the receiving tenant before first use', async () => {
+    SERVICE.DefaultContactFormQueryService = { getActiveForm: async () => ({
+        definitionCode: 'company', version: 2, structure: { authenticatedOnly: true }
+    }) };
+    const payload = { ...request.payload, formDefinitionCode: 'company', formVersion: 2 };
+    const authData = { tokenType: 'access', principalType: 'customer', principalId: 'shopper', tenant: request.tenant };
+    for (const auth of [undefined, { ...authData, tenant: 'different' }, { ...authData, principalType: 'service' }])
+        await assert.rejects(service.submit({ ...request, payload, authData: auth }), { code: 'ERR_CONTACT_00000' });
+    assert.equal(tables.core.creates, 0);
+    const first = await service.submit({ ...request, payload, authData });
+    assert.equal(first.contact.ownerId, 'shopper');
+});

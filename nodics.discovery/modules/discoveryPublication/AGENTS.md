@@ -54,3 +54,9 @@ Unique owner admission remains per explicit publication context.
 Actorless domain reads must use the canonical service-token transport even for a cohosted owner. Never synthesize an actor or expose private generation schemas to public CRUD.
 
 The explicit init permission catalogue defines discovery.generation.read and discovery.generation.write. Import creates vocabulary, not runtime grants. Retained deployment assignments and service scope ceilings require exact Profile owner updates; neither configuration nor startup may silently expand an installed identity.
+
+## Stable generation cleanup scope
+
+Follow the [owner contract](llm/contracts/README.md#stable-generation-cleanup-scope). Bind manifest reads and cleanup to the original tenant, index, configuration and owner digest.
+
+- [Stable generation review](llm/contracts/README.md#stable-generation-review). Check the original source identity and descriptor around counting and owner checks.

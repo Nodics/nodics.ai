@@ -36,3 +36,7 @@ mutation parity and Workbench contracts.
 
 Call the shared signed enterprise guard before any generated mutation dispatch,
 including query, ID and code removal paths that do not normalize a model.
+
+## Diagnostic approval transport
+
+Pass the optional approvalReference to nService without accepting actor or approval authority from the body.

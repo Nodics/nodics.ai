@@ -1,5 +1,10 @@
 # Governed Application Setup
 
+Offer the [manifest recipe](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#from-an-owner-manifest-to-execution) for ordinary setup.
+For a selected [reviewed run](../../../../../nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md#reviewed-plan), require its exact evidence.
+Never downgrade that selection to ordinary setup on a failed check.
+Keep independent expected results in the acceptance suite.
+
 ## Project Context Ownership
 
 BackOffice supplies project-context mechanics through its ordinary module-owned
@@ -358,8 +363,10 @@ BackOffice reads the target's current publication identity and sends its bounded
 No forced baseline refresh, source installation or AFTER-publication stage is
 part of this command. Failed/missing identity reads stop dispatch. CMS rechecks
 the retained pending identity and Process diagnosis before requesting its existing
-workflow owner to recover. Fresh `WAITING_REVIEWER` confirms repair; a reference
-without that diagnostic remains `NEEDS_PROCESS_REVIEW`. Normal approval remains
+workflow owner to recover. Confirm `WAITING_REVIEWER` only on the original pending
+publication, revision and workflow reference with a named open, claimed or escalated
+task. Conflicting or incomplete evidence remains `NEEDS_PROCESS_REVIEW`. A BLOCKED
+Online diagnostic withholds initialization even when no deferred work is configured. Normal approval remains
 a separate explicit Process decision. Startup/prerequisite unavailability is not
 proof of a missing task and must be refreshed before deciding on recovery.
 
@@ -404,6 +411,9 @@ nImport with target-local authority. Installation never requests approval or
 publishes Online. Ordinary System/nImport caller authorization is unchanged.
 
 ## Module-owned preparation blocks
+
+Use a block for reusable ordering or selection. Leave version, integrity and dependency checks with nImport.
+See [selection and execution](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#from-an-owner-manifest-to-execution).
 
 The existing `backofficeApplicationInitialization.preparationReleases[owner][code]`
 may define one release descriptor or an ordered array of owner release selections.
@@ -455,3 +465,9 @@ BackOffice suites. Source-only checks do not establish live acceptance.
 ## CMS baseline approval submission
 
 When initiating a CMS baseline or reconciling its approval, BackOffice authenticates the employee on the existing Axis or application setup route. It sends the runtime bearer and original employee bearer over verified HTTPS to the selected CMS Staged receiver. The employee access token uses the existing mandatory-redacted, write-only JSON `authToken` field. CMS consumes and removes it before invoking the business owner. The runtime credential remains in Authorization. The request identifies the employee by verified login ID. Keep status and other baseline commands under their existing admission.
+
+## Preparation progress and continuation
+
+Use nImport's ordered plan for progress and retain the original selected codes for dispatch. Only its exact requested codes and pinned prerequisites can explain additional releases and installer previews. Check type, owner, version and digest. An unrelated older catalogue entry cannot diagnose the selected release or authorize a write. A BEFORE synchronous receipt can omit current dependencies. Confirm that case through the same receiver's exact read-only preflight before continuing. Deferred work retains the separate CMS and Media gate.
+
+An open checkpoint takes precedence over the selected releases appearing current. Only the authorized human's single matching receiver group can continue. A running or uncertain checkpoint can only be inspected or reconciled on that request. Keep Media writes, later groups and publication out of reconciliation. Surface pending groups as unattempted. Hold ordinary initialization while the checkpoint is open. Merge the highest observed revision per execution within a command and retain the prior checkpoint on a lost reply. Never use a service observation to create human execution authority. nImport continues to own durable progress, revocation checks and repair.

@@ -25,7 +25,26 @@ module.exports = {
         return new Date(expiry).getTime() > now.getTime();
     },
     /** Decides whether a reminder is allowed without inspecting review sentiment. */
-    reminder: function (request, policy, now) { policy = policy || {}; now = now || new Date(); if (['COMPLETED', 'EXPIRED', 'SUPPRESSED'].includes(request?.status) || !this.isUnexpired(request, now)) return { allowed: false, reason: 'TERMINAL' }; if (Number(request.reminderCount || 0) >= policyValues.integer(policy.maximumReminders, ownerDefaults.solicitation.maximumReminders, 'maximumReminders', 0)) return { allowed: false, reason: 'LIMIT_REACHED' }; let hour = now.getUTCHours(); let start = policyValues.integer(policy.quietPeriodStartHour, ownerDefaults.solicitation.quietPeriodStartHour, 'quietPeriodStartHour', 0, 23); let end = policyValues.integer(policy.quietPeriodEndHour, ownerDefaults.solicitation.quietPeriodEndHour, 'quietPeriodEndHour', 0, 23); if (start < end ? hour >= start && hour < end : hour >= start || hour < end) return { allowed: false, reason: 'QUIET_PERIOD' }; return { allowed: true, next: Object.assign({}, request, { reminderCount: Number(request.reminderCount || 0) + 1, nextReminderAt: new Date(now.getTime() + policyValues.integer(policy.reminderDelayHours, ownerDefaults.solicitation.reminderDelayHours, 'reminderDelayHours', 0) * 3600000) }) }; },
+    reminder: function (request, policy, now) {
+        policy = policy || {};
+        now = now || new Date();
+        if (!['OFFERED', 'DELIVERED', 'OPENED', 'STARTED'].includes(request?.status) ||
+            !this.isUnexpired(request, now) || request.reviewOptOut === true || request.suppressed === true)
+            return { allowed: false, reason: 'TERMINAL' };
+        const count = request.reminderCount ?? 0;
+        if (!Number.isSafeInteger(count) || count < 0 ||
+            count >= policyValues.integer(policy.maximumReminders, ownerDefaults.solicitation.maximumReminders, 'maximumReminders', 0))
+            return { allowed: false, reason: 'LIMIT_REACHED' };
+        if ([request.eligibleAt, request.nextReminderAt].some(date => date != null && !(new Date(date).getTime() <= now.getTime())))
+            return { allowed: false, reason: 'NOT_DUE' };
+        const hour = now.getUTCHours();
+        const start = policyValues.integer(policy.quietPeriodStartHour, ownerDefaults.solicitation.quietPeriodStartHour, 'quietPeriodStartHour', 0, 23);
+        const end = policyValues.integer(policy.quietPeriodEndHour, ownerDefaults.solicitation.quietPeriodEndHour, 'quietPeriodEndHour', 0, 23);
+        if (start < end ? hour >= start && hour < end : hour >= start || hour < end)
+            return { allowed: false, reason: 'QUIET_PERIOD' };
+        const delay = policyValues.integer(policy.reminderDelayHours, ownerDefaults.solicitation.reminderDelayHours, 'reminderDelayHours', 0);
+        return { allowed: true, next: { ...request, reminderCount: count + 1, nextReminderAt: new Date(now.getTime() + delay * 3600000) } };
+    },
     /** Creates one multi-target submission session. */
     session: function (request, now) { if (!request || !['OFFERED', 'DELIVERED', 'OPENED', 'STARTED'].includes(request.status)) { let error = new Error('review request is unavailable'); error.code = 'ERR_REVIEW_00018'; throw error; } now = now || new Date(); if (!this.isUnexpired(request, now)) { let error = new Error('review request expired'); error.code = 'ERR_REVIEW_00018'; throw error; } return { tenant: request.tenant, ownerId: request.ownerId, requestCode: request.code, targetCodes: request.targetCodes, completedTargetCodes: [], status: 'OPEN', startedAt: now, expiresAt: request.expiresAt, revision: 0, correlationId: request.correlationId }; },
     /** Aggregates acquisition funnel counts from content-free events. */

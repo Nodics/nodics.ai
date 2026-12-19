@@ -483,6 +483,24 @@ describe("Bounded setup status fanout", function () {
     assert.deepEqual(recovered, { statuses: [status, status], errors: [] });
     assert.equal(recovered.statuses[0], status);
   });
+  it("requires the matching Online profile and its Media decision before showing documentation", async function () {
+    const source = { id: "guide", route: "/guide", type: "CMS", initializationProfile: "guide" };
+    const status = { profileCode: "guide", readiness: "READY", capability: {
+      businessStatus: "ONLINE", publicationSummary: { online: "ONLINE", media: "NOT_REQUIRED" },
+    } };
+    SERVICE.DefaultBackofficeApplicationInitializationService = { status: async () => status };
+    const read = change => registry.buildDocumentationPublicationState([source], request, async () => ({ ...status, ...change }));
+    assert.equal((await read({})).byRoute["/guide"].ready, true);
+    for (const change of [{ profileCode: "other" }, { capability: undefined },
+      { mediaDependencies: { qualified: false } }, { capability: { businessStatus: "ONLINE",
+        publicationSummary: { online: "ONLINE", media: "UNKNOWN" } } }]) {
+      const state = await read(change);
+      assert.equal(state.byRoute["/guide"].ready, false);
+      const section = readiness.documentationSection([source], state);
+      assert.equal(section.summary.onlineSourceCount, 0);
+      assert.equal(section.blockers[0].code, "DOCUMENTATION_DELIVERY_UNCONFIRMED");
+    }
+  });
   it("reuses a rejected owner read only within its request, without retry or successful fallback", async function () {
     let reads = 0;
     SERVICE.DefaultBackofficeApplicationInitializationService = {

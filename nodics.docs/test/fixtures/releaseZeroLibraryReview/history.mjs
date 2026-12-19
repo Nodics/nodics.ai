@@ -52,7 +52,9 @@ export function copyMember(root, file, checksum) {
     assert.fail('Missing exact reviewed member: ' + file);
 }
 
-export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false } = {}) {
+export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false } = {}) {
+    assert.ok(!currentSources || (shippingOnly && !consolidated && !beforeInlineDocumentation));
+    assert.ok(!consolidated || (shippingOnly && !beforeInlineDocumentation));
     assert.ok(!beforeInlineDocumentation || shippingOnly);
     const previousMembers = require('./documented-release-zero-members.json');
     copyMember(root, 'package.json');
@@ -65,16 +67,29 @@ export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = 
         const sections = Object.fromEntries(Object.entries(envelope.sections)
             .filter(([, section]) => section.kind === 'CONTENT_PACK'));
         const inventory = require('./circaInventoryBeforeConsolidation/selection.json');
-        if (shippingOnly && manifest === inventory.manifest) {
-            const selected = sections[inventory.section];
+        if (shippingOnly && !currentSources && manifest === inventory.manifest) {
+            const prior = path.join(owner, 'test/fixtures/preOwnerSettingsInventory/manifest.json');
+            const selected = JSON.parse(fs.readFileSync(prior)).sections[inventory.section];
+            sections[inventory.section] = selected;
             assert.equal(selected.releaseChecksum, inventory.currentSectionChecksum);
-            for (const [file, receipt] of Object.entries(inventory.members)) {
-                const relative = path.relative(containing, file);
-                assert.equal(selected.generatedHashes[relative], receipt.currentSha256);
-                selected.generatedHashes[relative] = receipt.originalSha256;
+            if (!consolidated) {
+                for (const [file, receipt] of Object.entries(inventory.members)) {
+                    const relative = path.relative(containing, file);
+                    assert.equal(selected.generatedHashes[relative], receipt.currentSha256);
+                    selected.generatedHashes[relative] = receipt.originalSha256;
+                }
+                selected.releaseChecksum = contract.releaseChecksum(selected.generatedHashes);
+                assert.equal(selected.releaseChecksum, inventory.previousSectionChecksum);
             }
-            selected.releaseChecksum = contract.releaseChecksum(selected.generatedHashes);
-            assert.equal(selected.releaseChecksum, inventory.previousSectionChecksum);
+        }
+        if (shippingOnly && !currentSources && envelope.module === 'nTooling') {
+            const section = sections.documentation;
+            for (const relative of Object.keys(section.generatedHashes)) {
+                const previous = previousMembers[path.posix.join(containing, relative)];
+                if (previous) section.generatedHashes[relative] = previous.documentedSha256;
+            }
+            section.releaseChecksum = contract.releaseChecksum(section.generatedHashes);
+            assert.equal(section.releaseChecksum, '368fa033f8877962afd6ba39c469aac17ea051e020da7226e2fc8798a7307c07');
         }
         if (!shippingOnly) {
             if (current.sections.referenceDocumentation) sections.referenceDocumentation = current.sections.referenceDocumentation;

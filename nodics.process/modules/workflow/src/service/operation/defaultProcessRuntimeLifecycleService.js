@@ -12,6 +12,10 @@
 "use strict";
 
 const retirementWrites = new WeakSet();
+const scheduledInserts = new WeakSet();
+const childStarts = new WeakMap();
+const enterpriseStarts = new WeakSet();
+const instanceCommands = new WeakSet();
 
 /**
  * @module nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService
@@ -45,7 +49,10 @@ module.exports = {
     const fail = () => {
       throw new CLASSES.NodicsError("ERR_PROCESS_00028");
     };
-    if (/\bdomainRetirement\b/.test(JSON.stringify(request.model || {})))
+    if (!instanceCommands.has(request) && /\b(runtimeWait|parentWaitCode)\b/.test(JSON.stringify(request.model || {}))) fail();
+    if ((!enterpriseStarts.has(request) && /\bstartEnterpriseCode\b/.test(JSON.stringify(request.model || {}))) ||
+        (!scheduledInserts.has(request) && /\bscheduledFiring\b/.test(JSON.stringify(request.model || {}))) ||
+        /\bdomainRetirement\b/.test(JSON.stringify(request.model || {})))
       fail();
     const models = Array.isArray(request.model)
       ? request.model
@@ -148,16 +155,28 @@ module.exports = {
     return this.protectRetirement(request, this.taskService(), true);
   },
   /** Guards instance preSave while preserving native create-only insertion. @param {Object} request Generated save. @returns {Promise<boolean>} Retirement admission. */
-  protectInstanceRetirementSave: function (request) {
-    return this.protectRetirement(request, this.instanceService(), true);
+  protectInstanceRetirementSave: async function (request) {
+    await this.protectRetirement(request, this.instanceService(), true);
+    if (!instanceCommands.has(request) && request.options?.insertOnly !== true) {
+      request.query.scheduledFiring = { $exists: false };
+      request.query.runtimeWait = { $exists: false };
+      request.query.parentWaitCode = { $exists: false };
+    }
+    return true;
   },
   /** Guards generic task persistence. @param {Object} request Generated mutation. @returns {Promise<boolean>} Private retirement admission. */
   protectTaskRetirement: function (request) {
     return this.protectRetirement(request, this.taskService());
   },
   /** Guards generic instance persistence. @param {Object} request Generated mutation. @returns {Promise<boolean>} Private retirement admission. */
-  protectInstanceRetirement: function (request) {
-    return this.protectRetirement(request, this.instanceService());
+  protectInstanceRetirement: async function (request) {
+    await this.protectRetirement(request, this.instanceService());
+    if (!instanceCommands.has(request) && !retirementWrites.has(request)) {
+      request.query.scheduledFiring = { $exists: false };
+      request.query.runtimeWait = { $exists: false };
+      request.query.parentWaitCode = { $exists: false };
+    }
+    return true;
   },
   /**
    * Resolves tenant from the Nodics request context.
@@ -204,7 +223,7 @@ module.exports = {
    * @returns {Object} Generated-service request.
    */
   serviceRequest: function (request, additions) {
-    return Object.assign(
+    const command = Object.assign(
       {
         tenant: this.getTenant(request),
         authData: request && request.authData,
@@ -212,6 +231,8 @@ module.exports = {
       },
       additions || {},
     );
+    if (command.model !== undefined) instanceCommands.add(command);
+    return command;
   },
 
   /** @returns {Object} Generated definition service. */
@@ -874,6 +895,7 @@ module.exports = {
         "cronJobCode",
         "schedule",
         "lastObservedAt",
+        ...(trigger.scheduledRelationshipId ? ["scheduledRelationshipId"] : []),
       ].map((key) => [
         key,
         trigger[key] === undefined
@@ -887,12 +909,12 @@ module.exports = {
 
   /** Requires an acknowledged single trigger update and fresh exact changed-field readback. @param {Object} request Original context. @param {Object} trigger Observed record. @param {Object} update Validated changes. @returns {Promise<Object>} Persisted record; throws before success/audit on uncertainty. */
   transitionTrigger: async function (request, trigger, update) {
-    const response = await this.triggerService().update(
-      this.serviceRequest(request, {
-        query: this.triggerPredicate(trigger),
-        model: { $set: update },
-      }),
-    );
+    const scheduled = globalThis.SERVICE?.DefaultProcessScheduledActionService;
+    const identity = await scheduled?.relationshipId(request, { ...trigger, ...update });
+    if (identity) update.scheduledRelationshipId = identity;
+    const write = this.serviceRequest(request, { query: this.triggerPredicate(trigger), model: { $set: update } });
+    const response = identity ? await scheduled.writeTrigger(this.triggerService(), 'update', write)
+      : await this.triggerService().update(write);
     if (
       !response ||
       !isConfirmedGeneratedRevisionUpdate(response) ||
@@ -980,7 +1002,9 @@ module.exports = {
       !Array.isArray(version.graph.transitions)
     )
       throw new CLASSES.NodicsError("ERR_PROCESS_00020");
+    const scheduledAction = globalThis.SERVICE?.DefaultProcessScheduledActionService?.declaration(trigger, version);
     return {
+      ...(scheduledAction ? { scheduledAction } : {}),
       triggerCode: trigger.code,
       definitionCode: definition.code,
       version: trigger.version,
@@ -1365,6 +1389,234 @@ module.exports = {
   },
 
   /**
+   * Resolves one pinned exit without taking a transition selector from the caller.
+   * @param {Object} version Published graph.
+   * @param {Object} node Timer or child node.
+   * @returns {Object} Exact continuation node.
+   */
+  waitTarget: function (version, node) {
+    const exits = this.outgoingTransitions(version.graph, node.code);
+    const next = exits.length === 1 && this.findNode(version.graph, exits[0].target);
+    if (!next || next.code === node.code || exits[0].condition)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00021");
+    return next;
+  },
+
+  /** Admit only the Workflow-owned signed employee review shape. External domain starts keep their own protocol. */
+  childReview: function (child) {
+    const nodes = child.graph.nodes;
+    const fail = () => { throw new CLASSES.NodicsError("ERR_PROCESS_00029"); };
+    if (child.contributionOwner && child.contributionOwner !== "workflow" ||
+        nodes.some(item => item.type === "SUB_PROCESS" || item.policy?.actorPolicy)) fail();
+    const policy = child.policy?.actorPolicy;
+    if (!policy) return undefined;
+    this.assertTaskActorPolicyDefinition(policy);
+    if (child.contributionOwner !== "workflow" || child.policy.startIdentity !== "SIGNED_EMPLOYEE" ||
+        policy.enterpriseContextField !== "enterpriseCode" || policy.requesterContextField !== "requestedBy" ||
+        nodes.length !== 3 || child.graph.transitions.length !== 2) fail();
+    const start = nodes.find(n => n.type === "START"), task = nodes.find(n => n.type === "TASK");
+    if (!start || !task || this.waitTarget(child,start).code !== task.code || this.waitTarget(child,task).type !== "END") fail();
+    return task.code;
+  },
+
+  /** A completed child can represent a rejection. Check the single committed task before joining its parent. */
+  confirmChildReview: async function (request, wait, child) {
+    if (!wait.reviewNode) return;
+    const task = await this.readOwnedStartRecord(request, this.taskService(), {instanceCode:child.code,nodeCode:wait.reviewNode});
+    if (child.context?.enterpriseCode !== request.authData.entCode || child.context?.requestedBy !== wait.dispatchedBy ||
+        !wait.dispatchedBy || task.active !== true || task.instanceCode !== child.code ||
+        task.nodeCode !== wait.reviewNode || task.status !== "COMPLETED" || !task.completedBy || !task.completedAt ||
+        !Number.isFinite(new Date(task.completedAt).getTime()) || task.decision?.approved !== true ||
+        task.decision.action !== undefined && task.decision.action !== "APPROVE")
+      throw new CLASSES.NodicsError("ERR_PROCESS_00023", "Inspect the original review before continuing");
+  },
+
+  /**
+   * Records one occurrence before starting any child. Delay zero has no future boundary.
+   * @param {Object} request Current authenticated operation.
+   * @param {Object} instance Parent in its original partition.
+   * @param {Object} version Published parent version.
+   * @param {Object} node Validated graph node.
+   * @returns {Promise<Object>} Persisted wait or immediate continuation.
+   */
+  enterRuntimeWait: async function (request, instance, version, node) {
+    const next = this.waitTarget(version, node);
+    const wait = { code: require("node:crypto").randomUUID(), type: node.type,
+      nodeCode: node.code, target: next.code };
+    if (node.type === "TIMER") {
+      const now = Date.now();
+      const due = require("../designer/defaultProcessGraphValidationService").timerDeadline(node.timer, now);
+      if (!due) throw new CLASSES.NodicsError("ERR_PROCESS_00018");
+      if (due.getTime() === now) {
+        await this.audit(request, { definitionCode: instance.definitionCode, instanceCode: instance.code,
+          eventType: "process.timer.observed", metadata: { nodeCode: node.code, delayMs: 0 } });
+        return this.enterNode(request, instance, version, next, { context: instance.context });
+      }
+      wait.dueAt = due.toISOString();
+    } else {
+      const code = this.assertCode(node.subProcessDefinitionCode || node.subProcess?.definitionCode);
+      const pin = node.subProcess?.version;
+      if (code === version.definitionCode || (node.subProcess?.definitionCode && node.subProcess.definitionCode !== code) ||
+          (pin !== undefined && (!Number.isSafeInteger(pin) || pin < 1)))
+        throw new CLASSES.NodicsError("ERR_PROCESS_00018");
+      const child = await this.resolveStartVersion(request, { definitionCode: code, version: pin });
+      const reviewNode = this.childReview(child);
+      if (reviewNode) wait.reviewNode = reviewNode;
+      wait.childCode = "child-" + wait.code;
+      wait.definitionCode = child.definitionCode;
+      wait.version = child.version;
+    }
+    const query = { code: instance.code, definitionCode: instance.definitionCode, version: instance.version,
+      status: instance.status, currentNode: instance.currentNode, runtimeWait: { $exists: false } };
+    this.assertTaskTransitionWrite(await this.instanceService().update(this.serviceRequest(request, {
+      query, model: { $set: { status: "WAITING", currentNode: node.code, runtimeWait: wait } },
+    })));
+    const current = await this.requireInstance(request, instance.code);
+    if (current.status !== "WAITING" || current.currentNode !== node.code ||
+        !require("node:util").isDeepStrictEqual(current.runtimeWait, wait))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027");
+    await this.audit(request, { definitionCode: instance.definitionCode, instanceCode: instance.code,
+      eventType: wait.type === "TIMER" ? "process.timer.waiting" : "process.subProcess.referenced",
+      metadata: wait });
+    return { instance: current };
+  },
+
+  /**
+   * Confirms provenance independently of user-supplied instance code or context.
+   * @param {Object} request Current recovery operator.
+   * @param {Object} instance Persisted parent.
+   * @returns {Promise<Object|undefined>} Verified child when previously started.
+   */
+  readWaitChild: async function (request, instance) {
+    const wait = instance.runtimeWait;
+    const child = await this.readOwnedStartRecord(request, this.instanceService(), { code: wait.childCode }, true);
+    if (child && (child.parentWaitCode !== wait.code || child.version !== wait.version ||
+        child.definitionCode !== wait.definitionCode || child.startEnterpriseCode !== instance.startEnterpriseCode))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00028");
+    return child;
+  },
+
+  /**
+   * Handles a signed wake-up through the existing recovery operation. There is no
+   * stored principal or grant. Child creation rechecks independent start admission.
+   * @param {Object} request Existing secured retry command.
+   * @param {Object} instance Current parent from an uncached read.
+   * @param {Object} body Exact observed wait code.
+   * @returns {Promise<Object>} Child pending or the single claimed transition.
+   */
+  resumeRuntimeWait: async function (request, instance, body) {
+    const wait = structuredClone(instance.runtimeWait);
+    const actor = structuredClone(request.authData);
+    const verifyCaller = () => {
+      if (!require("node:util").isDeepStrictEqual(actor, request.authData) || request.tenant !== actor.tenant ||
+          !require("node:util").isDeepStrictEqual(wait, instance.runtimeWait))
+        throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+    };
+    if (!actor?.loginId || actor.tokenType !== "access" || actor.principalType !== "human" ||
+        actor.isSystem || actor.runtimeScope || !request.tenant || actor.tenant !== request.tenant ||
+        !actor.entCode || actor.entCode !== instance.startEnterpriseCode ||
+        (actor.enterpriseCode && actor.enterpriseCode !== actor.entCode) ||
+        instance.scheduledFiring || instance.domainRetirement)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+    if (!wait || !this.isCode(body.waitCode) || body.waitCode !== wait.code || instance.status !== "WAITING" ||
+        instance.startCompleted !== true || instance.currentNode !== wait.nodeCode ||
+        Object.keys(body).some(key => !["instanceCode", "waitCode"].includes(key)) ||
+        (body.instanceCode !== undefined && body.instanceCode !== instance.code))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00023");
+    const version = await this.requireVersion(request, instance.definitionCode, instance.version);
+    const node = this.findNode(version.graph, instance.currentNode);
+    if (!node || node.type !== wait.type || !["TIMER", "SUB_PROCESS"].includes(wait.type))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00028");
+    const next = this.waitTarget(version, node);
+    if (next.code !== wait.target) throw new CLASSES.NodicsError("ERR_PROCESS_00028");
+    if (wait.type === "TIMER") {
+      if (!Number.isFinite(Date.parse(wait.dueAt)) || Date.now() < Date.parse(wait.dueAt))
+        throw new CLASSES.NodicsError("ERR_PROCESS_00023", "The timer is not yet due");
+    } else {
+      if (wait.definitionCode !== (node.subProcessDefinitionCode || node.subProcess?.definitionCode) ||
+          wait.childCode !== "child-" + wait.code || (node.subProcess?.version && wait.version !== node.subProcess.version))
+        throw new CLASSES.NodicsError("ERR_PROCESS_00028");
+      const pinned = await this.requireVersion(request,wait.definitionCode,wait.version);
+      if (this.childReview(pinned) !== wait.reviewNode) throw new CLASSES.NodicsError("ERR_PROCESS_00028");
+      let child = await this.readWaitChild(request, instance);
+      let dispatchedBy = wait.dispatchedBy;
+      if (!child && wait.dispatched && dispatchedBy !== actor.loginId)
+        throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+      if (!child) {
+        const gate = SERVICE.DefaultProcessCommandCapabilityService;
+        if (!gate || await gate.routeAuthorization(request, "startInstance") !== "AUTHORIZED")
+          throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+        // A parent can be cancelled until dispatch wins. A later attempt may only
+        // use the same persisted child identity after inspecting the original.
+        verifyCaller();
+        if (!wait.dispatched) {
+          dispatchedBy = actor.loginId;
+          this.assertTaskTransitionWrite(await this.instanceService().update(this.serviceRequest(request, {
+            query: { code: instance.code, definitionCode: instance.definitionCode, version: instance.version,
+              startEnterpriseCode: actor.entCode, status: "WAITING", currentNode: node.code, "runtimeWait.code": wait.code,
+              "runtimeWait.dispatched": { $exists: false } },
+            model: { $set: { runtimeWait: { ...wait, dispatched: true, dispatchedBy } } },
+          })));
+        }
+        const fresh = await this.requireInstance(request, instance.code);
+        if (fresh.status !== "WAITING" || fresh.startEnterpriseCode !== actor.entCode ||
+            !require("node:util").isDeepStrictEqual(fresh.runtimeWait,{...wait,dispatched:true,dispatchedBy}) ||
+            await gate.routeAuthorization(request, "startInstance") !== "AUTHORIZED")
+          throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+        const command = { tenant: request.tenant, authData: actor, runtimeOperation: {
+          instanceCode: wait.childCode, definitionCode: wait.definitionCode, version: wait.version,
+          context: { enterpriseCode: actor.entCode, requestedBy: actor.loginId },
+        } };
+        verifyCaller();
+        childStarts.set(command, wait.code);
+        try {
+          await this.startInstance(command);
+        } finally {
+          childStarts.delete(command);
+        }
+        child = await this.readWaitChild(request, instance);
+        if (!child || child.startCompleted !== true) throw new CLASSES.NodicsError("ERR_PROCESS_00027");
+        if (child.status === "WAITING") return { code: "SUC_PROCESS_00000",
+          data: { instance: await this.requireInstance(request, instance.code), waitCode: wait.code } };
+      }
+      // A failed child keeps its own incident and retry history. Compensation is never success.
+      if (child.status !== "COMPLETED" || child.compensationStatus === "COMPLETED" ||
+          (!child.startCompleted && !child.incidentCode))
+        throw new CLASSES.NodicsError("ERR_PROCESS_00023", "Resolve the original child before joining");
+      await this.confirmChildReview(request,{...wait,dispatchedBy},child);
+      if (child.incidentCode) {
+        const incident = await this.requireIncident(request, child.incidentCode);
+        if (incident.instanceCode !== child.code || incident.status !== "RESOLVED")
+          throw new CLASSES.NodicsError("ERR_PROCESS_00023");
+      }
+    }
+    verifyCaller();
+    const terminal = next.type === "END";
+    const transition = terminal
+      ? { status: "COMPLETED", currentNode: next.code, completedAt: new Date() }
+      : { status: "RUNNING" };
+    this.assertTaskTransitionWrite(await this.instanceService().update(this.serviceRequest(request, {
+      query: { code: instance.code, definitionCode: instance.definitionCode, version: instance.version,
+        startEnterpriseCode: actor.entCode, status: "WAITING", currentNode: node.code, "runtimeWait.code": wait.code },
+      model: { $set: transition, $unset: { runtimeWait: "" } },
+    })));
+    const claimed = await this.requireInstance(request, instance.code);
+    if (claimed.runtimeWait || claimed.status !== transition.status || claimed.currentNode !== (transition.currentNode || node.code))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00027");
+    verifyCaller();
+    const audit = { definitionCode: instance.definitionCode, instanceCode: instance.code };
+    await this.audit(request, { ...audit, eventType: wait.type === "TIMER" ? "process.timer.elapsed" : "process.subProcess.joined",
+      metadata: { waitCode: wait.code, nodeCode: node.code, ...(wait.childCode && { childCode: wait.childCode }) } });
+    if (terminal) await this.audit(request, { ...audit, eventType: "process.instance.completed",
+      metadata: { version: instance.version, nodeCode: next.code } });
+    if (!require("node:util").isDeepStrictEqual(actor, request.authData) || request.tenant !== actor.tenant)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00029");
+    const result = terminal ? { instance: claimed } :
+      await this.enterNode(request, claimed, version, next, { context: instance.context });
+    return { code: "SUC_PROCESS_00000", data: { waitCode: wait.code, ...result } };
+  },
+
+  /**
    * Moves an instance to the next backend-supported runtime node.
    *
    * @param {Object} request Nodics request context.
@@ -1486,40 +1738,8 @@ module.exports = {
         body,
       );
     }
-    if (node.type === "TIMER") {
-      await this.audit(request, {
-        definitionCode: instance.definitionCode,
-        instanceCode: instance.code,
-        eventType: "process.timer.observed",
-        metadata: { nodeCode: node.code, timer: node.timer || {} },
-      });
-      return this.enterNode(
-        request,
-        instance,
-        version,
-        this.nextNode(version.graph || {}, node.code, body),
-        body,
-      );
-    }
-    if (node.type === "SUB_PROCESS") {
-      await this.audit(request, {
-        definitionCode: instance.definitionCode,
-        instanceCode: instance.code,
-        eventType: "process.subProcess.referenced",
-        metadata: {
-          nodeCode: node.code,
-          definitionCode:
-            node.subProcessDefinitionCode ||
-            (node.subProcess && node.subProcess.definitionCode),
-        },
-      });
-      return this.enterNode(
-        request,
-        instance,
-        version,
-        this.nextNode(version.graph || {}, node.code, body),
-        body,
-      );
+    if (node.type === "TIMER" || node.type === "SUB_PROCESS") {
+      return this.enterRuntimeWait(request, instance, version, node);
     }
     throw new CLASSES.NodicsError(
       "ERR_PROCESS_00018",
@@ -1583,7 +1803,18 @@ module.exports = {
   },
 
   /** Returns only an exact completed-start replay; partial starts never execute again through the start endpoint. */
-  replayStart: async function (request, body, instance) {
+  replayStart: async function (request, body, instance, firing) {
+    if (firing || instance.scheduledFiring) {
+      const original = instance.scheduledFiring;
+      if (!original || !firing || !require('node:util').isDeepStrictEqual(
+        { ...firing, context: undefined }, { ...original, context: undefined })) throw new CLASSES.NodicsError("ERR_PROCESS_00026");
+      if (firing.action.schedule.runAt) {
+        // Later ticks can only inspect the same one-time occurrence. Keep the original firing time and recovery identity.
+        const current = { ...firing.context, firedAt: original.context.firedAt, correlationId: original.context.correlationId };
+        if (!require('node:util').isDeepStrictEqual(current, original.context)) throw new CLASSES.NodicsError("ERR_PROCESS_00026");
+        body = { ...body, context: original.context };
+      }
+    }
     if (
       instance.definitionCode !==
         (body.definitionCode || request.definitionCode) ||
@@ -1638,6 +1869,122 @@ module.exports = {
   },
 
   /**
+   * Pins a single delegation to its authenticated receiver and operation. A retained
+   * approval bounds the selection. Absence requires an explicit Workflow decision.
+   * @param {Object} request Signed runtime or administrator request.
+   * @param {string} scope Owned start or cross-Enterprise dispatch.
+   * @param {string} code Exact published definition or business Enterprise.
+   * @param {Object} [version] Published immutable version for an owned start.
+   * @param {string} [sourceModule] Verified owner of that definition.
+   * @param {boolean} [manage] Allow inspection of a disabled target by an administrator.
+   * @returns {Promise<Object>} Private control and repeated authority check.
+   */
+  workflowDelegation: async function (request, scope, code, version, sourceModule, manage = false) {
+    const start = scope === "ownedStarts";
+    const fail = () => { throw new CLASSES.NodicsError(start ? "ERR_PROCESS_00028" : "ERR_PROCESS_00019",
+      "Process runtime credential belongs to another deployment or enterprise"); };
+    const validCode = value => start ? this.isCode(value) :
+      typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(value);
+    if ((!start && scope !== "remoteActionEnterprises") || !validCode(code)) fail();
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    if (manage) owner.operator(request);
+    const selection = () => start ? CONFIG.get("process")?.runtime?.internalStarts?.enabled :
+      CONFIG.get("process")?.remoteActions?.runtimeEnterpriseScope?.enabled;
+    const enabled = selection();
+    if (enabled !== undefined && enabled !== true) fail();
+    const target = start ? { sourceModule, definitionCode: code, version: version.version, checksum: version.checksum ?? null }
+      : { enterpriseCode: code };
+    const args = [request, "workflow", scope, target];
+    const tenant = request.tenant;
+    const actor = structuredClone(request.authData);
+    const control = await owner.operationControl(...args);
+    const proof = await owner.open(request, "workflow", scope, {
+      requireAdopted: enabled !== true && !manage && control.enabled !== true,
+    });
+    const entries = proof.entries;
+    if (!Array.isArray(entries) || entries.length > 100 || !entries.every(validCode) ||
+        new Set(entries).size !== entries.length) fail();
+    const retained = entries.length > 0 || enabled === true;
+    if (retained && !entries.includes(code)) fail();
+    if (entries.length && enabled !== true && (manage || control.enabled === true)) {
+      // A dormant compatibility list cannot become a grant when an operator changes the control.
+      const adopted = await owner.open(request, "workflow", scope, { requireAdopted: true });
+      if (!require("node:util").isDeepStrictEqual(adopted.entries, entries)) fail();
+      await owner.assertCurrent(adopted, request, "workflow", scope);
+    }
+    const admitted = control.enabled ?? retained;
+    if (!manage && !admitted) fail();
+    const verifyTarget = () => {
+      if (selection() !== enabled || owner !== SERVICE.DefaultRuntimeReceiverApprovalService ||
+          tenant !== request.tenant || !require("node:util").isDeepStrictEqual(actor, request.authData)) fail();
+      if (start && !retained) {
+        const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+        registry.verifyOwnerContribution(version, sourceModule);
+        const actions = version.graph.nodes.filter(node => node.type === "ACTION");
+        if (actions.length !== 1 || actions[0].action?.moduleName !== sourceModule ||
+            !registry.declaredBusinessReview(actions[0].action) ||
+            version.policy?.actorPolicy?.enterpriseContextField !== "enterpriseCode" ||
+            version.policy?.actorPolicy?.requesterContextField !== "requestedBy") fail();
+      }
+      if (!start && (!retained || manage) &&
+          (!NODICS.getActiveEnterprises().includes(code) || NODICS.getTenantForEnterprise(code) !== request.tenant)) fail();
+    };
+    verifyTarget();
+    const verify = async () => {
+      if (await owner.assertCurrent(proof, request, "workflow", scope) !== true ||
+          !require("node:util").isDeepStrictEqual(control, await owner.operationControl(...args))) fail();
+      verifyTarget();
+    };
+    return { args, proof, verify, admitted, control, retained };
+  },
+
+  /** Lists active Profile placements only within the administrator's signed partition. */
+  workflowDelegationOptions: async function (request) {
+    SERVICE.DefaultRuntimeReceiverApprovalService.operator(request);
+    const enterprises = NODICS.getActiveEnterprises()
+      .filter(code => NODICS.getTenantForEnterprise(code) === request.tenant).sort();
+    return { code: "SUC_PROCESS_00000", data: { enterprises } };
+  },
+
+  /** Inspects or changes one delegation. The owner derives its receiver, partition and published version identity. */
+  manageWorkflowDelegation: async function (request, change) {
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const actor = owner.operator(request);
+    const input = structuredClone(this.bodyOf(request));
+    const { scope, code, version, expectedCode, enabled, expectedRevision, reason } = input;
+    const start = scope === "ownedStarts";
+    const fail = () => { throw new CLASSES.NodicsError("ERR_PROCESS_00028"); };
+    const fields = ["scope", "code", ...(start ? ["version"] : []),
+      ...(change ? ["expectedCode", "enabled", "expectedRevision", "reason"] : [])];
+    if (!fields.every(key => Object.hasOwn(input, key)) || Object.keys(input).length !== fields.length) fail();
+    const resolve = async () => {
+      if (!start) return [];
+      if (!this.isCode(code) || !Number.isSafeInteger(version) || version < 1) fail();
+      const definition = await this.readOwnedStartRecord(request, this.definitionService(), { code });
+      const row = await this.readOwnedStartRecord(request, this.versionService(), { definitionCode: code, version });
+      if (definition.status !== "PUBLISHED" || definition.active === false || !this.isCode(definition.ownerModule) ||
+          row.status !== "PUBLISHED" || row.active === false || !/^[a-f0-9]{64}$/.test(row.checksum || "")) fail();
+      return [row, definition.ownerModule];
+    };
+    const [row, moduleName] = await resolve();
+    const state = await this.workflowDelegation(request, scope, code, row, moduleName, true);
+    const verify = async () => {
+      const equal = require("node:util").isDeepStrictEqual;
+      if (start && !equal([row, moduleName], await resolve())) fail();
+      await state.verify();
+      if (!equal(actor, owner.operator(request)) || !equal(input, this.bodyOf(request))) fail();
+    };
+    if (change && (expectedCode !== state.control.code || enabled === state.admitted)) fail();
+    if (!change) await verify();
+    const result = change ? await owner.changeOperationControl(...state.args, { enabled, expectedRevision, reason }, verify)
+      : state.control;
+    return { code: "SUC_PROCESS_00000", data: {
+      code, scope, ...(start ? { version, moduleName } : {}), expectedCode: result.code,
+      revision: result.revision, enabled: result.enabled ?? state.admitted,
+    } };
+  },
+
+  /**
    * Starts an explicitly allowed published definition for its authorised service owner.
    * @param {Object} request Router-verified scoped service request; runtimeOperation
    * contains sourceModule, definitionCode, version, instanceCode and context only.
@@ -1689,21 +2036,13 @@ module.exports = {
     if (!authority || typeof authority.requireRuntimePrincipal !== "function")
       fail();
     const auth = authority.requireRuntimePrincipal(request, "workflow");
+    const original = structuredClone({ tenant: request.tenant, authData: request.authData });
     authority.requireRuntimePrincipal(request, input.sourceModule);
     if (
       auth.principalType !== "service" ||
       !Array.isArray(auth.permissions) ||
       !auth.permissions.includes(policy.permission)
     )
-      fail();
-    const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
-    if (!approvals?.open || !approvals?.assertCurrent) fail();
-    const approval = await approvals.open(request, "workflow", "ownedStarts", {
-      requireAdopted: policy.enabled !== true,
-    });
-    if (!Array.isArray(approval?.entries) || !approval.entries.every(code => this.isCode(code)) ||
-        new Set(approval.entries).size !== approval.entries.length ||
-        !approval.entries.includes(input.definitionCode))
       fail();
     const definition = await this.readOwnedStartRecord(
       request,
@@ -1726,6 +2065,7 @@ module.exports = {
       version.active === false
     )
       fail();
+    const delegation = await this.workflowDelegation(request, "ownedStarts", input.definitionCode, version, input.sourceModule);
     const context = input.context,
       allowed = version.policy && version.policy.contextAllowlist;
     if (
@@ -1733,6 +2073,8 @@ module.exports = {
       typeof context !== "object" ||
       Array.isArray(context) ||
       !Array.isArray(allowed) ||
+      (!delegation.retained && (!auth.entCode || context.enterpriseCode !== auth.entCode ||
+        typeof context.requestedBy !== "string" || !context.requestedBy.trim())) ||
       Object.keys(context).some((key) => !allowed.includes(key)) ||
       Buffer.byteLength(JSON.stringify(context), "utf8") >
         policy.maximumContextBytes ||
@@ -1740,9 +2082,10 @@ module.exports = {
         context.enterpriseCode !== auth.entCode)
     )
       fail();
-    if (await approvals.assertCurrent(approval, request, "workflow", "ownedStarts") !== true) fail();
+    await delegation.verify();
     const equal = require("node:util").isDeepStrictEqual;
-    if (!equal(policy, CONFIG.get("process")?.runtime?.internalStarts) ||
+    if (!equal(original, { tenant: request.tenant, authData: request.authData }) ||
+        !equal(policy, CONFIG.get("process")?.runtime?.internalStarts) ||
         !equal(input, this.bodyOf(request)))
       fail();
     return this.startInstance({
@@ -2015,7 +2358,7 @@ module.exports = {
    * @param {Object} request Nodics request context.
    * @returns {Promise<Object>} Started instance and first task summary.
    */
-  startInstance: async function (request) {
+  startInstance: async function (request, scheduledFiring) {
     const admission = SERVICE.DefaultModuleRegistrationAgentService;
     if (!admission || typeof admission.assertModuleOperational !== "function") {
       throw new CLASSES.NodicsError(
@@ -2031,7 +2374,7 @@ module.exports = {
     if (body.instanceCode !== undefined) {
       this.assertCode(body.instanceCode);
       const found = await this.readOwnedStartRecord(request, this.instanceService(), { code: body.instanceCode }, true);
-      if (found) return this.replayStart(request, body, found);
+      if (found) return this.replayStart(request, body, found, scheduledFiring);
     }
     let version = await this.resolveStartVersion(request, body);
     if (version.definitionCode === "cmsPublicationApproval") {
@@ -2049,25 +2392,41 @@ module.exports = {
       context: this.manualReviewStartContext(request, version, body.context),
       currentNode: "start",
       startedAt: new Date(),
+      ...(request.authData?.principalType === "human" && request.authData.tokenType === "access" &&
+          !request.authData.isSystem && !request.authData.runtimeScope && request.authData.loginId &&
+          request.authData.tenant === this.getTenant(request) && request.authData.entCode &&
+          (!request.authData.enterpriseCode || request.authData.enterpriseCode === request.authData.entCode)
+        ? { startEnterpriseCode: request.authData.entCode } : {}),
+      ...(childStarts.has(request) ? { parentWaitCode: childStarts.get(request) } : {}),
       startFingerprint: this.startFingerprint(request, body, version),
       startCompleted: false,
+      ...(scheduledFiring ? { scheduledFiring } : {}),
     };
+    if (version.graph?.nodes?.some(node => node.type === "SUB_PROCESS" ||
+        (node.type === "TIMER" && node.timer?.delayMs !== 0)) &&
+        (!instanceModel.startEnterpriseCode || scheduledFiring)) {
+      throw new CLASSES.NodicsError("ERR_PROCESS_00029", "Durable waits require a signed Enterprise start");
+    }
     let saved;
     try {
       // Explicit insert intent prevents primary-query generation from upserting a competing start.
-      saved = await this.instanceService().save(
-        this.serviceRequest(request, {
-          model: instanceModel,
-          options: { insertOnly: true },
-        }),
-      );
+      const write = this.serviceRequest(request, { model: instanceModel, options: { insertOnly: true } });
+      if (instanceModel.startEnterpriseCode) enterpriseStarts.add(write);
+      if (scheduledFiring) scheduledInserts.add(write);
+      try {
+        saved = await this.instanceService().save(write);
+      } finally {
+        enterpriseStarts.delete(write);
+        scheduledInserts.delete(write);
+      }
     } catch (error) {
       const found = await this.readOwnedStartRecord(request, this.instanceService(), { code: instanceModel.code }, true);
-      if (found) return this.replayStart(request, body, found);
+      if (found) return this.replayStart(request, body, found, scheduledFiring);
       throw error;
     }
     const created = confirmedGeneratedInsertRow(saved);
     if (!created || (created.tenant !== undefined && created.tenant !== this.getTenant(request)) ||
+      created.startEnterpriseCode !== instanceModel.startEnterpriseCode ||
       created?.code !== instanceModel.code || created.startFingerprint !== instanceModel.startFingerprint ||
       created.definitionCode !== version.definitionCode || created.version !== version.version ||
       created.startCompleted !== false ||
@@ -2329,6 +2688,7 @@ module.exports = {
     const tenant = request.tenant;
     const codeOf = value => typeof value === "string" ? value : value?.code;
     if (auth?.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope ||
+        typeof auth.loginId !== "string" || !auth.loginId ||
         typeof tenant !== "string" || !tenant || auth.tenant !== tenant ||
         [request.tenantCode, auth.tenantCode, codeOf(request.enterprise?.tenant)]
           .some(value => value !== undefined && value !== tenant) ||
@@ -2339,30 +2699,69 @@ module.exports = {
     SERVICE.DefaultProcessInstanceCommandReceiptService.authorize(request, "retry");
   },
 
-  /**
-   * Holds the exact Workflow receiver approval before starting a new requeue.
-   * @param {Object} request Original authenticated operator request.
-   * @param {boolean|null} enabled Compatibility value or deliberate denial.
-   * @param {number} maximumRequeues Previously validated technical bound.
-   * @returns {Promise<void>} Verified current receiver admission.
-   */
-  authorizeDeadLetterRequeue: async function (request, enabled, maximumRequeues) {
-    const unavailable = () => new CLASSES.NodicsError(
-      "ERR_PROCESS_00023", "Process dead-letter requeue is unavailable",
-    );
-    if (enabled !== true && enabled != null) throw unavailable();
+  /** Verifies the failed node and its immutable Enterprise before opening or resuming a recovery cycle. */
+  assertIncidentOwner: async function (request, instance, incident) {
+    this.assertDeadLetterRequeueOperator(request);
+    let enterprise = instance.startEnterpriseCode;
+    if (!enterprise) {
+      // Only the Workflow manual-review contract verified Enterprise at historical start.
+      const version = await this.requireVersion(request, instance.definitionCode, instance.version);
+      if (version.contributionOwner === "workflow" && version.policy?.startIdentity === "SIGNED_EMPLOYEE")
+        enterprise = instance.context?.enterpriseCode;
+    }
+    if (enterprise !== request.authData.entCode || incident.code !== instance.incidentCode ||
+        incident.instanceCode !== instance.code || !instance.currentNode || incident.nodeCode !== instance.currentNode ||
+        [instance, incident].some(row => row.tenant !== undefined && row.tenant !== request.tenant ||
+          row.enterpriseCode !== undefined && row.enterpriseCode !== enterprise))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00023", "Process incident ownership is unconfirmed");
+  },
+
+  /** Resolves the receiver and partition from the authenticated request. Permanent revocation always wins. */
+  requeueAdmission: async function (request, change = false, forRetry = false) {
+    this.assertDeadLetterRequeueOperator(request);
     const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const unavailable = () => new CLASSES.NodicsError("ERR_PROCESS_00023", "Process dead-letter requeue is unavailable");
     if (!owner) throw unavailable();
     const scope = "operatorDeadLetterRequeue";
+    const policy = CONFIG.get("process")?.runtime?.deadLetterRequeue;
+    const enabled = policy?.enabled;
+    const maximumRequeues = Number(policy?.maximumRequeues);
+    if (![true, false, null, undefined].includes(enabled) ||
+        !Number.isSafeInteger(maximumRequeues) || maximumRequeues < 1 || maximumRequeues > 10) throw unavailable();
     const proof = await owner.open(request, "workflow", scope);
-    const { entries } = proof;
-    const approved = entries.length === 1 && entries[0] === "deadLetterRequeue";
-    if (!approved && (entries.length || enabled !== true)) throw unavailable();
-    await owner.assertCurrent(proof, request, "workflow", scope);
+    const approved = proof.entries.length === 1 && proof.entries[0] === "deadLetterRequeue";
+    if (!approved && proof.entries.length) throw unavailable();
+    const args = [request, "workflow", scope, {}];
+    const verify = async () => {
+      await owner.assertCurrent(proof, request, "workflow", scope);
+      this.assertDeadLetterRequeueOperator(request);
+      const current = CONFIG.get("process")?.runtime?.deadLetterRequeue;
+      if (current?.enabled !== enabled || Number(current?.maximumRequeues) !== maximumRequeues) throw unavailable();
+    };
+    let mayManage = false;
+    if (!forRetry) {
+      try { owner.operator(request); mayManage = enabled !== false; } catch { /* A retry never grants administrator access. */ }
+    }
+    if (change && !mayManage) throw unavailable();
+    const control = change
+      ? await owner.changeOperationControl(...args, this.bodyOf(request), verify)
+      : await owner.operationControl(...args);
+    if (forRetry && control.revision !== (await owner.operationControl(...args)).revision) throw unavailable();
+    await verify();
+    return { code: "SUC_PROCESS_00000", data: {
+      enabled: enabled !== false && (control.enabled ?? (approved || enabled === true)),
+      mayManage, maximumRequeues, revision: control.revision,
+    } };
+  },
+
+  /** Rechecks the exact control revision just before the incident compare-and-set. */
+  authorizeDeadLetterRequeue: async function (request, enabled, maximumRequeues) {
+    const admission = await this.requeueAdmission(request, false, true);
+    const policy = CONFIG.get("process")?.runtime?.deadLetterRequeue;
+    if (!admission.data.enabled ||
+        policy?.enabled !== enabled || admission.data.maximumRequeues !== maximumRequeues)
+      throw new CLASSES.NodicsError("ERR_PROCESS_00023", "Process dead-letter requeue is unavailable");
     this.assertDeadLetterRequeueOperator(request);
-    const current = CONFIG.get("process")?.runtime?.deadLetterRequeue;
-    if (current?.enabled !== enabled || Number(current?.maximumRequeues) !== maximumRequeues)
-      throw unavailable();
   },
 
   /** Retries the failed ACTION of one Process instance under bounded policy. Decision adapters restore original completed-task evidence through the registry. */
@@ -2374,6 +2773,9 @@ module.exports = {
       request,
       request.instanceCode || body.instanceCode,
     );
+    if (body.waitCode !== undefined) {
+      return this.resumeRuntimeWait(request, instance, body);
+    }
     if (instance.status !== "FAILED" || !instance.incidentCode)
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00023",
@@ -2381,7 +2783,8 @@ module.exports = {
       );
     let incident = await this.requireIncident(request, instance.incidentCode);
     if (
-      (body.requeueDeadLetter === true && body.expectedAttempt == null) ||
+      (body.requeueDeadLetter === true && (body.expectedAttempt !== incident.attempt ||
+        body.incidentCode !== incident.code || body.expectedRequeueCount !== (incident.requeueCount ?? 0))) ||
       (body.expectedAttempt !== undefined &&
         Number(body.expectedAttempt) !== incident.attempt)
     ) {
@@ -2390,6 +2793,13 @@ module.exports = {
         "Process incident changed; refresh before retrying",
       );
     }
+    if (incident.status === "OPEN" && incident.nextRetryAt != null) {
+      const dueAt = new Date(incident.nextRetryAt).getTime();
+      if (!Number.isFinite(dueAt) || Date.now() < dueAt)
+        throw new CLASSES.NodicsError("ERR_PROCESS_00023", "Incident retry is not yet due");
+    }
+    if (body.requeueDeadLetter === true || incident.status === "OPEN" && incident.requeueCount > 0)
+      await this.assertIncidentOwner(request, instance, incident);
     if (body.requeueDeadLetter === true) {
       const policy =
         ((CONFIG.get("process") || {}).runtime || {}).deadLetterRequeue || {};
@@ -2419,6 +2829,8 @@ module.exports = {
         this.serviceRequest(request, {
           query: {
             code: incident.code,
+            instanceCode: instance.code,
+            nodeCode: instance.currentNode,
             status: "DEAD_LETTER",
             attempt: incident.attempt,
             requeueCount: incident.requeueCount === undefined
@@ -2517,29 +2929,26 @@ module.exports = {
           code: incident.code,
           attempt: incident.attempt,
           status: incident.status,
+          ...(incident.requeueCount > 0 && {
+            requeueCount: incident.requeueCount, instanceCode: instance.code, nodeCode: instance.currentNode,
+          }),
         },
         model: { $set: { status: "RETRYING", attempt: nextAttempt } },
       }),
     );
-    let claimedCount =
-      claimed &&
-      claimed.result &&
-      (claimed.result.nModified !== undefined
-        ? claimed.result.nModified
-        : claimed.result.n);
-    if (claimedCount === 0)
+    if (!isConfirmedGeneratedRevisionUpdate(claimed))
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00024",
         "Process incident changed; refresh before retrying",
       );
-    await this.instanceService().update(
+    this.assertTaskTransitionWrite(await this.instanceService().update(
       this.serviceRequest(request, {
-        query: { code: instance.code, status: "FAILED" },
+        query: { code: instance.code, status: "FAILED", incidentCode: incident.code },
         model: {
           $set: { status: "RUNNING", retryCount: nextAttempt - 1 },
         },
       }),
-    );
+    ));
     try {
       await this.executeActionNode(request, instance, version, node, body);
       let resolvedAt = new Date();
@@ -2656,18 +3065,23 @@ module.exports = {
         "ERR_PROCESS_00025",
         "Process node has no declarative compensation adapter",
       );
-    await this.incidentService().update(
+    if (!["OPEN", "DEAD_LETTER"].includes(incident.status) ||
+        incident.instanceCode !== instance.code || incident.nodeCode !== instance.currentNode ||
+        ["COMPLETED", "IN_PROGRESS"].includes(instance.compensationStatus))
+      throw new CLASSES.NodicsError("ERR_PROCESS_00025");
+    this.assertTaskTransitionWrite(await this.incidentService().update(
       this.serviceRequest(request, {
-        query: { code: incident.code },
+        query: { code: incident.code, instanceCode: instance.code, status: incident.status, attempt: incident.attempt },
         model: { $set: { status: "COMPENSATING" } },
       }),
-    );
-    await this.instanceService().update(
+    ));
+    this.assertTaskTransitionWrite(await this.instanceService().update(
       this.serviceRequest(request, {
-        query: { code: instance.code },
+        query: { code: instance.code, incidentCode: incident.code, status: "FAILED" },
         model: { $set: { compensationStatus: "IN_PROGRESS" } },
       }),
-    );
+    ));
+    let dispatched = false;
     try {
       let result = await this.actionAdapterRegistryService().execute(request, {
         instance: instance,
@@ -2678,10 +3092,11 @@ module.exports = {
         context: instance.context || {},
         payload: body.payload || {},
       });
+      dispatched = true;
       let compensatedAt = new Date();
-      await this.incidentService().update(
+      this.assertTaskTransitionWrite(await this.incidentService().update(
         this.serviceRequest(request, {
-          query: { code: incident.code },
+          query: { code: incident.code, status: "COMPENSATING" },
           model: {
             $set: {
               status: "COMPENSATED",
@@ -2689,13 +3104,13 @@ module.exports = {
             },
           },
         }),
-      );
-      await this.instanceService().update(
+      ));
+      this.assertTaskTransitionWrite(await this.instanceService().update(
         this.serviceRequest(request, {
-          query: { code: instance.code },
+          query: { code: instance.code, status: "FAILED", incidentCode: incident.code, compensationStatus: "IN_PROGRESS" },
           model: { $set: { compensationStatus: "COMPLETED" } },
         }),
-      );
+      ));
       await this.audit(request, {
         definitionCode: instance.definitionCode,
         instanceCode: instance.code,
@@ -2716,9 +3131,11 @@ module.exports = {
         },
       };
     } catch (error) {
+      // A lost write acknowledgement must not re-open a completed effect.
+      if (dispatched) throw error;
       await this.incidentService().update(
         this.serviceRequest(request, {
-          query: { code: incident.code },
+          query: { code: incident.code, status: "COMPENSATING" },
           model: {
             $set: {
               status: "DEAD_LETTER",
@@ -3134,6 +3551,13 @@ module.exports = {
       request,
       request.instanceCode || body.instanceCode,
     );
+    if (instance.runtimeWait?.type === "SUB_PROCESS" && instance.runtimeWait.dispatched) {
+      const child = await this.readWaitChild(request, instance);
+      if (!child || !(child.status === "CANCELLED" ||
+          (child.status === "FAILED" && child.compensationStatus === "COMPLETED"))) {
+        throw new CLASSES.NodicsError("ERR_PROCESS_00013", "Resolve the original child before cancelling its parent");
+      }
+    }
     if (!["CREATED", "RUNNING", "WAITING"].includes(instance.status))
       throw new CLASSES.NodicsError(
         "ERR_PROCESS_00013",
@@ -3162,6 +3586,8 @@ module.exports = {
           status: instance.status,
           definitionCode: instance.definitionCode,
           version: instance.version,
+          ...(instance.runtimeWait ? { "runtimeWait.code": instance.runtimeWait.code,
+            "runtimeWait.dispatched": instance.runtimeWait.dispatched ?? { $exists: false } } : {}),
         },
         model: {
           $set: {
@@ -3280,12 +3706,16 @@ module.exports = {
     };
     this.assertCode(triggerModel.code);
     if (triggerModel.cronJobCode) this.assertCode(triggerModel.cronJobCode);
-    let response = await this.triggerService().save(
-      this.serviceRequest(request, {
-        model: triggerModel,
-        options: { insertOnly: true },
-      }),
-    );
+    const scheduled = globalThis.SERVICE?.DefaultProcessScheduledActionService;
+    if (scheduled) {
+      await scheduled.bindSubject(request, triggerModel, definition);
+      const identity = await scheduled.relationshipId(request, triggerModel);
+      if (identity) triggerModel.scheduledRelationshipId = identity;
+    }
+    const write = this.serviceRequest(request, { model: triggerModel, options: { insertOnly: true } });
+    const response = triggerModel.scheduledSubjectApproval || triggerModel.scheduledRelationshipId ?
+      await scheduled.writeTrigger(this.triggerService(), 'save', write)
+      : await this.triggerService().save(write);
     if (
       !response ||
       confirmedGeneratedInsertRow(response)?.code !== triggerModel.code ||
@@ -3475,9 +3905,13 @@ module.exports = {
       },
     });
     try {
+      const firing = request.job && await SERVICE.DefaultProcessScheduledActionService?.capture(request, trigger, body);
       let started = await this.startInstance(
         Object.assign({}, request, {
-          runtimeOperation: Object.assign({}, body.runtimeOperation || {}, {
+          runtimeOperation: firing ? {
+            definitionCode: trigger.definitionCode, version: trigger.version, instanceCode: firing.instanceCode,
+            context: firing.context,
+          } : Object.assign({}, body.runtimeOperation || {}, {
             definitionCode: trigger.definitionCode,
             version: body.version || trigger.version,
             instanceCode: body.instanceCode,
@@ -3487,7 +3921,7 @@ module.exports = {
               correlationId: correlationId,
             }),
           }),
-        }),
+        }), firing,
       );
       await this.audit(request, {
         definitionCode: trigger.definitionCode,
@@ -3526,6 +3960,36 @@ module.exports = {
   },
 
   /**
+   * Offer an operator continuation only when both native operations and durable recording are authorized.
+   * @param {Object} request Original detail request.
+   * @param {Object} instance Owner-loaded instance.
+   * @returns {Promise<Object|undefined>} One occurrence, never a credential or action input.
+   */
+  continuation: async function (request, instance) {
+    const auth = request.authData, wait = instance.runtimeWait;
+    if (!wait || !this.isCode(wait.code) || instance.status !== "WAITING" || !instance.startCompleted ||
+        instance.currentNode !== wait.nodeCode || instance.scheduledFiring || instance.domainRetirement ||
+        !auth?.loginId || auth.principalType !== "human" || auth.tokenType !== "access" ||
+        auth.isSystem || auth.runtimeScope || !auth.tenant || auth.tenant !== request.tenant ||
+        !auth.entCode || auth.entCode !== instance.startEnterpriseCode ||
+        (auth.enterpriseCode && auth.enterpriseCode !== auth.entCode) ||
+        !["TIMER", "SUB_PROCESS"].includes(wait.type)) return;
+    try {
+      const snapshot = structuredClone(auth), routes = SERVICE.DefaultProcessCommandCapabilityService;
+      if (SERVICE.DefaultModelCommandReceiptService.enabled("workflow") !== true ||
+          await routes.routeAuthorization(request, "retryInstance") !== "AUTHORIZED" ||
+          await routes.routeAuthorization(request, "inspectInstanceCommand") !== "AUTHORIZED") return;
+      await SERVICE.DefaultProcessInstanceCommandReceiptService.authorize(request, "retry");
+      if (!require("node:util").isDeepStrictEqual(snapshot, request.authData) || request.tenant !== snapshot.tenant) return;
+      if (wait.type === "TIMER") {
+        if (new Date(wait.dueAt).toISOString() !== wait.dueAt) return;
+        return { type: wait.type, code: wait.code, dueAt: wait.dueAt, ready: Date.now() >= Date.parse(wait.dueAt) };
+      }
+      return { type: wait.type, code: wait.code, ready: true };
+    } catch { return; }
+  },
+
+  /**
    * Reads an instance together with tasks and audit timeline.
    *
    * @param {Object} request Nodics request context.
@@ -3541,7 +4005,7 @@ module.exports = {
     return {
       code: "SUC_PROCESS_00000",
       data: {
-        instance: instance,
+        instance: { ...instance, continuation: await this.continuation(request, instance) },
         tasks: await this.projectTaskDecisions(request, tasks.result),
         auditEvents: auditEvents.result,
       },

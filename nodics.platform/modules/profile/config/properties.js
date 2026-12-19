@@ -158,6 +158,9 @@ module.exports = {
   },
   tooling: {
     commands: {
+      "profile:prepare-sample-actors": {
+        projectHome: true, handler: "@nTooling/node-script", script: "src/utils/prepareSampleActors.js",
+      },
       "acceptance:runtime-grants": {
         acceptanceContract: true,
         projectHome: true,
@@ -232,6 +235,7 @@ module.exports = {
   },
   data: {
     dataReleases: {
+      contributionDefaults: { profile: { processDefinitions: { $config: "replace", value: ["employeeApplicationReview"] } } },
       targetValidators: { profile: "DefaultCustomerRegistrationService" },
       installers: {
         PROFILE_REFERENCE_ROLE_ASSIGNMENTS: "DefaultProfileReferenceRoleAssignmentService",
@@ -718,6 +722,15 @@ module.exports = {
               "The retained operation evidence could not be verified.",
             ORIGINAL_OPERATOR_REQUIRED:
               "The original operator must continue this pending operation.",
+            SETUP_PROGRESS: "{count} of 2 setup steps confirmed.",
+            CHECK_ACTIVATION: "Check Enterprise activation before continuing. Do not create the Enterprise again.",
+            CHECK_NOMINATION: "Check the administrator assignment before continuing. Do not send another invitation.",
+            KEEP_ACTIVATION: "Keep the current activation.",
+            ACTIVATE_ENTERPRISE: "Activate this Enterprise.",
+            KEEP_NOMINATION: "Keep the recorded nomination without another invitation.",
+            CONTINUE_NOMINATION: "Continue the original administrator nomination.",
+            FINISH_ONLY: "Only the final setup acknowledgement remains.",
+            NOMINATION_RECORDED: "The administrator nomination is recorded. Sign-in is verified separately.",
             STEP_OUTCOME_UNCONFIRMED:
               "A setup step has an unconfirmed outcome and will not be replayed.",
             COMPLETION_UNCONFIRMED:
@@ -957,8 +970,15 @@ module.exports = {
                   name: "adminEmail",
                   label: "Administrator email",
                   type: "EMAIL",
-                  required: true,
+                  required: false,
                   maximumLength: 320,
+                },
+                {
+                  name: "contacts",
+                  label: "Or use an existing business email contact code",
+                  type: "TEXT",
+                  required: false,
+                  maximumLength: 128,
                 },
                 {
                   name: "superEnterprise",
@@ -1556,6 +1576,7 @@ module.exports = {
             moduleName: "profile",
             targetAuthority: { publication: "OPERATIONAL" },
             apiName: "/enterprise-access/applications/process-decision",
+            reviewedOwnerRecord: true,
             requiresCompletedTask: true,
           },
         },

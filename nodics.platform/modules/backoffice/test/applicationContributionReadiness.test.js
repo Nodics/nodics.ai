@@ -29,7 +29,7 @@ function fixture(response) {
   const service = Object.assign(Object.create(base), {
     preparationSteps: () => [step],
     functionalModulePreparationStatus: async () => [],
-    preparationGroups: () => [{ steps: [step] }],
+    preparationGroups: () => [{ ...step, steps: [step] }],
     invokeDataReleaseOperation: async (mode, group, request) => {
       calls.push(mode);
       assert.equal(mode, "preflight");
@@ -1345,4 +1345,28 @@ test("deferred phase preserves baseline updates and explicit force refresh throu
   f.request.applicationInitialization = { forceRefresh: true };
   await f.initiate();
   assert(f.calls.some((call) => call.owner === "cms" && call.operation === "POST"));
+});
+
+test("an additive installer prerequisite must be pinned in the validated nImport selection", async () => {
+  const dependency = { releaseCode:"other:dependency", moduleName:"other", dataType:"init",
+    version:"0.0.0", checksum:"a".repeat(64) };
+  const selected = { releaseCode:step.code, status:"CURRENT", installer:"OWNER" };
+  const response = { releases:[{ ...dependency, status:"NOT_INSTALLED", installer:"OTHER" }, selected],
+    validation:{ready:true}, contributionPlans:[{releaseCode:dependency.releaseCode,ready:true},{releaseCode:step.code,ready:true}],
+    selection:{contractVersion:1,requestedReleaseCodes:[step.code],prerequisites:[dependency]} };
+  const f = fixture(response);
+  const pending = await f.status();
+  assert.equal(pending.status,"ACTION_REQUIRED");
+  assert.equal(pending.steps[0].pendingPrerequisite,dependency.releaseCode);
+  assert.equal(pending.steps[0].releaseReceipt.status,"CURRENT");
+  response.releases[0].status = "CURRENT";
+  assert.equal((await f.status()).status,"CURRENT");
+  response.contributionPlans[0].ready = false;
+  assert.equal((await f.status()).status,"BLOCKED");
+  response.contributionPlans[0].ready = true;
+  dependency.checksum = "b".repeat(64);
+  assert.equal((await f.status()).status,"BLOCKED");
+  delete response.selection;
+  assert.equal((await f.status()).status,"BLOCKED");
+  assert.ok(f.calls.every(item => item === "preflight"));
 });

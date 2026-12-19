@@ -17,6 +17,20 @@
  * @override Project modules may provide later property contributions for CMS rendering, data, and integration settings.
  */
 module.exports = {
+  process: {
+    actionAdapters: {
+      definitions: {
+        "cms.applyPublicationDecision": {
+          moduleName: "cms",
+          operation: "applyPublicationDecision",
+          service: "DefaultProcessPublicationDecisionCallbackService",
+          method: "applyPublicationDecision",
+          requiresCompletedTask: true,
+          callbackTarget: { targetAuthority: { publication: "STAGED" }, timeoutMs: 10000, maxAttempts: 2 },
+        },
+      },
+    },
+  },
   tooling: {
     commands: {
       "acceptance:guided-initialization": {

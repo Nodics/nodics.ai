@@ -131,7 +131,7 @@ test('only an exact approved translation from the admitted scope can satisfy a s
 
 test('repository pins tenant values and performs revision-checked publication exactly once', async t => {
     const model = { ...request, version: 'v1', entries: {} };
-    let pointer = { tenant: request.tenant, code: 'site.web.ar', releaseVersion: 'old', revision: 2 };
+    let pointer = { ...request, code: 'store.web.ar', releaseVersion: 'old', revision: 2 };
     let receipt = { modifiedCount: 1, matchedCount: 1, acknowledged: true };
     let writes = 0;
     install(t, () => ({ authority }), {
@@ -142,7 +142,7 @@ test('repository pins tenant values and performs revision-checked publication ex
                 writes++;
                 assert.deepEqual(input.query, { tenant: request.tenant, code: pointer.code, revision: pointer.revision,
                     releaseVersion: pointer.releaseVersion, active: { $ne: false } });
-                return { result: receipt };
+                return { code: 'SUC_UPD_00000', result: receipt };
             }
         },
         DefaultLocalizationValueService: { get: async input => {

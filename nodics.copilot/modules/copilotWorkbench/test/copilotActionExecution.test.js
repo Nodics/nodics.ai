@@ -145,6 +145,9 @@ for (const change of ["target", "permission", "enabled"]) {
 test("contradictory successful claim envelopes cannot authorize a domain write", async (t) => {
   const f = fixture(t);
   for (const response of [
+    { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 0 } },
+    { code: "SUC_UPD_00000", result: { acknowledged: true, modifiedCount: 1 } },
+    { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, writeErrors: [{}] } },
     { code: "SUC_DB", result: { matchedCount: 1 }, success: false },
     { code: "SUC_DB", result: { matchedCount: 1 }, errors: ["failed"] },
     { code: "SUC_DB", result: { matchedCount: 1, error: "failed" } },
@@ -316,8 +319,8 @@ function fixture(t) {
         );
         if (matches) stored = { ...stored, ...structuredClone(input.model) };
         return {
-          code: "SUC_DBS_00000",
-          result: { matchedCount: matches ? 1 : 0 },
+          code: "SUC_UPD_00000",
+          result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 },
         };
       },
     },
@@ -527,4 +530,13 @@ test("Product and PriceRow writes never inherit transport retries", (t) => {
     assert.equal(call.header.Authorization, "Bearer employee");
     assert.equal(call.header["Idempotency-Key"], "confirmed-key");
   }
+});
+
+test("a refused or ambiguous row cannot be logged as a successful domain mutation", () => {
+  const row = { code: "P-001" };
+  for (const envelope of [
+    { code: "SUC_TEST", result: row, data: row },
+    { code: "SUC_TEST", result: row, failed: true },
+    { code: "SUC_TEST", result: [{ ...row, failed: true }] },
+  ]) assert.equal(execution.persisted(envelope, row.code), false);
 });

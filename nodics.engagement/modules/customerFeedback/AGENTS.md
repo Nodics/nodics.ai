@@ -38,3 +38,5 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+- [Complaint ownership](llm/contracts/README.md#complaint-ownership). Assign the current signed human only.

@@ -126,7 +126,10 @@ beforeEach(() => {
 });
 
 test("derives the installed owner and isolates enrollment by exact Enterprise and its tenant", async () => {
+  const inspect = () => owner.inspect(request({ ...target, includeChoices: true }));
+  assert.equal((await inspect()).data.current, null);
   const created = await owner.configure(request(create));
+  assert.deepEqual((await inspect()).data, { ...target, current: created.data, available: true });
   assert.equal(created.data.revision, 1);
   assert.equal([...rows.values()][0].tenant, "tenantA");
   assert.deepEqual(await owner.resolve("sample.app", partner), {

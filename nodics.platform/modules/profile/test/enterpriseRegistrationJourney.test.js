@@ -26,6 +26,7 @@ const Enum = require('../../../../nodics.foundation/modules/nConfig/bin/enum');
 global.ENUMS = Object.fromEntries(Object.entries(require('../src/utils/enums'))
     .map(([name, definition]) => [name, new Enum(definition.definition, definition._options)]));
 const crypto = require('node:crypto');
+const { intentCode } = require('../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService');
 const profile = require('../src/service/enterprise/defaultEnterpriseManagementService');
 const journey = require('../src/service/enterprise/defaultEnterpriseRegistrationService');
 const verifierSource = require('../../../../nodics.communication/modules/commsVerification/src/service/defaultCommunicationVerificationService');
@@ -165,12 +166,15 @@ test.beforeEach(() => {
             modules: ['profile', 'commsApi'], permissions: ['communication.verification.execute'] } };
         privateEntries.add(internalRequest);
         const result = await rpcSource.execute(internalRequest);
+        if (faults.staleReplacement && options.requestBody.operation === 'REPLACE')
+          return { data: { ...result, generation: result.generation - 1 } };
         if (faults.consumeResponse && options.requestBody.operation === 'CONSUME') { faults.consumeResponse--; throw Error('lost consume response'); }
         return { data: result };
       }
       if (faults.mail) throw Error('mail transport unavailable');
       sent.push(clone(options.requestBody));
-      return { data: { intentCode: 'mail_' + sent.length, status: 'QUEUED' } };
+      const key = options.requestBody.idempotencyKey;
+      return { failed: faults.failedMail, data: { intentCode: intentCode(options.tenant, faults.otherMail ? key + '-other' : key), status: 'QUEUED' } };
     } },
   };
   // Registry rows reference tenant partitions; the fixture keeps storage context separate.
@@ -198,6 +202,31 @@ test('email-first start reveals no invitation, roles, enterprise, proof or code'
   assert.equal(result.stage, 'VERIFY_EMAIL'); assert.equal(result.email, 'alex@example.test');
   assert.equal(result.deliveryStatus, 'QUEUED'); assert.equal(result.assignments, undefined);
   const body = JSON.stringify(result); assert(!body.includes(otp())); assert(!body.includes('invite-a')); assert(!body.includes('operators'));
+});
+test('a stale replacement cannot send a new code under the previous intent', async () => {
+  const first = await execute('START', { email: 'alex@example.test' });
+  time += 31000;
+  faults.staleReplacement = true;
+  await assert.rejects(execute('RESEND', { continuation: first.continuation }));
+  assert.equal(sent.length, 1);
+});
+test('a different intent or failed wrapper cannot confirm invitation mail', async () => {
+  faults.otherMail = true;
+  const first = await execute('START', { email: 'alex@example.test' });
+  assert.equal(first.deliveryStatus, 'UNAVAILABLE');
+  delete faults.otherMail;
+  faults.failedMail = true;
+  time += 31000;
+  assert.equal((await execute('RESEND', { continuation: first.continuation })).deliveryStatus, 'UNAVAILABLE');
+});
+test('verification refuses another challenge, stale generation and negative acknowledgements', () => {
+  const challenge = 'CV_' + '1'.repeat(64);
+  const reply = { contractVersion: 1, challengeCode: challenge, generation: 2, revision: 3, status: 'CONSUMED', executionGranted: true };
+  const accept = response => management.registrationVerificationResponse(response, 'CONSUME', challenge, 2);
+  assert.equal(accept({ data: reply }), reply);
+  assert.throws(() => accept({ result: { ...reply, challengeCode: 'CV_' + '2'.repeat(64) } }));
+  assert.throws(() => accept({ ...reply, generation: 1 }));
+  assert.throws(() => accept({ acknowledged: false, data: reply }));
 });
 test('unknown and existing emails receive the same pre-proof response shape', async () => {
   const first = await execute('START', { email: 'unknown@example.test' });
@@ -685,4 +714,40 @@ test('session readiness rejects changed persisted principal type', async () => {
   await assert.rejects(owner.assertSessionEligible({ person,
     enterprise: { code: 'business-a', tenant: { code: 'business-a' } } }),
   error => error.code === 'ERR_PROFILE_REG_ASSIGNMENT');
+});
+
+test('Profile account-access copy proposals remain paired with the published journey source', () => {
+    const defaults = require('../config/properties');
+    const registration = defaults.enterpriseManagement.registration;
+    const recovery = require('../src/service/employee/defaultEmployeeRecoveryService').workspace.call({
+        policy: () => ({ ...defaults.profileEmployeeRecovery,
+            minimumPasswordLength: registration.minimumPasswordLength,
+            maximumPasswordLength: defaults.passwordLengthLimit })
+    });
+    const raw = require('../src/service/localization/workflowMessages.json').entries;
+    const offered = require('../src/service/defaultProfileLocalizationContributionService')
+        .getLocalizationContribution().entries;
+    for (const [name, presentation] of [
+        ['employee-registration', registration.presentation],
+        ['employee-recovery', recovery.presentation]
+    ]) {
+        for (const [field, source] of Object.entries(presentation)) {
+            const key = name + '.' + field.toLowerCase();
+            if (field.endsWith('Path')) {
+                assert.equal(raw.some(row => row.key === key), false);
+                continue;
+            }
+            // Axis already shares the registration title with sign-in. The reset warning is separate.
+            if (name === 'employee-registration' && field === 'title') continue;
+            const proposal = raw.find(row => row.key === key);
+            assert.match(proposal.translations.ar, /\p{Script=Arabic}/u, key);
+            assert.equal(raw.find(row => row.key === key + '.source').translations.ar, source, key);
+            for (const entry of [key, key + '.source']) {
+                const definition = offered.find(row => row.key === entry);
+                assert.equal(definition.defaultMessage, source, entry);
+                assert.equal(definition.exposure, 'PUBLIC');
+                assert.equal(definition.translations, undefined);
+            }
+        }
+    }
 });

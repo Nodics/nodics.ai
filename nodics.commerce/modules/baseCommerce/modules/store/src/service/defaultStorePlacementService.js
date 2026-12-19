@@ -22,6 +22,86 @@ module.exports = {
     isIdentifier: function (value) {
         return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
     },
+    /** Use the original scoped service claims, never role or server names supplied with the Store code. */
+    signedCaller: function (auth) {
+        const { projectCode, environmentCode, serverCode, instanceCode, assignmentCode } = auth.runtimeScope || {};
+        const caller = { tenant: auth.tenant, principalEnterpriseCode: auth.entCode, serviceId: auth.serviceId,
+            projectCode, environmentCode, serverCode, instanceCode, assignmentCode };
+        if (instanceCode !== auth.runtimeInstanceId || callerKeys.some(key => !this.isIdentifier(caller[key])))
+            throw this.error('Exact Store deployment placement binding is required');
+        return caller;
+    },
+    /** Resolve the two consumer types only on unique eligible runtime placements. */
+    placementCaller: function (tenant, purpose) {
+        const topology = SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology();
+        const moduleName = purpose === 'cart' ? 'cart' : purpose === 'listing' ? 'product' : undefined;
+        const publication = purpose === 'cart' ? 'OPERATIONAL' : 'STAGED';
+        const routes = topology.filter(row => moduleName && row.projectCode === NODICS.getEnvironmentName() &&
+            row.environmentCode === NODICS.getSelectedEnvironmentName() && row.runtimeRole?.publication === publication &&
+            row.modules.includes(moduleName) && !row.remoteModules.includes(moduleName));
+        if (routes.length !== 1) throw this.error('A unique Store caller is required');
+        return SERVICE.DefaultRuntimeReceiverApprovalService.nativeCaller(tenant, routes[0].runtimeRole.code);
+    },
+    /** Preserve existing exact caller pairs. A revisioned withdrawal overrides any matching historical grant. */
+    placementDecision: async function (request, caller, storeCode) {
+        const decision = await SERVICE.DefaultRuntimeReceiverApprovalService.selectionDecision(
+            request, 'store', 'placementRead', { caller, storeCode });
+        const { entries, current } = decision;
+        const policy = CONFIG.get('store', request.tenant)?.placementRead;
+        if (policy?.enabled !== undefined && policy.enabled !== true) throw this.error('Store placement disabled');
+        if (!Array.isArray(entries) || entries.length > 100) throw this.error('Invalid Store deployment binding');
+        for (const row of entries) {
+            if (!row || Object.keys(row).sort().join(',') !== [...callerKeys, 'placements'].sort().join(',') ||
+                callerKeys.some(key => !this.isIdentifier(row[key])) || !Array.isArray(row.placements) ||
+                !row.placements.length || row.placements.length > 100 || row.placements.some(pair => !pair ||
+                    Object.keys(pair).sort().join(',') !== 'enterpriseCode,storeCode' ||
+                    !this.isIdentifier(pair.storeCode) || !this.isIdentifier(pair.enterpriseCode)))
+                throw this.error('Exact Store deployment placement binding is required');
+        }
+        if (decision.adopted && !entries.length) throw this.error('Exact Store deployment placement binding is required');
+        const matches = entries.filter(row => callerKeys.every(key => row[key] === caller[key]));
+        const pairs = matches[0]?.placements.filter(pair => pair.storeCode === storeCode) || [];
+        if (matches.length > 1 || pairs.length > 1) throw this.error('Ambiguous Store placement');
+        const prior = decision.adopted || policy?.enabled === true ? pairs[0]?.enterpriseCode : undefined;
+        const verify = async () => {
+            if (current.enabled && !['cart', 'listing'].some(purpose => {
+                try { return equal(caller, this.placementCaller(request.tenant, purpose)); } catch { return false; }
+            })) throw this.error('Store caller placement changed');
+            await decision.verify();
+        };
+        return { current, verify, enabled: current.enabled ?? !!prior, selection: current.selection ?? prior };
+    },
+    /** Inspect a single active Store under the administrator. Owner changes invalidate the earlier pin. */
+    managePlacement: function (request, change) {
+        const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+        return approvals.manageSelection(request, change, 'store', 'placementRead', 'commerceManagement',
+            'commerce.store.read', async (actor, { purpose, storeCode }) => {
+                const tenant = actor.tenant;
+                if (!this.isIdentifier(storeCode)) throw this.error('Exact Store required');
+                const caller = this.placementCaller(tenant, purpose);
+                const decision = await this.placementDecision(request, caller, storeCode);
+                const inspect = async () => {
+                    const response = await SERVICE.DefaultStoreService.get({ tenant, authData: actor,
+                        query: { tenant, code: storeCode, status: 'ACTIVE' }, options: { recursive: false, skipItemCache: true },
+                        searchOptions: { pageSize: 2, pageNumber: 1, limit: 2 } });
+                    const ref = response?.result?.[0]?.enterpriseRef;
+                    return this.project(response, tenant, storeCode, typeof ref === 'string' ? ref : ref?.code);
+                };
+                const store = await inspect();
+                const verify = async () => {
+                    if (!equal(store, await inspect()) ||
+                        await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(store.enterpriseCode) !== tenant ||
+                        !equal(caller, this.placementCaller(tenant, purpose)) ||
+                        CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
+                        CONFIG.get('apiExposure')?.categories?.storePlacementRead?.receiverSelected !== true ||
+                        CONFIG.get('store', tenant)?.placementRead?.enabled === false) throw this.error('Store placement changed');
+                    await decision.verify();
+                };
+                return { ...decision, verify, enterpriseCode: store.enterpriseCode,
+                    enabled: decision.enabled && decision.selection === store.enterpriseCode,
+                    accepts: value => value === store.enterpriseCode };
+            });
+    },
     /** Reads one fixed tenant/Store twice under an exact in-flight deployment admission; never resolves a fallback Store. */
     placement: async function (request) {
         const identifier = value => this.isIdentifier(value);
@@ -52,38 +132,23 @@ module.exports = {
                 throw this.error('Original qualified Store placement caller is required');
             return auth;
         };
-        const check = entries => {
-            const auth = checkRuntime();
-            if (!Array.isArray(entries) || !entries.length || entries.length > 100)
-                throw this.error('Exact Store deployment placement binding is required');
-            for (const caller of entries) {
-                if (!caller || Object.keys(caller).sort().join(',') !== [...callerKeys, 'placements'].sort().join(',') ||
-                    callerKeys.some(key => !identifier(caller[key])) || !Array.isArray(caller.placements) ||
-                    !caller.placements.length || caller.placements.length > 100 || caller.placements.some(pair => !pair ||
-                        Object.keys(pair).sort().join(',') !== 'enterpriseCode,storeCode' || !identifier(pair.storeCode) || !identifier(pair.enterpriseCode)))
-                    throw this.error('Exact Store deployment placement binding is required');
-            }
-            const callers = entries.filter(caller => caller.tenant === auth.tenant && caller.principalEnterpriseCode === auth.entCode &&
-                caller.serviceId === auth.serviceId && caller.instanceCode === auth.runtimeInstanceId &&
-                ['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].every(key => caller[key] === auth.runtimeScope?.[key]));
-            const pairs = callers.length === 1 ? callers[0].placements.filter(pair => pair.storeCode === input.storeCode) : [];
-            if (pairs.length !== 1) throw this.error('Store placement is not bound to this deployment');
-            return pairs[0].enterpriseCode;
+        const caller = this.signedCaller(checkRuntime());
+        const check = decision => {
+            if (!equal(caller, this.signedCaller(checkRuntime())) || !decision.enabled || !identifier(decision.selection))
+                throw this.error('Store placement is not bound to this deployment');
+            return decision.selection;
         };
         checkRuntime();
         operations.add(request);
         try {
-            const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
-            const proof = await approvals.open(request, 'store', 'placementRead', {
-                requireAdopted: initial.policy?.enabled !== true,
-            });
-            const enterpriseCode = check(proof.entries);
+            const decision = await this.placementDecision(request, caller, input.storeCode);
+            const enterpriseCode = check(decision);
             const checkPlacement = () => {
-                if (check(proof.entries) !== enterpriseCode) throw this.error('Store placement approval changed');
+                if (check(decision) !== enterpriseCode) throw this.error('Store placement approval changed');
             };
             const assertCurrent = async () => {
                 checkPlacement();
-                await approvals.assertCurrent(proof);
+                await decision.verify();
                 checkPlacement();
             };
             // Canonical identity exists only for these fixed generated reads; it never replaces the caller or escapes the operation.

@@ -10,6 +10,7 @@
  */
 
 const _ = require('lodash');
+const { confirmRuntimeGovernanceSave } = require('../../utils/utils');
 
 /**
  * @module dynamo/service/audit/DefaultRuntimeConfigurationAuditService
@@ -23,6 +24,18 @@ const _ = require('lodash');
  * preserving the same non-blocking activation contract.
  */
 module.exports = {
+    /** Confirms the original tenant and every submitted field before an audit-dependent change may proceed. */
+    recordRequiredActivation: async function (entry) {
+        const model = this.prepareActivationEntry(entry);
+        // The caller's idempotency selector has already become the schema's code.
+        delete model.auditCode;
+        const response = await SERVICE.DefaultConfigurationActivationLogService.save({
+            tenant: model.tenant, model: _.cloneDeep(model)
+        });
+        confirmRuntimeGovernanceSave(response, model, model.tenant);
+        return model.code;
+    },
+
     /**
      * Initializes the runtime configuration audit service.
      *

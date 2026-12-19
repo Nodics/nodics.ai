@@ -262,6 +262,70 @@ test('a sealed Staged model write needs the original operator group and exact ac
     assert.deepEqual(checks, [true, false, false, false, false, false]);
 });
 
+test('finalized child data resolves only its own sealed parent scopes during this release', async t => {
+    const f = fixture(t), owner = NODICS.getRawModule('sourcePackage');
+    const root = path.join(owner.path, 'data'), tenant = 'tenantA';
+    const schema = f.module.rawSchema.stock;
+    schema.dataRelease = { importParent: { schema: 'stockBook', field: 'bookCode', service: 'StockScope' } };
+    f.module.rawSchema.stockBook = { model: true };
+    const options = f.header.sourcePackage.seed.options;
+    options.dataFilePrefix = 'stockItem';
+    f.header.sourcePackage.books = { options: { ...options, schemaName: 'stockBook', dataFilePrefix: 'bookItem' } };
+    f.write();
+    const child = { code: 'item', bookCode: 'book' }, book = { code: 'book', tenant, enterpriseCode: 'companyA' };
+    fs.mkdirSync(path.join(root, 'core-v001/records'));
+    for (const [name, row] of [['stockItem', child], ['bookItem', book]]) {
+        const file = 'core-v001/records/' + name + '.js';
+        fs.writeFileSync(path.join(root, file), 'module.exports = ' + JSON.stringify({ record0: row }));
+        f.release.declaredFiles.push(file);
+    }
+    const files = Object.fromEntries(f.release.declaredFiles.map(file =>
+        [file, require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex')]));
+    const section = { ...f.release, kind: 'DATA_RELEASE', owningDomain: 'test', sensitivity: 'INTERNAL',
+        lifecycle: 'PUBLISHABLE', selectionPolicy: 'EXPLICIT', publicationPolicy: 'REQUIRED',
+        initialPublicationPolicy: 'ADMIN_INITIATED', removalPolicy: 'UNPUBLISH_OR_RETIRE', versioningPolicy: 'IMMUTABLE', files };
+    fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ module: owner.name, contractVersion: 2, sections: { seed: section } }));
+    Object.assign(f.release, { selectionPolicy: 'EXPLICIT', lifecycle: 'PUBLISHABLE', checksum: f.service.releaseFileChecksum(files, []) });
+    SERVICE.DefaultDataReleaseService = f.service;
+    SERVICE.DefaultImportUtilityService = require('../src/service/import/defaultImportUtilityService');
+    f.service.operationReleases = async () => [{ ...f.release, status: 'NOT_INSTALLED' }];
+    f.service.recordInstallation = async () => true;
+    let original;
+    f.service.invokeImport = async request => {
+        request.importRun = { status: 'COMPLETED', summary: { recordsSucceeded: 1 } };
+        f.service.bindOperationMetadataRun(request);
+        original = { tenant, importRun: request.importRun, header: { rawSchema: schema, options }, dataModel: child,
+            sourceDataFile: '/processor/stockItem_processing.js' };
+        request.dataReleasePlan = [];
+        request.authData = { ...request.authData, entCode: 'substituted' };
+        const proof = f.service.admittedParentContext(original);
+        assert.deepEqual(proof.parents, [book]);
+        assert.equal(proof.actorEnterprise, 'reviewerEnterprise');
+        SERVICE.StockScope = {
+            prepareImportRows: async (context, rows, parents) => {
+                assert.equal(context.tenant, tenant);
+                assert.equal(context.actorEnterprise, 'reviewerEnterprise');
+                assert.deepEqual(parents, [book]);
+                return rows.map(row => ({ ...row, tenant, enterpriseCode: parents[0].enterpriseCode }));
+            },
+            scopedImportQuery: query => ({ ...query, enterpriseCode: '$enterpriseCode' }),
+        };
+        const modelImport = { ...require('../src/service/process/model/defaultModelImportProcessService'), LOG: { debug() {} } };
+        const dispatch = { ...original, header: { options, query: { code: '$code' } } };
+        await modelImport.loadRawSchema(dispatch, {}, { nextSuccess() {}, error(_request, _response, error) { throw error; } });
+        assert.deepEqual(dispatch.dataModel, { ...child, tenant, enterpriseCode: book.enterpriseCode });
+        assert.deepEqual(dispatch.header.query, { code: '$code', enterpriseCode: '$enterpriseCode' });
+        assert.deepEqual(original.dataModel, child);
+        assert.equal(f.service.admittedParentContext({ ...original, importRun: { ...original.importRun } }), undefined);
+        assert.equal(f.service.admittedParentContext({ ...original, tenant: 'anotherTenant' }), undefined);
+        assert.throws(() => f.service.admittedParentContext({ ...original, dataModel: { ...child, bookCode: 'different' } }));
+        assert.throws(() => f.service.admittedParentContext({ ...original, dataModel: { ...child, code: 'new' } }));
+    };
+    await f.service.executePreparedPlan({ tenant, authData: { principalType: 'human', tokenType: 'access',
+        loginId: 'reviewer', entCode: 'reviewerEnterprise', tenant } }, { tenant, dataType: 'core', releases: [f.release] });
+    assert.equal(f.service.admittedParentContext(original), undefined);
+});
+
 test('canonical publishable sample sections declare explicit selection before Staged admission', () => {
     const root = path.resolve(__dirname, '../../../../../..');
     const manifests = [

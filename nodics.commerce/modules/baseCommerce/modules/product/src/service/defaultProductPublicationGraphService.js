@@ -10,6 +10,7 @@
  */
 
 'use strict';
+const details = require('../utils/utils');
 const pricingProofs = new WeakMap();
 const retryScopes = new WeakMap();
 const crypto = require('node:crypto');
@@ -261,11 +262,23 @@ module.exports = {
         }
         records.categoryLocalization = records.category.length ? await this.current(request, 'categoryLocalization',
             { categoryCode: { $in: records.category.map(row => row.code) }, status: 'READY' }, membership) : [];
-        this.validateGraph(request, roots[0], records);
+        const { publicationReferences: previousSelection, ...candidate } = roots[0];
+        this.validateGraph(request, candidate, records);
         const references = Object.entries(records).flatMap(([schema, rows]) => rows.map(row =>
             ({ schema: schema, code: row.code, versionId: row.versionId, hash: this.hash(row) })));
         if (references.length > this.policy(request.tenant).maximumDependencies) throw new Error('Product dependency bound exceeded');
         const selection = { storeCode: storeCode, records: references };
+        if (roots[0].productRelations?.length) {
+            selection.relations = [];
+            for (const entry of roots[0].productRelations) {
+                const targets = await this.current(request, 'product', { code: entry.code });
+                if (targets.length !== 1) throw new Error('Current related Product unavailable');
+                details.assertProductRelation(roots[0], entry, targets[0], storeCode);
+                selection.relations.push({ code: entry.code, versionId: entry.versionId, hash: this.hash(targets[0]) });
+            }
+        }
+        const images = await this.readPublicationImages(roots[0], records, request);
+        if (images.length) selection.images = images;
         const enrichment = SERVICE.DefaultProductSearchEnrichmentService;
         if (enrichment?.captureCatalogueDisplay && records.productVariant.length) {
             const display = await enrichment.captureCatalogueDisplay(request, { product: roots[0], storeCode,
@@ -274,12 +287,98 @@ module.exports = {
         }
         return selection;
     },
+    /** Collect the managed uses selected by discovery. Supplied URLs are never fetched by this owner. */
+    publicationImageCodes: function (root, records) {
+        const codes = new Set();
+        for (const row of [root, ...(records.productLocalization || [])]) {
+            const media = row.media;
+            if (!media) continue;
+            if (typeof media !== 'object' || Array.isArray(media) ||
+                (media.gallery != null && !Array.isArray(media.gallery))) throw new Error('Invalid Product image selection');
+            for (const item of [media.primary || media.primaryImage, media.secondary || media.secondaryImage, ...(media.gallery || [])]) {
+                if (!item) continue;
+                if (typeof item === 'string' && /^(?:https?:)?\//.test(item)) continue;
+                const code = typeof item === 'string' ? item : item.mediaCode || item.code;
+                if (!code && (item.deliveryUrl || item.publicUrl || item.url || item.image)) continue;
+                if (typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/.test(code))
+                    throw new Error('Invalid managed Product image');
+                codes.add(code);
+            }
+        }
+        return [...codes].sort();
+    },
+
+    /** Inspect through the scoped Media library. No runtime credential, approval command or user-selected host. */
+    readPublicationImages: async function (root, records, request) {
+        const codes = this.publicationImageCodes(root, records);
+        if (!codes.length) return [];
+        const auth = request.authData, tenant = request.tenant, enterpriseCode = root.enterpriseCode;
+        const maximum = this.policy(tenant).maximumDependencies;
+        if (!Number.isSafeInteger(maximum) || codes.length > maximum || auth?.tokenType !== 'access' ||
+            auth.principalType !== 'human' || auth.isSystem || !tenant || auth.tenant !== tenant || !enterpriseCode ||
+            auth.entCode !== enterpriseCode || (auth.enterpriseCode && auth.enterpriseCode !== enterpriseCode))
+            throw new Error('Product images require a scoped Media reviewer');
+        const owner = SERVICE.DefaultModuleService, targetAuthority = { publication: 'STAGED' };
+        const isLocal = () => owner.isLocalModuleActive('media') && owner.isCurrentRuntimeAuthority(targetAuthority);
+        const local = isLocal();
+        const receiver = () => local ? undefined : SERVICE.DefaultDeploymentModuleOwnershipService
+            ?.staticModuleReceiver?.('media', targetAuthority)?.connectionName;
+        const connectionName = receiver(), subject = structuredClone(auth), ownerCode = root.code;
+        const credential = () => request.authorization || request.httpRequest?.headers?.authorization || request.httpRequest?.headers?.Authorization;
+        const authorization = credential();
+        const verify = () => {
+            const headers = request.httpRequest?.headers || {};
+            if (isLocal() !== local || targetAuthority.publication !== 'STAGED' ||
+                root.code !== ownerCode || root.enterpriseCode !== enterpriseCode || request.tenant !== tenant ||
+                !require('node:util').isDeepStrictEqual(request.authData, subject) || credential() !== authorization ||
+                [headers.authorization, headers.Authorization].some(value => value !== undefined && value !== authorization) ||
+                (!local && (!connectionName || ['default', 'options'].includes(connectionName) || receiver() !== connectionName ||
+                    typeof authorization !== 'string' || !/^Bearer \S+$/i.test(authorization))))
+                throw new Error('Product image inspection requires the original employee, product and receiver');
+        };
+        verify();
+        const pins = [];
+        for (const mediaCode of codes) {
+            const input = { mediaCode, use: 'publication', ownerModule: 'product', ownerSchema: 'product', ownerCode };
+            let proof;
+            if (local) {
+                proof = await SERVICE.DefaultMediaLibraryService.inspect({ ...input }, request);
+            } else {
+                const { mediaCode: code, ...selection } = input;
+                proof = await owner.invokeModule({ moduleName: 'media', local: false, connectionName, targetAuthority,
+                    secureTransport: { required: true }, followRedirects: false, tenant, maxAttempts: 1,
+                    methodName: 'GET', apiName: '/library/' + encodeURIComponent(code) + '?' + new URLSearchParams(selection),
+                    requestBody: {}, header: { Authorization: authorization, 'X-Enterprise-Code': enterpriseCode },
+                    responseSelector: response => {
+                        if (response?.code !== 'SUC_MED_00032' || response.success === false || response.error ||
+                            response.failed === true || response.acknowledged === false || response.errors?.length ||
+                            (response.result !== undefined && response.data !== undefined)) throw new Error('Media inspection was not confirmed');
+                        return response.result ?? response.data;
+                    } });
+            }
+            verify();
+            if (proof?.tenant !== tenant ||
+                proof.enterpriseCode !== enterpriseCode || Object.entries(input).some(([key, value]) => proof[key] !== value) ||
+                !Number.isSafeInteger(proof.versionId) || proof.versionId < 0 ||
+                ![proof.checksum, proof.activeVersion].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)))
+                throw new Error('Product image approval or Online delivery is unavailable');
+            pins.push({ mediaCode, versionId: proof.versionId, checksum: proof.checksum, activeVersion: proof.activeVersion });
+        }
+        return pins;
+    },
+
     /** Validates the declared membership, category ancestry and localization ownership of the immutable graph. */
     validateGraph: function (request, root, records) {
         if (root.status !== 'ACTIVE') throw new Error('Product source is not active');
         const localizations = records.productLocalization || [], variants = records.productVariant || [],
             categories = records.category || [], categoryLocalizations = records.categoryLocalization || [],
             variantLocalizations = records.productVariantLocalization || [];
+        details.validateProductDetails(root, variants);
+        const pins = root.publicationReferences?.relations;
+        if (root.publicationReferences && (root.productRelations?.length || pins !== undefined) &&
+            (!Array.isArray(pins) || pins.length !== root.productRelations?.length ||
+            pins.some((pin, i) => pin.code !== root.productRelations[i].code || pin.versionId !== root.productRelations[i].versionId ||
+                !/^[a-f0-9]{64}$/.test(pin.hash)))) throw new Error('Incomplete Product relation pins');
         const localePolicy = SERVICE.DefaultProductLocalizationPolicyService;
         for (const [rows, ownerKey, owners, kind] of [
             [localizations, 'productCode', [root], 'product'],
@@ -339,6 +438,10 @@ module.exports = {
             references.push({ schema: reference.schema, code: record.code, versionId: record.versionId, hash: this.hash(record) });
         }
         this.validateGraph(request, root, records);
+        for (const [i, pin] of (selection.relations || []).entries()) {
+            const target = await this.read(request, { schema: 'product', code: pin.code, versionId: pin.versionId, hash: pin.hash });
+            details.assertProductRelation(root, root.productRelations[i], target, selection.storeCode);
+        }
         references.push({ schema: 'product', code: root.code, versionId: root.versionId, hash: this.hash(root) });
         references.sort(this.compareReferences);
         const scope = { tenant: request.tenant, productCode: root.code, storeCode: selection.storeCode };

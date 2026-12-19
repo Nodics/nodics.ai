@@ -11,6 +11,7 @@
 
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 'use strict';
+const { matchesPhysicalPurchaseScope } = require('../utils/utils');
 const crypto = require('node:crypto');
 /**
  * @module cart/src/service/defaultCartOperationService
@@ -37,7 +38,7 @@ module.exports = {
     redactCustomerCalculation: function redactCustomerCalculation(value) {
         if (Array.isArray(value)) return value.map(item => redactCustomerCalculation(item));
         if (!value || typeof value !== 'object') return value;
-        const forbidden = { priceRowCode: true, warehouseCode: true, supplierCost: true, internalOnly: true, candidates: true };
+        const forbidden = { priceRowCode: true, warehouseCode: true, supplierCost: true, internalOnly: true, candidates: true, allocation: true };
         return Object.keys(value).reduce((target, key) => {
             if (!forbidden[key]) target[key] = redactCustomerCalculation(value[key]);
             return target;
@@ -369,6 +370,9 @@ module.exports = {
         if (request.auctionFunds) throw new Error('Selected auction Cart is immutable');
         const model = this.cartModel(request);
         const { code, row } = await this.shoppingCart(request, model.code);
+        if (request.authData?.accessRestriction !== undefined &&
+            (!matchesPhysicalPurchaseScope(request, model.storeCode) || request.payload?.cartCode || model.code !== code))
+            throw new CLASSES.NodicsError('ERR_CART_CLOSED');
         const lookup = { ...request, cartCode: code };
         if (!row) {
             model.code = code;

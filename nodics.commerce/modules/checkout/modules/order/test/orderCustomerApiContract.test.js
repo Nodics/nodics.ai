@@ -187,3 +187,23 @@ test('generated Order reads use exact detail, requested list size, and complete 
     SERVICE.DefaultCommerceOrderEntryService = { get: async () => ({ result: [child(1)], count: 2 }) };
     await assert.rejects(service.entries({ ...customer, enterpriseCode: order.enterpriseCode }, order.code), /not found/);
 });
+
+test('restricted Order history exposes only the original shopper and physical Store', async t => {
+    const previous = SERVICE.DefaultCommerceOrderService;
+    t.after(() => { SERVICE.DefaultCommerceOrderService = previous; });
+    const ownerRef = { module: 'profile', schema: 'customer', code: 'buyer' };
+    const scope = require('node:crypto').createHash('sha256')
+        .update(JSON.stringify(['dedicated', 'buyer-enterprise', 'shop'])).digest('hex').slice(0, 32);
+    const request = { tenant: 'dedicated', participantEnterpriseCode: 'buyer-enterprise', ownerRef,
+        ownerId: 'buyer', authData: { principalType: 'customer', accessRestriction: { purpose: 'PHYSICAL_PURCHASE', scope } } };
+    const order = (code, storeCode) => ({ code, tenant: 'dedicated', ownerId: 'buyer', enterpriseCode: 'merchant',
+        shippingMethod: 'pickup', deliveryReference: 'pickup-ref',
+        evidence: { ownerRef, participantEnterpriseCode: 'buyer-enterprise', storeCode,
+            merchantScope: { storeCode, enterpriseCode: 'merchant' } } });
+    const rows = [order('own', 'shop'), order('foreign', 'another'), { ...order('digital', 'shop'), shippingMethod: undefined }];
+    SERVICE.DefaultCommerceOrderService = { get: async ({ query }) => ({
+        result: rows.filter(row => !query.code || row.code === query.code) }) };
+    assert.deepEqual((await service.orders(request)).map(row => row.code), ['own']);
+    await assert.rejects(service.read({ ...request, orderCode: 'foreign' }));
+    assert.equal((await service.orders({ ...request, authData: {} })).length, 3);
+});

@@ -12,8 +12,43 @@
 module.exports = {
     /** Returns the public aggregate scope for one review. */
     scope: function (review) { return { tenant: review.tenant, targetType: review.targetType, targetCode: review.targetCode, variantCode: review.variantCode, site: review.site, locale: review.locale }; },
+    /** Reject conflicting public evidence instead of silently selecting the first match. */
+    evidence: async function (type, review, filter = {}) {
+        const page = await SERVICE.DefaultCustomerReviewRepositoryService.readPage(
+            type, review.tenant, { reviewCode: review.code, ...filter }, 1, 2, { code: 1 });
+        if (page.count > 1)
+            throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00001', 'ambiguous review evidence');
+        return page.rows[0];
+    },
+    /** Bind moderation and delivery to the same current edition. */
+    currentVersion: async function (review, expected) {
+        const version = await this.evidence('customerReviewVersion', review, { status: 'CURRENT' });
+        if (!Number.isSafeInteger(version?.version) || version.version < 1 ||
+            typeof version.contentHash !== 'string' || !version.contentHash ||
+            (expected !== undefined && expected !== version.version))
+            throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00014', 'current review version is unavailable');
+        return version;
+    },
     /** Reconciles the public projection for one authoritative review state. */
-    projection: async function (review, options) { options = options || {}; let repository = SERVICE.DefaultCustomerReviewRepositoryService; let existing = await repository.list('customerReviewProjection', review.tenant, { reviewCode: review.code }, undefined, 1); let current = existing[0]; if (review.status !== 'APPROVED') { if (!current || current.status !== 'PUBLISHED') return current; return repository.save('customerReviewProjection', review.tenant, Object.assign(SERVICE.DefaultCustomerReviewProjectionService.hide(current, review.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'HIDDEN', options.now), { code: current.code })); } let versions = await repository.list('customerReviewVersion', review.tenant, { reviewCode: review.code, status: 'CURRENT' }, undefined, 1); if (!versions[0]) throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00014', 'current review version is unavailable'); let authenticity = await repository.list('customerReviewAuthenticityEvidence', review.tenant, { reviewCode: review.code }, undefined, 1); let responses = await repository.list('customerReviewResponse', review.tenant, { reviewCode: review.code, status: 'PUBLISHED' }, undefined, 1); let policy = (CONFIG.get('customerReview', review.tenant) || {}).publicExperience || {}; let projection = SERVICE.DefaultCustomerReviewProjectionService.publish(review, versions[0], authenticity[0], responses[0], Object.assign({}, policy, options)); if (current) projection.code = current.code; return repository.save('customerReviewProjection', review.tenant, projection); },
+    projection: async function (review, options = {}) {
+        const repository = SERVICE.DefaultCustomerReviewRepositoryService;
+        const publisher = SERVICE.DefaultCustomerReviewProjectionService;
+        const current = await this.evidence('customerReviewProjection', review);
+        if (review.status !== 'APPROVED') {
+            if (current?.status !== 'PUBLISHED') return current;
+            const hidden = publisher.hide(current, review.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'HIDDEN', options.now);
+            return repository.save('customerReviewProjection', review.tenant, hidden);
+        }
+        const authenticity = await this.evidence('customerReviewAuthenticityEvidence', review);
+        const response = await this.evidence('customerReviewResponse', review, { status: 'PUBLISHED' });
+        const version = await this.currentVersion(review, options.reviewVersion);
+        if (options.reviewHash !== undefined && options.reviewHash !== version.contentHash)
+            throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00014', 'review content changed');
+        const policy = (CONFIG.get('customerReview', review.tenant) || {}).publicExperience || {};
+        const projection = publisher.publish(review, version, authenticity, response, { ...policy, ...options });
+        if (current) projection.code = current.code;
+        return repository.save('customerReviewProjection', review.tenant, projection);
+    },
     /** Rebuilds one aggregate and persists only source-derived evidence. */
     aggregate: async function (review, options = {}) {
         const repository = SERVICE.DefaultCustomerReviewRepositoryService;

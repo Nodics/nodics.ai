@@ -64,6 +64,30 @@
         }
       ]
     },
+    "productEmployeePublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Product Publication Employee Review",
+      "description": "Employee review of the exact Staged publication for this Enterprise.",
+      "owningDomain": "product",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/productEmployeePublicationWorkflowDefinitionData.js": "0fa90b66bcb3d95b97911484750c9068e02ae689b1bdf49937655d26fbb45f04"
+      }
+    },
     "productPublicationWorkflow": {
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",

@@ -164,3 +164,7 @@ Workflow receiver can also discover Process definitions for admitted peer action
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+- [Compatibility and report evidence](llm/contracts/README.md#compatibility-and-report-evidence). Both promotions must declare compatiblePromotionCodes for combined simulation.
+
+- [Combination preview](llm/contracts/README.md#combination-preview). Calculate allocations only for mutually eligible promotions selected by the existing simulation.

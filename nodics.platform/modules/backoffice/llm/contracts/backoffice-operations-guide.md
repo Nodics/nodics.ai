@@ -397,3 +397,13 @@ the suite never adds privileges or accesses provider collections directly.
 ## Recover a governed readiness repair
 
 Preview the selected owner target before execution. Keep the returned idempotency key and evidence reference with the support record. A completed repair returns a durable owner receipt; repeating the same authorized intent returns that receipt. Changed intent requires fresh review. If completion is unconfirmed, inspect the original owner execution and repeat the original request only for evidence reconciliation. Restart and elapsed time never authorize another mutation. A competing request remains blocked while the original target is unresolved. nImport preparation uses its own recorded release steps; generic cross-owner batches remain unavailable until their approval and compensation contracts exist.
+
+## Publication destinations
+
+Publication preparation opens Setup and Accelerators at `/setup-accelerators`. Approval readiness opens Workflow at `/process/tasks`. Axis checks live navigation and receiver availability independently. A readiness section never confers permission to list tasks, decide a review or publish content.
+
+## A repair on a separate Staged Media receiver
+
+BackOffice resolves one active local BackOffice owner and one Staged Media owner in the current deployment. With both modules present locally, keep the existing direct call. A remote repair uses the original employee bearer, Enterprise and HTTPS module transport. Missing or ambiguous placement stops the command. No service credential, supplied host, redirect or automatic transport retry can substitute for the employee.
+
+BackOffice checks the owner proposal before dispatch. The existing execution and target records bind the command, employee, Enterprise, operation, source, blocker and reviewed evidence. Only the challenge digest is retained. Staged checks the specific Media permission and consumes the single-use challenge through BackOffice before applying the exact proposal. Only a matching owner confirmation can close the handoff. An uncertain command can receive a late confirmation for an already accepted claim. It cannot begin a new one. Inspect the original receipt after interruption. A missing confirmation keeps the target locked. A preview digest alone grants nothing.

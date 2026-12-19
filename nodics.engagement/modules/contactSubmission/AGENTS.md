@@ -29,3 +29,7 @@ Before implementing non-trivial behavior here, record the business outcome, owni
 
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
+
+- [Scoped contact forms](llm/contracts/README.md#scoped-contact-forms). Apply site, channel and locale restrictions to the current definition and its version.
+
+- [Restricted form participation](llm/contracts/README.md#restricted-form-participation). Apply authenticatedOnly on the selected form version before first use.

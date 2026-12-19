@@ -22,7 +22,7 @@ class NodicsError extends Error {}
 global.CLASSES = { NodicsError };
 global.CONFIG = { get: () => ({ delivery: { defaultLimit: 20, maximumLimit: 100, supportedLocales: ['en'], supportedChannels: ['web'] } }) };
 global.SERVICE = {
-        ...require('./helpers/editorialOwnerServices.js'), DefaultEditorialOnlineArticleService: { get: request => Promise.resolve({ code: 'SUC_FIND_00000', result: [{ code: 'public-safe', siteCode: request.query.siteCode, localeCode: request.query.localeCode, active: true, status: 'CURRENT', slug: 'safe', payload: { title: 'Safe', slug: '/safe' } }].filter(item => !request.query.slug || item.slug === request.query.slug) }) } };
+        ...require('./helpers/editorialOwnerServices.js'), DefaultEditorialOnlineArticleService: { get: request => Promise.resolve({ code: 'SUC_FIND_00000', result: [{ code: 'public-safe', siteCode: request.query.siteCode, localeCode: request.query.localeCode, active: true, status: 'CURRENT', slug: 'safe', payload: { title: 'Safe', slug: 'safe' } }].filter(item => !request.query.slug || item.slug === request.query.slug) }) } };
 const delivery = require('../src/service/defaultEditorialDeliveryService');
 (async () => {
     let request = { tenant: 'default', delivery: { siteCode: 'main', localeCode: 'en', channel: 'web', limit: 1000 } };

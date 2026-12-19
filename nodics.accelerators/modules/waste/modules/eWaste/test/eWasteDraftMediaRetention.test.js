@@ -65,8 +65,8 @@ beforeEach(() => {
       serviceId: "scheduled-inspection", runtimeInstanceId: "process-instance", modules: ["eWaste"], permissions: ["waste.audit.read"],
       runtimeScope: { instanceCode: "process-instance", projectCode: "partner", environmentCode: "test", serverCode: "process", assignmentCode: "inspection" } } };
   tables = { wasteCollectionPoint: [
-    { code: "centre-a", operatorEnterpriseRef: { module: "profile", schema: "enterprise", code: "enterprise-a" } },
-    { code: "centre-b", operatorEnterpriseRef: { module: "profile", schema: "enterprise", code: "enterprise-b" } },
+    { code: "centre-a", revision: 0, operatorEnterpriseRef: { module: "profile", schema: "enterprise", code: "enterprise-a" } },
+    { code: "centre-b", revision: 0, operatorEnterpriseRef: { module: "profile", schema: "enterprise", code: "enterprise-b" } },
   ], wasteSubmission: [submission("a"), submission("b", "REJECTED"), submission("c", "APPROVED"),
     submission("other-app", "MEDIA_STAGED", "partner-b"), submission("other-enterprise", "MEDIA_STAGED", "partner-a", "centre-b")],
     wasteEvidence: [evidence("evidence-a", "photo-a", "a"), evidence("evidence-b", "photo-b", "b"), evidence("evidence-c", "photo-c", "c")] };
@@ -96,10 +96,10 @@ beforeEach(() => {
   }
 });
 
-test("shipped defaults have no retention durations, no scan and no mutation; explicit execution always rejects", async () => {
+test("shipped defaults set review periods, no scan and no mutation; explicit execution always rejects", async () => {
   const result = await service.run(request);
   assert.equal(result.status, "DISABLED"); assert.equal(calls.length, 0);
-  assert.deepEqual(config.acceptanceReadiness.draftMedia.cleanup.retention, { abandonedDraftMs: null, rejectedSubmissionMs: null, replacedDraftMediaMs: null });
+  assert.deepEqual(config.acceptanceReadiness.draftMedia.cleanup.retention, { abandonedDraftMs: 2592000000, rejectedSubmissionMs: 7776000000, replacedDraftMediaMs: 2592000000 });
   for (const flags of [false, true]) {
     Object.assign(config.acceptanceReadiness.draftMedia.cleanup, { enabled: flags, executionEnabled: flags, deletionEnabled: flags });
     request.httpRequest.body = { dryRun: false };
@@ -140,6 +140,7 @@ test("selectors cannot supply authorities, clocks, durations, schemas, operators
 
 test("scan distinguishes abandoned candidates, rejection and acceptance within signed tenant/enterprise/application scope", async () => {
   config.acceptanceReadiness.draftMedia.cleanup.enabled = true;
+  config.acceptanceReadiness.draftMedia.cleanup.retention = {};
   const result = await service.run(request);
   assert.equal(result.scanned, 3); assert.equal(result.nextCursor, null);
   assert.deepEqual(result.records.map(row => row.category), ["UNSUBMITTED_DRAFT_OBSERVATION", "REJECTED_SUBMISSION", "ACCEPTED_OR_PROMOTED_EVIDENCE"]);
@@ -179,6 +180,9 @@ test("retention boundary is inclusive, reviewed defaults are overridable and ref
   const policy = { retention: { abandonedDraftMs: duration } };
   assert.equal(service.eligibility(record, photo, policy, new Date(at.getTime() - 1)).ageEligible, false);
   const eligible = service.eligibility(record, photo, policy, at);
+  assert.equal(eligible.review.status, "OWNER_REVIEW_DUE");
+  assert.equal(eligible.review.after, at.toISOString());
+  assert.equal(service.eligibility(record, photo, policy, at, false).review.status, "EVIDENCE_REQUIRED");
   assert.equal(eligible.ageEligible, true); assert.equal(eligible.cleanupEligible, false);
   assert(eligible.reasons.includes("WASTE_MEDIA_REFERENCE_PROTECTED"));
   for (const invalid of [null, undefined, 0, -1, "1000", NaN, Infinity, 1.5])
@@ -265,6 +269,8 @@ test("partial evidence is explicit and referenced current-photo metadata is prot
   const missing = result.records.find(row => row.submissionCode === "b");
   assert.equal(missing.evidenceCode, null); assert.equal(missing.cleanupEligible, false);
   assert(missing.reasons.includes("WASTE_MEDIA_REFERENCE_PROTECTED"));
+  assert(missing.reasons.includes("WASTE_EVIDENCE_INCOMPLETE"));
+  assert.equal(result.incompleteSubmissionCount, 2);
 });
 
 test("submission changes during inspection and collection-point reassignment invalidate the report", async () => {
@@ -369,4 +375,177 @@ test("read-only inspection requires the canonical Waste page and both tenant pin
     hook = (_schema, _request, response) => mutate(response);
     await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_UNAVAILABLE" });
   }
+});
+
+test("a linked row cannot override a conflicting submission or change behind a stable submission", async () => {
+  config.acceptanceReadiness.draftMedia.cleanup.enabled = true;
+  tables.wasteEvidence[0].metadata.submissionCode = "foreign";
+  await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_UNAVAILABLE" });
+  tables.wasteEvidence[0].metadata.submissionCode = "a";
+  hook = (schema, _envelope, response) => {
+    if (schema === "wasteEvidence") tables.wasteEvidence[0].revision++;
+    return response;
+  };
+  await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_UNAVAILABLE" });
+});
+
+test("an absent referenced record is visible even when there is no current photo", async () => {
+  config.acceptanceReadiness.draftMedia.cleanup.enabled = true;
+  delete tables.wasteSubmission[0].metadata.photo;
+  tables.wasteEvidence.shift();
+  const result = await service.run(request);
+  assert.equal(result.incompleteSubmissionCount, 1);
+  assert.equal(result.deleted, 0);
+  assert.equal(result.saved, 0);
+});
+
+test("the same centre code with a newer revision requires a fresh inspection", async () => {
+  config.acceptanceReadiness.draftMedia.cleanup.enabled = true;
+  request.httpRequest.body = { limit: 1 };
+  const first = await service.run(request);
+  tables.wasteCollectionPoint[0].revision++;
+  request.httpRequest.body.cursor = first.nextCursor;
+  await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_INPUT" });
+  request.httpRequest.body = {};
+  hook = (schema, _envelope, response) => {
+    if (schema === "wasteEvidence") tables.wasteCollectionPoint[0].revision++;
+    return response;
+  };
+  await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_FORBIDDEN" });
+  hook = null;
+  delete tables.wasteCollectionPoint[0].revision;
+  await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_UNAVAILABLE" });
+});
+
+test("only the committed replacement revision starts the age of displaced evidence", async () => {
+  const submissionOwner = require(root + "nodics.waste/modules/wasteSubmission/src/service/defaultWasteSubmissionOperationService");
+  const draft = tables.wasteSubmission.find(row => row.code === "a");
+  const oldCode = submissionOwner.photoEvidenceCode("a", "previous");
+  const old = { ...evidence(oldCode, "previous", "a"), evidenceType: "PHOTO" };
+  const original = { ...draft, revision: 1, metadata: { photo: { code: "previous" } },
+    evidenceRefs: [{ module: "wasteSubmission", schema: "wasteEvidence", code: oldCode }] };
+  assert.deepEqual(submissionOwner.replacementMetadata(original, "previous"), {});
+  const patch = submissionOwner.replacementMetadata(original, "photo-a");
+  const [entry] = patch.replacedDraftPhotos;
+  assert.equal(entry.revision, draft.revision);
+  assert.equal(original.metadata.replacedDraftPhotos, undefined);
+  Object.assign(draft.metadata, patch);
+  const policy = { retention: { replacedDraftMediaMs: 1000 } };
+  const now = new Date(Date.parse(entry.replacedAt) + 1000);
+  const check = () => service.eligibility(draft, old, policy, now);
+  assert.equal(check().ageEligible, true);
+  assert.equal(check().cleanupEligible, false);
+  assert.equal(service.eligibility(draft, old, policy, now, false).ageEligible, false);
+  for (const change of [{ revision: draft.revision + 1 }, { mediaCode: "another" }, { replacedAt: "yesterday" }]) {
+    draft.metadata.replacedDraftPhotos = [{ ...entry, ...change }];
+    assert.equal(check().ageEligible, false);
+  }
+  draft.metadata.replacedDraftPhotos = [entry, entry];
+  assert.equal(check().ageEligible, false);
+});
+
+test("retention identifies missing lifecycle decisions independently and refuses incomplete owner pages", async () => {
+  const cleanup = config.acceptanceReadiness.draftMedia.cleanup;
+  cleanup.enabled = true;
+  cleanup.retention = { rejectedSubmissionMs: 60000 };
+  assert.deepEqual(service.readiness().missingRetentionPeriods, ["abandonedDraftMs", "replacedDraftMediaMs"]);
+  const page = SERVICE.DefaultWastePersistenceService.page;
+  SERVICE.DefaultWastePersistenceService.page = async () => ({ items: [], total: 1 });
+  try { await assert.rejects(service.run(request), { code: "ERR_EWASTE_MEDIA_CLEANUP_UNAVAILABLE" }); }
+  finally { SERVICE.DefaultWastePersistenceService.page = page; }
+});
+
+test("retention detects missing replacement evidence within its parent and preserves either hold", async () => {
+  Object.assign(config.acceptanceReadiness.draftMedia.cleanup, { enabled:true });
+  config.acceptanceReadiness.draftMedia.cleanup.retention.abandonedDraftMs = 1;
+  const record = tables.wasteSubmission[0];
+  record.metadata.replacedDraftPhotos = [{ evidenceCode:"old-evidence", mediaCode:"old-photo",
+    revision:2, replacedAt:"2026-01-02T00:00:00.000Z" }];
+  const first = await service.run(request);
+  const missing = first.records.find(row => row.mediaCode === "old-photo");
+  assert(missing.reasons.includes("REPLACEMENT_EVIDENCE_UNCONFIRMED"));
+  assert.equal(missing.cleanupEligible, false);
+  assert.equal(first.incompleteSubmissionCount, 1);
+  tables.wasteEvidence.push(evidence("old-evidence","wrong-photo","a"));
+  await assert.rejects(service.run(request));
+  tables.wasteEvidence.pop();
+  delete record.metadata.replacedDraftPhotos;
+  for (const source of [record, tables.wasteEvidence[0]]) {
+    source.legalHold = true;
+    const held = (await service.run(request)).records.find(row => row.mediaCode === "photo-a");
+    assert.equal(held.review.status, "PROTECTED");
+    assert.equal(held.cleanupEligible, false);
+    delete source.legalHold;
+  }
+});
+
+test("retention accepts complete authored references and refuses an inconsistent resolved alias", async () => {
+  config.acceptanceReadiness.draftMedia.cleanup.enabled = true;
+  const point = tables.wasteCollectionPoint[0];
+  point.operatorEnterpriseRef = { moduleName:"profile", schemaName:"enterprise", code:"enterprise-a" };
+  assert.equal((await service.run(request)).scanned, 3);
+  point.operatorEnterpriseRef.schema = "other";
+  await assert.rejects(service.run(request));
+});
+
+test("detached inventory needs the original intake and current point, isolates holds and never deletes",async()=>{
+  config.acceptanceReadiness.draftMedia.cleanup.enabled=true;
+  request.httpRequest.body={detached:true};
+  const intake={applicationCode:"partner-a",enterpriseCode:"enterprise-a",collectionPointCode:"centre-a"};
+  for (const [code,point] of [["missing","centre-a"],["other","centre-b"],["held","centre-a"]]) {
+    const row=evidence(code,"private-photo","missing-parent");
+    row.metadata.intake={...intake,collectionPointCode:point};
+    row.evidenceType="PHOTO";
+    row.legalHold=code==="held";
+    tables.wasteEvidence.push(row);
+  }
+  const result=await service.run(request);
+  assert.deepEqual(result.records.map(item=>item.review),["PROTECTED","RECONCILE_SUBMISSION"]);
+  assert.ok(result.records.every(row=>!row.cleanupEligible && row.protected));
+  assert.equal(JSON.stringify(result).includes("private-photo"),false);
+  tables.wasteSubmission.push(submission("missing-parent"));
+  assert.deepEqual((await service.run(request)).records,[]);
+});
+
+test("staff review fences exactly one revision, resists drift and can be cancelled without a purge", async()=>{
+  const draft=tables.wasteSubmission[0], row=tables.wasteEvidence[0];
+  const photo=require(root+"nodics.waste/modules/wasteSubmission/src/service/defaultWasteSubmissionOperationService");
+  const mediaCode=row.mediaRef.code, checksum="a".repeat(64);
+  draft.sourceContext.enterpriseCode="enterprise-a";
+  row.code=draft.evidenceRefs[0].code=photo.photoEvidenceCode("a",mediaCode);
+  Object.assign(row,{publicSafe:false,evidenceType:"PHOTO"});
+  Object.assign(row.metadata,{checksum,ownerRef:customer,intake:{applicationCode:"partner-a",
+    enterpriseCode:"enterprise-a",collectionPointCode:"centre-a"}});
+  const body={action:"REVIEW",submissionCode:"a",evidenceCode:row.code};
+  request.httpRequest.body=body;
+  request.httpRequest.headers.authorization="Bearer employee";
+  SERVICE.DefaultLoggerService.assertSensitiveRequest=()=>{};
+  SERVICE.DefaultWasteSubmissionOperationService=photo;
+  await assert.rejects(service.review(request));
+  request.authData={principalType:"human",tokenType:"access",loginId:"reviewer",entCode:"enterprise-a",tenant:"tenant-a",
+    permissions:["waste.review.approve","waste.review.evidence.read"]};
+  let version=0,writes=0;
+  SERVICE.DefaultEWasteExperienceService={remote:async()=>({version,versioned:true,mediaCode,checksum,enterpriseCode:"enterprise-a",
+    tenant:"tenant-a",status:"REVIEWABLE",deletionAuthorized:false})};
+  SERVICE.DefaultWasteSubmissionService.update=async({model,query})=>{
+    assert.equal(query.revision,draft.revision);
+    writes++;
+    Object.assign(draft,{metadata:model.metadata,revision:draft.revision+1});
+    return {code:"SUC_UPD_00000",result:{acknowledged:true,matchedCount:1,modifiedCount:1}};
+  };
+  row.legalHold=true;
+  await assert.rejects(service.review(request));
+  delete row.legalHold;
+  body.digest=(await service.review(request)).digest;
+  body.action="FENCE";
+  version++;
+  await assert.rejects(service.review(request));
+  version--;
+  assert.equal((await service.review(request)).status,"FENCED");
+  assert.equal((await service.review(request)).deletionAuthorized,false);
+  await assert.rejects(store.update("wasteSubmission",request,draft,{submissionStatus:"APPROVED"}));
+  assert.equal(writes,1);
+  body.action="CANCEL";
+  assert.equal((await service.review(request)).status,"CANCELLED");
+  assert.equal(writes,2);
 });

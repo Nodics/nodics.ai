@@ -631,6 +631,7 @@ module.exports = {
           : null,
         state,
         canResume: state === "RESUMABLE",
+        ...(state === "COMPLETE" ? { runtimeReady: true, nominationReady: true } : {}),
         reasonCodes: reasons,
       },
       descriptor: this.workspaceDescriptor(),
@@ -761,7 +762,8 @@ module.exports = {
         );
     }
     if (
-      (stage === "RUNTIME_PENDING" && !this.runtimeReady(enterprise)) ||
+      (["RUNTIME_PENDING", "RUNTIME_COMPLETE", "ADMIN_PENDING"].includes(stage) &&
+        !this.runtimeReady(enterprise)) ||
       (stage === "ADMIN_PENDING" && !assignment)
     )
       return this.project(
@@ -770,16 +772,13 @@ module.exports = {
         ["STEP_OUTCOME_UNCONFIRMED"],
         assignment,
       );
-    if (
-      enterprise.setupContinuation.phase === "COMPLETE" &&
-      op?.phase !== "PENDING"
-    )
+    if (stage === "COMPLETE" && (!assignment || !this.runtimeReady(enterprise)))
+      return this.project(enterprise, "HELD", ["COMPLETION_UNCONFIRMED"], assignment);
+    if (stage === "COMPLETE" && op?.phase !== "PENDING")
       return this.project(
         enterprise,
-        assignment && this.runtimeReady(enterprise) ? "COMPLETE" : "HELD",
-        assignment && this.runtimeReady(enterprise)
-          ? []
-          : ["COMPLETION_UNCONFIRMED"],
+        "COMPLETE",
+        [],
         assignment,
       );
     return this.project(enterprise, "RESUMABLE", [], assignment);
@@ -840,9 +839,25 @@ module.exports = {
           Promise.resolve(runtimeReady).catch(() => {});
           this.fail();
         }
+        // Preview only confirmed owner evidence. A pending registration is a
+        // completed nomination, never evidence that the employee can sign in.
+        const nominationReady = assessment.administrator.status !== "UNCONFIRMED";
+        const stage = enterprise.setupContinuation?.stage;
+        const setup = assessment.setup;
+        if (setup.canResume && stage !== "INITIAL" && !runtimeReady)
+          this.fail();
+        if (setup.state === "COMPLETE" && (!runtimeReady || !nominationReady))
+          this.fail();
         return {
           ...assessment,
-          setup: { ...assessment.setup, runtimeReady },
+          setup: {
+            ...setup,
+            runtimeReady,
+            nominationReady,
+            ...(setup.reasonCodes.includes("STEP_OUTCOME_UNCONFIRMED")
+              ? { uncertainStep: runtimeReady ? "NOMINATION" : "ACTIVATION" }
+              : {}),
+          },
         };
       },
     );
@@ -1026,6 +1041,19 @@ module.exports = {
       enterprise = await this.checkpoint(enterprise, "COMPLETE");
     const result = this.project(enterprise, "COMPLETE", [], assignment);
     await team.finish(enterprise, result);
-    return result;
+    // A successful command response alone must never retire the Axis checkpoint.
+    const saved = await this.readEnterprise(code);
+    if (
+      saved.setupContinuation?.intentDigest !== setupInput.intentDigest ||
+      saved.setupContinuation.revision !== result.setup.revision ||
+      saved.teamOperation?.id !== operationId ||
+      saved.teamOperation.phase !== "COMPLETE" ||
+      saved.teamOperation.outcome?.setup?.state !== "COMPLETE" ||
+      saved.teamOperation.outcome.setup.revision !== result.setup.revision
+    )
+      this.fail();
+    const confirmed = await this.assess(saved, actor);
+    if (confirmed.setup.state !== "COMPLETE") this.fail();
+    return confirmed;
   },
 };

@@ -10,6 +10,8 @@
  */
 
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('node:util');
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 /**
  * @module cms/service/publication/DefaultCmsPublicationManifestOrchestrationService
@@ -223,18 +225,62 @@ module.exports = {
         if (cmsExperiencePlacements && cmsExperiencePlacements.length) contentModel.cmsExperiencePlacements = cmsExperiencePlacements;
         return crypto.createHash('sha256').update(JSON.stringify(contentModel)).digest('hex');
     },
+    /** Compare retained content across owners without reading a new draft or persisting transferred Media bytes. */
+    retainedProof: async function (manifest, request) {
+        if (!manifest || manifest.active !== true || !manifest.snapshot || !Array.isArray(manifest.dependencies) ||
+            !/^[a-f0-9]{64}$/.test(manifest.contentHash || '')) return undefined;
+        const index = this.isSiteIndexManifest(manifest);
+        const scopes = this.deliveryScopes(manifest);
+        if (!scopes.length || scopes.length > this.maximumRoutes()) return undefined;
+        const children = [];
+        const seen = new Set();
+        for (const scope of scopes) {
+            const fields = ['site', 'path', 'locale', 'channel', 'accessMode'];
+            if (!scope || fields.some(key => typeof scope[key] !== 'string' || !scope[key])) return undefined;
+            const key = JSON.stringify(fields.map(field => scope[field]));
+            if (seen.has(key)) return undefined;
+            seen.add(key);
+            if (!index) {
+                if (!scope.page?.code || !Array.isArray(scope.page.components)) return undefined;
+                continue;
+            }
+            if (!scope.manifestCode || !scope.contentHash) return undefined;
+            const child = await this.getManifest(scope.manifestCode, request);
+            if (!child || child.code !== scope.manifestCode || child.rootType !== 'pageRoute' ||
+                child.publicationCode !== manifest.publicationCode || child.sourceVersion !== manifest.sourceVersion ||
+                child.contentHash !== scope.contentHash || child.snapshot?.bundleType ||
+                fields.some(field => child.snapshot?.[field] !== scope[field])) return undefined;
+            const proof = await this.retainedProof(child, request);
+            if (!proof) return undefined;
+            children.push(proof);
+        }
+        // contentHash includes transient transfer bytes. Compare the exact retained projection separately.
+        const media = this.redactMediaAssets(manifest.mediaAssets);
+        const retained = this.contentHash(manifest.dependencies, manifest.snapshot, media, manifest.cmsExperiencePlacements);
+        if (!media.length && retained !== manifest.contentHash) return undefined;
+        return crypto.createHash('sha256').update(JSON.stringify([manifest.code, manifest.publicationCode,
+            manifest.rootType, manifest.rootCode, manifest.sourceVersion, manifest.contentHash, retained, children])).digest('hex');
+    },
     /** Persists a prebuilt immutable manifest and returns it with transient media bytes attached. */
     saveManifestModel: async function (model, mediaAssets, request) {
-        let existing = this.items(await SERVICE.DefaultCmsPublicationManifestService.get({ tenant: request.tenant, authData: request.authData,
-            transactionContext: request.transactionContext,
-            query: { code: model.code }, searchOptions: { pageNumber: 1, pageSize: 1 } }))[0];
-        if (existing) {
-            if (existing.contentHash !== model.contentHash) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_CONFLICT', 'Publication manifest identity conflict');
-            return this.withTransferMediaAssets(existing, mediaAssets);
-        }
-        let response = await SERVICE.DefaultCmsPublicationManifestService.save({ tenant: request.tenant, authData: request.authData,
-            transactionContext: request.transactionContext, model: model });
-        return this.withTransferMediaAssets(this.items(response)[0] || response.result || model, mediaAssets);
+        const { tenant, authData, transactionContext } = request;
+        const actor = structuredClone(authData);
+        const unchanged = () => request.tenant === tenant && isDeepStrictEqual(request.authData, actor);
+        const expected = structuredClone(model);
+        const identity = ['code', 'publicationCode', 'rootType', 'rootCode', 'sourceVersion', 'contentHash'];
+        const service = SERVICE.DefaultCmsPublicationManifestService;
+        const found = await service.get({ tenant, authData, transactionContext, skipcache: true,
+            options: { recursive: false, skipItemCache: true }, query: { code: expected.code },
+            searchOptions: { pageNumber: 1, pageSize: 2 } });
+        if (!unchanged() || !isCompleteGeneratedFind(found, 1))
+            throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_CONFLICT', 'Inspect the original manifest before continuing');
+        const row = found.result[0] || confirmedGeneratedInsertRow(await service.save({ tenant, authData, transactionContext, model }));
+        if (!unchanged() || !row || row.active !== true || (row.tenant !== undefined && row.tenant !== tenant) ||
+            !identity.every(key => row[key] === expected[key]) ||
+            this.contentHash(row.dependencies, row.snapshot, row.mediaAssets, row.cmsExperiencePlacements) !==
+                this.contentHash(expected.dependencies, expected.snapshot, expected.mediaAssets, expected.cmsExperiencePlacements))
+            throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_CONFLICT', 'The exact publication manifest could not be confirmed');
+        return this.withTransferMediaAssets(row, mediaAssets);
     },
     /** Builds bounded route manifests plus one small site index for large site publications. */
     persistChunkedSite: async function (publication, siteManifest, request) {
@@ -255,6 +301,7 @@ module.exports = {
             ].join('_');
             let mediaRequest = Object.assign({}, request, { publicationCode: publication.code, manifestCode: childCode });
             let mediaAssets = routeMediaCodes.length ? await SERVICE.DefaultMediaPublicationTransferService.exportReferenced(routeMediaCodes, mediaRequest) : [];
+            await this.assertMediaUses(route, mediaAssets, request);
             let placements = siteManifest.cmsExperiencePlacements || [];
             let contentHash = this.contentHash(siteManifest.dependencies, route, mediaAssets, placements);
             let model = { code: childCode, active: true, publicationCode: publication.code, rootType: 'pageRoute',
@@ -313,6 +360,36 @@ module.exports = {
         visit(snapshot);
         return Array.from(codes).sort();
     },
+    /** Check a single use per component and image, including compact site snapshots and nested components. */
+    assertMediaUses: async function (snapshot, mediaAssets, request) {
+        const { tenant } = request, actor = structuredClone(request.authData);
+        const assets = new Map(mediaAssets.map(item => [item.code, item]));
+        const checked = new Set(), active = new Set(), visited = new Set();
+        const visit = async components => {
+            for (const item of components || []) {
+                const component = item.componentRef ? snapshot.sharedComponents?.[item.componentRef] : item;
+                if (!component?.code || active.has(component))
+                    throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_INTEGRITY', 'Invalid component reference');
+                if (visited.has(component)) continue;
+                active.add(component);
+                for (const binding of component.media || []) {
+                    if (!binding.mediaCode && binding.mediaSetCode) continue;
+                    const asset = assets.get(binding.mediaCode);
+                    const key = JSON.stringify([component.code, binding.mediaCode]);
+                    if (checked.has(key)) continue;
+                    if (!asset || !await SERVICE.DefaultMediaLibraryService.approvedUse(asset, {
+                        ownerModule: 'cms', ownerSchema: 'cmsComponent', ownerCode: component.code
+                    }, request) || request.tenant !== tenant || !isDeepStrictEqual(actor, request.authData))
+                        throw new CLASSES.NodicsError('ERR_MED_00012', 'Confirm the image use for this component through Media');
+                    checked.add(key);
+                }
+                await visit(component.components);
+                active.delete(component);
+                visited.add(component);
+            }
+        };
+        for (const route of snapshot.routes || [snapshot]) await visit(route.page?.components);
+    },
     /** Combines content-graph media with application-declared media that belongs to the same governed release. */
     publicationMediaCodes: function (publication, snapshot) {
         let codes = new Set(this.collectMediaCodes(snapshot));
@@ -350,14 +427,19 @@ module.exports = {
             return result;
         }, {});
     },
+    /** Reuse the original operation identity for both a newly frozen manifest and its recovery read. */
+    publicationManifestCode: function (publication, revision) {
+        return [publication.code, publication.sourceVersion, Number(revision || 0)].join('_');
+    },
     /** Persists one deterministic immutable publication manifest idempotently. */
     persist: async function (publication, request) {
         let snapshot = await this.buildSnapshot(publication, request);
         let cmsExperiencePlacements = await this.publicationExperiencePlacements(publication, snapshot, request);
         let mediaCodes = this.publicationMediaCodes(publication, snapshot);
-        let code = [publication.code, publication.sourceVersion, Number(publication.revision || 0)].join('_');
+        let code = this.publicationManifestCode(publication, publication.revision);
         let mediaRequest = Object.assign({}, request, { publicationCode: publication.code, manifestCode: code });
         let mediaAssets = mediaCodes.length ? await SERVICE.DefaultMediaPublicationTransferService.exportReferenced(mediaCodes, mediaRequest) : [];
+        await this.assertMediaUses(snapshot, mediaAssets, request);
         let contentHash = this.contentHash(publication.dependencies, snapshot, mediaAssets, cmsExperiencePlacements);
         let persistedMediaAssets = this.redactMediaAssets(mediaAssets);
         let model = { code: code, active: true, publicationCode: publication.code, rootType: publication.rootType,
@@ -379,11 +461,6 @@ module.exports = {
         let content = JSON.stringify(contentModel);
         let hash = crypto.createHash('sha256').update(content).digest('hex');
         if (!manifest.contentHash || hash !== manifest.contentHash) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_INTEGRITY', 'CMS publication manifest integrity validation failed');
-        let existing = await this.getManifest(manifest.code, request);
-        if (existing) {
-            if (existing.contentHash !== manifest.contentHash) throw new CLASSES.NodicsError('CMS_PUBLICATION_MANIFEST_CONFLICT', 'Publication manifest identity conflict');
-            return existing;
-        }
         let safe = { code: manifest.code, active: true, publicationCode: manifest.publicationCode, rootType: manifest.rootType,
             rootCode: manifest.rootCode, sourceVersion: manifest.sourceVersion, dependencies: manifest.dependencies,
             snapshot: manifest.snapshot, contentHash: manifest.contentHash, createdBy: manifest.createdBy,
@@ -392,9 +469,7 @@ module.exports = {
         if (Object.prototype.hasOwnProperty.call(manifest, 'cmsExperiencePlacements')) {
             safe.cmsExperiencePlacements = manifest.cmsExperiencePlacements;
         }
-        let response = await SERVICE.DefaultCmsPublicationManifestService.save({ tenant: request.tenant, authData: request.authData,
-            transactionContext: request.transactionContext, model: safe });
-        return this.withTransferMediaAssets(this.items(response)[0] || response.result || safe, manifest.mediaAssets);
+        return this.saveManifestModel(safe, [], request);
     },
     /** Returns the current Online pointer for a route scope. */
     getPointer: async function (route, request) {
@@ -407,11 +482,16 @@ module.exports = {
     },
     /** Returns a route pointer regardless of active delivery state for safe reactivation. */
     getStoredPointer: async function (route, request) {
-        let response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({ tenant: request.tenant, authData: request.authData,
-            transactionContext: request.transactionContext,
+        const response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({ tenant: request.tenant, authData: request.authData,
+            options: { recursive: false, skipItemCache: true }, transactionContext: request.transactionContext,
             query: { site: route.site, path: route.path, locale: route.locale, channel: route.channel, accessMode: route.accessMode },
-            searchOptions: { pageNumber: 1, pageSize: 1 } });
-        return this.items(response)[0];
+            searchOptions: { pageNumber: 1, pageSize: 2 } });
+        if (!isCompleteGeneratedFind(response, 1)) throw new CLASSES.NodicsError('ERR_CMS_00117');
+        const pointer = response.result[0];
+        if (pointer && (pointer.tenant !== undefined && pointer.tenant !== request.tenant ||
+            ['site', 'path', 'locale', 'channel', 'accessMode'].some(field => pointer[field] !== route[field])))
+            throw new CLASSES.NodicsError('ERR_CMS_00117');
+        return pointer;
     },
     /** Rejects an invalid owner bound before fetching or expanding a publication. */
     maximumRoutes: function () {
@@ -437,9 +517,13 @@ module.exports = {
         const retention = CONFIG.get('cms')?.publication?.mediaGarbageCollection;
         const maximum = runtimeSettings.integer(retention, runtimeSettings.defaults.publication.mediaGarbageCollection, 'maximumPointers');
         let response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({ tenant: request.tenant,
-            authData: request.authData, query: {}, searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
+            authData: request.authData, query: {}, skipcache: true, options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageNumber: 1, pageSize: maximum + 1 } });
         let pointers = this.items(response);
         if (pointers.length > maximum) throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_BOUNDARY', 'CMS publication pointer retention boundary exceeded');
+        if (!isCompleteGeneratedFind(response, maximum) ||
+            pointers.some(row => row.tenant !== undefined && row.tenant !== request.tenant))
+            throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE', 'The complete Online pointer set is required.');
         return pointers;
     },
     /** Resolves route-level and site-bundle delivery scopes from a manifest snapshot. */
@@ -509,12 +593,16 @@ module.exports = {
         }
         return { version: manifest.code, routeCount: count };
     },
-    /** Loads one immutable manifest by code. */
-    getManifest: async function (code, request) {
+    /** Retention requires a complete, uncached result before an asset can be considered unreferenced. */
+    getManifest: async function (code, request, forRetention = false) {
         let response = await SERVICE.DefaultCmsPublicationManifestService.get({ tenant: request.tenant, authData: request.authData,
             options: { recursive: false, skipItemCache: true },
             transactionContext: request.transactionContext,
-            query: { code: code }, searchOptions: { pageNumber: 1, pageSize: 1 } });
+            query: { code: code }, searchOptions: { pageNumber: 1, pageSize: forRetention ? 2 : 1 },
+            ...(forRetention ? { skipcache: true } : {}) });
+        if (forRetention && (!isCompleteGeneratedFind(response, 1) || response.result[0]?.code !== code ||
+            response.result[0].tenant !== undefined && response.result[0].tenant !== request.tenant))
+            throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE', 'A protected manifest could not be confirmed.');
         return this.items(response)[0];
     }
 };

@@ -33,6 +33,8 @@ module.exports = {
   couponParticipation: function (request, callback) {
     return this.invoke(request, 'couponParticipation', callback);
   },
+  /** Discovers acquisition channels visible for the selected report. */
+  acquisitionReportChannels: function (request, callback) { return this.invoke(request, 'acquisitionReportChannels', callback); },
   /** Returns protected acquisition aggregates for both dashboard and export consumers. */
   acquisitionReport: function (request, callback) { return this.invoke(request, 'acquisitionReport', callback); },
   /** Returns an unsaved copy restricted to reusable offer content. */

@@ -248,3 +248,68 @@ test("Commerce forwards the original customer proof and validates Profile placem
   });
   await assert.rejects(bidding.resolve(input));
 });
+
+test("account editing pins identity, projection and expected name without exposing credentials", async () => {
+  customer.name = { firstName: "Alice", lastName: "Shopper" };
+  const admitted = new WeakSet([request]);
+  SERVICE.DefaultLoggerService.assertSensitiveRequest = entry => assert(admitted.has(entry));
+  const before = (await controller.readAccount(request)).data;
+  assert.deepEqual(Object.keys(before).sort(), ["firstName", "lastName", "version"]);
+  let writes = 0;
+  SERVICE.DefaultCustomerService.update = async command => {
+    assert.equal(command.query.code, customer.code);
+    assert.deepEqual(Object.keys(command.model.$set), ["name.firstName", "name.lastName"]);
+    customer.name.firstName = command.model.$set["name.firstName"];
+    writes++;
+    return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+  };
+  const body = { firstName: "Alicia", lastName: "Shopper", expectedVersion: before.version };
+  const save = input => {
+    const entry = { ...request, body: input };
+    admitted.add(entry);
+    return controller.updateAccountName(entry);
+  };
+  await assert.rejects(save({ ...body, loginId: "other" }));
+  assert.equal((await save(body)).data.firstName, "Alicia");
+  await assert.rejects(save(body));
+  assert.equal(writes, 1);
+});
+
+test("saved destinations require the signed owner, an unchanged book and atomic linkage without overwriting history", async () => {
+  const rows = new Map();
+  const tx = {};
+  SERVICE.DefaultDatabaseTransactionService = { capabilities:() => ({ multiRecordAtomic:true, contextPropagation:true }),
+    execute:async (_, work) => work(tx) };
+  SERVICE.DefaultAddressService = {
+    save:async ({transactionContext, model}) => {
+      assert.equal(transactionContext, tx);
+      rows.set(model.code, model);
+      return { code:"SUC_SAVE_00000", result:model };
+    },
+    get:async ({query}) => ({ code:"SUC_FIND_00000", result:[rows.get(query.code)] })
+  };
+  SERVICE.DefaultCustomerService.update = async ({ query, transactionContext, model }) => {
+    assert.equal(transactionContext, tx);
+    assert.deepEqual(query.addresses, customer.addresses ? { $eq:customer.addresses } : { $exists:false });
+    customer.addresses = model.$set.addresses;
+    return { code:"SUC_UPD_00000", result:{ acknowledged:true, matchedCount:1, modifiedCount:1 } };
+  };
+  const change = async body => (await controller.changeAddress({ ...request, body })).data;
+  const before = (await controller.addresses(request)).data;
+  const address = { addressLine1:"One Street", city:"London", state:"London", countryCode:"GB", postalCode:"SW1" };
+  const input = { action:"ADD", address, expectedVersion:before.version };
+  await assert.rejects(change({ ...input, customer:"other" }));
+  const added = await change(input);
+  await assert.rejects(change(input));
+  const code = added.addresses[0].code;
+  assert.equal(added.addresses[0].ownerId, undefined);
+  const updated = await change({ action:"REPLACE", code, expectedVersion:added.version, address:{ ...address, city:"York" } });
+  assert.equal(rows.get(code).city, "London");
+  const current = updated.addresses[0].code;
+  const row = rows.get(current);
+  row.ownerId = "other";
+  await assert.rejects(controller.addresses(request));
+  row.ownerId = "login";
+  assert.deepEqual((await change({ action:"REMOVE", code:current, expectedVersion:updated.version })).addresses, []);
+  assert.equal(rows.size, 2);
+});

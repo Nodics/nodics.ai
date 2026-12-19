@@ -20,6 +20,7 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -110,11 +111,22 @@ async function ensureEditorialProcessDefinitions(headers) {
     if (!child || child.startsWith('..' + path.sep) || path.isAbsolute(child)) throw new Error('Editorial fixture escapes its runtime');
     return require(file);
   };
-  const canonical = config.contributionCode === 'editorial:editorialWorkflows';
-  const contribution = canonical ? require('../../../data/init-v001/records/process/editorialWorkflowDefinitionData')
-    : readFixture(config.contributionPath);
-  const release = canonical ? require('../../../data/manifest.json').sections.editorialWorkflows
-    : readFixture(config.manifestPath)?.sections?.[config.contributionSection];
+  const ownerSection = config.contributionCode?.startsWith('editorial:') && config.contributionCode.slice('editorial:'.length);
+  const manifest = require('../../../data/manifest.json');
+  const section = ownerSection && manifest.sections[ownerSection];
+  const member = section?.installer === 'PROCESS_DEFINITION' && section.destinationRole === 'PROCESS' &&
+    section.owningDomain === 'editorial' && Object.keys(section.files || {}).length === 1 && Object.keys(section.files)[0];
+  let contribution;
+  if (member) {
+    const root = fs.realpathSync(path.dirname(require.resolve('../../../data/manifest.json')));
+    const file = fs.realpathSync(path.resolve(root, member));
+    const child = path.relative(root, file);
+    if (path.isAbsolute(member) || !child || child.startsWith('..' + path.sep) || path.isAbsolute(child) ||
+      createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== section.files[member])
+      throw new Error('The original Editorial process definition source could not be verified');
+    contribution = require(file);
+  } else contribution = readFixture(config.contributionPath);
+  const release = member ? section : readFixture(config.manifestPath)?.sections?.[config.contributionSection];
   if (!release?.version || !Array.isArray(contribution?.definitions) || !contribution.definitions.length || !config.contributionCode)
     throw new Error('Editorial contribution provenance is required');
   for (const definition of contribution.definitions) {

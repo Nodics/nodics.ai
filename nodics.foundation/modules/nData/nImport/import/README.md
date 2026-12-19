@@ -8,26 +8,23 @@ with `code` as a tie-breaker. The API maps `limit` and `skip` to generated pagin
 honors explicit owner sort and paging. The stored `importRun` model has no generic record routes. Strict maintenance journals use a separate
 internal read and write path. [Installed migration journal](llm/contracts/installed-migration-journal.md)
 
-Immutable source manifests can retain older payloads and installation identities
-under `retainedRoots`. Conventional discovery skips these roots. [Retained source roots](llm/contracts/README.md#retained-source-roots)
+For a new setup, follow [owner manifest selection](llm/contracts/import-release-contracts.md#from-an-owner-manifest-to-execution)
+from direct import or Guided setup. For an interrupted operation, inspect its
+existing receipt before continuing. [Retained source roots](llm/contracts/README.md#retained-source-roots)
+are private historical evidence and stay outside ordinary release selection.
 
 ## Developer Notes
 
-Media imports select an active definition by code in the routed tenant. The
-generated read must acknowledge exactly one matching record. The run stores
-the source, generated header, finalized output and archives under its private
-workspace. Repeating an unchanged run preserves the original bytes. A different
-header or source under the same identity requires a separate run. Completion
-waits for the selected header and data archives. A receiver that cannot confirm
-an archive returns a failure for that run.
+Media imports require one confirmed active definition matching the routed
+tenant and code. Each run privately stores its source, generated header,
+finalized output and archives. Unchanged retries preserve bytes. Changed
+headers or sources require new runs. Unconfirmed header or data archives fail the run.
 
-An immutable versioned release reads its current Staged revision through the
-generated service with the item cache bypassed. The response must match the
-original record selector and tenant. A confirmed empty result permits the
-portable initial version. A managed counter import captures its original revision
-once per request and reuses it on retry, including when a later edit has advanced
-the stored value. Credential revocation and retirement retain their separate
-write checks. [Revision verification](test/contentPackVersionReconciliation.test.js)
+Read the exact Staged revision through the uncached generated service.
+Check selector and tenant. Only confirmed absence permits the initial version.
+Counter retries reuse the request’s original revision despite later edits.
+Revocation and retirement retain independent write checks.
+[Revision verification](test/contentPackVersionReconciliation.test.js)
 
 - Governed BackOffice validation and installation use the typed nImport
   controller on the selected runtime. Co-located dispatch retains the signed
@@ -97,12 +94,10 @@ Media imports and saved file templates honor the target schema’s read-only dec
 The receiver checks the effective owner schema again when it processes a media run.
 Use the owning business operation to change those records.
 
-Generic media validation requires missing business properties only when the
-effective schema provides no non-empty default. The normal save lifecycle still
-supplies declared defaults and audit timestamps; validation does not evaluate
-default providers or add their results to the source file. Unknown properties and
-missing query identities remain errors. A valid dry run is separate from an
-acknowledged import and its persisted readback.
+Require missing Media fields only without a nonempty schema default.
+Save applies defaults and audit timestamps. Validation never evaluates providers
+or changes source. Unknown fields and missing query identities fail.
+Confirm persistence separately after a dry run.
 
 ## Release Readiness Contract
 
@@ -187,6 +182,8 @@ The [manifest](data/manifest.json) selects the current immutable documentation:
   Cross-framework TEE/DEAP guidance is discovered through the `nodics.docs`
   catalogue, not a parallel Markdown authoring tree.
 
+Guided setup uses the same [manifest and installation receipt checks](llm/contracts/import-release-contracts.md#guided-setup-receipts) as ordinary imports. The selected profile supplies the releases and prerequisites.
+
 ## Verification
 
 See the [validation and operational safeguards](llm/contracts/README.md#validation-and-operational-safeguards) for exact admission, failure and recovery boundaries.
@@ -200,3 +197,19 @@ Operators can continue an exact Init, Core or Sample install one release at a ti
 Readiness repair uses the same checkpointed release execution. Its provider rechecks native import permission before preview, mutation and replay; only verified owner completion closes the BackOffice receipt. Reconciliation reads the original plan and installation evidence without dispatching another import.
 
 Implementing modules own their receiver sections. Manifest-selected Init profiles can discover bounded peer recipes. Explicit receiver selections take precedence. [Receiver contribution defaults](llm/contracts/import-release-contracts.md#receiver-contribution-defaults)
+
+## Record estimates during validation
+
+An Init preview can include counts of records to create, update, keep or review. A release with no verified count remains release-only. See [owner preview rules](llm/contracts/import-release-contracts.md#reference-record-previews).
+
+## Resume a recorded preparation
+
+As the original operator, open Recorded preparations on the same receiver.
+Refresh reads receipts. Confirm uncertain results separately. Continue advances
+one pending release after verifying prior and current installations. Missing
+receipts, changed sources or revoked permissions require owner review.
+Elapsed time never authorizes retries.
+
+See [release execution](llm/contracts/release-execution-continuation.md) for checkpoint and owner repair rules.
+
+- [Keyed record preview](llm/contracts/README.md#keyed-record-preview). Count keyed saves only through the target schema preview declaration and authorized signed manifest selection.

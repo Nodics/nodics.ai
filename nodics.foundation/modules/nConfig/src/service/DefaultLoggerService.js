@@ -311,23 +311,6 @@ module.exports = {
   },
 
   /**
-   * Changes the level of a registered logger at runtime.
-   *
-   * @param {Object} input Log level change request.
-   * @param {string} input.entityName Registered logger/entity name.
-   * @param {string} input.logLevel New log level.
-   * @returns {boolean} True when logger exists and level is changed.
-   */
-  changeLogLevel: function (input) {
-    let logger = NODICS.getLogger(input.entityName);
-    if (logger) {
-      logger.level = input.logLevel;
-      return true;
-    }
-    return false;
-  },
-
-  /**
    * Creates and registers a Winston logger for a Nodics runtime entity.
    *
    * @param {string} entityName Service, facade, controller, module, or framework entity name.

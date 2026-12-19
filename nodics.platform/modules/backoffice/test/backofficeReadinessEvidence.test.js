@@ -33,9 +33,9 @@ function setup() {
         value && value.$gt ? new Date(row[key]) > value.$gt : row[key] === value));
       const sort = request.searchOptions?.sort;
       if (sort) { const field = Object.keys(sort)[0]; rows.sort((a, b) => new Date(b[field]) - new Date(a[field])); }
-      return { result: structuredClone(rows.slice(0, request.searchOptions?.limit || rows.length)) };
+      return { code: 'SUC_FIND_00000', count: rows.length, result: structuredClone(rows.slice(0, request.searchOptions?.pageSize || rows.length)) };
     },
-    save: async request => { writes.push(name); records[name].push({ ...structuredClone(request.model), tenant: request.tenant }); return { result: request.model }; }
+    save: async request => { writes.push(name); records[name].push({ ...structuredClone(request.model), tenant: request.tenant }); return { code: 'SUC_SAVE_00000', result: request.model }; }
   });
   const ackStore = store('acknowledgements'), snapshotStore = store('snapshots');
   global.CONFIG = { get: key => key === 'backofficeRegistry' ? defaults.backofficeRegistry :
@@ -138,4 +138,78 @@ test('corrupted persisted snapshot cannot certify a durable observation', async 
   const f = setup(); const get = f.snapshotStore.get;
   f.snapshotStore.get = async req => { const result = await get(req); if (req.query.code && result.result[0]) result.result[0].snapshot.state = 'OTHER'; return result; };
   await assert.rejects(f.owner.recordSnapshot(f.request, { checkedAt: new Date().toISOString(), state: 'READY' }), /SNAPSHOT_UNCONFIRMED/);
+});
+
+test('ambiguous warning codes and mismatched human or runtime scope cannot write evidence', async () => {
+  const f = setup();
+  const service = Object.create(operational);
+  service.startupValidationReport = () => ({ findings: [f.finding, { ...f.finding, propertyPath: 'alternate' }] });
+  await assert.rejects(service.acknowledgeFinding({ ...f.request, startupFindingAcknowledgement: {
+    code: f.finding.code, reason: f.record.reason } }), /exactly one/);
+  for (const extra of [{ tenant: 'foreign' }, { tokenType: 'service' }]) {
+    assert.throws(() => f.owner.scope({ ...f.request, authData: { ...f.request.authData, ...extra } }, true), /CONTEXT_REQUIRED/);
+  }
+  const get = CONFIG.get, runtime = { instanceCode: 'one' };
+  CONFIG.get = key => key === 'runtimeIdentity' ? runtime : get(key);
+  const first = f.owner.scope(f.request, true);
+  f.request.authData.entCode = 'another';
+  assert.notEqual(first.key, f.owner.scope(f.request, true).key);
+  delete f.request.authData.entCode;
+  runtime.instanceCode = 'two';
+  assert.notEqual(first.key, f.owner.scope(f.request, true).key);
+  runtime.serverCode = 'foreign';
+  assert.throws(() => f.owner.scope(f.request, true), /DEPLOYMENT_MISMATCH/);
+  assert.equal(f.writes.length, 0);
+});
+test('contradictory inserts, partial pages, duplicate receipts and changed review fields fail closed', async () => {
+  for (const change of ['insert', 'count', 'duplicate', 'code', 'acknowledgedAt', 'scopeKey', 'propertyPath', 'failed']) {
+    const f = setup(), { save, get } = f.ackStore;
+    f.ackStore.save = async req => ({ ...await save(req), acknowledged: change !== 'insert' });
+    f.ackStore.get = async req => {
+      const page = await get(req);
+      if (!req.query.code) return page;
+      if (change === 'count') page.count++;
+      else if (change === 'duplicate') { page.count++; page.result.push(page.result[0]); }
+      else if (change === 'failed') page.failed = true;
+      else page.result[0][change] = 'changed';
+      return page;
+    };
+    await assert.rejects(f.owner.acknowledge(f.request, f.finding, f.record), /UNCONFIRMED|RESPONSE_INVALID/);
+    assert.equal(f.owner.findAcknowledgement(f.request, f.finding), undefined);
+  }
+});
+
+test('startup evidence uses Profile bootstrap policy on each read and never reports secret values', async () => {
+  const f = setup(), get = CONFIG.get;
+  const auth = require('../../../../nodics.foundation/modules/nAuth/src/service/security/defaultAuthSecurityService');
+  const profile = require('../../profile/config/properties');
+  const security = { jwt: {}, compatibility: {}, bootstrapIdentity: profile.authSecurity.bootstrapIdentity };
+  const identity = { source: 'environment', adminPassword: 'a'.repeat(24), servicePassword: 'b'.repeat(24), serviceApiKey: 'c'.repeat(48) };
+  CONFIG.get = key => key === 'authSecurity' ? security : key === 'bootstrapIdentity' ? identity :
+    key === 'defaultAuthDetail' ? { apiKey: identity.serviceApiKey } : get(key);
+  SERVICE.DefaultAuthSecurityService = auth;
+  const read = () => operational.startupValidationWithEvidence(f.request);
+  assert.equal((await read()).state, 'READY');
+  identity.servicePassword = identity.adminPassword;
+  const report = await read();
+  assert.equal(report.state, 'NOT_READY');
+  assert.equal(report.findings.find(item => item.code === 'BOOTSTRAP_IDENTITY_UNVERIFIED').dismissible, false);
+  assert.ok(!JSON.stringify(report).includes(identity.adminPassword));
+  identity.servicePassword = 'b'.repeat(24);
+  assert.equal((await read()).state, 'READY');
+  delete SERVICE.DefaultAuthSecurityService;
+  assert.equal((await read()).state, 'NOT_READY');
+  assert.deepEqual(f.writes, []);
+});
+
+test('the persisted reviewer, response and audit use the same authenticated principal', async () => {
+  const f = setup();
+  f.request.authData.principalId = 'principal-a';
+  const events = [];
+  SERVICE.DefaultBackofficeAuditService.record = async event => events.push(event);
+  f.request.startupFindingAcknowledgement = { code: f.finding.code, propertyPath: f.finding.propertyPath, reason: f.record.reason };
+  const result = await operational.acknowledgeFinding(f.request);
+  assert.equal(result.acknowledgedBy, 'principal-a');
+  assert.equal(events[0].principalId, result.acknowledgedBy);
+  assert.equal(f.records.acknowledgements[0].acknowledgedBy, result.acknowledgedBy);
 });

@@ -556,6 +556,10 @@ a customer-project configuration requirement.
 
 ## Guided readiness repair provider contract
 
+Use the [selected setup path](governed-application-setup.md). Ordinary browsing
+does not require a reviewed plan. Repair never substitutes a test result
+for missing owner evidence.
+
 Axis may request readiness repair only through the authenticated BackOffice
 dispatcher. The request must carry `repairContractVersion: 1`, an idempotency
 key, correlation id, dry-run flag, bounded timeout, operation, action,
@@ -938,15 +942,7 @@ latency or capacity guarantee.
 
 ## Source-owned session recovery guidance reference
 
-`backofficeAxisPolicy.sessionRecoveryPresentation` supplies bounded inert
-`lockedMessage` and `expiredMessage` text through the effective Axis policy. The
-Framework defaults distinguish saved records and explicit checkpoints from
-unretained edits, and explain that an already submitted action may complete.
-Axis must hide protected data during lock/expiry, retain only the admitted return
-context and never replay a write after reauthentication. The presentation is
-resolved from layered source configuration, not copied into persisted policy
-updates. Older policy snapshots may omit it; malformed supplied text fails closed.
-Later layers may customize wording without changing authentication authority.
+Follow [session recovery](#source-owned-session-recovery-guidance) across every workspace.
 
 Navigation decisions require observed version/checksum and exact draft identity. The first publication can roll back to live module defaults through the same owner. See [the lifecycle contract](README.md#revision-fenced-navigation-lifecycle); runtime-scoped state is not durable release evidence.
 
@@ -994,3 +990,9 @@ Human activation still preflights nImport and skips already-CURRENT imports;
 new completion evidence follows ordinary authorized operation, never replay or
 configuration-derived success. Preserve the concurrency and confirmed-completion
 suites as well as nService's activation routing regression.
+
+## Readiness proof and deployment scope
+
+When startup validation is active and Profile supplies bootstrap policy, BackOffice uses the same nAuth validator as Profile Init. Missing prerequisites and failed validation report NOT_READY. Report only a fixed owner action, never credential values or validator errors. This checks the configured bootstrap policy. The authenticated session and grant owners still verify current access.
+
+Use the nConfig build and active deployment, including instance and node when available. An instance-specific read cannot reuse earlier server-only evidence. Actor-bound history also separates Enterprise, principal and grants. A changed build may have a historical predecessor. It invalidates current acknowledgement. Require one active warning for the selected code and optional path, preserve its authenticated reviewer across storage, response and audit, and leave it visible. Require generated insert confirmation and one exact uncached readback. Reject ambiguous, incomplete, expired and foreign evidence. On uncertainty inspect the saved receipt before another action.

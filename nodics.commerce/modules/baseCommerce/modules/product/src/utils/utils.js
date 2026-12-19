@@ -17,6 +17,73 @@
  * @override A later active module can extend the shared utility registry through src/utils/utils.js.
  */
 module.exports = {
+    /** Validate optional Product metadata without changing historical roots, SKU keys or Apparel's own checks. */
+    validateProductDetails: function (root, variants) {
+        const reject = () => { throw new Error('Invalid Product catalogue details'); };
+        if (['alternateIdentifiers', 'classifications', 'variantAxes', 'productRelations'].every(key => root[key] === undefined)) return;
+        const policy = CONFIG.get('product', root.tenant);
+        const maximum = policy?.publication?.maximumDependencies, textLimit = policy?.businessAuthoring?.maximumTextLength;
+        if (!Number.isSafeInteger(maximum) || maximum < 1 || !Number.isSafeInteger(textLimit) || textLimit < 1) reject();
+        const code = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(v);
+        const unique = (values, key) => {
+            if (!Array.isArray(values) || values.length > maximum || new Set(values.map(key)).size !== values.length) reject();
+        };
+        const rows = (field, keys, key) => {
+            const items = root[field] === undefined ? [] : root[field];
+            unique(items, key);
+            if (items.some(item => !item || Object.getPrototypeOf(item) !== Object.prototype ||
+                Object.keys(item).some(k => !keys.includes(k)))) reject();
+            return items;
+        };
+        for (const id of rows('alternateIdentifiers', ['type', 'value'], id => id?.type)) {
+            if (!code(id.type) || !code(id.value) || id.type !== id.type.toUpperCase()) reject();
+            if (id.type === 'GTIN') {
+                if (!/^(?:[0-9]{8}|[0-9]{12,14})$/.test(id.value) ||
+                    [...id.value].reverse().reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 3 : 1), 0) % 10) reject();
+            }
+        }
+        const values = rows('classifications', ['code', 'type', 'value', 'unit', 'minimum', 'maximum'], item => item?.code);
+        for (const item of values) {
+            if (!code(item.code) || !['string', 'boolean', 'number'].includes(item.type) || typeof item.value !== item.type) reject();
+            if (item.type === 'number') {
+                if (!Number.isFinite(item.value) || item.minimum !== undefined && (!Number.isFinite(item.minimum) || item.value < item.minimum) ||
+                    item.maximum !== undefined && (!Number.isFinite(item.maximum) || item.value > item.maximum) ||
+                    item.unit !== undefined && !Intl.supportedValuesOf('unit').includes(item.unit)) reject();
+            } else if (item.unit !== undefined || item.minimum !== undefined || item.maximum !== undefined ||
+                item.type === 'string' && (!item.value.trim() || item.value.length > textLimit || /[\x00-\x1f]/.test(item.value))) reject();
+        }
+        const axes = rows('variantAxes', ['code', 'values'], axis => axis?.code);
+        for (const axis of axes) {
+            unique(axis.values, value => value);
+            if (!code(axis.code) || !axis.values.length || !axis.values.every(code)) reject();
+        }
+        if (axes.length && variants !== undefined) {
+            if (!variants.length) reject();
+            const seen = new Set();
+            for (const variant of variants) {
+                const key = JSON.stringify(axes.map(axis => {
+                    const value = variant.attributes?.[axis.code];
+                    if (!axis.values.includes(value)) reject();
+                    return value;
+                }));
+                if (seen.has(key)) reject();
+                seen.add(key);
+            }
+        }
+        for (const entry of rows('productRelations', ['kind', 'code', 'versionId', 'quantity'], entry => entry?.code)) {
+            if (!['BUNDLE_COMPONENT', 'PACKAGING', 'RELATED'].includes(entry.kind) || !code(entry.code) || entry.code === root.code ||
+                !Number.isSafeInteger(entry.versionId) || entry.versionId < 0 ||
+                (entry.kind === 'RELATED' ? entry.quantity !== undefined : !Number.isSafeInteger(entry.quantity) || entry.quantity < 1)) reject();
+        }
+    },
+    /** References pin a leaf in this catalogue. They never delegate pricing or sellability to a different Store. */
+    assertProductRelation: function (root, entry, target, storeCode) {
+        if (!target || !root.enterpriseCode || !root.tenant || !root.catalogVersion || target.code !== entry.code ||
+            target.versionId !== entry.versionId || target.status !== 'ACTIVE' || target.productRelations?.length ||
+            target.catalogVersion !== root.catalogVersion || target.tenant !== root.tenant || target.enterpriseCode !== root.enterpriseCode ||
+            storeCode && target.publicationReferences?.storeCode !== storeCode)
+            throw new Error('Product relation does not match the selected catalogue');
+    },
     /** Refused owner responses cannot establish a Product publication or authorize an Online mutation. */
     productPublicationResponseConfirmed: function (value) {
         return !!value && typeof value === 'object' && !Array.isArray(value) && !value.error &&

@@ -28,7 +28,10 @@ const digitalDefaults = require('../../../../nodics.commerce/modules/digitalComm
 const agreementDefaults = require('../../../../nodics.commerce/modules/baseCommerce/modules/commercialAgreement/config/properties');
 const mediaDefaults = require('../../../../nodics.wcms/modules/media/config/properties');
 global.CONFIG = { get: key => key === 'media' ? mediaDefaults.media : key === 'commercialAgreement' ? agreementDefaults.commercialAgreement : digitalDefaults[key] };
+// No active deployment in this static inventory. Each real receiver is checked by the loader projections.
+global.NODICS = { getModule: () => undefined };
 global.SERVICE = {
+    DefaultRuntimeDelegationService: require('../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeDelegationService'),
     DefaultDigitalCommerceNotificationService: require('../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceNotificationService'),
     DefaultDigitalParticipationService: require('../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalParticipationService'),
     DefaultBackofficeCapabilityDefinitionService: require('../../../../nodics.foundation/modules/nService/src/service/module/defaultBackofficeCapabilityDefinitionService')

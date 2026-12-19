@@ -129,3 +129,25 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Acquisition channel access
+
+Verify the operational publication role throughout report channel discovery alongside the original human scope and owner proof.
+
+## Compatibility and report evidence
+
+Both promotions must declare compatiblePromotionCodes for combined simulation. Preserve exact coupon selection. Never replace a Digital snapshot with changed events under the same identity.
+
+## Combination preview
+
+Calculate allocations only for mutually eligible promotions selected by the existing simulation. Apply each benefit to the remaining subtotal with exact decimal arithmetic. Bound the preview by the remaining subtotal and refuse inconsistent currency or insufficient budget. This allocates no payment, tax, refund or redemption.
+
+## Checkout quote identity
+
+Check the actual selected policy against the original Cart quote before persisting any decision or consuming a budget or coupon. Reconstruct the reviewed hash with its original correlation and compare the target, policy revision, coupon, exact amount and currency. Both generated receipt writers must be available. Require their confirmed original rows. Reversal must match the original redemption, shopper, Order, Cart and decision. Simulation output cannot substitute for an issued monetary quote.
+
+## Compatible monetary allocation
+
+Issue a single priced decision for mutually compatible, unbudgeted monetary benefits without coupons or customer-group conditions. Evaluate in priority order against the remaining eligible line amounts. Use currency minor units, round percentage benefits half up, cap at the eligible balance and distribute remainders by largest fractional share with entry code breaking ties. Keep coupon and budget decisions on the existing single-offer path.
+
+Bind the exact allocation to the reviewed quote and recompute at commitment. Retain attribution in the discount decision, aggregate redemption and Order entries. A lost acknowledgement requires exact receipt readback. Reverse the original aggregate once using its revision. Full reversal preserves line attribution. Partial settlement and multi-budget consumption are outside this contract.

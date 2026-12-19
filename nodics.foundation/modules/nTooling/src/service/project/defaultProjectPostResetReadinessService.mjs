@@ -165,12 +165,15 @@ function browserValidationEvidencePath(projectRoot, configuration, options = {})
 
 function freshnessAdjustedBrowserEvidence(evidence, browserValidation, now = new Date()) {
   const maxAgeSeconds = Number(browserValidation?.maxEvidenceAgeSeconds || 0);
-  if (!evidence || evidence.state !== 'PASSED' || !Number.isFinite(maxAgeSeconds) || maxAgeSeconds <= 0) return evidence;
+  if (!evidence || evidence.state !== 'PASSED') return evidence;
   const checkedAt = Date.parse(evidence.checkedAt || '');
   if (!Number.isFinite(checkedAt)) return { ...evidence, state: 'STALE',
     message: 'Browser validation evidence has no valid checkedAt timestamp.',
     nextAction: 'Rerun local browser validation and refresh readiness evidence.' };
-  const ageSeconds = Math.max(0, Math.floor((now.getTime() - checkedAt) / 1000));
+  if (checkedAt > now.getTime() || !evidence.runId?.trim() || !Number.isFinite(maxAgeSeconds) || maxAgeSeconds <= 0)
+    return { ...evidence, state: 'STALE', message: 'The run identity or evidence time window cannot be verified.',
+      nextAction: 'Inspect the original browser run and its clock before relying on this result.' };
+  const ageSeconds = (now.getTime() - checkedAt) / 1000;
   if (ageSeconds <= maxAgeSeconds) return { ...evidence, ageSeconds, maxAgeSeconds };
   return { ...evidence, state: 'STALE', ageSeconds, maxAgeSeconds,
     message: `Browser validation evidence is stale after ${String(ageSeconds)} seconds.`,
@@ -375,13 +378,17 @@ function optionalReadinessRecord(data, names) {
 
 function operationalReadinessSection(report, key) {
   if (!isRecord(report)) return undefined;
-  return safeArray(report.sections).find(item => isRecord(item) && item.key === key);
+  const matches = safeArray(report.sections).filter(item => isRecord(item) && item.key === key);
+  return matches.length > 1 ? { key, businessStatus: 'BLOCKED', nextAction: 'Reconcile conflicting owner observations.' } : matches[0];
 }
 
 function operationalSectionState(section, liveBootstrap, fallback = 'NEEDS_ATTENTION') {
   if (!section) return fallback;
   const status = String(section.businessStatus || '').toUpperCase();
-  if (status === 'READY') return 'READY';
+  if (status === 'READY') {
+    if (section.stale === true || safeArray(section.blockers).some(item => item?.severity !== 'INFO')) return 'NOT_READY';
+    return stateFromLive('NEEDS_ATTENTION', liveBootstrap, true);
+  }
   if (status === 'NOT_READY' || status === 'BLOCKED') return 'NOT_READY';
   if (status === 'NOT_EXPOSED' || status === 'NEEDS_ATTENTION') return stateFromLive('NOT_READY', liveBootstrap, false);
   return fallback;
@@ -417,6 +424,13 @@ export async function buildPostResetReadinessReport(projectRoot, environmentCode
     configuration.acceptance?.browserValidation,
     options.now instanceof Date ? options.now : new Date(),
   );
+  if (browserValidationEvidence.state === 'PASSED' &&
+      (browserValidationEvidenceSource.environment !== configuration.environment ||
+       browserValidationEvidenceSource.projectCode !== configuration.projectCode ||
+       browserValidationEvidenceSource.fixture === true || browserValidationEvidenceSource.dryRun === true)) {
+    Object.assign(browserValidationEvidence, { state: 'STALE', message: 'Browser evidence does not identify this project and environment.',
+      nextAction: 'Use a real browser receipt from the selected deployment.' });
+  }
   const runtimes = runtimeEvidence(configuration);
   const liveBootstrap = await authenticatedBackofficeBootstrap(platformUrl, {
     ...options,

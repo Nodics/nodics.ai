@@ -72,6 +72,7 @@ export function createReport(plan, localResults, options = {}) {
     decision: 'Local evidence cannot approve production. Named owners must attach external evidence and explicitly accept residual risk.',
   };
   report.sourceCommits = options.sourceCommits || {};
+  if (options.recoveryComparison) report.recoveryComparison = options.recoveryComparison;
   report.integrity = {
     algorithm: 'sha256',
     digest: createHash('sha256').update(JSON.stringify(report)).digest('hex'),
@@ -86,6 +87,33 @@ export function resolveSourceCommits(workspace, spawn = spawnSync) {
     const result = spawn('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' });
     return [name, result.status === 0 ? String(result.stdout).trim() : 'UNAVAILABLE'];
   }));
+}
+
+/** Capture clean commit provenance without exposing local filenames or executing acceptance. */
+export function qualificationSources(workspace, spawn = spawnSync) {
+  const commits = resolveSourceCommits(workspace, spawn);
+  const clean = Object.entries(workspace).every(([name, cwd]) => {
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commits[name])) return false;
+    const result = spawn('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd, encoding: 'utf8' });
+    return result.status === 0 && result.stdout === '';
+  });
+  return { commits, clean };
+}
+
+/** Compare distinct successful owner commands. This never certifies browser or business acceptance. */
+export function recoveryComparison(before, after, results, environment) {
+  const owners = ['framework', 'project'];
+  const stable = Boolean(environment && before?.clean === true && after?.clean === true &&
+    owners.every(name => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(before.commits?.[name]) &&
+      after.commits?.[name] === before.commits[name]));
+  const outcome = id => {
+    const rows = (results || []).filter(row => row.id === id);
+    if (!rows.length) return 'NOT_RUN';
+    return rows.length === 1 && rows[0].state === 'PASSED' && rows[0].exitCode === 0 ? 'PASSED' : 'UNCONFIRMED';
+  };
+  const fresh = outcome('project-fresh-acceptance'), retained = outcome('project-retained-acceptance');
+  return { environment, fresh, retained, sourceState: stable ? 'UNCHANGED_CLEAN' : 'UNCONFIRMED',
+    comparable: stable && fresh === 'PASSED' && retained === 'PASSED', browserAcceptance: 'SEPARATE' };
 }
 
 /** Writes sanitized caller-owned qualification evidence to its selected path. */

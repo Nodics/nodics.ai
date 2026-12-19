@@ -217,6 +217,10 @@ test('confirmed Promotion approval is authoritative and revocation during a refr
     SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'promotion';
     let row;
     SERVICE.DefaultRuntimeReceiverApprovalService = approvals;
+    SERVICE.DefaultPromotionDelegationControlService = { get: async request => {
+      approvals.guardRead(request);
+      return { code: "SUC_FIND_00000", count: 0, result: [] };
+    } };
     SERVICE.DefaultPromotionRuntimeReceiverApprovalService = { get: async request => {
         assert.equal(approvals.guardRead(request), true);
         const result = row && request.query.code === row.code && request.query.tenant === row.tenant ? [clone(row)] : [];

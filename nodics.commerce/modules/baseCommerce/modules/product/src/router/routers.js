@@ -129,8 +129,26 @@ for (const [operation, path, permission] of [
 }
 for (const operation of ['prepare', 'publish', 'inspect', 'withdraw']) {
     module.exports.product.operator['bundleListing' + operation] = { active: true, secured: true, authTokenTypes: ['service'],
-        accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.product.publish',
+        accessGroups: ['serviceAccountUserGroup'], permission: operation === 'inspect' ? 'commerce.product.read' : 'commerce.product.publish',
         apiExposure: { category: 'productPublicationSource', requireAdmission: true },
         requestPrivacy: { sensitive: true }, cache: { enabled: false }, method: 'POST',
         key: '/internal/products/bundle-listings/' + operation, controller: 'DefaultProductBundlePublicationController', operation };
 }
+
+/** Signed owner administration. No generic model access or service credentials. */
+module.exports.product.ownerAccess = {
+    inspectOwnerAccess: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.product.write', apiExposure: 'commerceManagement', cache: { enabled: false },
+        key: '/direct-catalogue', method: 'GET', controller: 'DefaultProductCatalogueAccessController', operation: 'inspect' },
+    changeOwnerAccess: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.product.write', apiExposure: 'commerceManagement', cache: { enabled: false },
+        key: '/direct-catalogue', method: 'POST', controller: 'DefaultProductCatalogueAccessController', operation: 'change' },
+};
+
+module.exports.product.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.product.publish', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultProductDelegationController', operation: 'review',
+    },
+};

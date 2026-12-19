@@ -31,6 +31,8 @@ module.exports = {
     inspectCouponOffer: function (request) { return SERVICE.DefaultCouponOfferService.inspect(request); },
     /** Keeps bilateral decisions on Promotion while preserving original signed staff scope. */
     couponParticipation: function (request) { return SERVICE.DefaultCouponRedeemerParticipationService.decide(request); },
+    /** Discovers recorded channels under the signed report scope. */
+    acquisitionReportChannels: function (request) { return SERVICE.DefaultCouponAcquisitionReportingService.reportChannels(request); },
     /** Shares the same protected aggregate with dashboards and exports. */
     acquisitionReport: function (request) { return SERVICE.DefaultCouponAcquisitionReportingService.query(request); },
     /** Copying never persists or transfers identity, approvals, participation or inventory. */

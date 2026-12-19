@@ -400,9 +400,15 @@ global.fetch = async (url, options) => {
         publication: {
           code: "cmsBaseline_nexus_0_0_0",
           state: "PENDING_APPROVAL",
-          workflowRef: "workflow-cmsBaseline_nexus_0_0_0-2",
+          revision: 1,
+          workflowRef: "workflow-cmsBaseline_nexus_0_0_0-1",
           approvalDiagnostic: {
+            source: "PUBLICATION_APPROVAL",
+            publicationCode: "cmsBaseline_nexus_0_0_0",
+            publicationRevision: 1,
+            workflowRef: "workflow-cmsBaseline_nexus_0_0_0-1",
             status: "WAITING_REVIEWER",
+            taskStatus: "OPEN",
             taskCode: "approval-task",
           },
         },
@@ -454,7 +460,7 @@ global.fetch = async (url, options) => {
     status: "REPAIRED_OR_REPLAYED",
     idempotent: true,
     previousWorkflowRef: "workflow-cmsBaseline_nexus_0_0_0-1",
-    workflowRef: "workflow-cmsBaseline_nexus_0_0_0-2",
+    workflowRef: "workflow-cmsBaseline_nexus_0_0_0-1",
     previousApprovalStatus: "TASK_REFERENCE_MISSING",
     approvalStatus: "WAITING_REVIEWER",
     previousTaskCode: "missing-approval-task",
@@ -463,19 +469,37 @@ global.fetch = async (url, options) => {
     message:
       "Publication approval workflow was reconciled. Review the Process task for decision.",
   });
+  const repaired = reconciled.publication;
+  for (const mismatch of [{revision:2}, {code:"wrong"}, {workflowRef:"another"},
+    {approvalDiagnostic:{...repaired.approvalDiagnostic,taskStatus:"COMPLETED"}}]) {
+    assert.strictEqual(service.approvalRepairProjection("reconcileApproval", missingTaskStatus,
+      {publication:{...repaired,...mismatch}}).status, "NEEDS_PROCESS_REVIEW");
+  }
+  moduleInvocationHandler = async () => ({data:{
+    readiness:"BLOCKED", releaseStatus:"CURRENT", releaseCode:"nexus.web:nexusCorporateSite", releaseVersion:"0.0.0",
+    publication:{state:"ONLINE",code:"site",revision:5},
+    publicationDiagnostic:{status:"ONLINE_PAYLOAD_UNAVAILABLE",severity:"BLOCKED",publicationCode:"site",
+      message:"Restore the original content",repair:{available:false,action:"REVIEW_ONLINE_POINTER"}}
+  }});
+  const withheld = await service.status("nexus",{tenant:"default",authData:{...actor}});
+  assert.deepStrictEqual(withheld.allowedActions, []);
+  assert(withheld.capability.blockers.some(item => item.code === "ONLINE_PAYLOAD_UNAVAILABLE"));
   let preparationCalls = [];
+  const installedSelections = new Set();
   operationSequence = [];
   fetchUrls = [];
   moduleInvocationHandler = async (request) => {
     preparationCalls.push(request);
     operationSequence.push(request.moduleName + ":" + request.apiName);
     if (request.moduleName === "import") {
+      if (request.apiName.endsWith("/install"))
+        for (const code of request.requestBody.releaseCodes) installedSelections.add(code);
       return {
         data: {
           releases: request.requestBody.releaseCodes.map((code) => ({
             releaseCode: code,
             version: "0.0.0",
-            status: request.apiName.endsWith("/install")
+            status: installedSelections.has(code)
               ? "CURRENT"
               : "NOT_INSTALLED",
           })),

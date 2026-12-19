@@ -19,3 +19,7 @@
   and tenant/customer-project-scoped source definitions.
 
 Repository ingestion excludes standard server-generated service/controller/facade `gen` directories and `generated` output before counting files. These are derived copies, not authored repository knowledge. Preserve the existing classification, secret inspection and file/byte bounds; a generated build must not exhaust a source partition budget.
+
+## Retrieval scope across Discovery
+
+If the caller changes Enterprise while Discovery is searching, reject that result. A new authorized request must build its own scope. A document published to Search alone grants no Knowledge access.

@@ -25,6 +25,10 @@ test("Profile source separates base identities, private bindings and persisted r
   t.after(() => { if (previous === undefined) delete global.ENUMS; else global.ENUMS = previous; });
   global.ENUMS = { ...previous, ContactType: Object.fromEntries(ContactType.definition.map(key => [key, { key }])) };
   const schemas = require("../src/schemas/schemas").profile;
+  for (const index of Object.values(schemas.password.indexes.individual)) {
+    assert.equal(index.options.unique, true);
+    assert.deepEqual(index.options.partialFilterExpression, { sampleFirstUse: true });
+  }
   const privateAssignment = schemas.enterpriseAccessAssignment;
   assert.equal(privateAssignment.router.enabled, false);
   assert.equal(privateAssignment.backoffice.enabled, false);

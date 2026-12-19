@@ -45,14 +45,22 @@ test('outbox retry keeps the CMS persistence identity local to frozen source rea
     };
     global.SERVICE = {
         DefaultDiscoveryGenerationPublicationService: { async unchanged(scope, descriptor, options) {
-            projections.push(scope); await options.assertCurrent(); return { currentGeneration: { token: 'current' } };
+            projections.push(scope); await options.assertCurrent(); return { currentGeneration: { token: 'current', count: 0 } };
+        }, read: async () => ({ currentGeneration: { token: 'current', count: 0 } }),
+        acknowledged: reply => reply.code === 'SUC_SEARCH', query: (_scope, token) => ({ token }) },
+        DefaultDiscoveryRuntimeService: require('../../../../nodics.discovery/modules/discoveryRuntime/src/service/defaultDiscoveryRuntimeService'),
+        DefaultDiscoveryDocumentProjectionService: { async doSearch(request) {
+            assert.equal(request.authData, actor);
+            assert.equal(request.query.token, 'current');
+            return { code: 'SUC_SEARCH', result: { timed_out: false, _shards: { failed: 0, successful: 1 },
+                hits: { total: { relation: 'eq', value: 0 }, hits: [] } } };
         } },
         DefaultCmsPublicationManifestOrchestrationService: { async getManifest(_code, request) {
             assert.equal(request, cms); return { snapshot: { site: 'site' } };
         } },
         DefaultWcmsExperienceOnlinePublicationService: context
     };
-    global.CONFIG = { get: key => key === 'wcmsExperience' ? { enabled: true, projection: { provider: 'DISCOVERY' } } : {} };
+    global.CONFIG = { get: key => key === 'wcmsExperience' ? { ...require('../config/properties').wcmsExperience, enabled: true, projection: { provider: 'DISCOVERY' } } : {} };
     const result = await indexing.handlePublicationEvent({ code: 'event', eventType: 'CMS_ONLINE_CHANGED',
         manifestCode: 'manifest', operation: 'DEPLOY', attempts: 3 }, cms, actor);
     assert.equal(result.unchanged, true);

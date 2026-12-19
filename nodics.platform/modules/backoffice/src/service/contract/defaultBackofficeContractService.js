@@ -1425,6 +1425,31 @@ module.exports = {
         this.validateDocumentation(metadata.documentation))
     );
   },
+  /** Admit bounded transport metadata without URLs, caller headers or error details. */
+  validatePeerObservations: function (rows) {
+    const schema = contracts.registration.properties.peerObservations;
+    return Array.isArray(rows) && rows.length <= schema.maxItems &&
+      rows.every(item => item && typeof item === "object" && !Array.isArray(item) &&
+        this.hasOnlyContractFields(item, schema.items) &&
+        [item.instanceId, item.moduleName].every(value => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(value)) &&
+        schema.items.properties.outcome.enum.includes(item.outcome) &&
+        Number.isSafeInteger(item.checkedAt) && item.checkedAt > 0) &&
+      new Set(rows.map(item => JSON.stringify([item.instanceId, item.moduleName]))).size === rows.length;
+  },
+
+  /** Admit only content-free System observations. A current receipt must bind both revision vectors. */
+  validateConfigurationObservation: function (value) {
+    const schema = contracts.registration.properties.configurationObservation;
+    if (!value || typeof value !== "object" || Array.isArray(value) || !this.hasOnlyContractFields(value, schema) ||
+        !Number.isSafeInteger(value.checkedAt) || value.checkedAt < 1 ||
+        !schema.properties.state.enum.includes(value.state)) return false;
+    if (["NOT_CONFIGURED", "UNAVAILABLE"].includes(value.state))
+      return value.expected === undefined && value.applied === undefined;
+    return [value.expected, value.applied].every(digest =>
+      typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)) &&
+      (value.state !== "CURRENT" || value.expected === value.applied);
+  },
+
   /** Validates one module registration against the bounded API contract. */
   validateRegistration: function (registration) {
     if (
@@ -1492,6 +1517,10 @@ module.exports = {
             registration.functionalModule.type,
           ) &&
           typeof registration.functionalModule.protected === "boolean")) &&
+      (registration.peerObservations === undefined ||
+        (registration.moduleName === "system" && this.validatePeerObservations(registration.peerObservations))) &&
+      (registration.configurationObservation === undefined ||
+        (registration.moduleName === "system" && this.validateConfigurationObservation(registration.configurationObservation))) &&
       (registration.localReset === undefined ||
         (registration.moduleName === "system" && registration.clientCallable === true &&
           registration.localReset && typeof registration.localReset === "object" &&

@@ -23,5 +23,6 @@ module.exports = { decide: function (request, promotion, exact) {
     if (!request || !promotion || request.tenant !== promotion.tenant || promotion.status !== 'ACTIVE') throw new Error('Active tenant promotion is required');
     const amount = exact.normalize(request.discountAmount); if (amount.startsWith('-')) throw new Error('Discount cannot be negative');
     const evidence = { tenant: request.tenant, promotionCode: promotion.code, targetType: request.targetType, targetCode: request.targetCode, discountAmount: amount, currency: request.currency, reasonCode: request.reasonCode, ruleVersion: String(promotion.revision), correlationId: request.correlationId };
+    if (request.allocation) evidence.allocation = structuredClone(request.allocation);
     return Object.freeze(Object.assign(evidence, { sourceHash: crypto.createHash('sha256').update(JSON.stringify(evidence)).digest('hex') }));
 } };

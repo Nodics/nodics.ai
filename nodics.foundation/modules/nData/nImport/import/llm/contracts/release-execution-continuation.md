@@ -33,3 +33,9 @@ Axis reads catalogue continuation support before choosing this mode, shows recor
 ## Qualification
 
 The owner tests cover reload, a new service instance, concurrency, failed intent persistence, source changes, actor/tenant/service denials, revocation and lost acknowledgement. Live acceptance must additionally retain exact owner receipts, record identities and write timestamps before/after a real restart, plus Axis evidence. Source-only checks do not close that acceptance.
+
+## Interrupted ordered work
+
+Validate the scoped plan and revision on every read. Ignoring already-current members, a completed prefix may be followed by at most one running intent and then pending work. Reject duplicate members, work after a gap and inconsistent totals or states. An explicit execution code must resolve the original record. A missing record cannot start a replacement. The initial preflight must match the complete ordered plan.
+
+Before an unfinished execution advances, each skipped or completed member needs a unique, active CURRENT installation with matching tenant where recorded, version, checksum and recorded run when present. A completed member must also belong to this execution. Recheck the next candidate's actual status before claiming its revision. A running intent needs one matching active installation before acknowledgement. If evidence is insufficient, keep it held. Leave completed history available for inspection independently of subsequent deployments.

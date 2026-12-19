@@ -37,3 +37,7 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Catalogue save estimates
+
+Delegate bounded code-keyed saveAll previews to nImport through the catalogue schema. Execution still uses the generated owner service.

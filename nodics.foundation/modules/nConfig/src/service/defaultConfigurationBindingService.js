@@ -609,6 +609,13 @@ module.exports = {
         if (state.references.includes(key)) throw new Error("Configuration reference cycle");
         state.references.push(key);
         try {
+          // A bound or replaced parent owns its descendants, just as in resolveLayeredProperty.
+          for (let length = 1; length < path.length; length++) {
+            const parent = path.slice(0, length);
+            const prefix = _.get(state.contribution, parent);
+            if (prefix !== undefined && (!_.isPlainObject(prefix) || prefix.$config))
+              return _.get(read(parent), path.slice(length));
+          }
           const earlier = _.get(state.inherited, path);
           const current = _.get(state.contribution, path);
           if (earlier === undefined && current === undefined) return undefined;

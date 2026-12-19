@@ -30,6 +30,29 @@ module.exports = {
         return Promise.resolve(true);
     },
 
+    /** Inspect a detached upload before storage using the selected provider's processor, when available. */
+    inspectBeforeStore: async function (request, checksum, algorithm) {
+        const provider = this.resolveProvider(request);
+        const inspect = provider.service.inspectBeforeStore;
+        if (inspect === undefined) return;
+        const reject = () => { throw new CLASSES.NodicsError('ERR_MED_00014', 'Upload inspection was not confirmed'); };
+        if (typeof inspect !== 'function') reject();
+        const coordinates = () => [request.tenant, request.enterpriseCode, request.folderCode,
+            request.formatCode, request.mimeType, request.mediaCode, request.providerCode];
+        const original = coordinates();
+        const bytes = Buffer.from(request.buffer);
+        const result = await inspect.call(provider.service, { tenant: request.tenant, enterpriseCode: request.enterpriseCode,
+            folderCode: request.folderCode, formatCode: request.formatCode, mimeType: request.mimeType,
+            checksum, algorithm, buffer: bytes });
+        const current = this.resolveProvider(request);
+        if (current.code !== provider.code || current.service !== provider.service ||
+            current.service.inspectBeforeStore !== inspect || result?.status !== 'CLEAN' || result?.checksum !== checksum ||
+            result.error || result.failed || result.success === false ||
+            (result.duplicate !== undefined && result.duplicate !== false) ||
+            !require('node:util').isDeepStrictEqual(original, coordinates()) || !request.buffer.equals(bytes) ||
+            require('node:crypto').createHash(algorithm).update(bytes).digest('hex') !== checksum) reject();
+    },
+
     /**
      * Resolves active provider service and policy.
      *
@@ -138,11 +161,19 @@ module.exports = {
         if (!request.sourceStorageKey) {
             return targetContext.service.store(transferRequest);
         }
+        // A destination can be withdrawn while the source provider is reading.
+        const tenant = request.tenant;
+        const expected = request.buffer && Buffer.from(request.buffer);
         const buffer = await this.read({
             tenant: request.tenant, authData: request.authData,
             providerCode: sourceContext.code, storageKey: request.sourceStorageKey, maximumBytes: maximum
         });
-        if (request.buffer && !request.buffer.equals(buffer)) {
+        const currentSource = this.resolveProvider({ tenant, providerCode: request.sourceProviderCode || request.providerCode });
+        const currentTarget = this.resolveProvider({ tenant, providerCode: request.targetProviderCode || request.providerCode });
+        if (request.tenant !== tenant || request.sourceStorageKey !== transferRequest.sourceStorageKey ||
+            currentSource.code !== sourceContext.code || currentSource.service !== sourceContext.service ||
+            currentTarget.code !== targetContext.code || currentTarget.service !== targetContext.service ||
+            (expected && !expected.equals(buffer))) {
             throw new CLASSES.NodicsError('ERR_MED_00012', 'Media transfer source changed');
         }
         return targetContext.service.store(Object.assign({}, transferRequest, { buffer, sizeBytes: buffer.length }));
@@ -213,7 +244,7 @@ module.exports = {
     projectProviderSummary: function (code, provider, active, tenant) {
         provider = provider || {};
         let serviceName = provider.service || '';
-        let service = serviceName && SERVICE ? SERVICE[serviceName] : undefined;
+        let service = provider.enabled === true && serviceName && Object.hasOwn(SERVICE, serviceName) ? SERVICE[serviceName] : undefined;
         let providerType = this.providerType(code);
         let observed;
         try {

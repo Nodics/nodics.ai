@@ -38,3 +38,9 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Use [the draft invalidation contract](llm/contracts/README.md#intake-and-dependent-draft-estimates)
+for every edit path, including analysis replacement. Keep review intake separate
+from material handling.
+
+Apply the [signed draft source and replacement rules](llm/contracts/README.md#draft-source-and-replacement-history) on both attachment and preparation, including retries.

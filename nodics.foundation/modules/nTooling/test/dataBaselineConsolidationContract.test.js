@@ -189,8 +189,10 @@ test('Profile Init pins module-owned identity prerequisites instead of legacy gr
     const init = sections.get('profile:init-v001').section;
     const prerequisites = new Map((init.prerequisites || []).map(ref => [ref.moduleName + ':' + ref.sectionCode, ref]));
     assert.equal(prerequisites.size, init.prerequisites.length, 'Prerequisites cannot repeat');
-    const catalogues = [...sections.keys()].filter(key => key.endsWith(':permissionCatalogue') &&
-        key !== 'commercialAgreement:permissionCatalogue');
+    // Profile owns the exact bootstrap set. Independently verify each selected
+    // pin and the closure, including optional catalogues in the checks below.
+    const catalogues = [...prerequisites.keys()].filter(key => key.endsWith(':permissionCatalogue'));
+    for (const key of catalogues) assert(sections.has(key), key + ' must have an owner release');
     assert.equal(catalogues.length, 57, 'Review changes to the Release 0 bootstrap permission vocabulary');
     const bootstrapGroups = ['profile:accessGroups', 'config:accessGroups'];
     const required = new Set([...catalogues, ...bootstrapGroups, 'digitalCore:bundleRuntimePermissions',

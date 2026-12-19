@@ -242,8 +242,9 @@ Do not copy them into Kickoff or add a project-level publication implementation.
 
 ## Verification And Deployment
 
-The unreleased `media:mediaPublicationWorkflow` contribution is consolidated at
-`0.0.1` under `init-v001`, using the same `mediaPublicationApproval` definition
+The [owner manifest](../../data/manifest.json) declares
+`media:mediaPublicationWorkflow` under `init-v001`. Verify its checksum,
+`mediaPublicationApproval` definition
 code and current reviewer/decision policy. Select the exact observed version
 from the existing init catalogue, not a historical version in client or repair
 code. A fresh installation publishes its first immutable numeric graph version;
@@ -389,3 +390,37 @@ customization. Native roles, private-provider storage and deployment readiness r
 separate acceptance gates; isolated checks do not certify a customer environment.
 
 Historical documentation provenance release 0.0.2 preserved article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](../../data/manifest.json) now selects its forward successor; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
+
+## Staged publication use inspection
+
+Start with the authored asset and actual target. Count distinct rights
+decisions separately from layout placements. A human needs
+`media.storage.policy.view` for this signed read. Inspect the scoped public
+READY asset at its current version and SHA-256.
+
+| Use | What Media checks |
+| --- | --- |
+| Original item | Match the owner reference and uppercased target schema to the stored owner type. Match the stored module too. If absent, the target module must equal the schema. A matching item code alone is insufficient. |
+| Intentional reuse | An explicit `reusable: true` covers reuse within the existing access and delivery boundaries. Set it once only if the owner permits the full resulting scope. Never broaden a restricted license to avoid reference checks. |
+| Other or restricted use | Require one exact active reference for module, schema, item and asset with current license, approved use and rights, production permission and matching checksum and algorithm. A pending or inactive reference cannot qualify. |
+
+When ownership looks equivalent, verify the authoring identity at source
+before correcting it. Do not infer a module from a name, drop punctuation
+to make owner types match or infer rights from Sample membership. Preserve
+layout and impact references even when no additional rights decision is
+needed. Keep holds on deletion and byte replacement independent.
+
+Media verifies the active Online version and retained bytes and rereads the
+current source and usage before returning scoped identifiers and digests.
+The read never opens a review, grants rights, transfers bytes to Product or
+changes an existing publication.
+
+## Exact use readback
+
+For intake and publication, recheck the same asset, owner, reuse decision, hold and permitted use after the asynchronous reads. Original use and explicit reuse need no extra reference approval. A different placement needs current evidence for that exact use. Intake can flag a missing right for review. Only publication also requires confirmed Online delivery.
+
+Keep the signed employee, Enterprise, tenant, access permission, Staged role and supplied owner tuple stable across owner reads. Require exactly one Media dependency with the same code, source version and SHA-256, confirmed stored bytes and an active Online version. Repeat the current asset and use checks before returning the proof. A change of customer, target, rights, credential or source selection invalidates inspection. No new rights can be inferred from an image filename, placement or pending intake.
+
+## Ownership across referenced Media transfer
+
+Both referenced export paths require fresh, acknowledged READY evidence in the selected partition before reading storage. Carry the tenant to storage. Preserve publication and manifest identity over asynchronous reads. Unversioned transfer treats only an explicit true as reusable, following the Media schema and upload service. On Online, require the original Enterprise, purpose, owner type, reference and reuse decision before reuse or refresh. A legacy CMS reference based on the checksum compares against its own preceding checksum. Protect held assets against changed bytes. Check the upload acknowledgement again before placement or replication. Reconcile mismatches through Media. Do not infer rights from a byte match. Disabled providers must never receive health probes.

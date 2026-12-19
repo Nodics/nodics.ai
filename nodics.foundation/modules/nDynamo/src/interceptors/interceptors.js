@@ -18,6 +18,18 @@
  */
 module.exports = {
 
+    protectClassSave: {
+        type: 'schema', item: 'classConfiguration', trigger: 'preSave', active: true, index: -1,
+        handler: 'DefaultClassConfigurationSaveInterceptorService.refuseClassMutation'
+    },
+    protectClassUpdate: {
+        type: 'schema', item: 'classConfiguration', trigger: 'preUpdate', active: true, index: -1,
+        handler: 'DefaultClassConfigurationSaveInterceptorService.refuseClassMutation'
+    },
+    protectClassRemove: {
+        type: 'schema', item: 'classConfiguration', trigger: 'preRemove', active: true, index: -1,
+        handler: 'DefaultClassConfigurationSaveInterceptorService.refuseClassMutation'
+    },
     postSaveClassConfiguration: {
         type: 'schema',
         item: 'classConfiguration',

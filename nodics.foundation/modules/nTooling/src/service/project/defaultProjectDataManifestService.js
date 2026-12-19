@@ -35,6 +35,34 @@ module.exports = {
             !item.moduleRoot.split(/[\\/]/).some(part => ['test', 'tests', 'fixtures', '__fixtures__', 'docs'].includes(part)));
     },
 
+    /** Reject authored release inputs that would disappear from the offline inventory. Empty owners need no manifest. */
+    checkUnmanifestedSources: function (owner, releases) {
+        const data = path.join(owner.path, 'data');
+        if (!fs.existsSync(data)) return;
+        if (!isUnlinkedOwnedPath(owner.path, data)) throw new Error('Uncontained data directory: ' + owner.name);
+        for (const entry of fs.readdirSync(data, { withFileTypes: true })) {
+            if (!/^(?:init|core|sample|docs)(?:-v\d+)?$/.test(entry.name)) continue;
+            if (!entry.isDirectory() || releases.collectReleaseFiles(path.join(data, entry.name)).length)
+                throw new Error('Missing data/manifest.json for ' + owner.name + '/' + entry.name);
+        }
+    },
+
+    /** Use nImport's confined byte reader for preparation recipes and other inert inputs. Never evaluate their source. */
+    checkContributionMembers: function (owner, releases, code, section) {
+        const { sourceRoot, files } = section;
+        const identity = owner.name + ':' + code;
+        if (typeof sourceRoot !== 'string' || path.isAbsolute(sourceRoot) || sourceRoot.includes('\\') ||
+            sourceRoot.split('/').some(part => !part || part === '.' || part === '..') ||
+            !isUnlinkedOwnedPath(owner.path, path.join(owner.path, 'data', sourceRoot)) ||
+            !files || typeof files !== 'object' || Array.isArray(files) || !Object.keys(files).length)
+            throw new Error('Invalid source contribution: ' + identity);
+        const snapshot = releases.contributionSourceSnapshot(owner, sourceRoot, Object.keys(files));
+        for (const [member, bytes] of snapshot.files) {
+            if (crypto.createHash('sha256').update(bytes).digest('hex') !== files[member])
+                throw new Error('Source contribution checksum drift: ' + identity + '/' + member);
+        }
+    },
+
     /** Reuses the nImport owner in a detached source check without an installed CONFIG registry. */
     sourceReleaseReader: function () {
         const defaults = require('../../../../nData/nImport/import/config/properties').data.dataReleases;
@@ -102,12 +130,15 @@ module.exports = {
             for (const item of this.shippingPackages(root)) {
                 const owner = { name: item.name, index: item.index, path: path.resolve(root, item.moduleRoot) };
                 const manifestPath = path.join(owner.path, 'data/manifest.json');
-                if (!fs.existsSync(manifestPath)) continue;
+                const selected = root === selectedRoot;
+                if (!fs.existsSync(manifestPath)) {
+                    if (selected) this.checkUnmanifestedSources(owner, releases);
+                    continue;
+                }
                 if (owners.has(owner.name) && owners.get(owner.name).path !== owner.path)
                     throw new Error('Ambiguous baseline owner: ' + owner.name);
                 owners.set(owner.name, owner);
                 const manifest = releases.readAggregateManifest(owner, manifestPath);
-                const selected = root === selectedRoot;
                 if (selected && Object.hasOwn(manifest, 'retainedRoots'))
                     throw new Error('Unreleased baseline must not retain superseded roots: ' + owner.name);
                 if (selected) {
@@ -139,6 +170,10 @@ module.exports = {
                         }
                     } else if (selected && section.kind === 'CONTENT_PACK') {
                         documentation.validateDataRelease(owner.path, code);
+                    } else if (selected && section.kind === 'SOURCE_CONTRIBUTION') {
+                        this.checkContributionMembers(owner, releases, code, section);
+                    } else if (selected) {
+                        throw new Error('Unsupported baseline section: ' + owner.name + ':' + code);
                     }
                     if (selected) checked.push({ module: owner.name, section: code, kind: section.kind, version: section.version });
                 }

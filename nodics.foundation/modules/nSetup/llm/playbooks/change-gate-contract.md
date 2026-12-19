@@ -5,6 +5,12 @@ expensive review to every edit. It applies to human and AI-assisted development.
 
 ## Verification Scope Contract
 
+For routine work start from the selected checkout. Validate the affected
+owner contract and its consumers. Use the [testing contract](../contracts/testing-and-release-contract.md)
+to classify the evidence. An optional maintenance exercise, provider
+qualification or live journey requires its own scope. Preserve all gates
+required by the actual change, merge or release.
+
 Gate scope follows code ownership, not repository availability.
 
 - In **framework-maintainer mode**, apply proportional gates to the affected
@@ -75,20 +81,9 @@ lightweight for small changes, but it must not be skipped when ownership,
 security, tenancy, data, customer/API behavior, generated artifacts, tooling,
 or release readiness is affected.
 
-Required study evidence:
-
-1. root-to-leaf README/AGENTS chain studied;
-2. relevant module `llm/contracts`, `llm/examples`, and generated context
-   studied;
-3. relevant `nodics.foundation/modules/nSetup/llm/contracts` and available the documentation project material studied;
-4. current source, tests, class/function comments, configuration, metadata,
-   generated definitions, and sibling patterns inspected;
-5. business outcome, owning module/layer, current implementation,
-   reuse/extension path, intended files, and validation route recorded;
-6. security, tenant, data, UX/API-consumer, operational, release, generated,
-   and documentation impacts marked applicable or not applicable;
-7. contradictions, stale documentation risk, missing docs, and unresolved
-   decisions reported.
+Use the [one change assessment](daily-change-checklist.md#one-change-assessment)
+as the readiness evidence. Check the applicable sources and resolve affected
+dependencies. Use the same record for the final review.
 
 Fail the gate when the proposed implementation is based only on a local file
 guess, generated summary, temporary plan, private chat memory, or unverified
@@ -176,7 +171,7 @@ a durable report is required. Do not use repository `temp` or the refactor-only
 
 | Change category | Minimum gate evidence |
 | --- | --- |
-| Documentation only | documentation validation and diff check |
+| Documentation only | [Impact decision](../contracts/documentation-impact-contract.md#impact-decision), affected documentation and link checks, generated validation for changed inputs and diff check |
 | Properties/configuration | focused validation, configuration test, layered override test |
 | Handwritten service | focused positive, negative, and later-layer override tests; shared basic tests when applicable |
 | Schema/router/generator | clean, build, generated tests, LLM/generated validation, basic suite |

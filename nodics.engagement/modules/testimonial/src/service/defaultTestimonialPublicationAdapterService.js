@@ -10,8 +10,16 @@
  */
 /** @module testimonial/src/service/defaultTestimonialPublicationAdapterService @description Bridges eligible testimonial projections to nPublish while keeping generic publication state in nPublish. @layer service @owner testimonial @override Projects may replace reference resolution but must preserve immutable versions and synchronous hide semantics. */
 module.exports = {
+    /** Scoped publications must agree with both the signed subject and the routed Enterprise. */
+    admits: function (row, request) {
+        if (!row.enterpriseCode) return true;
+        const auth = request.authData || {};
+        const target = typeof request.enterprise === 'string' ? request.enterprise : request.enterprise?.code;
+        return auth.tenant === request.tenant && (auth.enterpriseCode ?? auth.entCode) === row.enterpriseCode &&
+            (auth.entCode == null || auth.entCode === row.enterpriseCode) && (target == null || target === row.enterpriseCode);
+    },
     /** Returns one immutable testimonial projection to nPublish. */
-    getVersion: function (publication, request) { return SERVICE.DefaultTestimonialRepositoryService.get('testimonialProjection', request.tenant, publication.sourceVersion, request.authData).then(value => { if (!value) { let error = new Error('testimonial projection not found'); error.code = 'ERR_TESTIMONIAL_00001'; throw error; } return Object.assign({ version: value.code }, value); }); },
+    getVersion: function (publication, request) { return SERVICE.DefaultTestimonialRepositoryService.get('testimonialProjection', request.tenant, publication.sourceVersion, request.authData).then(value => { if (!value || !this.admits(value, request)) { let error = new Error('testimonial projection not found'); error.code = 'ERR_TESTIMONIAL_00001'; throw error; } return Object.assign({ version: value.code }, value); }); },
     /** Checks the selected immutable placement without treating another visible placement as its predecessor. */
     getOnlineVersion: async function (publication, request) {
         const projection = await this.getVersion(publication, request);
@@ -79,14 +87,9 @@ module.exports = {
     validate: async function (publication, projection, request) {
         let valid = false;
         if (['PREVIEW', 'SCHEDULED'].includes(projection.status) && projection.tenant === request.tenant &&
+            this.admits(projection, request) &&
             projection.candidateCode === publication.rootCode && projection.code === publication.sourceVersion && projection.versionCode) {
-            const repo = SERVICE.DefaultTestimonialRepositoryService, policy = SERVICE.DefaultTestimonialPolicyService;
-            const version = await repo.get('testimonialVersion', request.tenant, projection.versionCode, request.authData);
-            const consents = await repo.consentsFor(request.tenant, projection.candidateCode, request.authData);
-            const now = new Date(), grant = policy.currentConsent(projection, consents, now);
-            valid = Boolean(grant && version?.tenant === request.tenant && version.code === projection.versionCode &&
-                version.candidateCode === projection.candidateCode && version.version === projection.projectionVersion &&
-                version.status === 'APPROVED' && (!(version.mediaCodes || []).length || grant.mediaAllowed === true));
+            valid = await SERVICE.DefaultTestimonialRepositoryService.permitsProjection(projection, request.authData);
         }
         return { valid, projectionVersion: projection.projectionVersion };
     },

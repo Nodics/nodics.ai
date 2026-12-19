@@ -119,6 +119,9 @@ module.exports = {
           "COPILOT_KNOWLEDGE_SOURCES_MISSING",
           "No enabled static knowledge sources are visible in this scope.",
         );
+      if (report.enabled && report.sources.some(row => row.emptyGeneration === true))
+        add("COPILOT_KNOWLEDGE_GENERATION_EMPTY",
+          "A current source contains no material for this reader. Check its approved contents.");
       if (indexed < count)
         add(
           "COPILOT_KNOWLEDGE_GENERATION_UNCONFIRMED",
@@ -151,6 +154,8 @@ module.exports = {
             ? "READY"
             : "NOT_CONFIGURED",
         evidence: "DURABLE_GENERATION",
+        retrievalEvidence: "NOT_PROBED",
+        emptySourceCount: report.sources.filter(row => row.emptyGeneration === true).length,
         coverage: "AUTHORIZED_SOURCE_WINDOW",
         hasMore: report.hasMore,
         observedAt: new Date().toISOString(),

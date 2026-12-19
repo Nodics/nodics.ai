@@ -106,6 +106,10 @@ Domain decisions and settlement remain independent of notification failure. eWas
 
 ## Reconciliation Acknowledgement Recovery
 
+Queue the original intent once. Support can display the attempt without
+sending. If transport may have accepted it, reconcile that attempt through
+the existing owner path. A lost acknowledgement alone cannot justify a send.
+
 After a resolution commits, a lost acknowledgement or failed domain-pointer save
 must not strand the original command. `resolveUncertain` recognizes the saved
 reconciliation entry for the exact original intent revision, action, trimmed
@@ -155,3 +159,15 @@ The DigitalCore coupon-expiry descriptor uses moduleName digitalCore, serviceNam
 DefaultDigitalCouponReminderDeliveryService and the exact API
 `/internal/coupons/reminder-dispatch-eligibility`; it enables neither reminders
 nor a Communication provider.
+
+## Suppression at delivery
+
+Use the same recipient, purpose, channel and active window for acceptance and delivery. Recheck source eligibility, suppression, intent expiry and lease after claiming and at the adapter’s final selection check. Missing or invalid transport outcomes remain uncertain pending explicit reconciliation.
+
+## Suppression evidence
+
+Require complete suppression results. Treat malformed matching intervals as unsafe to send.
+
+## Owner replay for inbox delivery
+
+Allow only a due in-app retry on exact command replay with required live source eligibility. Recheck suppression, recipient and durable claim. Reject unconfirmed lease or delivery dates.

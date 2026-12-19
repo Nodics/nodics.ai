@@ -115,12 +115,15 @@ module.exports = {
         return value;
     },
 
+    /** Selects the CMS websites that establish ownership of an article within the employee's Enterprise. */
+    siteGroup: function (request, codes, enterprise = request.authData.enterpriseCode || request.authData.entCode) {
+        return [codes, 'DefaultCmsSiteService', row => row.enterpriseCode === enterprise];
+    },
+
     /** Verifies a fresh one-to-one owner result for each selected reference under the original actor. */
     references: async function (request, model, changes = model) {
-        const context = { tenant: request.tenant, authData: request.authData, options: { recursive: false } };
-        const enterprise = request.authData.enterpriseCode || request.authData.entCode;
         const groups = [
-            [model.siteCodes, 'DefaultCmsSiteService', row => row.enterpriseCode === enterprise],
+            this.siteGroup(request, model.siteCodes),
             [model.authorCodes, 'DefaultEditorialAuthorService', row => SERVICE.DefaultEditorialAuthorPolicyService.isAssignable(row), { status: 'ACTIVE' }]
         ];
         if (groups.some(([codes]) => !Array.isArray(codes) || !codes.length || codes.length > 20 ||
@@ -133,6 +136,12 @@ module.exports = {
         if (changes.taxonomyTermCodes !== undefined && changes.taxonomyTermCodes !== null) {
             groups.push([changes.taxonomyTermCodes, 'DefaultEditorialTaxonomyTermService', row => SERVICE.DefaultEditorialTaxonomyPolicyService.isAssignable(row)]);
         }
+        await this.verifyReferenceGroups(request, groups);
+    },
+
+    /** Resolves the selected owner rows within the signed tenant and checks each result against its owner policy. */
+    verifyReferenceGroups: async function (request, groups) {
+        const context = { tenant: request.tenant, authData: request.authData, options: { recursive: false, skipItemCache: true } };
         for (const [codes, service, eligible, filters] of groups) {
             if (!Array.isArray(codes) || new Set(codes).size !== codes.length ||
                 codes.some(code => typeof code !== 'string' || !code.trim())) this.fail('Choose valid saved references');

@@ -46,6 +46,13 @@ module.exports = {
         }, options || {});
     },
 
+    /** Offer the active reward consumer for an empty Enterprise draft, without a scoring or settlement decision. */
+    authoringChoice: function (tenant) {
+        const settings = SERVICE.DefaultEWasteRewardAssessmentOperationService.settings(tenant);
+        if (settings.propertyProviderCode !== this.providerCode) return undefined;
+        return { policyType: settings.policyType, label: 'Electronic waste rewards', bandOutcome: settings.policyType };
+    },
+
     /** Implements getCatalogue as an overrideable service operation. */
     getCatalogue: function () {
         const equality = ['EQUALS','NOT_EQUALS','IN','NOT_IN','IS_AVAILABLE','IS_NOT_AVAILABLE'];

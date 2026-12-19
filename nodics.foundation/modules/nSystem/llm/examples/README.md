@@ -27,3 +27,11 @@ nSystem. It need not copy `credentials: {}` or schema defaults into its properti
 A logical credential value remains private deployment/runtime input. Configuration
 status and masking do not prove provider authentication or secret persistence
 readiness; the latter independently requires its selected encryption prerequisite.
+
+## Node configuration evidence
+
+Compare expectedRevision and appliedRevision for the original schema. If the node reports RESTART_REQUIRED, use the approved restart process. If a successor wins during readback, wait for the next observation. A verified local receipt covers only that node.
+
+## Diagnostic request review
+
+A second signed operator repeats the exact command on the same node with approvalReference before reviewBefore.

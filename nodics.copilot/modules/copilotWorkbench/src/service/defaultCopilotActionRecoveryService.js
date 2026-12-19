@@ -417,7 +417,17 @@ module.exports = {
     const execution = SERVICE.DefaultCopilotActionExecutionService;
     execution.assertCurrent(action, request);
     if (!["EXECUTING", "OUTCOME_UNKNOWN"].includes(action.state)) this.fail();
-    let current = this.authorize(request, action);
+    const { code, state: initialState, tenantCode, enterpriseCode, principalCode } = action;
+    const { expectedRevision, argumentsDigest } = request;
+    const verify = () => {
+      execution.assertCurrent(action, request);
+      if (request.expectedRevision !== expectedRevision || request.argumentsDigest !== argumentsDigest ||
+          action.code !== code || action.state !== initialState || action.tenantCode !== tenantCode ||
+          action.enterpriseCode !== enterpriseCode || action.principalCode !== principalCode ||
+          request.tenant !== tenantCode) this.fail();
+      return this.authorize(request, action);
+    };
+    let current = verify();
     const rows = execution.rows(action.audit.plan);
     const outcomes = structuredClone(action.audit.rows);
     if (
@@ -438,8 +448,9 @@ module.exports = {
     for (const [index, row] of rows.entries()) {
       if (!["RUNNING", "OUTCOME_UNKNOWN"].includes(outcomes[index].state))
         continue;
-      current = this.authorize(request, action);
+      current = verify();
       const selected = this.target(request, action, row, current.configuration);
+      const inspection = JSON.stringify(selected);
       const response = await SERVICE.DefaultModuleService.invokeModule({
         ...selected.target,
         secureTransport: { required: true },
@@ -456,8 +467,9 @@ module.exports = {
           ),
         request: selected.body,
       });
-      this.authorize(request, action);
+      verify();
       if (
+        JSON.stringify(selected) !== inspection ||
         JSON.stringify(
           this.target(
             request,
@@ -465,7 +477,7 @@ module.exports = {
             row,
             SERVICE.DefaultCopilotOrchestrationService.configuration(),
           ),
-        ) !== JSON.stringify(selected)
+        ) !== inspection
       )
         this.fail();
       if (this.completed(response, selected, action)) {
@@ -476,7 +488,7 @@ module.exports = {
         };
       }
     }
-    current = this.authorize(request, action);
+    current = verify();
     const unknown = outcomes.some((row) =>
       ["RUNNING", "OUTCOME_UNKNOWN"].includes(row.state),
     );

@@ -21,6 +21,9 @@ module.exports = { engagementApi: {
         , submitFeedback: { secured: false, accessGroups: ['userGroup'], permission: 'engagement.feedback.submit', apiExposure: 'engagementPublic', key: '/public/feedback', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'submitFeedback' }
     },
     customer: {
+        decideOwnTestimonial: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.testimonial.customer.decide', apiExposure: 'engagementCustomer', key: '/customer/testimonials/:testimonialCode/decision', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'decideOwnTestimonial' },
+        inspectOwnTestimonial: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.testimonial.customer.read', apiExposure: 'engagementCustomer', key: '/customer/testimonials/:testimonialCode', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'inspectOwnTestimonial' },
+        submitOwnTestimonial: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.testimonial.submit', apiExposure: 'engagementCustomer', key: '/customer/testimonials', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'submitOwnTestimonial' },
         listOwnSubmissions: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.customer.read', apiExposure: 'engagementCustomer', key: '/customer/submissions', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'listOwnSubmissions' },
         getOwnSubmission: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.customer.read', apiExposure: 'engagementCustomer', key: '/customer/submissions/:submissionCode', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'getOwnSubmission' },
         getOwnTestimonialConsent: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.testimonial.customer.read', apiExposure: 'engagementCustomer', key: '/customer/testimonial-consents/:consentCode', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'getOwnTestimonialConsent' },
@@ -36,6 +39,10 @@ module.exports = { engagementApi: {
         , listOwnFeedback: { secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'], permission: 'engagement.feedback.customer.read', apiExposure: 'engagementCustomer', key: '/customer/feedback', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'listOwnFeedback' }
     },
     operator: {
+        approveTestimonial: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.testimonial.approve', apiExposure: 'engagementManagement', key: '/operator/testimonials/:testimonialCode/approve', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'approveTestimonial' },
+        proposeTestimonial: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.testimonial.edit', apiExposure: 'engagementManagement', key: '/operator/testimonials/:testimonialCode/propose', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'proposeTestimonial' },
+        inspectTestimonial: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.testimonial.read', apiExposure: 'engagementManagement', key: '/operator/testimonials/:testimonialCode', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'inspectTestimonial' },
+        selectTestimonials: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.testimonial.read', apiExposure: 'engagementManagement', key: '/operator/testimonials', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'selectTestimonials' },
         listSubmissions: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.operator.read', apiExposure: 'engagementManagement', key: '/operator/submissions', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'listSubmissions' },
         getSubmission: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.operator.read', apiExposure: 'engagementManagement', key: '/operator/submissions/:submissionCode', method: 'GET', controller: 'DefaultEngagementApiController', operation: 'getSubmission' },
         actOnContact: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'engagement.operator.act', apiExposure: 'engagementManagement', key: '/operator/contact-submissions/:submissionCode/actions/:actionCode', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'actOnContact' },
@@ -65,3 +72,29 @@ module.exports = { engagementApi: {
         importSyndicatedReview: { secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permission: 'engagement.review.syndication.import', apiExposure: 'engagementIntegration', key: '/integrations/:providerCode/reviews', method: 'POST', controller: 'DefaultEngagementApiController', operation: 'importSyndicatedReview' }
     }
 } };
+
+module.exports.engagementApi.customerReviewParticipation = {
+    read: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'engagement.review.moderate', apiExposure: 'engagementManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/reviews/:operation', method: 'GET', controller: 'DefaultCustomerReviewParticipationController', operation: 'read',
+    },
+    change: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'engagement.review.moderate', apiExposure: 'engagementManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/reviews/:operation', method: 'POST', controller: 'DefaultCustomerReviewParticipationController', operation: 'change',
+    },
+};
+
+module.exports.engagementApi.customerFeedbackParticipation = {
+    read: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'engagement.feedback.act', apiExposure: 'engagementManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/feedback/:operation', method: 'GET', controller: 'DefaultCustomerFeedbackParticipationController', operation: 'read',
+    },
+    change: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'engagement.feedback.act', apiExposure: 'engagementManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/feedback/:operation', method: 'POST', controller: 'DefaultCustomerFeedbackParticipationController', operation: 'change',
+    },
+};

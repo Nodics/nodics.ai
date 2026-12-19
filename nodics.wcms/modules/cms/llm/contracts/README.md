@@ -724,3 +724,11 @@ The existing projectRuntimeAcceptance API supplies them only when the owner
 command is invoked and preserves explicit environment bindings. Reuse metadata
 for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+## Shared content in Designer
+
+Resolve nested component placements from scoped current heads when opening, validating and saving a draft. Keep shared changes read-only when the selected page cannot own the full effect.
+
+## Shared edits and portable routes
+
+Require explicit COPY or ALL for shared content. Bind the edit mode and external placements to the source digest. ALL requires same-site write checks. Supply routeCodes to export PAGE fields and routes to preview a destination. Recheck scoped pages and collisions before applying the reviewed digest as a draft.

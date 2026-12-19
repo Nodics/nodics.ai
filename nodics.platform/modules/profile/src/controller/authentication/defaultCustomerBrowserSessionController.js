@@ -67,6 +67,17 @@ module.exports = {
       callback,
     );
   },
+  /** Checks signup availability for this browser without accepting an identity. */
+  registrationAvailability: function (request, callback) {
+    return this.respond(
+      Promise.resolve().then(() => {
+        this.prepare(request);
+        return SERVICE.DefaultCustomerRegistrationService.registrationAvailability(request);
+      }),
+      callback,
+      "SUC_PRFL_00000",
+    );
+  },
   /** Registers a bounded public form through Profile's origin/rate/placement admission; no session or email verification is inferred. */
   register: function (request, callback) {
     return this.respond(
@@ -77,6 +88,20 @@ module.exports = {
       callback,
       "SUC_PRFL_00000",
     );
+  },
+  /** Issue a one-shopper proof without starting a session. Normal authentication remains mandatory. */
+  guest: function(request,callback) {
+    return this.respond(Promise.resolve().then(()=>{
+      this.prepare(request);
+      return SERVICE.DefaultCustomerRegistrationService.processBrowserForm(request,false,true);
+    }),callback,"SUC_PRFL_00000");
+  },
+  /** Consume a reviewed recovery proof without issuing any session. */
+  recover: function (request,callback) {
+    return this.respond(Promise.resolve().then(()=>{
+      this.prepare(request);
+      return SERVICE.DefaultCustomerRecoveryService.redeem(request);
+    }).catch(()=>{throw new CLASSES.NodicsError("ERR_AUTH_00003");}),callback);
   },
   /** Starts a customer session from the existing password authentication facade. */
   authenticate: function (request, callback) {

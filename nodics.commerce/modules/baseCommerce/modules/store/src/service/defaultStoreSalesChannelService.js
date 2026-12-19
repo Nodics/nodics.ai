@@ -86,6 +86,11 @@ module.exports = {
   /** Resolves approved application candidates from the same active deployment and owner metadata. */
   discoverSources: function () {
     this.assertOwner();
+    return this.applicationSources();
+  },
+
+  /** Read only active application metadata. This grants no Store access or channel membership. */
+  applicationSources: function () {
     const publication = "OPERATIONAL";
     const deployment = SERVICE.DefaultDeploymentModuleOwnershipService;
     if (typeof deployment?.selectedModuleMetadata !== "function" ||

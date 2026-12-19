@@ -108,6 +108,27 @@ test('Rules refuses contradictory Process decisions before any policy transition
     }
 });
 
+test('Rules binds the decision to the submitted policy revision, original employee and Enterprise', async t => {
+    const {request} = fixture(t);
+    const instance = { code: service.instanceCode('SAMPLE', 1), version: 2, definitionCode: 'rulesPolicyApproval',
+        context: { ruleSetCode: 'SAMPLE', draftRevision: 1, consumerModule: 'order', policyType: 'ELIGIBILITY',
+            scopeType: 'ENTERPRISE', scopeCode: 'business', correlationId: 'original-review', requestedBy: 'author', enterpriseCode: 'business' } };
+    const approval = { status: 'APPROVED', processDefinitionCode: instance.definitionCode, processInstanceCode: instance.code,
+        draftRevision: 1, processVersion: 2, enterpriseCode: 'business', requestedBy: 'author', correlationId: 'original-review' };
+    const row = { ...instance.context, code: 'SAMPLE', approval, status: 'PUBLISHED' };
+    SERVICE.DefaultRuleDefinitionLifecycleService = { requireRuleSet: async () => row };
+    const execution = { instance, taskCode: 'review', actor: 'employee', decision: { approved: true },
+        reviewedSubject: { tenant: request.tenant, enterpriseCode: 'business', actor: 'employee', taskCode: 'review' } };
+    assert.equal((await service.applyProcessDecision(request, execution)).status, 'COMPLETED');
+    for (const replacement of [{ enterpriseCode: 'elsewhere' }, { actor: 'another' }, { tenant: 'another' }, { taskCode: 'other' }])
+        await assert.rejects(service.applyProcessDecision(request, { ...execution, reviewedSubject: { ...execution.reviewedSubject, ...replacement } }));
+    for (const change of [{ consumerModule: 'other' }, { scopeCode: 'other' }, { requestedBy: 'other' }, { correlationId: 'other' }])
+        await assert.rejects(service.applyProcessDecision(request, { ...execution, instance: { ...instance, context: { ...instance.context, ...change } } }));
+    delete approval.processVersion;
+    await assert.rejects(service.applyProcessDecision(request, execution));
+    assert.equal((await service.applyProcessDecision(request, { ...execution, reviewedSubject: undefined })).status, 'COMPLETED');
+});
+
 test('a completed Rules decision propagates a failing caller callback exactly once', async t => {
     const f = fixture(t);
     SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({}) };

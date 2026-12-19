@@ -16,6 +16,10 @@
  * @owner nms
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const healthRequests = new WeakMap();
+const observedOutages = new WeakMap();
+const pendingProbes = new WeakSet();
+
 module.exports = {
 
     /**
@@ -161,15 +165,9 @@ module.exports = {
             if (request.nodeId === undefined) {
                 reject(new CLASSES.NodicsError('ERR_SYS_00000', 'NodeId can not be null or empty'));
             } else {
-                SERVICE.DefaultNodeConfigurationService.updateNodeActive(request.moduleName, request.nodeId);
-                SERVICE.DefaultNodeStateChangeHandlerService.handleNodeActive(request.moduleName, request.nodeId).then(success => {
-                    resolve({
-                        code: 'SUC_SYS_00000',
-                        message: 'Request processed successfuly'
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
+                // The authenticated deployment instance does not identify a physical node.
+                // A startup announcement can never release work or change peer health.
+                resolve({ code: 'SUC_SYS_00000', message: 'Announcement received' });
             }
         });
     },
@@ -291,6 +289,62 @@ module.exports = {
         return this.observePeers(moduleName, nodes, false);
     },
 
+    /**
+     * Bind a probe to both registered node endpoints on this active monitor.
+     * @param {string} moduleName Monitored owner.
+     * @param {string} nodeId Physical peer in its router configuration.
+     * @returns {Object} Current local registration and observation scope.
+     */
+    healthScope: function (moduleName, nodeId) {
+        const localNode = CONFIG.get('nodeId');
+        const monitors = CONFIG.get('nodePingableModules') || {};
+        const tenant = CONFIG.get('defaultTenant');
+        if (this.stopping || CONFIG.get('activateNodePing') !== true || !tenant ||
+            !Object.hasOwn(monitors, moduleName) || monitors[moduleName]?.enabled !== true ||
+            !NODICS.isModuleActive(moduleName) || !UTILS.isRouterEnabled(moduleName) ||
+            !localNode || !nodeId || localNode === nodeId) throw new Error('Inactive node monitor');
+        const nodes = SERVICE.DefaultRouterService.getModuleServerConfig(moduleName).getNodes();
+        const owner = NODICS.getModule(moduleName);
+        if (!owner || !Object.hasOwn(nodes, localNode) || !Object.hasOwn(nodes, nodeId) ||
+            nodes[localNode]?.getNodeId() !== localNode || nodes[nodeId]?.getNodeId() !== nodeId)
+            throw new Error('Unregistered monitor or peer');
+        return { moduleName, nodeId, tenant, localNode, owner, local: nodes[localNode], peer: nodes[nodeId],
+            checker: owner.nms?.checker, nodeUpHandler: monitors[moduleName].nodeUpHandler,
+            nodeDownHandler: monitors[moduleName].nodeDownHandler };
+    },
+
+    /**
+     * Reject a stale endpoint, replaced module or changed observation before a side effect.
+     * @param {Object} observation Original local snapshot.
+     * @returns {void}
+     */
+    assertHealthScope: function (observation) {
+        const current = this.healthScope(observation.moduleName, observation.nodeId);
+        if (Object.keys(current).some(key => observation[key] !== current[key]) ||
+            (observation.state && (current.owner.nms?.nodes?.[current.nodeId] !== observation.state ||
+                observation.state.active !== false))) throw new Error('Stale node observation');
+    },
+
+    /**
+     * Consume only the exact synchronously dispatched local request. Return trusted
+     * coordinates from the original probe, never other request or event fields.
+     * @param {Object} request Native nEvent envelope.
+     * @param {string} name Listener's fixed event name.
+     * @returns {Object} Original observation, private to this process.
+     */
+    consumeHealthObservation: function (request, name) {
+        const observed = healthRequests.get(request);
+        healthRequests.delete(request);
+        if (!observed || observed.event !== request.event || request.moduleName !== observed.moduleName ||
+            request.tenant !== observed.tenant || request.event.moduleName !== observed.moduleName ||
+            request.event.event !== name || name !== (observed.active ? 'nodeUpEvent' : 'nodeDownEvent') ||
+            request.event.processSync !== true || request.event.target !== observed.moduleName ||
+            request.event.remoteNode !== observed.nodeId || request.event.localNode !== observed.localNode)
+            throw new Error('Unverified node observation');
+        this.assertHealthScope(observed);
+        return { ...observed, monitor: CONFIG.get('nodePingableModules')[observed.moduleName] };
+    },
+
     /** Sends a startup announcement or health check to each independently eligible peer. */
     observePeers: async function (moduleName, nodes, announceStartup) {
         const transport = SERVICE.DefaultModuleService;
@@ -300,7 +354,12 @@ module.exports = {
         while (nodes?.length) {
             const nodeId = nodes.shift();
             try {
-                if (nodeId === localNode || !state.isNodeActive(moduleName, nodeId)) continue;
+                if (nodeId === localNode) continue;
+                const enabled = !announceStartup && CONFIG.get('activateNodePing') === true;
+                const scope = enabled ? this.healthScope(moduleName, nodeId) : undefined;
+                const peerState = scope?.owner.nms?.nodes?.[nodeId];
+                const recovering = scope && observedOutages.get(peerState) === scope.peer;
+                if ((!recovering && !state.isNodeActive(moduleName, nodeId)) || (scope && pendingProbes.has(scope.peer))) continue;
                 const route = announceStartup
                     ? { moduleName: 'system', connectionName: moduleName, methodName: 'POST', apiName: 'node/active/' + encodeURIComponent(localNode) }
                     : { moduleName, methodName: 'GET', apiName: 'ping' };
@@ -309,19 +368,56 @@ module.exports = {
                     requestBody: {}, responseType: true,
                     header: transport.buildInternalAuthorizationHeader({ tenant: CONFIG.get('defaultTenant') })
                 });
+                if (scope) pendingProbes.add(scope.peer);
                 try {
-                    await transport.fetch(request);
-                } catch (error) {
-                    const unavailable = transport.classifyTransportFailure(error);
-                    if (!unavailable) throw error;
-                    state.updateNodeInActive(moduleName, nodeId);
-                    if (!announceStartup) await SERVICE.DefaultNodeStateChangeHandlerService.handleNodeInactive(moduleName, nodeId);
-                    this.LOG.error('Peer ' + nodeId + ' unavailable for ' + moduleName + ': ' + unavailable.code);
-                    continue;
-                }
-                if (announceStartup) {
-                    state.updateNodeActive(moduleName, nodeId);
-                    this.LOG.info('Node: ' + nodeId + ' notified for node startup');
+                    let receipt, unavailable;
+                    try {
+                        receipt = await transport.fetch(request);
+                    } catch (error) {
+                        unavailable = transport.classifyTransportFailure(error);
+                        if (!unavailable) throw error;
+                    }
+                    if (scope) this.assertHealthScope(scope);
+                    if (unavailable) {
+                        if (recovering) continue;
+                        state.updateNodeInActive(moduleName, nodeId);
+                        this.LOG.error('Peer ' + nodeId + ' unavailable for ' + moduleName + ': ' + unavailable.code);
+                    } else if (announceStartup) {
+                        state.updateNodeActive(moduleName, nodeId);
+                        this.LOG.info('Node: ' + nodeId + ' notified for node startup');
+                    }
+                    if (!scope || (!unavailable && !recovering)) continue;
+                    const active = !unavailable;
+                    if (active) {
+                        if (receipt?.success !== true || receipt.code !== 'SUC_SYS_00000' || receipt.error ||
+                            (receipt.responseCode !== undefined && ![200, '200'].includes(receipt.responseCode)))
+                            throw new Error('Peer recovery was not confirmed');
+                    }
+                    const current = scope.owner.nms?.nodes?.[nodeId];
+                    if (!current || current.active !== false) throw new Error('Peer state was not confirmed');
+                    if (!active) {
+                        observedOutages.set(current, scope.peer);
+                        if (current.handled || current.requested || current.granted || current.remoteData) continue;
+                    }
+                    const event = { event: active ? 'nodeUpEvent' : 'nodeDownEvent', processSync: true,
+                        localNode, remoteNode: nodeId, target: moduleName };
+                    const envelope = { moduleName, tenant: scope.tenant, event };
+                    healthRequests.set(envelope, { ...scope, event, active, state: current });
+                    try {
+                        const handler = SERVICE.DefaultNodeStateChangeHandlerService;
+                        const result = active ? await handler.handleNodeActive(envelope) : await handler.handleNodeInactive(envelope);
+                        if (healthRequests.has(envelope) || result?.success !== true || result.code !== 'SUC_EVNT_00000')
+                            throw new Error('Unconfirmed node observation');
+                        if (active) {
+                            this.assertHealthScope(scope);
+                            state.updateNodeActive(moduleName, nodeId);
+                            observedOutages.delete(current);
+                        }
+                    } finally {
+                        healthRequests.delete(envelope);
+                    }
+                } finally {
+                    if (scope) pendingProbes.delete(scope.peer);
                 }
             } catch (error) {
                 firstFailure ||= error;

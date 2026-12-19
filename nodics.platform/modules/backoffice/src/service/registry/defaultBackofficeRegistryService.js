@@ -349,6 +349,8 @@ module.exports = {
         : [],
       clientCallable: registration.clientCallable === true,
       ...(registration.localReset ? { localReset: { ...registration.localReset } } : {}),
+      ...(registration.configurationObservation ? { configurationObservation: { ...registration.configurationObservation } } : {}),
+      ...(registration.peerObservations ? { peerObservations: registration.peerObservations.map(item => ({ ...item })) } : {}),
       backoffice: registration.backoffice
         ? JSON.parse(JSON.stringify(registration.backoffice))
         : undefined,
@@ -717,12 +719,15 @@ module.exports = {
   },
 
   /** Returns active leases grouped by module using client-safe projection. */
-  list: async function (request) {
+  list: async function (request, systemLeases) {
     await this.expireStale();
     let modules = {};
     let entries = await this.getStore().values();
     entries.forEach((entry) => {
       let instance = entry.value;
+      // Capture private evidence from the same authorized snapshot without adding it to the client catalogue.
+      if (Array.isArray(systemLeases) && instance.moduleName === "system" &&
+          this.isModuleAuthorized(instance.moduleName, request?.authData, instance)) systemLeases.push(instance);
       if (
         !this.isClientDiscoverable(instance) ||
         !this.isModuleAuthorized(
@@ -1262,7 +1267,7 @@ module.exports = {
         });
       }
     });
-    let groups = {};
+    let groups = Object.create(null);
     items.forEach((item) => {
       if (!item.group || !item.group.id) return;
       let group = item.group;
@@ -1285,62 +1290,49 @@ module.exports = {
       ? this.cloneNavigationComposition(state.published.composition)
       : undefined;
     if (published) {
-      items = (published.navigation || []).map((item, index) => {
-        let identity = String(item.moduleName || "backoffice") + ":" + String(item.id || "");
-        let moduleDefault = moduleDefaultsByIdentity[identity];
-        let nextItem = Object.assign({}, item, {
-          order: Number.isInteger(item.order) ? item.order : index,
-          sourceTrace: Object.assign({
-            sourceType: "governedOverride",
-            ownerModule: item.moduleName || "backoffice",
-            stableIdentity: identity,
-            overrideApplied: true,
-            editable: true,
-            lifecycleState: "PUBLISHED",
-          }, item.sourceTrace || {}, {
-            sourceType: "governedOverride",
-            overrideApplied: true,
-            editable: true,
-            lifecycleState: "PUBLISHED",
-          }),
-          routeOwner: item.routeOwner || {
-            ownerType: item.workbenchTarget ? "WORKBENCH" : String(item.route || "").indexOf("/docs") === 0 ? "CMS" : "NATIVE_AXIS",
-            ownerModule: item.moduleName || "backoffice",
-          },
-        });
-        ["backendWorkspace", "workbenchTarget", "lifecycleActions"].forEach(key => {
-          if (nextItem[key] === undefined && moduleDefault && moduleDefault[key] !== undefined) {
-            nextItem[key] = this.cloneNavigationComposition(moduleDefault[key]);
-          }
-        });
-        return this.applyDocumentationPublicationState(nextItem, documentationPublication);
+      // A publication owns presentation only. The current employee catalogue
+      // remains authoritative for routes, target schemas and available actions.
+      items = (published.navigation || []).flatMap(item => {
+        const source = moduleDefaultsByIdentity[item.moduleName + ":" + item.id];
+        if (!source || (!permissions.includes("*") &&
+            ![].concat(item.requiredPermissions || []).every(permission => permissions.includes(permission)))) return [];
+        const next = { ...source, sourceTrace: { ...source.sourceTrace,
+          sourceType: "governedOverride", overrideApplied: true, editable: true } };
+        for (const key of ["label", "labelKey", "order", "group", "help"]) {
+          if (Object.hasOwn(item, key)) next[key] = item[key];
+        }
+        if (item.featureState === "HIDDEN" || (item.featureState === "DISABLED" && source.featureState !== "HIDDEN"))
+          next.featureState = item.featureState;
+        else if (!source.featureState && item.featureState === "ACTIVE") next.featureState = "ACTIVE";
+        return [this.applyDocumentationPublicationState(next, documentationPublication)];
       });
-      groups = {};
+      groups = Object.create(null);
       (published.groups || []).forEach((group) => {
         groups[group.id] = Object.assign({}, group, {
-          sourceTrace: Object.assign({
+          sourceTrace: {
             sourceType: "governedOverride",
             ownerModule: "backoffice",
             overrideApplied: true,
             editable: true,
             lifecycleState: "PUBLISHED",
-          }, group.sourceTrace || {}, {
-            sourceType: "governedOverride",
-            overrideApplied: true,
-            editable: true,
-            lifecycleState: "PUBLISHED",
-          }),
+          },
         });
       });
     }
-    // Published presentation cannot override current runtime availability or provider permissions.
-    items = items.filter(item => {
-      let source = moduleDefaultsByIdentity[String(item.moduleName || "backoffice") + ":" + String(item.id || "")];
-      if (!source) return false;
-      let permissions = (authData && authData.permissions) || [];
-      let required = [].concat(item.requiredPermissions || [], source && source.requiredPermissions || []);
-      return permissions.includes("*") || required.every(permission => permissions.includes(permission));
-    }).map(item => this.applyNavigationAvailability(item, item.moduleName || "backoffice", availability || {}));
+    // A parent in another capability may disappear after permission filtering.
+    const visible = new Set(items.filter(item => item.featureState !== "HIDDEN").map(item => item.moduleName + ":" + item.id));
+    let previousSize;
+    do {
+      previousSize = visible.size;
+      items = items.filter(item => {
+        if (!item.parentId || visible.has((item.parentModuleName || item.moduleName) + ":" + item.parentId)) return true;
+        visible.delete(item.moduleName + ":" + item.id);
+        return false;
+      });
+    } while (visible.size !== previousSize);
+    const usedGroups = new Set(items.map(item => item.group?.id));
+    groups = Object.fromEntries(Object.entries(groups).filter(([id]) => usedGroups.has(id)));
+    items = items.map(item => this.applyNavigationAvailability(item, item.moduleName || "backoffice", availability || {}));
     let checksum = this.computeNavigationCompositionChecksum({
       groups: Object.values(groups),
       navigation: items,
@@ -1423,9 +1415,16 @@ module.exports = {
         let status = await (readStatus
           ? readStatus(source.initializationProfile)
           : service.status(source.initializationProfile, request));
-        let state = {
-          readiness: status && status.readiness || "UNKNOWN",
-          ready: Boolean(status && status.readiness === "READY")
+        const summary = status?.capability?.publicationSummary;
+        const matches = status?.profileCode === source.initializationProfile;
+        const ready = matches && status.readiness === "READY" &&
+          status.capability?.businessStatus === "ONLINE" &&
+          summary?.online === "ONLINE" && ["READY", "NOT_REQUIRED"].includes(summary.media) &&
+          status.mediaDependencies?.qualified !== false;
+        const state = {
+          readiness: !matches || (status.readiness === "READY" && !ready)
+            ? "DELIVERY_UNCONFIRMED" : status.readiness || "UNKNOWN",
+          ready
         };
         result.byRoute[String(source.route)] = state;
         result.bySourceId[String(source.id)] = state;
@@ -1816,7 +1815,8 @@ module.exports = {
     const includeOperationalReadiness = this.includeOperationalReadiness(request);
     const projection = this.bootstrapProjection(request);
     let clientContractVersion = this.getClientContractVersion(request);
-    let result = await this.measureBootstrapPhase("registry", () => this.list(request));
+    const systemLeases = [];
+    let result = await this.measureBootstrapPhase("registry", () => this.list(request, systemLeases));
     let eligibility = SERVICE.DefaultFunctionalModuleCatalogueService &&
       typeof SERVICE.DefaultFunctionalModuleCatalogueService.getPresentationEligibility === "function"
       ? await this.measureBootstrapPhase("catalogueEligibility", () =>
@@ -1899,6 +1899,7 @@ module.exports = {
       operationalReadiness = await this.measureBootstrapPhase("operationalReadiness", () =>
         SERVICE.DefaultBackofficeOperationalReadinessService.operationalReadinessReport(request, {
           startupValidation: startupValidation,
+          systemLeases,
           modules: effectiveModules,
           availability: availability,
           documentationSources: documentationSources,
@@ -1977,12 +1978,13 @@ module.exports = {
   navigationCompositionAuthoringStatus: async function (request) {
     let effective = await this.effectiveNavigationComposition(request);
     let state = this.getNavigationCompositionState(request);
+    const availableOperations = this.navigationCompositionAllowedOperations(request);
     return {
       code: "SUC_BOF_00016",
       data: Object.assign({}, effective.data.authoring || {}, {
         lifecycle: ["DRAFT", "SUBMITTED", "APPROVED", "PUBLISHED", "SUPERSEDED", "REJECTED", "ROLLED_BACK"],
-        availableOperations: this.navigationCompositionAllowedOperations(request),
-        blockedOperations: ["effective", "preview", "export", "importValidate", "createDraft", "submit", "approve", "publish", "rollback"].filter(operation => !this.navigationCompositionAllowedOperations(request).includes(operation)),
+        availableOperations,
+        blockedOperations: ["effective", "preview", "export", "importValidate", "createDraft", "submit", "approve", "publish", "rollback"].filter(operation => !availableOperations.includes(operation)),
         blockingReason: undefined,
         scope: effective.data.scope,
         checksum: effective.data.checksum,
@@ -2016,15 +2018,31 @@ module.exports = {
     const permissions = request?.authData?.permissions || [];
     return Object.keys(operations).filter(operation => routes.some(route =>
       route.controller === 'DefaultBackofficeRegistryController' && route.operation === operations[operation] && route.active !== false &&
-      (permissions.includes('*') || [].concat(route.permission || []).every(permission => permissions.includes(permission)))));
+      (permissions.includes('*') || [].concat(route.permission || [], route.permissions || []).every(permission => permissions.includes(permission)))));
   },
 
   /** Validates a candidate composition using the current effective navigation as authority, without persistence. */
   validateNavigationCompositionCandidate: function (candidate, effective) {
     let issues = [];
-    let navigation = candidate && Array.isArray(candidate.navigation)
-      ? candidate.navigation
-      : effective.navigation || [];
+    if (!candidate || !Array.isArray(candidate.navigation) ||
+        (candidate.groups !== undefined && !Array.isArray(candidate.groups))) {
+      return { valid: false, issues: [{ code: "INVALID_COMPOSITION", severity: "ERROR",
+        message: "Choose a navigation composition with an item list and valid groups." }] };
+    }
+    if (candidate.scope !== undefined && (!candidate.scope ||
+        ["tenantCode", "enterpriseCode", "projectCode"].some(key => candidate.scope[key] !== effective.scope?.[key]))) {
+      issues.push({ code: "SCOPE_MISMATCH", severity: "ERROR",
+        message: "Choose a navigation snapshot from the current workspace." });
+    }
+    const contract = SERVICE.DefaultBackofficeContractService;
+    const groups = new Set();
+    for (const group of candidate.groups || []) {
+      const { sourceTrace, ...presentation } = group || {};
+      if (!contract.validateNavigationGroup(presentation) || groups.has(presentation.id))
+        issues.push({ code: "INVALID_GROUP", severity: "ERROR", message: "Use a unique, valid navigation group." });
+      groups.add(presentation.id);
+    }
+    const navigation = candidate.navigation;
     let identities = new Set();
     let routes = {};
     navigation.forEach((item, index) => {
@@ -2039,6 +2057,14 @@ module.exports = {
         issues.push({ code: "DUPLICATE_IDENTITY", severity: "ERROR", item: identity, message: "Candidate composition repeats a stable navigation identity." });
       }
       identities.add(identity);
+      if ((item.label !== undefined && !contract.isString(item.label)) ||
+          (item.labelKey !== undefined && !contract.isString(item.labelKey)) ||
+          (item.order !== undefined && !Number.isInteger(item.order)) ||
+          (item.group !== undefined && !contract.validateNavigationGroup(item.group)) ||
+          (item.help !== undefined && !contract.validateNavigationHelp(item.help))) {
+        issues.push({ code: "INVALID_PRESENTATION", severity: "ERROR", item: identity,
+          message: "Check the navigation label, order, group and help against the owner declaration." });
+      }
       const original = (effective.navigation || []).find(entry => entry && entry.moduleName === item.moduleName && entry.id === item.id);
       const presentationKeys = new Set(['label', 'labelKey', 'order', 'group', 'help', 'sourceTrace', 'featureState']);
       const executionMetadata = entry => this.cloneNavigationComposition(Object.fromEntries(Object.entries(entry).filter(([key]) => !presentationKeys.has(key))));
@@ -2121,6 +2147,7 @@ module.exports = {
       reason: body.reason && String(body.reason).slice(0, 512),
     };
     state.updatedAt = state.draft.createdAt;
+    const receipt = this.cloneNavigationComposition(state.draft);
     await this.audit({
       eventType: "backoffice.navigationComposition.draft",
       outcome: "created",
@@ -2128,7 +2155,7 @@ module.exports = {
       issueCount: validation.issues.length,
       version: state.version,
     });
-    return { code: "SUC_BOF_00023", data: state.draft };
+    return { code: "SUC_BOF_00023", data: receipt };
   },
 
   /** Moves the current scoped navigation draft into checker review. */
@@ -2142,8 +2169,9 @@ module.exports = {
     state.draft.submittedAt = new Date().toISOString();
     state.draft.submittedBy = request && request.authData && request.authData.userName;
     state.updatedAt = state.draft.submittedAt;
+    const receipt = this.cloneNavigationComposition(state.draft);
     await this.audit({ eventType: "backoffice.navigationComposition.submit", outcome: "submitted", checksum: state.draft.checksum, version: state.draft.version });
-    return { code: "SUC_BOF_00024", data: state.draft };
+    return { code: "SUC_BOF_00024", data: receipt };
   },
 
   /** Approves a submitted navigation draft without making it effective until publish is called. */
@@ -2157,8 +2185,9 @@ module.exports = {
     state.draft.approvedAt = new Date().toISOString();
     state.draft.approvedBy = request && request.authData && request.authData.userName;
     state.updatedAt = state.draft.approvedAt;
+    const receipt = this.cloneNavigationComposition(state.draft);
     await this.audit({ eventType: "backoffice.navigationComposition.approve", outcome: "approved", checksum: state.draft.checksum, version: state.draft.version });
-    return { code: "SUC_BOF_00025", data: state.draft };
+    return { code: "SUC_BOF_00025", data: receipt };
   },
 
   /** Publishes the approved navigation draft to the effective composition used by Axis bootstrap. */
@@ -2168,7 +2197,8 @@ module.exports = {
     this.assertNavigationCompositionPrecondition(request, state, state.draft && state.draft.checksum, state.draft);
     if (!state.draft || state.draft.lifecycleState !== "APPROVED")
       throw new CLASSES.NodicsError("ERR_BOF_00000", "Navigation composition draft is not publishable");
-    if (!this.validateNavigationCompositionCandidate(state.draft.composition, effective.data).valid)
+    if (this.computeNavigationCompositionChecksum(state.draft.composition, request, request.authData) !== state.draft.checksum ||
+        !this.validateNavigationCompositionCandidate(state.draft.composition, effective.data).valid)
       throw new CLASSES.NodicsError('ERR_BOF_00000', 'Navigation composition approved draft is invalid under the current owner contract');
     if (state.published) {
       state.published.lifecycleState = "SUPERSEDED";
@@ -2187,8 +2217,9 @@ module.exports = {
     });
     state.draft = undefined;
     state.updatedAt = state.published.publishedAt;
+    const receipt = this.cloneNavigationComposition(state.published);
     await this.audit({ eventType: "backoffice.navigationComposition.publish", outcome: "published", checksum: state.published.checksum, version: state.published.version });
-    return { code: "SUC_BOF_00026", data: state.published };
+    return { code: "SUC_BOF_00026", data: receipt };
   },
 
   /** Rolls back the effective navigation composition to the latest superseded published version. */
@@ -2215,7 +2246,7 @@ module.exports = {
       rolledBackBy: request && request.authData && request.authData.userName,
     });
     state.updatedAt = rolledBackAt;
-    const restored = state.published || { source: 'MODULE_DEFAULTS', lifecycleState: 'PUBLISHED',
+    const restored = state.published ? this.cloneNavigationComposition(state.published) : { source: 'MODULE_DEFAULTS', lifecycleState: 'PUBLISHED',
       version: restoredVersion, checksum: (await this.effectiveNavigationComposition(request)).data.checksum, rolledBackAt };
     await this.audit({ eventType: "backoffice.navigationComposition.rollback", outcome: "rolledBack", checksum: restored.checksum, version: restored.version });
     return { code: "SUC_BOF_00027", data: restored };
@@ -2493,7 +2524,8 @@ module.exports = {
   projectClientSafe: function (instance, request) {
     let result = {};
     (this.getConfiguration().clientSafeMetadata || []).forEach((name) => {
-      if (instance[name] !== undefined) result[name] = instance[name];
+      if (!["configurationObservation", "peerObservations"].includes(name) && instance[name] !== undefined)
+        result[name] = instance[name];
     });
     if (result.endpoint) result.endpoint = this.clientEndpoint(instance, request);
     return result;

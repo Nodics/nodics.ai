@@ -42,73 +42,20 @@ module.exports = {
     },
 
     /**
-
-     * Processes node active behavior.
-
-     *
-
-     * @param {*} moduleName Method input.
-
-     * @param {*} nodeId Method input.
-
-     * @returns {*} Method result.
-
+     * Await the local listener, including the owning release pipeline.
+     * @param {Object} request Manager-bound nEvent request.
+     * @returns {Promise<Object>} Listener acknowledgement.
      */
-
-    handleNodeActive: function (moduleName, nodeId) {
-        let _self = this;
-        return new Promise((resolve, reject) => {
-            SERVICE.DefaultEventService.handleEvent({
-                event: {
-                    event: 'nodeUpEvent',
-                    localNode: CONFIG.get('nodeId'),
-                    remoteNode: nodeId,
-                    target: moduleName
-                }
-            }).then(success => {
-                _self.LOG.debug('Handled node up event: ', success);
-            }).catch(error => {
-                _self.LOG.error('Failed handling event for node up', error);
-            });
-            resolve(true);
-        });
+    handleNodeActive: function (request) {
+        return SERVICE.DefaultEventService.handleEvent(request);
     },
 
     /**
-
-     * Processes node inactive behavior.
-
-     *
-
-     * @param {*} moduleName Method input.
-
-     * @param {*} nodeId Method input.
-
-     * @returns {*} Method result.
-
+     * Await the local listener, including peer grants and the claiming pipeline.
+     * @param {Object} request Manager-bound nEvent request.
+     * @returns {Promise<Object>} Listener acknowledgement.
      */
-
-    handleNodeInactive: function (moduleName, nodeId) {
-        let _self = this;
-        let moduleObject = NODICS.getModule(moduleName);
-        if (!moduleObject) {
-            throw new Error('Invalid module name: ' + moduleName);
-        } else {
-            let nodeData = moduleObject.nms.nodes[nodeId];
-            if (!nodeData.requested && !nodeData.handled) {
-                SERVICE.DefaultEventService.handleEvent({
-                    event: {
-                        event: 'nodeDownEvent',
-                        localNode: CONFIG.get('nodeId'),
-                        remoteNode: nodeId,
-                        target: moduleName
-                    }
-                }).then(success => {
-                    _self.LOG.debug('Handled node down event: ', success);
-                }).catch(error => {
-                    _self.LOG.error('Failed handling event for node down', error);
-                });
-            }
-        }
+    handleNodeInactive: function (request) {
+        return SERVICE.DefaultEventService.handleEvent(request);
     }
 };

@@ -498,6 +498,13 @@ module.exports = {
       tenant: options.tenant,
       tokenType: tokenType,
     };
+    if (options.accessRestriction!==undefined) {
+      const {purpose,scope}=options.accessRestriction || {};
+      if (tokenType!=="access" || !options.loginId || options.runtimeScope || options.serviceId ||
+          !/^[A-Z][A-Z0-9_]{0,63}$/.test(purpose || "") || !/^[a-f0-9]{32}$/.test(scope || ""))
+        throw new CLASSES.NodicsError("ERR_AUTH_00003");
+      payload.accessRestriction={purpose,scope};
+    }
     if (options.loginId) payload.loginId = options.loginId;
     if (authorizationPolicyVersion !== undefined)
       payload.authorizationPolicyVersion = authorizationPolicyVersion;

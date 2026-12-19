@@ -1,5 +1,8 @@
 # Payment Core contracts
 
+Payment owns its authorization and capture. Only its original outcome can establish what happened to the funds.
+See [purchase recovery](../../../../../checkout/modules/checkoutCore/llm/contracts/forward-purchase-recovery.md#original-purchase-forward-recovery).
+
 Original authorization decisions use `authorizationDecision` and the existing
 Loyalty provider, not another financial execution. Atomic DENIED receipts are
 validated and retained in Payment evidence. An absent historical decision may
@@ -157,6 +160,9 @@ Run `node --test nodics.commerce/modules/payment/modules/paymentCore/test/paymen
 for typed-owner propagation, private-field stripping and conflicting replay.
 
 ## Provider selection
+
+Use method-specific eligibility for new work. The [configuration example](../../../../../../../nodics.foundation/modules/nSetup/llm/contracts/customer-config-classification-contract.md#payment-adapter-example)
+changes one method. A sole installed adapter still needs qualification.
 
 Payment Core owns the method-to-provider contract at
 `commerce.payment.providerSelection` and selects `loyalty-reward-points` by

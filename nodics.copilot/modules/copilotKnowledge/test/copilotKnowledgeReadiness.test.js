@@ -111,6 +111,7 @@ test("restart cannot erase durable readiness and a lost physical document cannot
   const ready = await runtime.readiness(request);
   assert.equal(ready.businessStatus, "READY");
   assert.equal(ready.evidence, "DURABLE_GENERATION");
+  assert.equal(ready.retrievalEvidence, "NOT_PROBED");
   assert.equal(ready.indexedSourceCount, 1);
   assert.equal(ready.lastRefreshAt, "2026-10-03T10:00:00Z");
   assert.equal(reads[0].tenant, "tenant");
@@ -161,7 +162,7 @@ test("hidden sources are not read and missing identity or revoked permission can
   assert.equal((await runtime.readiness(request)).sourceCount, 1);
   assert.deepEqual(
     reads.map((read) => read.ownerCode),
-    ["framework-readme"],
+    ["framework-readme", "framework-readme"],
   );
   const readCount = reads.length;
   request.authData.permissions = [];
@@ -176,7 +177,7 @@ test("more than one bounded source window never claims whole-registry readiness"
     (_, index) => ({ ...source, code: "source-" + index }),
   );
   const result = await runtime.readiness(request);
-  assert.equal(reads.length, 100);
+  assert.equal(reads.length, 200);
   assert.equal(result.sourceCount, 100);
   assert.equal(result.hasMore, true);
   assert.equal(result.coverage, "AUTHORIZED_SOURCE_WINDOW");
@@ -209,4 +210,26 @@ test("BackOffice awaits the owner result with the original request and preserves
   assert.equal(failed.businessStatus, "NEEDS_ATTENTION");
   assert.equal(failed.summary.providerAvailable, false);
   assert.doesNotMatch(JSON.stringify(failed), /private-index|framework-readme/);
+});
+
+test("a switch during the physical count invalidates evidence and an empty generation cannot answer", async () => {
+  const owner = SERVICE.DefaultDiscoveryGenerationPublicationService, read = owner.read;
+  let switched = false;
+  owner.read = async scope => {
+    const manifest = await read(scope);
+    if (switched) manifest.currentGeneration.token = "new-generation";
+    return manifest;
+  };
+  owner.count = async () => { switched = true; return 2; };
+  assert.equal((await runtime.readiness(request)).indexedSourceCount, 0);
+  owner.read = async scope => {
+    const manifest = await read(scope);
+    manifest.currentGeneration.count = 0;
+    return manifest;
+  };
+  owner.count = async () => 0;
+  const result = await runtime.readiness(request);
+  assert.equal(result.businessStatus, "NEEDS_ATTENTION");
+  assert.equal(result.emptySourceCount, 1);
+  assert.equal(result.retrievalEvidence, "NOT_PROBED");
 });

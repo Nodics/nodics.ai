@@ -88,6 +88,7 @@ module.exports = {
                 authData: request.authData,
                 query: {
                     code: active.code,
+                    actionKey: active.actionKey,
                     moduleName: active.moduleName,
                     enterpriseCode: active.enterpriseCode,
                     projectCode: active.runtimeScope.projectCode,

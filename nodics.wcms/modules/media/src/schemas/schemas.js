@@ -954,3 +954,8 @@ module.exports.media.mediaRuntimeReceiverApproval = {
     },
     runtimeReceiverApprovalValidators: { retainedPublication: 'DefaultMediaRetainedPublicationService.validateRetainedPublicationSelection' },
 };
+
+/** Revisioned intake decisions stay private to the Staged Media receiver. */
+module.exports.media.mediaOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+};

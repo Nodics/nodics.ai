@@ -30,8 +30,16 @@ const rows = [
     { code: 'foreign', tenant: 't2', priceBookCode: 'other', productCode: 'p1', currency: 'USD', minQuantity: '1', unitAmount: '1.00' }
 ];
 let result = selector.select({ tenant: 't1', productCode: 'p1', currency: 'USD', quantity: '12', now: now }, books, rows, exact);
-assert.strictEqual(result.selected.code, 'tier10');
-assert.deepStrictEqual(result.conflicts, ['tier10-conflict']);
+assert.strictEqual(result.selected, undefined);
+assert.deepStrictEqual(result.conflicts, ['tier10','tier10-conflict']);
+assert.equal(result.explanation.filter(row => row.reason === 'AMBIGUOUS_TIER').length, 2);
+assert(!result.explanation.some(row => row.selected));
+const unique = selector.select({ tenant: 't1', productCode: 'p1', currency: 'USD', quantity: '12', now }, books, rows.slice(0,2), exact);
+assert.equal(unique.selected.code, 'tier10');
+assert.deepStrictEqual(unique.conflicts, []);
+const reversed = selector.select({ tenant: 't1', productCode: 'p1', currency: 'USD', quantity: '12', now }, books, [...rows].reverse(), exact);
+assert.equal(reversed.selected, undefined);
+assert.deepStrictEqual(reversed.conflicts,result.conflicts);
 assert.strictEqual(result.explanation.find(item => item.rowCode === 'foreign'), undefined);
 result = selector.select({ tenant: 't1', productCode: 'p1', currency: 'USD', quantity: '0.5', now: now }, books, rows, exact);
 assert.strictEqual(result.selected, undefined);

@@ -103,6 +103,33 @@ module.exports = {
     ));
   },
 
+  /** Intersects credentialed CORS with selected application sources. A site never grants signup. */
+  applicationOrigins: function (applicationCode) {
+    if (!NODICS.getActiveModules().includes(applicationCode)) return new Map();
+    const admitted = this.admittedOrigins();
+    const deployment = SERVICE.DefaultDeploymentModuleOwnershipService;
+    const metadata = key => deployment.selectedModuleMetadata(key, "OPERATIONAL");
+    const declaration = key => metadata(key).find(row => row.moduleName === applicationCode)?.value;
+    const sources = new Set([applicationCode]);
+    const resolve = name => NODICS.resolveConfigurationModuleName?.(name) ?? name;
+    for (const selector of declaration("extends") ?? []) {
+      sources.add(typeof selector === "string" ? resolve(selector) : NODICS.resolveModuleExtension(selector));
+    }
+    const source = declaration("salesChannelApplication")?.sourceModule;
+    if (source) sources.add(resolve(source));
+    const owned = new Set(), declared = new Set();
+    for (const { moduleName, value } of metadata("storefrontCors")) {
+      const frontend = SERVICE.DefaultHttpHardeningService.storefrontFrontend(value);
+      for (const code of frontend ? Object.values(frontend.endpoints) : value.endpointCodes ?? []) {
+        if (declared.has(code)) this.deny();
+        declared.add(code);
+        if (sources.has(moduleName)) owned.add(code);
+      }
+    }
+    // Keep separately configured sites for custom applications without storefront metadata.
+    return new Map([...admitted].filter(([code]) => owned.size ? owned.has(code) : !declared.has(code)));
+  },
+
   /** Uses protected, uncached generated data with a two-row ambiguity bound. */
   read: async function (tenant, query) {
     const request = {
@@ -136,7 +163,10 @@ module.exports = {
     const row = await this.read(tenant, { enterpriseCode, endpointCodes: { $in: endpoints } });
     if (row && (row.enterpriseCode !== enterpriseCode || !row.endpointCodes.some(code => endpointCodes.has(code))))
       this.deny();
-    if (row?.active && !NODICS.getActiveModules().includes(row.applicationCode)) return { ...row, active: false };
+    if (row?.active) {
+      const sites = this.applicationOrigins(row.applicationCode);
+      if (!row.endpointCodes.some(code => sites.get(code) === origin)) return { ...row, active: false };
+    }
     return row;
   },
 
@@ -162,16 +192,20 @@ module.exports = {
   inspect: async function (request) {
     await this.authorize(request);
     const { applicationCode, enterpriseCode } = request.payload || {};
-    return { data: (await this.target(applicationCode, enterpriseCode)).current };
+    const { current } = await this.target(applicationCode, enterpriseCode);
+    if (request.payload?.includeChoices === true) {
+      return { data: { enterpriseCode, applicationCode, current: current ?? null,
+        sites: [...this.applicationOrigins(applicationCode)].map(([code, origin]) => ({ code, origin })) } };
+    }
+    return { data: current };
   },
 
   /** Writes and reads back a managed revision of the exact admission. */
   save: async function (target, endpointCodes, active) {
     if (!this.validEndpoints(endpointCodes) || typeof active !== "boolean") this.deny();
     if (active) {
-      const origins = this.admittedOrigins();
-      if (!NODICS.getActiveModules().includes(target.applicationCode) ||
-          !endpointCodes.every(code => origins.has(code))) this.deny();
+      const origins = this.applicationOrigins(target.applicationCode);
+      if (!endpointCodes.every(code => origins.has(code))) this.deny();
     }
     const { tenant, code, current, applicationCode, enterpriseCode } = target;
     const revision = current?.revision ?? 0;
@@ -206,14 +240,15 @@ module.exports = {
 
   /** Changes self-registration admission for an active installed application through native Profile authority. */
   configure: async function (request) {
+    const input = structuredClone(request.payload || {});
     await this.authorize(request);
-    const input = request.payload || {};
     const { applicationCode, enterpriseCode, endpointCodes, active, expectedRevision } = input;
     if (Object.keys(input).some(key => !["applicationCode", "enterpriseCode", "endpointCodes", "active", "expectedRevision"].includes(key)) ||
         typeof active !== "boolean" || expectedRevision !== null &&
         (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) this.deny();
     const target = await this.target(applicationCode, enterpriseCode);
-    if ((target.current?.revision ?? null) !== expectedRevision) this.deny();
+    await this.authorize(request);
+    if (!isDeepStrictEqual(input, request.payload) || (target.current?.revision ?? null) !== expectedRevision) this.deny();
     return { data: await this.save(target, endpointCodes ?? target.current?.endpointCodes, active) };
   },
 
@@ -228,9 +263,8 @@ module.exports = {
         !this.validEndpoints(input.endpointCodes)) this.deny();
     const target = await this.target(contribution.moduleName, input.enterpriseCode);
     if (!target.current) {
-      const origins = this.admittedOrigins();
-      if (!NODICS.getActiveModules().includes(target.applicationCode) ||
-          !input.endpointCodes.every(code => origins.has(code))) this.deny();
+      const origins = this.applicationOrigins(target.applicationCode);
+      if (!input.endpointCodes.every(code => origins.has(code))) this.deny();
     }
     return { target, endpointCodes: input.endpointCodes };
   },

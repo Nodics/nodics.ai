@@ -37,3 +37,12 @@ module.exports = {
         handler: 'DefaultRuntimeReceiverApprovalService.fail',
     },
 };
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['wasteRewardOperationControl' + trigger] = {
+        type: 'schema', item: 'wasteRewardOperationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}

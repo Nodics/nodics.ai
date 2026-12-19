@@ -31,6 +31,12 @@ module.exports = {
      * @returns {Promise<boolean>} Resolves when post-initialization is complete.
      */
     postInit: function () {
+        if (typeof SERVICE !== 'undefined' && SERVICE.DefaultMediaReadinessRepairService &&
+            typeof SERVICE.DefaultBackofficeOperationalReadinessService?.registerRepairProvider === 'function') {
+            SERVICE.DefaultBackofficeOperationalReadinessService.registerRepairProvider('media',
+                SERVICE.DefaultMediaReadinessRepairService, { providerCode: 'mediaReadinessRepairProvider',
+                    lifecycleState: 'READY', repairContractVersion: 1 });
+        }
         return Promise.resolve(true);
     }
 };

@@ -174,11 +174,12 @@ module.exports = {
       ...(request.guardedWrites === true
         ? { internalPersistence: "DURABLE_JOURNAL" }
         : {}),
-      query: scope,
+      query: { ...scope },
       options: { skipItemCache: true },
       searchOptions: { pageSize: 2, pageNumber: 1 },
     });
     if (
+      this.scope(request).code !== scope.code ||
       !UTILS.isCompleteGeneratedFind(response, 1)
     )
       throw new Error("DISCOVERY_GENERATION_READ_UNCONFIRMED");
@@ -204,8 +205,8 @@ module.exports = {
     this.validate(current, scope);
     this.assertGuarded(request, current);
     const next = {
-      ...current,
-      ...patch,
+      ...structuredClone(current),
+      ...structuredClone(patch),
       revision: current.revision + 1,
       updatedAt: new Date(),
     };
@@ -219,7 +220,7 @@ module.exports = {
         : {}),
       query: { ...scope, revision: current.revision },
       model: {
-        ...patch,
+        ...structuredClone(patch),
         revision: next.revision,
         updatedAt: next.updatedAt,
       },
@@ -228,6 +229,8 @@ module.exports = {
       UTILS.generatedRevisionUpdateCount(response) !== 1
     )
       throw new Error("DISCOVERY_GENERATION_TRANSITION_UNCONFIRMED");
+    if (this.scope(request).code !== scope.code)
+      throw new Error("DISCOVERY_GENERATION_REVIEW_STALE");
     return next;
   },
   /** Claims a fresh generation after unique-key initialization; never steals an uncertain writer. @param {Object} request Trusted owner request. @param {Object} descriptor Source digest and expected document count. @returns {Promise<Object>} Claimed manifest. */
@@ -387,28 +390,47 @@ module.exports = {
       descriptor.count > 100000
     )
       throw new Error("DISCOVERY_GENERATION_DESCRIPTOR_INVALID");
+    const code = this.scope(request).code;
+    const { digest, contentDigest, count } = descriptor;
+    const checkScope = () => {
+      if (
+        this.scope(request).code !== code ||
+        descriptor.digest !== digest ||
+        descriptor.contentDigest !== contentDigest ||
+        descriptor.count !== count
+      )
+        throw new Error("DISCOVERY_GENERATION_REVIEW_STALE");
+    };
     const manifest = await this.read(request);
+    checkScope();
     if (manifest?.pendingGeneration)
       throw new Error("DISCOVERY_GENERATION_INSPECTION_REQUIRED");
-    const current = manifest?.currentGeneration;
+    const current = structuredClone(manifest?.currentGeneration);
+    const revision = manifest?.revision;
     if (
       !current ||
-      current.digest !== descriptor.digest ||
-      current.contentDigest !== descriptor.contentDigest ||
-      current.count !== descriptor.count
+      current.digest !== digest ||
+      current.contentDigest !== contentDigest ||
+      current.count !== count
     )
       return null;
-    if ((await this.count(request, current.token)) !== current.count)
-      return null;
+    const actual = await this.count(request, current.token);
+    checkScope();
+    if (actual !== count) return null;
+    await options.assertCurrent?.();
+    checkScope();
     const fresh = await this.read(request);
+    checkScope();
+    // The manifest read itself can outlive the caller's authorization.
+    await options.assertCurrent?.();
+    checkScope();
     if (
       !fresh ||
-      fresh.revision !== manifest.revision ||
+      fresh.revision !== revision ||
       fresh.pendingGeneration ||
       JSON.stringify(fresh.currentGeneration) !== JSON.stringify(current)
     )
       throw new Error("DISCOVERY_GENERATION_REVIEW_STALE");
-    await options.assertCurrent?.();
     return fresh;
   },
   /** Publishes only the exact claimed writer after the caller acknowledges all projection writes and search visibility. @param {Object} request Trusted owner request. @param {Object} claimed Claimed manifest. @returns {Promise<Object>} Active manifest. */
@@ -497,6 +519,12 @@ module.exports = {
   },
   /** Deletes recorded obsolete generations via Discovery/nSearch; uncertain and legacy writers remain ineligible. @param {Object} request Trusted owner request. @param {Object} options Optional reviewed revision, publishedOnly and current-authority check. @returns {Promise<Object>} Updated cleanup manifest. */
   cleanup: async function (request, options = {}) {
+    const reviewed = this.scope(request);
+    const verify = () => {
+      if (this.scope(request).code !== reviewed.code)
+        throw new Error("DISCOVERY_GENERATION_REVIEW_STALE");
+    };
+    options = { ...options };
     let current = await this.read(request);
     if (!current) return null;
     if (
@@ -508,7 +536,9 @@ module.exports = {
       throw new Error("DISCOVERY_GENERATION_INSPECTION_REQUIRED");
     const selected = this.cleanupTokens(current, options);
     for (const token of selected) {
+      verify();
       await options.assertCurrent?.();
+      verify();
       const response =
         await SERVICE.DefaultDiscoveryDocumentProjectionService.doRemoveByQuery(
           {
@@ -531,6 +561,7 @@ module.exports = {
         result.deleted < 0
       )
         throw new Error("DISCOVERY_GENERATION_CLEANUP_UNCONFIRMED");
+      verify();
       current = await this.transition(request, current, {
         publishedObsoleteGenerations: (
           current.publishedObsoleteGenerations || []
@@ -544,6 +575,7 @@ module.exports = {
           ),
         ),
       });
+      verify();
     }
     return current;
   },

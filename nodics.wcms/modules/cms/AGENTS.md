@@ -14,6 +14,10 @@ Never duplicate product identities in properties or read tenant content during
 synchronous capability registration. Existing initialization profiles supply
 publication bindings; CMS records and delivery retain content/access authority.
 
+CMS owns its Process action declaration and Staged receiver defaults in its
+configuration. Process discovers that declaration through deployment ownership
+and supplies the fixed completed-task transport.
+
 The CMS publication decision callback accepts only the fixed Process workflow
 runtime principal and its deterministic publication/revision identity. Apply
 target-local system authority only after those checks; never broaden schema
@@ -142,3 +146,11 @@ Workflow receiver can also discover Process definitions for admitted peer action
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Page edits and published Media
+
+Use the [CMS publication contract](llm/contracts/publication-manifest-contract.md) for Designer route references and Online retention. Preserve the saved route identity and audience through submission. Never silently drop menu restrictions or overwrite a component used outside a page edit. Treat incomplete current or predecessor reads as unavailable protection evidence.
+
+- [Shared content in Designer](llm/contracts/README.md#shared-content-in-designer). Resolve nested component placements from scoped current heads when opening, validating and saving a draft.
+
+- [Shared edits and portable routes](llm/contracts/README.md#shared-edits-and-portable-routes). Require explicit COPY or ALL for shared content.

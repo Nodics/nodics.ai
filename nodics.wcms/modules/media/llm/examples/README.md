@@ -6,7 +6,8 @@ Read the Process init catalogue and select only `media:mediaPublicationWorkflow`
 If it is CURRENT, inspect the published definition rather than reinstalling it.
 Otherwise validate and install its observed version with `expectedReleases`, then
 verify `mediaPublicationApproval` and its native reviewer/decision policy.
-The unreleased data baseline is `0.0.1`; graph version 1 is a different identity.
+Verify the checksum in the [manifest](../../data/manifest.json). Graph version 1
+is independent of the data release.
 Drift, denied reads and uncertain installations require inspection, not a forced
 replay or automatic installation from Media publication.
 
@@ -319,3 +320,19 @@ MIME, byte count and SHA-256 against the captured DTO before rendering as an ima
 If the working asset changes, this review must retain the original captured copy.
 Denial or failure offers read-only refresh/owner inspection, never current/public
 bytes, another publication or automatic approval. Process alone rechecks decisions.
+
+## Ownership across referenced Media transfer
+
+A Product picture and a second Product can reference identical bytes. Replaying the first transfer must match its exact owner. A second owner cannot inherit rights via the checksum. A missing reuse flag remains false. No disabled provider is contacted during a summary read.
+
+## Rights, transfers and cleanup
+
+Changing the destination implementation during the source read stops the copy. An unavailable preview blocks cleanup even when its candidate count appears to be zero.
+
+## Asset intake and repair review
+
+Inspect an intended use on Staged. Treat missing rights as a review request. Never retry an uncertain physical removal from the readiness hint.
+
+## Staged image inspection and repair
+
+Inspect the original use with use=intake. Request formatCode=thumbnail on the draft image route. For a cleanup review submit the exact candidate code as sourceCode. Reuse the dry-run reviewDigest in context. Query the same claim after an uncertain reply. Check mediaReadinessRepair and mediaUploadContract.

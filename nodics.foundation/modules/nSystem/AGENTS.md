@@ -51,3 +51,7 @@ Process health/readiness, local configuration activation, event listeners and in
 Registration retains callable endpoints and schema/service claims. The shared
 nService ownership key includes the logical server for this explicit scope; no
 Foundation-wide exemption or caller-supplied classification is permitted.
+
+Preserve [node configuration evidence](llm/contracts/README.md#node-configuration-evidence). Keep schema acknowledgement read-only in the secured summary.
+
+- [Diagnostic request review](llm/contracts/README.md#diagnostic-request-review). Keep logManagement closed by default and preserve system.log.level.update for both employees.

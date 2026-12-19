@@ -160,20 +160,18 @@ contribution channel; this rule grants no new framework write authority.
 
 ### Classify applications before moving source
 
-The following are demo data/composition reference extensions in nodics.kickoff,
-each consuming a separate reusable accelerator:
+A customer application selects the capabilities it actually uses. A
+different project name, market or optional module set requires no reference
+identities, approval directory, campaign, wallet or acceptance fixtures.
+Derive composition from the loaded modules. Import the chosen owner's
+manifest through Axis with current user permissions. The owner checks
+prerequisites, scope and any separate business decision.
 
-| Reference extension | Reusable accelerator |
-| --- | --- |
-| agora.apparel | `agora` (Agora Apparel, with `agoraCore`, `agoraCatalog` and `agoraWeb`) |
-| circa.ewaste | eWaste |
-
-Reference identity, branding, catalogues, media, optional sample records and
-explicit deployment/composition selections stay in Kickoff. Reusable behavior,
-standard defaults, permission contributions and business-area access definitions
-belong to the module implementing the capability, even if previously packaged in
-a reference BackOffice profile. A display heading, `extends` or data-pack metadata
-does not change ownership. The reference module itself is not an accelerator.
+A reference extension can own identity, branding, catalogues, media,
+optional Sample relationships and deliberate deployment choices. Reusable
+behavior, defaults, permissions and business-area access stay with their
+implementing modules. A heading, `extends` or data-pack marker cannot
+transfer ownership. See the [adoption example](#reference-adoption-example).
 
 Before extraction, record the established owner and identify the exact reusable
 domain behavior that works without application identity or policy. Extract only

@@ -44,3 +44,24 @@ For an installed Location group, select its active direct members with
 explicit common context. A direct `locationSearch: false` retains ordinary
 schema labels for that member. Local activation and permission checks keep their
 existing owners.
+
+For a delayed Enterprise event, compare the authenticated assignment on both
+sides of preparation. Keep a newer mapping intact. If a removal notice reaches
+a still-active tenant, inspect the Profile lifecycle result. Never call tenant
+cleanup from the notice or retry it with a fabricated identity.
+
+## Signed registration observations
+
+If an owner is disabled, wait for the normal authorization and registration path to recover. After the next successful check and lease renewal, inspect the receiver again. An unobserved target has no recent attributable call. Do not send a business request solely as a health probe.
+
+## Diagnostic Enterprise evidence
+
+Follow an operator change through request, application and restoration. All three journal entries identify the same signed Enterprise and deployment. A different routed Enterprise stops the request before a journal write.
+
+## Temporary diagnostic scope
+
+A trusted route carrying a different Enterprise fails before a level change. Ignore identity values in the request body.
+
+## Independent diagnostics review
+
+A different ticket, node, level, Enterprise or principal alias cannot authorize trace. Restart requires a new proposal.

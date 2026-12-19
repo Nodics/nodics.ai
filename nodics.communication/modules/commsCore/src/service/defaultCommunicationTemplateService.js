@@ -322,6 +322,43 @@ module.exports = {
     return found;
   },
 
+
+  /** Discover only explicitly selectable resources from deployed senders, without activating their modules. */
+  selections: function (policy, owners) {
+    const limits = this.limits(policy);
+    const catalogue = new Map();
+    if (limits.enabled !== true) return [];
+    for (const owner of new Set(owners)) {
+      const layer = NODICS.getRawModule(owner);
+      if (!layer?.path || limits.modules?.[owner] === false) continue;
+      for (const channel of ["EMAIL", "SMS", "TELEGRAM", "IN_APP"]) {
+        const folder = channel.toLowerCase();
+        const directory = this.localPath(layer, [folder]);
+        if (!directory) continue;
+        const names = fs.readdirSync(directory).sort();
+        if (names.length > limits.maximumTemplatesPerModule)
+          throw new Error("Communication template catalogue limit exceeded");
+        for (const name of names) {
+          const bytes = this.readFile(layer, [folder, name, "template.json"], limits);
+          if (bytes === undefined) continue;
+          const manifest = JSON.parse(bytes);
+          if (manifest?.requiresSelection !== true || manifest.ownerModule !== owner) continue;
+          this.validateManifest(manifest, channel);
+          const code = manifest.code;
+          const selected = { ...policy, templateResources: { ...limits, selections: { [code]: true } } };
+          const resource = this.resolve({ templateCode: code, channel, locale: manifest.defaultLocale }, selected, owner);
+          if (!resource || resource.status !== "ACTIVE" || !resource.sourceModules.includes(owner)) continue;
+          const key = code + "/" + channel;
+          if (catalogue.has(key)) throw new Error("Ambiguous Communication resource");
+          catalogue.set(key, { code, channel, purpose: resource.purpose, locale: resource.defaultLocale,
+            owner, version: resource.version, checksum: resource.resourceIdentity.checksum,
+            variables: resource.declaredVariables, sources: resource.sourceModules });
+        }
+      }
+    }
+    return [...catalogue.values()];
+  },
+
   /**
    * Resolves each file from the requested locale first, then the declared default locale.
    * Later layers replace individual files; malformed files never silently fall back.

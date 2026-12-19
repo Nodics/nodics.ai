@@ -599,3 +599,20 @@ test("later effective member overrides remain mergeable without replacing decisi
   await owner.enforce(f.request, "ONBOARDING", f.subject);
   assert.equal(calls, 1);
 });
+
+test("onboarding rejects a substituted subject or a different decision receipt", async () => {
+  const first = fixture();
+  const placement = SERVICE.DefaultEnterpriseManagementService.retrieveEnterpriseForAccess;
+  SERVICE.DefaultEnterpriseManagementService.retrieveEnterpriseForAccess = async (...args) => {
+    first.subject.subjectCode = "another@example.invalid";
+    return placement(...args);
+  };
+  await assert.rejects(source.enforce(first.request, "ONBOARDING", first.subject),
+    { code: "ERR_PROFILE_MEMBERSHIP_FORBIDDEN" });
+  const second = fixture();
+  SERVICE.DefaultCustomerEligibilityDecisionGovernanceService.record = async () => ({
+    eligible: true, decisionId: "KYC_" + "0".repeat(64),
+  });
+  await assert.rejects(source.enforce(second.request, "ONBOARDING", second.subject),
+    { code: "ERR_PROFILE_MEMBERSHIP_UNAVAILABLE" });
+});

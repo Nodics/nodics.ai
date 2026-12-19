@@ -156,6 +156,29 @@ async function command(intent = "ACTIVATE", revision = 0) {
     reviewDigest: preview.data.reviewDigest,
   });
 }
+test("a reviewed Init row remains dormant until the original actor confirms activation", async () => {
+  const source = { ...row, priority: 900, start: "2026-01-01T00:00:00.000Z", logResult: true,
+    jobDetail: { processTrigger: { triggerCode: "refreshDocs" } } };
+  const owner = { ...drafts, assertManagementRoute() {} };
+  const processOwner = SERVICE.DefaultProcessRuntimeLifecycleService;
+  processOwner.requireTrigger = async () => ({ code: "refreshDocs", triggerType: "CRON",
+    ownerModule: "docs", cronJobCode: source.code, active: false, status: "DRAFT" });
+  row = source;
+  await assert.rejects(command());
+  [row] = await owner.assertInactiveDraftImport(request({}), "docs", [source]);
+  assert.equal(row.priority, 900);
+  assert.equal(row.active, false);
+  const other = await command();
+  other.authData.loginId = "another";
+  await assert.rejects(lifecycle.execute(other));
+  row.priority++;
+  await assert.rejects(command());
+  row.priority--;
+  const approval = await command();
+  assert.deepEqual(calls, []);
+  assert.equal((await lifecycle.execute(approval)).data.state, "ACTIVE");
+  assert.deepEqual(calls, ["create", "start"]);
+});
 test("review is inert; activation, inspection, stop and reactivation use the original Cron pool", async () => {
   const start = await command();
   assert.deepEqual(calls, []);
@@ -316,4 +339,31 @@ test("a stop cannot race the original activation while its timer is starting", a
     "INACTIVE",
   );
   assert.deepEqual(calls, ["create", "start", "stop"]);
+});
+
+test('a reviewed owner action remains scoped to its original target, Enterprise, version, receiver and live activation', async () => {
+  const process = SERVICE.DefaultProcessRuntimeLifecycleService;
+  const value = { triggerCode: 'refreshDocs', definitionCode: 'knowledgeRefresh', version: 1, graph: { nodes: [] },
+    cronJobCode: 'docsJob', scheduledAction: { key: 'knowledge.refresh', receiver: { server: 'knowledge' }, checksum: 'a'.repeat(64) } };
+  process.inspectScheduleTrigger = async () => structuredClone(value);
+  Object.assign(global.NODICS, { getEnvironmentName: () => 'project', getSelectedEnvironmentName: () => 'env', getServerName: () => 'process' });
+  SERVICE.DefaultCronJobScheduleTargetService.find = async (_r, b, code) =>
+    b.enterpriseCode === 'enterprise' && code === 'docs' && targets.length ? { row: { active: true }, target: targets[0] } : undefined;
+  const req = request({});
+  await lifecycle.execute(await command());
+  const first = await lifecycle.currentScheduledAction(req, value, row.code, 'enterprise');
+  assert.equal(first.revision, 1);
+  assert.equal(first.actor, 'operator');
+  await assert.rejects(lifecycle.currentScheduledAction(req, value, row.code, 'foreign'));
+  await assert.rejects(lifecycle.currentScheduledAction(req, { ...value, scheduledAction: { ...value.scheduledAction, checksum: 'c'.repeat(64) } }, row.code, 'enterprise'));
+  const original = targets.shift();
+  await assert.rejects(lifecycle.currentScheduledAction(req, value, row.code, 'enterprise'));
+  targets.push(original);
+  await lifecycle.execute(await command('DEACTIVATE', 1));
+  await assert.rejects(lifecycle.currentScheduledAction(req, value, row.code, 'enterprise'));
+  await lifecycle.execute(await command('ACTIVATE', 2));
+  const resumed = await lifecycle.currentScheduledAction(req, value, row.code, 'enterprise');
+  assert.notEqual(resumed.digest, first.digest);
+  assert.equal(resumed.revision, 3);
+  assert.throws(() => lifecycle.protectScheduledAction({ model: { $set: { 'jobDetail.scheduleLifecycle.scheduledActionAuthority': value.scheduledAction } } }));
 });

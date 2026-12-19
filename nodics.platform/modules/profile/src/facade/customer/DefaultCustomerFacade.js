@@ -17,6 +17,10 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
+  /** Delegate signed account access to the customer owner. */
+  account: function (request, update) {
+    return SERVICE.DefaultCustomerService.account(request, update);
+  },
   /** Reads the authenticated customer's minimal Profile-owned identity. */
   currentIdentity: function (request) {
     return SERVICE.DefaultCustomerService.currentIdentity(request);

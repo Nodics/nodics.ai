@@ -26,14 +26,25 @@ module.exports = { product: {
     productPublication: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: { code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'}, tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, productCode: { type: 'string', required: true , description: 'Stores the product code used to classify, link, or resolve this record.'}, catalogVersion: { type: 'string', required: true , description: 'Stores the catalog version value used by this record.'}, storeCode: { type: 'string', required: true , description: 'Stores the store code used to classify, link, or resolve this record.'}, revision: { type: 'int', required: true , description: 'Tracks the business revision used for governance, review, and optimistic update checks.'}, status: { type: 'string', required: true, enum: ['STAGED', 'PUBLISHED', 'SUPERSEDED', 'ROLLED_BACK', 'WITHDRAWN'] , description: 'Tracks the lifecycle state that controls whether this record can be used in business processes.'}, sourceHash: { type: 'string', required: true , description: 'Stores a fingerprint of the source data used to detect changes or duplicates.'}, localizationEvidence: { type: 'object', required: true , description: 'Stores structured localization evidence details used by this record.'}, projectionCodes: { type: 'array', required: false , description: 'Lists projection codes used to classify, link, or resolve this record.'}, previousPublicationCode: { type: 'string', required: false , description: 'Stores the previous publication code used to classify, link, or resolve this record.'}, rollbackOf: { type: 'string', required: false , description: 'Stores the rollback of value used by this record.'}, stagedAt: { type: 'date', required: true , description: 'Records when the staged event or value applies.'}, publishedAt: { type: 'date', required: false , description: 'Records when the published event or value applies.'}, correlationId: { type: 'string', required: true , description: 'Stores the correlation identifier used to correlate this record.'} } }),
     productSearchProjection: Object.assign({ super: 'base', model: true, schemaPolicies: ['operational'], service: { enabled: true }, router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { search: { enabled: true, idPropertyName: 'code' }, definition: { code: { type: 'string', required: true , description: 'Uniquely identifies this record for references, APIs, imports, and business administration.'}, tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, enterpriseCode: { type: 'string', required: false , description: 'Stores the enterprise code used to classify, link, or resolve this record.'}, productCode: { type: 'string', required: true , description: 'Stores the product code used to classify, link, or resolve this record.'}, storeCode: { type: 'string', required: true , description: 'Stores the store code used to classify, link, or resolve this record.'}, locale: { type: 'string', required: true , description: 'Stores the locale code used for language, formatting, and regional behavior.'}, payload: { type: 'object', required: true , description: 'Stores structured payload details used by this record.'}, sourceHash: { type: 'string', required: true , description: 'Stores a fingerprint of the source data used to detect changes or duplicates.'}, status: { type: 'string', required: true, enum: ['CURRENT', 'STALE', 'WITHDRAWN'] , description: 'Tracks the lifecycle state that controls whether this record can be used in business processes.'}, projectedAt: { type: 'date', required: true , description: 'Records when the projected event or value applies.'}, requestedLocale: { type: 'string', required: false , description: 'Stores the requested locale value used by this record.'}, fallbackUsed: { type: 'bool', required: false , description: 'Indicates whether fallback used applies for this record.'} } })
 } };
+module.exports.product.product.definition.alternateIdentifiers = { type: 'array', required: false, description: 'Alternative Product identifiers by scheme, with GTIN check digits.' };
+module.exports.product.product.definition.classifications = { type: 'array', required: false, description: 'Typed values with optional numeric units and inclusive limits.' };
+module.exports.product.product.definition.variantAxes = { type: 'array', required: false, description: 'Allowed attribute values for unique sellable combinations.' };
+module.exports.product.product.definition.productRelations = { type: 'array', required: false, description: 'Pinned bundle components, packaging and related Products in this catalogue.' };
 module.exports.product.product.backoffice = { operations: ['search', 'read', 'create', 'update'], description: 'Product sellable master data.' };
 // Separate ordinary root commands do not grant generated schema ACLs or child CRUD.
 module.exports.product.product.backoffice.businessAuthoring = {
-    writableFields: ['code', 'name', 'catalogVersion', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType', 'status'],
-    readFields: ['code', 'name', 'catalogVersion', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType', 'status', 'revision', 'versionId'],
+    writableFields: ['code', 'name', 'alternateIdentifiers', 'classifications', 'variantAxes', 'productRelations', 'catalogVersion', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType', 'status'],
+    readFields: ['code', 'name', 'alternateIdentifiers', 'classifications', 'variantAxes', 'productRelations', 'catalogVersion', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType', 'status', 'revision', 'versionId'],
 };
 module.exports.product.product.commandReceipt = { journalSchema: 'productCommandReceipt' };
 module.exports.product.productCommandReceipt = { super: 'commandReceipt', model: true, service: { enabled: true } };
+/** Private owner decision. No schema CRUD, generic administration or customer property. */
+module.exports.product.productOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    selectionScope: 'directListingCatalogue',
+    definition: { selection: { type: 'string', required: true, description: 'Staged destination for Store-less Product listings of this Enterprise.' } },
+};
+
 module.exports.product.productRuntimeReceiverApproval = {
     super: 'runtimeReceiverApprovalRecord',
     model: true,
@@ -86,3 +97,22 @@ for (const name of ['product', 'productLocalization', 'productVariant', 'product
 for (const name of ['productPublication', 'productSearchProjection']) {
     module.exports.product[name].backoffice = { mutationMode: 'READ_ONLY', operations: ['search', 'read'] };
 }
+
+/** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
+module.exports.product.productDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Product', permission: 'commerce.product.publish', category: 'commerceManagement', order: 1852 },
+    delegationActions: {
+        "automaticBundlePublication": {
+            "receiver": "STAGED",
+            "choices": [
+                {
+                    "label": "Inspect a published bundle",
+                    "callerModule": "digitalCore",
+                    "publication": "OPERATIONAL",
+                    "resolve": "DefaultProductListingAuthoringService.inspectionTarget"
+                }
+            ]
+        }
+    },
+};

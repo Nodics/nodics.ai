@@ -287,7 +287,7 @@ module.exports = {
     try {
       const store = this.experience().store();
       response = await SERVICE.DefaultEWasteMarketplaceBindingService.get({
-        ...store.context(request), tenant, query: { code, tenant },
+        ...store.context(request), tenant, query: { code, tenant }, skipcache: true,
         searchOptions: { pageNumber: 1, pageSize: 2 }, options: { recursive: false, skipItemCache: true },
       });
     } catch {
@@ -529,29 +529,52 @@ module.exports = {
   },
   /** Returns purchase and entitlement history through the customer's owning Commerce APIs. */
   purchases: async function (request) {
-    this.experience().store().customer(request);
+    const customer = this.experience().store().customer(request);
+    const customerCode = customer.code;
+    const scope = () => ({ tenant: request.tenant, auth: request.authData, token: request.authorization,
+      application: applicationCode(this.experience().settings(request.tenant)) });
+    const admitted = structuredClone(scope());
+    const unavailable = () => this.catalogueFailure("Marketplace purchase history is unavailable", 503);
+    const check = () => {
+      if (!isDeepStrictEqual(scope(), admitted)) unavailable();
+    };
+    if (typeof customerCode !== "string" || !customerCode.trim() || admitted.auth?.tenant !== admitted.tenant ||
+        typeof admitted.token !== "string" || !/^Bearer\s+\S+$/i.test(admitted.token)) unavailable();
     const { storeCode } = await this.readBinding(request);
-    if (!this.bindingIdentifier(storeCode))
-      this.catalogueFailure("Marketplace purchase history is unavailable", 503);
-    const orders = await this.customerRemote(request, "order", "/orders", "GET", undefined,
-      { params: new URLSearchParams({ limit: "100" }) });
-    const issued = await this.customerRemote(request, "digitalCore", "/entitlements", "GET");
+    check();
+    if (!this.bindingIdentifier(storeCode)) unavailable();
+    const read = async (moduleName, path, params) => {
+      try {
+        return await this.customerRemote(request, moduleName, path, "GET", undefined,
+          { secureTransport: { required: true }, params });
+      } finally {
+        check();
+      }
+    };
+    const orders = await read("order", "/orders", new URLSearchParams({ limit: "100" }));
+    const issued = await read("digitalCore", "/entitlements");
     if (!Array.isArray(orders) || !Array.isArray(issued?.entitlements))
       this.catalogueFailure("Marketplace purchase history is unavailable", 503);
 
+    // Commerce names the merchant on each sale. It can differ from the shopper's Enterprise.
+    const owned = row => row?.ownerId === customerCode && this.bindingIdentifier(row.enterpriseCode) &&
+      (row.tenant === undefined || row.tenant === admitted.tenant) &&
+      (row.ownerRef === undefined || (row.ownerRef?.code === customerCode && row.ownerRef.type === "CUSTOMER"));
+    const ownedOrder = order => owned(order) && order.tenant === admitted.tenant &&
+      (order.evidence?.ownerRef === undefined || isDeepStrictEqual(order.evidence.ownerRef, customer));
     const byCode = new Map();
     for (const order of orders) {
-      if (!this.bindingIdentifier(order?.code) || order.tenant !== request.tenant || byCode.has(order.code))
+      if (!this.bindingIdentifier(order?.code) || !ownedOrder(order) || byCode.has(order.code))
         this.catalogueFailure("Marketplace purchase history is unavailable", 503);
       byCode.set(order.code, order);
     }
-    for (const entitlement of issued.entitlements) {
+    const entitlements = issued.entitlements.filter(owned);
+    for (const entitlement of entitlements) {
       const code = entitlement?.orderCode;
       if (!this.bindingIdentifier(code) || byCode.has(code)) continue;
       let detail;
       try {
-        detail = await this.customerRemote(request, "order", "/orders/" + encodeURIComponent(code), "GET",
-          undefined, { secureTransport: { required: true } });
+        detail = await read("order", "/orders/" + encodeURIComponent(code));
       } catch (error) {
         const failure = error?.metadata?.remoteHttpFailure;
         if (failure?.httpStatus !== 403 || failure.code !== "ERR_AUTH_00003") throw error;
@@ -560,14 +583,16 @@ module.exports = {
         continue;
       }
       const order = detail?.order;
-      if (order?.code !== code || order.tenant !== request.tenant)
+      if (order?.code !== code || !ownedOrder(order))
         this.catalogueFailure("Marketplace purchase history is unavailable", 503);
       byCode.set(code, order);
     }
+    if ((await this.readBinding(request)).storeCode !== storeCode) unavailable();
+    check();
     const matchesStore = order => order.evidence?.storeCode === storeCode;
     return {
       orders: orders.filter(matchesStore),
-      entitlements: issued.entitlements.filter(entitlement => {
+      entitlements: entitlements.filter(entitlement => {
         const order = byCode.get(entitlement?.orderCode);
         return order && matchesStore(order) && order.enterpriseCode === entitlement.enterpriseCode &&
           order.ownerId === entitlement.ownerId;

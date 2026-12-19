@@ -29,7 +29,7 @@ FALLBACK rows are alternatives. Ambiguous primary selections fail.
 Use Axis **System Configuration → Map Configuration** to select the provider,
 style, public token, viewport, controls, category labels/colors/matching terms,
 and wheel mode, step, cooldown and animation. Saves use the existing secured
-Location route with `system.schema.manage`. The generated repository
+Location route with both configuration permissions below. The generated repository
 owns atomic revision increments; clients send `expectedRevision` from the form.
 The first save leaves the initial revision to Database. If a concurrent operator
 creates the row first, the pending save must reload. Existing rows accept an
@@ -113,3 +113,17 @@ under `data.dataReleases.initializationProfileDefaults`. It provides the
 standard map-reference copy and selects its existing
 `locationMap:core-map-reference` release. Deployments select the profile
 explicitly and can override individual fields on the selected profile.
+
+## Operation permissions
+
+The active owner supplies an explicit Platform Init release `locationMap:permissionCatalogue`. Its Profile header uses ensureReferenceAll. This creates vocabulary only. An administrator must review each actual group or caller, retain denials and select the minimum operations in Profile. Reissue credentials through the normal signed path. Verify the changed role before activating routes for that deployment. Keep the original group revision and remove only explicitly adopted Map grants if reversing the change.
+
+| Operation | Permission | Eligible caller |
+| --- | --- | --- |
+| Effective projection | location.map.effective.read | Employee or scoped service |
+| Resolve coordinates | location.map.reverseGeocode | Employee or scoped service |
+| Editable projection and Axis workspace | location.map.configuration.read | Employee |
+| Save | location.map.configuration.update plus configuration read | Employee |
+| Public surface review | location.map.surface.review | Human administrator on the operational receiver |
+
+The existing signed token, group, tenant, receiver, exposure, revision and public usage checks still apply. Reviewers entering via the configuration workspace also need workspace read. Generic schema grants and ordinary place reads cannot stand in for these permissions. The retained Core capability supplies presentation only. The registration provider projects the current route permission without rewriting the reviewed record. Standalone public lookup still requires public admission.

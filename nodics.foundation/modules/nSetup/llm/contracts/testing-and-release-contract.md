@@ -4,6 +4,13 @@ Use proportionate validation while preserving enterprise reliability.
 
 ## Layer-Aware Test Contracts
 
+Report what the check actually exercised. Keep source and loader checks,
+operator maintenance, live provider qualification and end-to-end journeys
+separate. A local test with isolated ports cannot certify a live provider.
+Record the exact revision and relevant runtime scope for release evidence.
+Use the [change gates](../playbooks/change-gate-contract.md#verification-scope-contract)
+to choose the required checks.
+
 Nodics tests are contracts for the layer they validate.
 
 - Platform invariant tests must pass in every valid Nodics project. They prove

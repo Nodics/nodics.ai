@@ -20,13 +20,12 @@ permanent rule into a contract.
   ownership, source-of-truth, extension-first implementation, loader-visible
   behavior, configuration ownership, generated artifacts, security/governance,
   and human/AI equality.
-- `ai-role-and-responsibility-contract.md`: canonical AI role stack requiring
-  business analyst, enterprise architect, Nodics framework/domain specialist,
-  senior engineer, QA leader, tester, and TechOps/DevOps responsibilities before
-  design, implementation, testing, documentation, operation, or release work.
+- [Review perspectives](ai-role-and-responsibility-contract.md) for the
+  [one change assessment](../playbooks/daily-change-checklist.md#one-change-assessment).
+
 - `ai-coding-and-customization-contract.md`: canonical AI coding rules for
   reuse-first implementation, export-friendly JavaScript, artifact placement,
-  configuration-first behavior, status definitions, file/function
+  configuration classification, status definitions, file/function
   documentation, formatting, generated artifacts, and customization evidence.
 - `developer-implementation-contract.md`: shared human-developer and AI-tool
   implementation rules for Nodics-native development.

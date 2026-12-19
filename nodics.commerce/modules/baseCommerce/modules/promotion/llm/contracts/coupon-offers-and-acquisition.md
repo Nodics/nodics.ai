@@ -463,27 +463,16 @@ qualification follows from catalogue availability or a completed purchase.
 
 ## Business report selection
 
-The Operational Coupon workspace projects `reportChannels` from Promotion's
-tenant-scoped `reportChannels` catalogue. The workspace checks the original
-signed worker and tenant before and after the scoped owner read. The private
-record uses the Promotion-owned `PROMOTION_REPORT_CHANNEL_CATALOGUE` installer
-for a reviewed explicit nImport Sample on its matching Operational receiver.
-The original signed tenant administrator needs both `import.sample.run` and
-`commerce.promotion.manage`. The installer verifies the exact manifest and
-tenant, uses its private insert-only guard and confirms the retained catalogue
-and release identity. An identical replay returns the retained result. An
-existing different catalogue requires its own reviewed change. Generated
-schema and generic import operations cannot mutate this private model.
-An inactive catalogue or an explicit empty list projects
-zero choices. An acknowledged empty owner read preserves the legacy
-`promotion.acquisitionReporting.channelOptions` choice until adoption.
-Workspaces outside the Operational context retain their configured choices. Unavailable
-reads, foreign or duplicate rows, malformed values and authority drift fail
-closed. The stored catalogue supports up to 100 choices independently of
-Store selection. Options preserve their code/name fields and declared order.
+The Operational report discovers channels for the selected promotion, view,
+signed scope and UTC period through the acquisition-report/channels operation.
+Promotion reads its confirmed projections and rechecks Profile or Store scope.
+Only a channel with visible activity above the report privacy boundary is offered.
+The exact event channel code survives retirement and supplies its display label.
+A fresh deployment needs no configured channels or catalogue import. The old
+workspace field returns an empty list. Historical explicit catalogue receipts
+retain their original insert-only owner and source identity for replay.
 
-Channel names describe presentation, with report-data selection and grants
-owned by their existing operations. Business campaign safe search advertises
+Business campaign safe search advertises
 the public name field as well as code while retaining signed tenant/Enterprise predicates. Axis
 uses the admitted Staged source for offer-name selection and the operational owner
 for report data. Localized watermark display retains the original UTC timestamp

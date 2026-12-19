@@ -85,6 +85,10 @@ function fixture(t) {
     DefaultLoyaltyParticipantService: participant,
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: "service" }) },
     DefaultRuntimeReceiverApprovalService: { ...approvals, fail: () => credit.fail() },
+    DefaultLoyaltyWalletOperationControlService: { get: async input => {
+      approvals.guardRead(input);
+      return { code: "SUC_FIND_00000", count: 0, result: [] };
+    } },
     DefaultLoyaltyWalletRuntimeReceiverApprovalService: { get: async input => {
       approvals.guardRead(input);
       assert.equal(input.tenant, "tenant");

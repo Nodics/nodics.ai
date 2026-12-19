@@ -79,6 +79,20 @@ module.exports = {
     pointer: function (mediaCode, request) {
         return this.manifests().one(SERVICE.DefaultMediaPlacementService, { code: this.pointerCode(mediaCode) }, request);
     },
+    /** Return only an active, exact Online publication pointer. Absence is distinct from malformed evidence. */
+    activePointer: async function (mediaCode, request) {
+        const pointer = await this.pointer(mediaCode, request);
+        if (!pointer) return undefined;
+        if (pointer.active !== true || pointer.status !== 'ACTIVE' || pointer.targetRole !== 'ONLINE' ||
+            pointer.mediaCode !== mediaCode || !Number.isSafeInteger(pointer.revision) || pointer.revision < 1 ||
+            typeof pointer.manifestCode !== 'string' || !/^[a-f0-9]{64}$/.test(pointer.manifestCode) ||
+            pointer.checksumAlgorithm !== 'sha256' || typeof pointer.mediaChecksum !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(pointer.mediaChecksum) ||
+            typeof pointer.publicationCode !== 'string' || !pointer.publicationCode.trim() ||
+            typeof pointer.evidence?.operationKey !== 'string' || !pointer.evidence.operationKey.trim())
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media delivery placement is unavailable');
+        return pointer;
+    },
     /** Returns content-free target status for nPublish prior-version capture. */
     getStatus: async function (input, request) {
         await this.assertTarget(request);
@@ -97,7 +111,7 @@ module.exports = {
             return { statuses };
         }
         if (!input || typeof input.mediaCode !== 'string' || !input.mediaCode) throw this.manifests().invalid('Media target identity is required');
-        let pointer = await this.pointer(input.mediaCode, request);
+        const pointer = await this.activePointer(input.mediaCode, request);
         return pointer ? { version: pointer.manifestCode, revision: pointer.revision,
             previousOnlineVersion: pointer.evidence && pointer.evidence.previousOnlineVersion } : null;
     },
@@ -150,10 +164,11 @@ module.exports = {
             publicationCode: input.publicationCode, expectedVersion: input.expectedVersion });
         return owner.transaction(request, async context => {
             let receipt = await owner.one(SERVICE.DefaultMediaPublicationReceiptService, { code: receiptCode }, context);
-            let current = await this.pointer(mediaCode, context);
+            let current = await this.activePointer(mediaCode, context);
             if (receipt) {
                 if (!receipt.evidence || receipt.evidence.fingerprint !== fingerprint || !current ||
-                    current.manifestCode !== manifest.code || current.evidence.operationKey !== input.operationKey) {
+                    current.manifestCode !== manifest.code || current.evidence.operationKey !== input.operationKey ||
+                    current.mediaChecksum !== manifest.artifacts.asset.checksum || current.publicationCode !== input.publicationCode) {
                     throw owner.invalid('Media receipt replay conflicts with current activation');
                 }
                 return Object.assign({}, receipt.evidence.result, { replayed: true });
@@ -182,8 +197,10 @@ module.exports = {
                 await SERVICE.DefaultMediaPlacementService.save({ tenant: context.tenant, authData: context.authData,
                     transactionContext: context.transactionContext, model: pointer });
             }
-            let confirmed = await this.pointer(mediaCode, context);
-            if (!confirmed || confirmed.revision !== revision || confirmed.manifestCode !== manifest.code) throw owner.invalid('Media activation was not acknowledged');
+            let confirmed = await this.activePointer(mediaCode, context);
+            if (!confirmed || confirmed.revision !== revision || confirmed.manifestCode !== manifest.code ||
+                confirmed.mediaChecksum !== manifest.artifacts.asset.checksum || confirmed.publicationCode !== input.publicationCode ||
+                confirmed.evidence.operationKey !== input.operationKey) throw owner.invalid('Media activation was not acknowledged');
             let result = { version: manifest.code, previousOnlineVersion: input.expectedVersion, receiptCode, operationKey: input.operationKey,
                 receipt: { operationKey: input.operationKey, publicationCode: input.publicationCode,
                     sourceVersion: manifest.code, targetVersion: manifest.code, previousOnlineVersion: input.expectedVersion } };
@@ -199,12 +216,22 @@ module.exports = {
     },
     /** Resolves only an activated immutable package and verified bytes for existing Media delivery. */
     resolveDelivery: async function (mediaCode, request, checkAccess) {
+        const tenant = request.tenant;
         await this.assertTarget(request);
-        let pointer = await this.pointer(mediaCode, request);
-        if (!pointer || pointer.active !== true || pointer.status !== 'ACTIVE') throw this.manifests().invalid('Media is not activated');
+        const pointer = await this.activePointer(mediaCode, request);
+        if (!pointer) throw new CLASSES.NodicsError('ERR_MED_00012', 'Media is not activated');
         const manifest = await this.manifests().loadMetadata(pointer.manifestCode, mediaCode, request);
-        if (checkAccess) await checkAccess(manifest.artifacts.asset);
-        return { media: manifest.artifacts.asset, manifestCode: manifest.code,
-            buffer: await this.manifests().readBytes(manifest, request) };
+        const media = manifest.artifacts.asset;
+        if (request.tenant !== tenant || pointer.mediaChecksum !== media.checksum)
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media delivery placement is unavailable');
+        if (checkAccess) await checkAccess(media);
+        const buffer = await this.manifests().readBytes(manifest, request);
+        await this.assertTarget(request);
+        const current = await this.activePointer(mediaCode, request);
+        if (request.tenant !== tenant || !current || current.revision !== pointer.revision ||
+            current.manifestCode !== manifest.code || current.mediaChecksum !== media.checksum ||
+            current.publicationCode !== pointer.publicationCode || current.evidence.operationKey !== pointer.evidence.operationKey)
+            throw new CLASSES.NodicsError('ERR_MED_00012', 'Media delivery placement changed');
+        return { media, manifestCode: manifest.code, buffer };
     }
 };

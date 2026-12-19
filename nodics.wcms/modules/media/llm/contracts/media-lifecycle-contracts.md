@@ -1,5 +1,8 @@
 # media Contracts
 
+Keep deletion, holds and replacement checks independent of placement counts.
+Apply the [Media use checks](media-library-publication.md#staged-publication-use-inspection).
+
 ## Setup Metadata Observation
 
 `DefaultMediaReadinessService.read` retains its existing human upload-operator
@@ -191,12 +194,10 @@ versions through existing cleanup ownership, not create another lifecycle.
 
 ### Enablement And Shared Integration Gaps
 
-The neutral `versionProviderEnabled` default leaves retained publication unselected, with an empty runtime role and empty
-transport selection. No `publish.providers.versionProviders.media` registration
-is added. Owner properties declare the fixed Media approval policy/action and
-an EXPLICIT Process release, but do not install it or select workflow providers.
-The existing CMS mutable media transfer is
-not silently replaced. The following remain blocking:
+Staged and Online require retained versions. The neutral `versionProviderEnabled`
+value inherits this protection. The role alone cannot install a Workflow,
+approve publication, establish rights or qualify storage. Check the following
+before live acceptance.
 
 - Qualify installed exact source versioning and evidence uniqueness indexes,
   generated read/write authorization and tenant isolation. A source row merely
@@ -267,8 +268,8 @@ normal configuration composition, not copied source or a second registry.
 
 ### Installed Release And Qualification Checks
 
-The workflow is an explicit `media:mediaPublicationWorkflow` contribution in the
-unreleased `0.0.1` baseline, with its payload under `init-v001`. It does not replace
+The workflow is an explicit `media:mediaPublicationWorkflow` contribution
+in the [owner manifest](../../data/manifest.json) under `init-v001`. It does not replace
 the separate Media retry and retention schedule specifications. Both are inactive
 and require the `CRON_JOB` installer, which Native Local does not register. Cron's
 reviewed schedule path accepts approved Process triggers. The Media internal
@@ -357,11 +358,11 @@ relaxing `schemaMaintenance`.
 
 For the controlled qualification configuration only:
 
-- Staged: `media.publication.versionProviderEnabled:true`, `runtimeRole:'STAGED'`,
+- Staged: derived `runtimeRole:'STAGED'`,
   `targetTransportProvider:'DefaultMediaPublicationModuleTransportService'`,
   explicit `target.connectionName` resolving WCMS_ONLINE and
   `target.connectionType:'abstract'`.
-- Online: `media.publication.versionProviderEnabled:true`, `runtimeRole:'ONLINE'`,
+- Online: derived `runtimeRole:'ONLINE'`,
   explicit `source.connectionName` resolving WCMS_STAGED and
   `source.connectionType:'abstract'`. Do not enable Online publication administration
   or source metadata versioning merely to serve retained target bytes.
@@ -389,8 +390,8 @@ API sequence (use actual configured authorities, never guessed ports):
 1. On Process, explicitly plan/validate/install nImport init release
    `media:mediaPublicationWorkflow` using
    `releaseCodes:['media:mediaPublicationWorkflow']` and its observed catalogue
-   version as `expectedReleases`. The unreleased owner manifest selects `0.0.1`
-   under `init-v001`; never edit or force-reinstall installed releases. Confirm
+   version as `expectedReleases`. Verify the selected checksum against the owner manifest.
+   Never edit or force-reinstall installed releases. Confirm
    published definition `mediaPublicationApproval` and reviewer assignment.
 2. On Staged, obtain the exact installed Media `code`/`versionId`, then POST
    `/nodics/media/v0/publication/requests` with
@@ -652,3 +653,65 @@ Staged owner. The picker returns ready raster identities and labels within
 the employee's Media scope. The image response reuses the Media review MIME
 and size limits and disables caching. Axis saves attachment changes through
 CMS draft validation and save. Online publication remains a separate workflow.
+
+### Current placement, holds and cleanup
+
+A public read requires one active Online placement. Recheck the placement after
+reading the retained bytes, including revision, checksum, manifest, publication
+and operation. A previous receipt cannot activate a different or inactive pointer.
+
+A proposed reference supplies target identity only. Approval and activation
+remain separate owner operations. Require confirmed conditional updates and
+current readback. Rebinding preserves an existing hold. Clearing it requires
+an explicit decision through the hold operation.
+
+Treat incomplete reference or active set-entry evidence as a hold on cleanup.
+An existing cleanup decision survives a rescan. Claim one eligible candidate
+with its original approval, checksum and expiry before provider removal.
+Reject unrelated placements, unresolved holds and uncertain write receipts.
+A confirmed missing object is distinct from a successful removal. Keep
+versioned and retained physical cleanup closed. A provider and the database
+do not share a transaction. Reconcile a partial operation through the owner
+before retrying it.
+
+## Time-limited reference rights
+
+An authorized reference approval may include `licenseExpiresAt` in UTC, for example `2030-01-01T00:00:00Z`. An optional three-digit millisecond part is supported. The server clock decides eligibility. Undated evidence remains compatible. Omitting a previously recorded end preserves it. Nulls, invalid dates and past instants cannot renew rights. A new approval must explicitly supply the renewed end and returns the reference to inactive until separate activation.
+
+Activation and cross-owner publication use require current rights and the reviewed checksum. Readiness lists affected active references in the scanned page. Expiry alone never removes a hold, deletes an asset, changes an Online snapshot or selects replacement bytes. Direct ownership and independently reusable assets keep their existing rules.
+
+## Reference rights and the reviewing employee
+
+Require media.reference.lifecycle.manage through the existing operator check. Only the signed login and server time identify the reviewer. The stored reference supplies the target. Use Media library scope for original and replacement assets at review and activation. A foreign private asset cannot be adopted through a local reference. Approval keeps the use inactive. Activation must verify the same target, current rights, licence and checksum. A rights withdrawal remains possible when the asset is unavailable. A disabled or retired reference cannot be revived. Compare the original owner, position, version, revision, scope and evidence during the write and confirm the saved decision. No reference decision releases a hold.
+
+## Retention cutoff and confirmation
+
+Use mediaRetentionClock for destructive retention checks. The server clock sets the latest possible cutoff. An earlier supplied date may narrow a sweep. A later one cannot shorten retention. Preserve the current held, versioned and retained exclusions and reference checks. Compare the original independent object snapshot with the owner reread before removal. Condition metadata completion on the original provider, key, version, checksum, retention date and hold protection. A published asset counts as removed only after the owner confirms deletion for that exact code. In case of uncertainty reconcile provider evidence and metadata before retrying. Never use a licence deadline as a disposal instruction.
+
+## Reference notices and replacement
+
+When approving a reference, a rights manager can supply a current licence end and a rightsNotice with recipient set to the intended employee login and leadDays set to a positive whole number of days. There is no default recipient or reminder period. The matching employee with reference lifecycle permission reads GET /rights-notices for their Enterprise. Use the last reference code as the next after value when returned. This page identifies due items only.
+
+POST /references/:referenceCode/notice checks the current recipient, asset checksum, reference, target, Enterprise and licence evidence. Read first, then acknowledge the returned digest using the acknowledge field. Only this explicit acknowledgement creates a receipt. Repeated acknowledgement of the same evidence reads the original. A changed approval needs a new review. Replacement retains the previous asset and checksum for comparison. Returning to that asset goes through fresh target approval and activation. A notice authorizes no publication, cleanup or rights extension. The employee may request a private inbox reminder through Communication using this exact digest. Communication resolves its own approved template, sender and Profile recipient. Its delivery receipt cannot acknowledge a Media notice.
+
+## Signed repair and cleanup receipts
+
+Use the BackOffice repair dispatcher for a remote Staged owner. The same human needs the repair permission and the operation-specific Media permission. Only Media can validate and act on its preview. Repair activation requires the existing rights approval by a different employee with matching checksum and current licence. Suspension and restoration are separate commands. A late callback can acknowledge its own accepted claim only.
+
+For eligible physical cleanup, checkpoint each verified provider outcome under the active claim. An exact failed candidate can close through reconciliation only when the deleted owner record, all original location digests and counts, holds and active references still agree. An unknown storage outcome always requires storage investigation. Recovery never issues another removal. Versioned or retained assets stay excluded.
+
+## Customer photo protection review
+
+POST /cleanup/customer/review requires the signed employee and media.cleanup.manage. Check the exact customer upload, checksum, owner, holds, usage and retained publication state. Report versionId for a versioned asset and version for a plain record. Keep CURRENT bytes protected. A review returns deletionAuthorized false even when the upload qualifies for a Waste review fence. No deletion or storage claim follows from this read.
+
+## Application preparation retries
+
+Application preparation must reconcile Media throughits owning upload
+inspection contract before re-uploading deterministic manifest identities.
+Verified unchanged reuse belongs to Media, including bounded stored-byte
+verification; changed versioned uploads must carry the inspected current
+`versionId` and preserve CAS. Callers must not read generated Media CRUD,
+silently refresh/retry a conflict, or treat duplicate-error text as completion.
+Human preparation retains the initiating signed identity across inspection and
+upload. An explicit retry may inspect an uncertain prior result, but cannot
+invent a receipt or weaken owner version/hold/publication guards.

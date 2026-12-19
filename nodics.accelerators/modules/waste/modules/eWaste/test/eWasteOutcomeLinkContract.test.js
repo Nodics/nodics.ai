@@ -234,7 +234,7 @@ test('malformed, mismatched and regressive retry acknowledgements cannot erase o
 test('failed or stale retries preserve a concurrently advanced source pointer',async()=>{
  for(const fail of [true,false]) {
   const pointer={intentCode:'ORIGINAL',status:'RETRY_PENDING',revision:3};
-  const readback={code:'WST_A',metadata:{reviewKey:'REVIEW',outcomeDelivery:{intentCode:'ORIGINAL',status:'DELIVERED',revision:5}}};
+  const readback={code:'WST_A',submissionStatus:'REJECTED',submitterRef:{code:'OWNER'},metadata:{reviewKey:'REVIEW',outcomeDelivery:{intentCode:'ORIGINAL',status:'DELIVERED',revision:5}}};
   const f=recoveryFixture(pointer,async()=>{if(fail)throw Error('Transport unavailable');return{intentCode:'ORIGINAL',status:'RETRY_PENDING',revision:4};},readback);
   assert.equal(await service.notify({tenant:"tenant-a",retryDelivery:true},f.submission),readback);
   assert.equal(f.writes.length,0);
@@ -249,7 +249,7 @@ test('a confirmed original retry may replace the source projection',async()=>{
 });
 test('an equal-revision or different-intent readback never overwrites the fresh source pointer',async()=>{
  for(const intentCode of ['ORIGINAL','CONCURRENT']) {
-  const readback={code:'WST_A',metadata:{reviewKey:'REVIEW',outcomeDelivery:{intentCode,status:'UNCERTAIN',revision:4}}};
+  const readback={code:'WST_A',submissionStatus:'REJECTED',submitterRef:{code:'OWNER'},metadata:{reviewKey:'REVIEW',outcomeDelivery:{intentCode,status:'UNCERTAIN',revision:4}}};
   const f=recoveryFixture({intentCode:'ORIGINAL',status:'RETRY_PENDING',revision:3},async()=>({intentCode:'ORIGINAL',status:'DELIVERED',revision:4}),readback);
   assert.equal(await service.notify({tenant:"tenant-a",retryDelivery:true},f.submission),readback);
   assert.equal(f.writes.length,0);
@@ -424,4 +424,17 @@ test('a foreign first receipt cannot attach its intent, status or extra content 
  const result = await service.notify({tenant:'tenant-a'},f.submission);
  assert.equal(result.metadata.outcomeDelivery.status,'PENDING');
  assert.equal(result.metadata.outcomeDelivery.intentCode,undefined);
+});
+
+test("a response cannot attach to a different recipient, decision or reviewed source", async () => {
+  for (const changed of [{ submitterRef: { code: "OTHER" } }, { submissionStatus: "APPROVED" },
+    { tenant: "foreign" }, { metadata: { reviewKey: "REVIEW", publicReason: "other" } }]) {
+    const current = { code: "WST_A", submissionStatus: "REJECTED", submitterRef: { code: "OWNER" },
+      metadata: { reviewKey: "REVIEW" }, ...changed };
+    const f = recoveryFixture(undefined, async () => ({ intentCode: firstIntent, status: "DELIVERED", revision: 1 }), current);
+    const sending = service.notify({ tenant: "tenant-a" }, f.submission);
+    await assert.rejects(sending, /source changed/);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.writes.length, 0);
+  }
 });

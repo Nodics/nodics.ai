@@ -259,3 +259,11 @@ customer package metadata, exposing `frameworkDataPacks` and `customerDataPacks`
 with source-relative module paths and metadata digests. A pack identity must have
 one source owner; duplicates fail discovery. Planning and lock evidence resolve
 both ownership classes. Discovery does not copy, import, publish or execute a pack.
+
+## Unambiguous plan inputs
+
+Reject repeated capability codes and repeated pack codes across both pack catalogues before binding selectors. Return an immutable, detached plan. Keep the source catalogue independently editable and preserve separate write approval.
+
+## Builder review boundaries
+
+Detach and deeply freeze the planned and approved operations. Enforce creation, approval and execution order within the plan lifetime.

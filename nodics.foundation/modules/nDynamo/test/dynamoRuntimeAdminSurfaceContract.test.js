@@ -38,8 +38,9 @@ Object.keys(classRoutes).forEach(routeCode => {
     assert.strictEqual(classRoutes[routeCode].controller, 'DefaultClassConfigurationController');
 });
 
-assert.strictEqual(schemas.classConfiguration.router.enabled, true, 'classConfiguration participates in canonical schema operations');
-assert.deepStrictEqual(schemas.classConfiguration.router.groups, { schemaOperations: true });
+assert.strictEqual(schemas.classConfiguration.router.enabled, false, 'historical bodies are outside generic CRUD');
+assert.strictEqual(classRoutes.updateClass.active, false);
+assert.strictEqual(classRoutes.executeClass.active, false);
 assert.strictEqual(schemas.routerConfiguration.router.enabled, true, 'routerConfiguration is a generated runtime admin API');
 assert.strictEqual(schemas.schemaConfiguration.router.enabled, true, 'schemaConfiguration is a generated runtime admin API');
 assert.strictEqual(schemas.pipeline.router.enabled, true, 'pipeline is a generated runtime admin API');

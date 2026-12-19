@@ -168,6 +168,22 @@ Customize files or optional branding defaults in a compatible full manifest. Do 
 copy rendering into customer projects. Service customizations override documented
 members through normal merging; internal calls use `this`. Preserve all safeguards.
 
+## Business administration
+
+In Axis an administrator inspects Notification templates on Process. Discover
+eligible owner resources through the existing deployed sender candidates and
+bounded layered resolver. Discovery grants no access. Review one exact channel
+and owner resource at a time. Confirm only the previewed actor, partition,
+revision and effective resource. Prepare the immutable channel version before
+changing the parent. Withdrawal removes just that channel. Retire the parent
+when no channel remains. An interrupted insert can reuse the matching version.
+For a higher version of the same contract, withdraw every prior channel before
+confirming the successor. Existing version records remain unchanged. A checksum
+conflict at the same version cannot be adopted. The same workflow serves default
+and dedicated partitions. Do not copy template
+metadata into a customer Sample. Keep sender, provider, consent and dispatch
+eligibility independent and retain frozen historical messages.
+
 ## Compatibility and durability
 
 New intents use the published parent and selected version when the parent exists.
@@ -197,8 +213,10 @@ still need independent source admission. Existing intents keep frozen content.
 The current core-v001 and optional sample-v001 releases select resources only for
 EMAIL/SMS. Historical v001 files are retained unchanged, not active manifest inputs.
 The IN_APP notice remains a text definition. Release checksums identify framework
-bundles; later-layer presentation overrides are permitted, and every new intent pins
-the actual effective bundle hash. Database adoption is an explicit operator gate.
+bundles. A reviewed reference with a stored checksum must match the effective
+resource before a new intent is created. Layered changes that alter those bytes
+require a matching reviewed version. Every new intent pins the actual effective
+bundle hash. Database adoption is an explicit operator gate.
 Already queued messages keep their frozen content; no rewrite or resend is implied.
 
 Default presentation owners: commsCore runtime notice (EMAIL/SMS), Profile employee

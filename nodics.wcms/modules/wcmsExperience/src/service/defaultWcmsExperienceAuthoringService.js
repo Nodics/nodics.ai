@@ -48,8 +48,9 @@ module.exports = {
         const rows = all.filter(row => roots.some(component => component.code === row.component));
         const project = row => {
             if (!Number.isSafeInteger(row.revision) || row.revision < 0 || !Number.isSafeInteger(row.priority) ||
+                (row.specificity !== undefined && !Number.isFinite(row.specificity)) ||
                 !Number.isSafeInteger(row.contractVersion) || row.contractVersion < 0) this.fail();
-            return _.pick(row, ['code','site','pageType','slot','targetType','targetCode','component','rendererKey','contractVersion','priority','locale','channel','revision','authoringScope']);
+            return _.pick(row, ['code','site','pageType','slot','targetType','targetCode','component','rendererKey','contractVersion','specificity','priority','locale','channel','revision','authoringScope']);
         };
         const placements = rows.map(project), competingPlacements = all.map(project);
         const targets = [{ targetType: owner.text(config.resolver, 'fallbackTargetType', conflict),
@@ -80,7 +81,8 @@ module.exports = {
         // Equal-priority overlaps need an explicit business choice, not a silent timestamp/code tie-break.
         if (current.competingPlacements.some(row => row.code !== input.code && row.pageType === selected.pageType && row.slot === input.slot &&
             row.targetType === input.targetType && row.targetCode === input.targetCode && row.priority === input.priority &&
-            row.locale === selected.locale && row.channel === selected.channel)) throw new CLASSES.NodicsError('ERR_WCMS_EXPERIENCE_PRIORITY_CONFLICT');
+            (!row.locale || !selected.locale || row.locale === selected.locale) &&
+            (!row.channel || !selected.channel || row.channel === selected.channel))) throw new CLASSES.NodicsError('ERR_WCMS_EXPERIENCE_PRIORITY_CONFLICT');
         access.authorize(request, 'WCMS_EXPERIENCE_EDIT'); access.authorize(request, 'cms.authoring.write');
         const changes = _.pick(input, ['slot','targetType','targetCode','priority']);
         const service = SERVICE.DefaultCmsExperiencePlacementService;

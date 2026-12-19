@@ -19,6 +19,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const service = require('../src/service/registry/defaultBackofficeRegistryService');
+global.SERVICE = { DefaultBackofficeContractService: require('../src/service/contract/defaultBackofficeContractService') };
 function fixture(crossModule) {
     return { navigation: [
         { moduleName: 'owner', id: 'records', route: '/records', featureState: 'ACTIVE', availability: 'UP', requiredPermissions: ['records.read'], backendWorkspace: { renderer: 'axis.workspace.tabs', workspaceCode: 'records' } },

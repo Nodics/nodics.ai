@@ -26,6 +26,30 @@
     }
   },
   "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Map operation permissions",
+      "description": "Make Map operations available to Profile for explicit assignment. Existing grants and denials remain unchanged.",
+      "owningDomain": "locationMap",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/locationMapPermissionHeader.js": "4422631bb1302dcdac6b84fc59a4a20a7b3821c614db86154bd2c8a1fc58d373",
+        "init-v001/records/identity/locationMapPermissionData.js": "b5ccea1a14e9094525cf4b6555f14e6873046c3666055607c9d1f5b5de19c100"
+      }
+    },
     "core-map-reference": {
       "kind": "DATA_RELEASE",
       "dataType": "core",

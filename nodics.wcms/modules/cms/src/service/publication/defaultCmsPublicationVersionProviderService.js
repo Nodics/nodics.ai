@@ -71,10 +71,20 @@ module.exports = {
         return this.transport().getStatus({ scope: scope }, request);
     },
     /** Returns sanitized target evidence for one exact deployed manifest. */
-    getLineage: function (publication, request) {
+    getLineage: async function (publication, request) {
         this.assertStagedRuntime();
-        if (!publication.targetVersion) return Promise.resolve(undefined);
-        return this.transport().getStatus({ manifestCode: publication.targetVersion }, request);
+        if (!publication.targetVersion) return undefined;
+        const manifestCode = publication.targetVersion;
+        if (publication.state !== 'ONLINE') return this.transport().getStatus({ manifestCode }, request);
+        const observed = await this.reconcile(publication, { ...request, repairEvidence: false });
+        if (observed?.manifestCode !== manifestCode) return { status: 'RECEIPT_MISMATCH', manifestCode };
+        if (observed.status !== 'CONSISTENT') return observed;
+        const evidence = await this.transport().getStatus({ manifestCode }, request);
+        if (!evidence?.manifest) return { status: 'MANIFEST_MISSING', manifestCode };
+        if (evidence.manifest.code !== manifestCode || evidence.manifest.publicationCode !== publication.code ||
+            evidence.manifest.sourceVersion !== publication.sourceVersion)
+            return { status: 'RECEIPT_MISMATCH', manifestCode };
+        return { ...evidence, status: observed.status };
     },
     /** Retains the original activation identity across callback and transport recovery. */
     activationIdentity: function (publication) {
@@ -87,26 +97,79 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_CMS_00117');
         return { key, revision };
     },
+    /** Locate the retained root by the exact activation key, even before Staged receives the target version. */
+    retainedActivation: async function (publication, revision, request) {
+        const owner = this.manifests();
+        const code = owner.publicationManifestCode(publication, revision);
+        if (publication.rootType === 'site') {
+            const index = await owner.getManifest(code + '_index', request);
+            if (index) return index;
+        }
+        return owner.getManifest(code, request);
+    },
     /** Reconciles Online evidence for the exact target manifest without permitting pointer repair. */
-    reconcile: function (publication, request) {
+    reconcile: async function (publication, request) {
         this.assertStagedRuntime();
-        if (!publication.targetVersion) return Promise.resolve({ status: 'NOT_DEPLOYED', repaired: false });
-        return this.transport().reconcile({ manifestCode: publication.targetVersion,
-            repairEvidence: request.repairEvidence === true,
-            operationKey: this.activationIdentity(publication).key }, request);
+        const interrupted = ['ACTIVATING', 'FAILED'].includes(publication.state) && publication.activationOperation?.key;
+        if (!publication.targetVersion && !interrupted) return { status: 'NOT_DEPLOYED', repaired: false };
+        const source = interrupted ? await this.retainedActivation(publication, this.activationIdentity(publication).revision, request) :
+            await this.manifests().getManifest(publication.targetVersion, request);
+        const manifestCode = interrupted ? source?.code : publication.targetVersion;
+        const refuse = status => ({ status, manifestCode, repaired: false, repairRefused: true });
+        if (!source) return refuse('MANIFEST_MISSING');
+        return this.reconcileSource(publication, request, source, manifestCode);
+    },
+    /** Read only the original route snapshots after Online proves the same payload, active pointers and deployment. */
+    inspectDelivery: async function (publication, request) {
+        if (publication.rootType !== 'pageRoute' || publication.state !== 'ONLINE') return undefined;
+        this.assertStagedRuntime();
+        const unavailable = { status: 'UNVERIFIED' };
+        if (!publication.targetVersion) return unavailable;
+        const source = await this.manifests().getManifest(publication.targetVersion, request);
+        if (!source) return unavailable;
+        const result = await this.reconcileSource(publication, { ...request, repairEvidence: false }, source, publication.targetVersion);
+        if (result?.manifestCode !== source.code || result.repaired !== false) return unavailable;
+        if (['POINTER_DRIFT', 'EVIDENCE_GAP'].includes(result.status)) return { status: result.status };
+        if (result.status !== 'CONSISTENT' || result.missingReceipt !== false || result.missingOutbox !== false ||
+            typeof result.receiptCode !== 'string' || !result.receiptCode.trim()) return unavailable;
+        const routes = this.manifests().deliveryScopes(source).map(({ site, path, locale, channel, accessMode, page }) =>
+            ({ site, path, locale, channel, accessMode, pageCode: page?.code }));
+        if (routes.some(route => !route.pageCode || publication.siteCode && publication.siteCode !== route.site)) return unavailable;
+        return { status: 'CONSISTENT', publicationCode: publication.code, rootCode: publication.rootCode,
+            sourceVersion: publication.sourceVersion, manifestCode: source.code, receiptCode: result.receiptCode, routes };
+    },
+    /** Bind the target observation to the exact retained source and original activation operation. */
+    reconcileSource: async function (publication, request, source, manifestCode) {
+        const refuse = status => ({ status, manifestCode, repaired: false, repairRefused: true });
+        if (source.code !== manifestCode || source.publicationCode !== publication.code ||
+            source.sourceVersion !== publication.sourceVersion || source.rootType !== publication.rootType ||
+            source.rootCode !== publication.rootCode) return refuse('RECEIPT_MISMATCH');
+        const expectedProof = await this.manifests().retainedProof(source, request);
+        if (!expectedProof) return refuse('PAYLOAD_UNAVAILABLE');
+        const prefix = [publication.code, publication.sourceVersion, ''].join('_');
+        const revision = manifestCode.startsWith(prefix) && manifestCode.slice(prefix.length).replace(/_index$/, '');
+        if (!/^(0|[1-9][0-9]*)$/.test(revision)) return refuse('RECEIPT_MISMATCH');
+        const operationKey = publication.code + ':activate:' + revision;
+        if (publication.activationOperation?.key && this.activationIdentity(publication).key !== operationKey)
+            return refuse('RECEIPT_MISMATCH');
+        return this.transport().reconcile({ manifestCode, operationKey, expectedProof,
+            repairEvidence: request.repairEvidence === true && ['ONLINE', 'ACTIVATING'].includes(publication.state) }, request);
     },
     /** Recovers a target deploy whose Online commit succeeded but whose transport response failed. */
     recoverCommittedDeploy: async function (publication, manifest, request, error) {
         let operationKey = this.activationIdentity(publication).key;
-        let reconciliation = await this.transport().reconcile({ manifestCode: manifest.code,
-            repairEvidence: true, operationKey: operationKey }, request).catch(() => undefined);
-        if (!reconciliation || !['CONSISTENT', 'REPAIRED'].includes(reconciliation.status)) throw error;
-        let status = await this.transport().getStatus({ manifestCode: manifest.code }, request).catch(() => undefined);
+        let reconciliation = await this.reconcile({ ...publication, state: 'ACTIVATING', targetVersion: manifest.code },
+            { ...request, repairEvidence: true }).catch(() => undefined);
+        if (!reconciliation || reconciliation.manifestCode !== manifest.code ||
+            !['CONSISTENT', 'REPAIRED'].includes(reconciliation.status)) throw error;
+        let status = await this.transport().getStatus({ manifestCode: manifest.code, deploymentOnly: true }, request).catch(() => undefined);
         let deployReceipt = [].concat(status && status.receipts || [])
-            .find(item => item.operation === 'DEPLOY' && item.status === 'ONLINE' && item.operationKey === operationKey &&
+            .find(item => item.operation === 'DEPLOY' && item.active === true && item.status === 'ONLINE' && item.operationKey === operationKey &&
                 item.manifestCode === manifest.code && item.targetVersion === manifest.code &&
                 item.publicationCode === publication.code && item.sourceVersion === publication.sourceVersion);
-        if (!deployReceipt || status?.manifest?.code !== manifest.code || reconciliation.manifestCode !== manifest.code) throw error;
+        if (!deployReceipt || status.receipts.length !== 1 || status.manifest?.code !== manifest.code ||
+            status.manifest.publicationCode !== publication.code || status.manifest.sourceVersion !== publication.sourceVersion ||
+            status.manifest.contentHash !== manifest.contentHash) throw error;
         return { version: manifest.code,
             previousOnlineVersion: deployReceipt && deployReceipt.previousOnlineVersion,
             recovered: true, recoveryStatus: reconciliation.status };
@@ -120,6 +183,17 @@ module.exports = {
         }
         const activation = this.activationIdentity(publication);
         const retained = { ...publication, revision: activation.revision };
+        // A retry of the original intent must inspect a retained commit before rebuilding or sending any route.
+        const existing = await this.retainedActivation(publication, activation.revision, request);
+        if (existing) {
+            const status = publication.activationOperation ? undefined :
+                await this.transport().getStatus({ manifestCode: existing.code, deploymentOnly: true }, request);
+            if (publication.activationOperation || status?.receipts?.length || status?.outbox?.length) {
+                return this.recoverCommittedDeploy(publication, existing, request, new CLASSES.NodicsError('ERR_CMS_00117'));
+            }
+        }
+        if (activation.revision !== Number(publication.revision || 0))
+            throw new CLASSES.NodicsError('ERR_CMS_00117');
         let chunkThreshold;
         if (publication.rootType === 'site') {
             const policy = CONFIG.get('cms')?.publication;

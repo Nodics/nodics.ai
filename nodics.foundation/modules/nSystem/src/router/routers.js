@@ -150,7 +150,10 @@ module.exports = {
                     message: 'Authorization: Bearer <token> header is preferred; legacy authToken header is deprecated',
                     body: {
                         entityName: 'like EnterpriseService',
-                        logLevel: 'like info, debug, error and all valid log levels'
+                        logLevel: 'A more verbose level registered by this logger',
+                        durationMs: 'Positive whole milliseconds within the remaining access session',
+                        requestReason: 'Change or incident reference, for example INC-1234',
+                        approvalReference: 'For sensitive levels a different operator repeats the same request with the returned reference'
                     }
                 }
             }

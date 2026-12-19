@@ -336,10 +336,76 @@ module.exports = {
         return { action: 'UPDATE', existing: existing };
     },
 
+    /** Verifies the registered owner rights for every lifecycle change required by a selected definition release. */
+    assertHumanImportOperations: async function (request, contribution) {
+        for (const definition of this.contributionDefinitions(contribution)) {
+            const plan = await this.planDefinition(request, definition, contribution);
+            this.assertHumanImportPlan(request, plan);
+        }
+    },
+
+    /** Resolves the native authoring service for a dormant Process trigger or its colocated Cron schedule. */
+    inactiveDraftOwner: function (destinationRole, moduleName, schemaName) {
+        if (destinationRole === 'PROCESS' && moduleName === 'workflow' && schemaName === 'processTrigger') return this;
+        if (destinationRole === 'CRON' && moduleName === 'cronjob' && schemaName === 'cronJob')
+            return SERVICE.DefaultCronJobScheduleDraftService;
+    },
+
+    /** Checks the native trigger command and the installed owner definition before an inert insert-only import. */
+    assertInactiveDraftImport: async function (request, sourceModule, rows) {
+        this.assertHumanImportRoutes(request, 'processOperations', ['createTrigger']);
+        const lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
+        for (const row of rows) {
+            if (!row || row.active !== false || row.status !== 'DRAFT' || row.triggerType !== 'CRON' ||
+                row.ownerModule !== sourceModule || typeof row.name !== 'string' || !row.name.trim() ||
+                Object.keys(row).some(key => !['code', 'name', 'definitionCode', 'triggerType', 'ownerModule',
+                    'cronJobCode', 'status', 'active'].includes(key)))
+                throw new CLASSES.NodicsError('ERR_PROCESS_00014', 'Only inactive owner trigger drafts may be imported');
+            lifecycle.assertCode(row.code);
+            lifecycle.assertCode(row.cronJobCode);
+            const definition = await lifecycle.requireDefinition(request, row.definitionCode);
+            if (definition.status !== 'PUBLISHED' || definition.contributionOwner !== sourceModule)
+                throw new CLASSES.NodicsError('ERR_PROCESS_00014', 'The trigger requires its published owner definition');
+        }
+    },
+
+    /** Checks native permissions for creating or revising and publishing the owner-qualified definition. */
+    assertHumanImportPlan: function (request, plan) {
+        if (['RETAIN', 'CURRENT'].includes(plan.action)) return;
+        let operations = ['createDefinition', 'publishDraft'];
+        if (plan.action !== 'CREATE') {
+            operations = ['updateDraft', 'publishDraft'];
+            if (plan.existing?.status === 'PUBLISHED') operations.unshift('prepareNextDraft');
+        }
+        this.assertHumanImportRoutes(request, 'processDefinitions', operations);
+    },
+
+    /** Enforces both the effective and native Workflow command permissions for a signed Init import. */
+    assertHumanImportRoutes: function (request, group, operations) {
+        const secured = SERVICE.DefaultSecuredRequestPipelineService;
+        const admission = SERVICE.DefaultRequestHandlerPipelineService;
+        const definitions = require('../../router/routers').workflow[group];
+        for (const operation of operations) {
+            const definition = definitions[operation];
+            const route = NODICS.getRouter(('workflow_' + group + '_' + operation).toLowerCase(), 'workflow');
+            const input = { ...request, router: route, moduleName: 'workflow' };
+            const category = route && admission.getApiExposureCategory(route);
+            if (route?.active !== true || route.secured !== true || route.moduleName !== 'workflow' ||
+                route.operation !== operation || route.key !== definition.key || route.controller !== definition.controller ||
+                route.method !== definition.method.toLowerCase() || !category || !admission.isApiExposureEnabled(category, {
+                    requireAdmission: route.apiExposure?.requireAdmission === true
+                }) || !secured.hasAcceptedTokenType(input) || !secured.hasAccessGroup(input) ||
+                !secured.hasRoutePermission(input) || !secured.hasRoutePermission({ ...input, router: definition }))
+                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'The employee lacks the Workflow permission for this definition import');
+        }
+    },
+
     /** Reconciles one definition idempotently through create/update/publish services. */
     reconcileDefinition: async function (request, definition, contribution) {
         let lifecycle = SERVICE.DefaultProcessDefinitionLifecycleService;
         let plan = await this.planDefinition(request, definition, contribution);
+        if (request.router?.operation === 'executeInit' && request.authData?.tokenType === 'access')
+            this.assertHumanImportPlan(request, plan);
         let existing = plan.existing;
         let model = this.model(definition, contribution);
         if (plan.action === 'CREATE') {
@@ -395,7 +461,11 @@ module.exports = {
         let contribution = request && request.contribution;
         let definitions = this.contributionDefinitions(contribution);
         // Preflight the complete release, then recheck each definition immediately before mutation.
-        for (let definition of definitions) await this.planDefinition(request, definition, contribution);
+        for (const definition of definitions) {
+            const plan = await this.planDefinition(request, definition, contribution);
+            if (request.router?.operation === 'executeInit' && request.authData?.tokenType === 'access')
+                this.assertHumanImportPlan(request, plan);
+        }
         let results = [];
         for (let definition of definitions) results.push(await this.reconcileDefinition(request, definition, contribution));
         return { code: 'SUC_PROCESS_00007', data: { releaseCode: contribution.releaseCode,

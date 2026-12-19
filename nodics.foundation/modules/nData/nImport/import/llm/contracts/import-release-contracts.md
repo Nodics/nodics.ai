@@ -128,58 +128,70 @@ Ordinary `recordRun` remains best-effort and cannot write the reserved namespace
 
 ## Retained source roots
 
-Aggregate contract 2 optionally declares `retainedRoots[sourceRoot] = { files,
-sections }`. `files` is the complete original tree's SHA-256 map relative to
-`data/`, including `release.descriptor.json`; `sections` preserves each original
-DATA_RELEASE or CONTENT_PACK section under its unchanged section code. This is historical source
-evidence inside the existing manifest, never an executable release registry.
-
-Before discovery, `validateRetainedRoots(dataRoot, manifest)` verifies canonical
-contained roots, regular files without symlinks, exact tree membership/hashes,
-section ownership and a newer active successor under every original section code.
-A retained JavaScript member with reviewed documentation may declare
-`memberDocumentation` under its retained root. Each entry names a historical
-member and records its `documentedSha256` and exact `originalHeader`.
-nImport verifies the current file digest, substitutes that single module JSDoc
-block in memory, and checks the resulting bytes against the original manifest.
-Only a matching retained release can use those bytes for first-install recovery.
-An altered header, payload, file list or digest invalidates the evidence.
-
-CONTENT_PACK snapshots retain their native `contentPath`, `pack`, `generatedHashes`
-and `releaseChecksum`; validation reuses the content-pack checksum authority and
-requires unchanged pack identity plus a higher version and source sequence.
-Missing/altered historical files or conflicting declarations invalidate discovery
-without conventional fallback. With retention enabled, active CONTENT_PACK roots
-also remain outside conventional DATA_RELEASE discovery.
-
-Optional `scope: "SECTIONS"` changes `files` to exactly the union of the retained
-sections' payload claims. Disjoint active sibling sections may remain in that
-root and their development payloads may evolve. Retired files are excluded before
-active header-prefix expansion, so an active sibling cannot implicitly replay
-them. Overlapping explicit claims reject. Other files are not frozen by section
-retention, including shared descriptor metadata. Without scope, the entire tree
-including its descriptor is frozen and all payload files must belong to retained
-or active sections. `sourceRootFiles` provides the shared non-executing tree hash
-interface; `retainedSectionSource` validates either native metadata variant.
-
-Only valid retained roots are suppressed from conventional discovery. Omission
-preserves existing discovery and development-baseline defaults. A successor keeps
-the module/section release code and installation key; existing receipts are read
-unchanged and project UPDATE_AVAILABLE until an authorized upgrade. Retention
-does not authorize imports, publication, rollback, receipt rewrites or deletion.
-Restore historical bytes to recover from drift; never rehash altered history.
-Independent coverage: `test/dataReleaseRetention.test.js`.
+Fresh setup selects active sections. No historical directory, receipt
+conversion or header reconstruction is required. When retained evidence
+is declared, discovery must still validate it and exclude it from ordinary
+selection. See [operator recovery](#historical-source-verification) for the
+exact checks. Pre-release authoring conventions do not affect eligibility.
 
 ## Explicit release selection
 
-A signed tenant operator can request an exact EXPLICIT Init release by code
-from an approved remote Process action owner. On the operational Process
-receiver, nImport reads the current Workflow approval and inspects the exact
-owner manifest section. This path is limited to Process definition installers
-owned by that capability. It leaves startup and generic discovery unchanged.
-nImport verifies the current approval and release checksum again before any
-execution. Workflow remains responsible for action admission, definition
-publication and execution.
+### From an owner manifest to execution
+
+Discover ordinary releases from the selected modules and their manifests.
+Missing optional modules contribute nothing. Keep explicit prerequisites,
+receiver admission and required members of a selected recipe mandatory.
+Catalogue discovery needs no reviewed run, test history or acceptance fixture.
+
+1. Discover the selected owner's manifest section and exact prerequisites.
+   Use its identity, data type, version, checksum and selection policy. Keep
+   independent content-pack and contribution contracts intact.
+2. Direct selection names the release. A guided recipe selects owner references
+   and supplies intentional order, presentation and trigger choices. Expand
+   selected blocks before planning. A profile cannot define a second release,
+   alter its pins or silently opt a user into an EXPLICIT Sample.
+3. Resolve the destination from the admitted module or schema owner and
+   publication context. Where a role constraint applies, verify it on that
+   receiver. A role label alone cannot choose the destination. Keep publishable
+   sources on Staged and preserve the Online import denial.
+4. On either path use the same nImport planning and execution checks for the
+   same selection. Verify the signed actor, Enterprise and tenant, type-specific
+   permissions, receiver, dependencies and expected release evidence again at
+   execution. A missing prerequisite, changed pin or wrong destination blocks
+   the affected operation. Keep the original receipt for continuation.
+5. An import establishes only its recorded effects. Assignment, Workflow review,
+   activation and publication follow the existing owner commands when required.
+   Keep application choices in their owners' recipes.
+
+### Process definition selection
+
+On the operational Process receiver an employee may select an exact deployed
+owner's Init Workflow definition through the typed Init validate or install
+route. nImport verifies the original employee bearer, Enterprise, tenant,
+effective route and selected codes. Before writing it rechecks the install
+permission, live bearer, owner, release version, checksum and destination.
+Workflow checks its effective lifecycle permissions for the actual change:
+creating a definition needs create and publish, and revising one needs update
+and publish. An already-current definition has no lifecycle write. The
+definition's graph and existing ownership-transition checks still apply.
+
+For an explicitly selected inactive Init schedule, the signed employee also
+needs the owner's draft creation rights. Recheck the same release, actor,
+destination, effective action scope and owner review at the insert boundary.
+Only that run may pass the reviewed rows to the original insert-only operation.
+The normal import acknowledgement must confirm all rows. The
+[Cron draft contract](../../../../../../../nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md#recheck-the-owner-trigger)
+defines the receipt and separate activation. No actor comes from the manifest.
+
+Remote action execution has independent authority. Importing a definition
+creates no action grant, scheduler, trigger or employee permission. Implicit
+startup selections, Cron/trigger contributions, recovery and exact remote
+owner definitions outside the deployed catalogue keep their existing owner
+admission. Privileged installers use their own signed paths. An explicit
+selection remains explicit on every destination, including operator retries.
+The controller route contract exercises the actual CMS definition with the
+Workflow graph and nRouter rights. Workflow's definition-contribution tests
+cover denied creation and updates, successful publication and current replay.
 
 Owner readiness callers with an exact aggregate module/section pin may use
 `discoverManifestRelease(reference, dataType)`. It admits only active owners or
@@ -230,11 +242,10 @@ The implementing module must be active at that unique receiver. An inactive
 source can offer its guided recipe there only when its own exact release roots
 are already included in the receiver's release contribution. Discovery, release
 validation, tenant scope and operator permissions still use the ordinary nImport
-path. The CMS authoring recipe uses `stepDefaults: "foundation"` to inherit the
-existing nImport Init/Core catalogue steps. An active Sample can append one
-operator-only Sample step through `sampleReleases` containing its own exact
-`EXPLICIT` Sample sections. Circa uses this to pair its chosen policy with the
-reusable eWaste Core recipe.
+path. Use `stepDefaults: "foundation"` to inherit the existing Init/Core
+catalogue steps. An active Sample can append one operator-only step through
+`sampleReleases` containing its own exact `EXPLICIT` Sample sections.
+The application owner selects that recipe outside the executor.
 
 An existing nonempty `data.dataReleases.types.init.startupProfileSelections`
 list remains an explicit override with an exact `environmentCode`, `serverCode`
@@ -288,7 +299,10 @@ legacy responses still require the exact selected release set.
 
 The existing `DefaultDataReleaseService` owns dependency planning and execution;
 there is no identity loader, startup script, direct persistence adapter or second
-receipt journal. An aggregate DATA_RELEASE section may declare `prerequisites`:
+receipt journal. An aggregate DATA_RELEASE section may declare `prerequisites`.
+The following example illustrates a **future** dependency after release.
+Use the version and checksum from the selected owner section, including
+version zero when declared. Never infer a version from a source directory.
 
 ```json
 {
@@ -595,6 +609,8 @@ declared empty releases, descriptor-only sources, malformed manifests and symlin
   `saveAll` row is a no-op, not a reason to increment or reset its counter.
 
 ## Guided initialization
+
+Follow the [common execution path](#from-an-owner-manifest-to-execution).
 
 - nImport resolves guided recipes from owner data manifests, the deployment
   graph and intentional later-layer overrides. Axis may render, validate and
@@ -955,6 +971,20 @@ nor admit retry; declared pre-write dependency retry classification is unchanged
 
 Release catalogue rows and guided initialization profiles project `allowedActions` (`validate`, `install`) from the original human access actor through the actual nRouter command routes. The receiver must have the active, secured command registered and nRouter must admit its effective exposure category. The original actor must satisfy both the declared and effective command permissions. Profile installation also preserves its existing complete type-specific permission check. Missing actor/evaluator yields an empty list. This is transient presentation metadata, not a grant or persisted release identity; direct routes and owner execution checks remain authoritative. Axis defaults missing actions to read-only, disables unavailable commands and rechecks original command snapshots before dispatch. Partners extend the existing route/owner policy rather than create a customer role map or flag.
 
+## Receiver approval Samples
+
+Receiver approval source format 3 uses the immutable manifest destination role and nAuth’s active-owner binding for ordinary installation and closed Online maintenance. When Process inherits the Framework action selection, nImport discovers candidate Init recipes through Workflow’s active owner declarations and deployment graph. Discovery reads no receiver approval Sample. An explicitly selected deployed definition follows the employee and Workflow checks under **Explicit release selection**. Automated actions, triggers and schedules use their deployment approval. A new module declaration supplies availability only. Format 1 and 2 sources retain their original receiver checks during replay.
+
+## Guided setup receipts
+
+Resolve each selected release through its owner's manifest and the installation
+receipt for the current tenant and receiver. Apply the same version and checksum
+rules as the release catalogue. A version of 0.0.0 follows the same rules as
+any later version. A newer installed version blocks a downgrade. A changed
+checksum at the same completed version remains invalid. Execution skips current
+releases and validates prerequisites using the normal import plan. Only the
+standard execution and repair paths may resume an interrupted import.
+
 ## Durable readiness repairs
 
 `DefaultDataReleaseReadinessRepairService` rechecks `clientActions` before preview, execution or receipt reconciliation. A durable continuation also rechecks the current receiver and actor before advancing an existing run. Mutations opt into the existing release-plan continuation; they never use a separate import executor. Only COMPLETED or a confirmed partial READY checkpoint can acknowledge a repair. RUNNING, UNCERTAIN and missing execution receipts remain unconfirmed. `reconcileRepair` reads the same actor-bound immutable plan and reconciles an exact installation receipt, without importing another release. Source repair and reviewed corrective releases remain distinct from rollback.
@@ -1111,3 +1141,76 @@ generic save operations remain outside this capability.
 An explicit Staged reference installer may supply independent proof for its original failed first installation. nImport offers recovery only to the originating signed employee, Enterprise, tenant and receiver when the exact sealed plan, successful prerequisite receipts and unchanged failed installation still match. The owner must enumerate every existing member, bind its original sources, and distinguish untouched records from the exact missing members. Axis confirms the signed offer on the existing execution. Compare-and-swap protects the execution and installation revisions. A repeated confirmation reads the original result. A further explicit recovery requires proven progress without regression. A running or ambiguous claim remains subject to receipt inspection. Media implements this contract for qualified public image sets with unchanged source bytes and ownership.
 
 For an already-confirmed partial Sample whose entire expected membership now exists, Media can acknowledge the outcome with zero Media writes. The originating receipt retains its preceding confirmed evidence. The unchanged set and all previously retained members stay pinned. The signed offer binds current identities, creation and update timestamps and schema-governed access groups of newly completed members, as well as both source bytes and their rights. Any change between inspection and confirmation invalidates that offer. Historical authorship needs independent evidence.
+
+### Receiver approval caller roles
+
+A version 4 receiver approval Sample supplies one `callerRole` per ADOPT entry and retains the digest of the complete reviewed entries. nAuth resolves that role against the receiving project's environment, requires one placement with an instance, and formats its assignment through the service-token owner. Mixed literal coordinates, ambiguous roles and digest drift fail before adoption. The persisted decision contains the original full claims. Revocation uses its stored digest and entries. Versions 1 through 3 keep their original interpretation. nImport previews return the immutable payload and the separately resolved policies. A changed placement requires a newly reviewed decision.
+
+## Reference record previews
+
+During validation, use the existing executable plan and current manifest for each Init reference release. Check the signed human, tenant, active destination, header group and file pipeline tenant selection. Only the active destination schema may name a read-only preview method under its dataReleaseOperations entry. A header cannot name a preview service. No seed authority, continuation, installation receipt or publication is issued by this operation.
+
+A dryRun outcome may carry recordPreview with version, checksum, total, create, update, skip and error. These are estimates at the time of the read. The four nonnegative integer counts must sum to the exact record count. Project no record content. Every target needs a distinct, exact source and a successful owner read. Overlap, missing authority, incomplete coverage and unsupported operations keep the existing release-only outcome. Current releases have no row projection. Execution independently checks all authorities and current data.
+
+### Read-only dependency evidence
+
+The optional `selection.dependencies` projection follows nImport’s validated dependency order. Each selected or prerequisite release appears once with its direct same-partition `requires` codes. A foreign prerequisite remains an owner receipt check. Its edge cannot join to a local section with the same code. No files, paths, grants or execution instructions are added. Clients can display the graph alongside the original release identities and owner history. Submitted graph data has no authority to select a release, write a receipt or authorize recovery.
+
+## Partial reference preview coverage
+
+Use only an explicit preview on the destination schema operation. An unsupported target cannot produce a partial section total. Track shared keys even for otherwise incomplete sections. If an operation cannot expose its keys safely, withhold estimates across that destination while retaining unrelated estimates. A changed actor or tenant invalidates the estimates. A request that cannot be pinned still receives ordinary release planning. Do not execute writes to infer counts.
+
+## Historical source verification
+
+Use this procedure only for declared historical evidence or recovery of an
+existing execution. For failed first-install Core recovery, the original
+execution code, ordered selection and expected release must match. When
+the active source differs, `retainedFirstInstallSource` requires one exact
+original section from the active owner or its private
+`test/evidence/release-replay/data/manifest.json`. The archive is never a
+second catalogue. Revalidate the evidence during dispatch. Missing, ambiguous
+or altered proof stops recovery. An uncertain prior effect cannot be retried
+by changing the source or checksum. Follow the [continuation contract](release-execution-continuation.md)
+and keep [installed migration evidence](installed-migration-journal.md) separate.
+
+Aggregate contract 2 optionally declares `retainedRoots[sourceRoot] = { files,
+sections }`. `files` is the complete original tree's SHA-256 map relative to
+`data/`, including `release.descriptor.json`; `sections` preserves each original
+DATA_RELEASE or CONTENT_PACK section under its unchanged section code. This is historical source
+evidence inside the existing manifest, never an executable release registry.
+
+Before discovery, `validateRetainedRoots(dataRoot, manifest)` verifies canonical
+contained roots, regular files without symlinks, exact tree membership/hashes,
+section ownership and a newer active successor under every original section code.
+A retained JavaScript member with reviewed documentation may declare
+`memberDocumentation` under its retained root. Each entry names a historical
+member and records its `documentedSha256` and exact `originalHeader`.
+nImport verifies the current file digest, substitutes that single module JSDoc
+block in memory, and checks the resulting bytes against the original manifest.
+Only a matching retained release can use those bytes for first-install recovery.
+An altered header, payload, file list or digest invalidates the evidence.
+
+CONTENT_PACK snapshots retain their native `contentPath`, `pack`, `generatedHashes`
+and `releaseChecksum`; validation reuses the content-pack checksum authority and
+requires unchanged pack identity plus a higher version and source sequence.
+Missing/altered historical files or conflicting declarations invalidate discovery
+without conventional fallback. With retention enabled, active CONTENT_PACK roots
+also remain outside conventional DATA_RELEASE discovery.
+
+Optional `scope: "SECTIONS"` changes `files` to exactly the union of the retained
+sections' payload claims. Disjoint active sibling sections may remain in that
+root and their development payloads may evolve. Retired files are excluded before
+active header-prefix expansion, so an active sibling cannot implicitly replay
+them. Overlapping explicit claims reject. Other files are not frozen by section
+retention, including shared descriptor metadata. Without scope, the entire tree
+including its descriptor is frozen and all payload files must belong to retained
+or active sections. `sourceRootFiles` provides the shared non-executing tree hash
+interface; `retainedSectionSource` validates either native metadata variant.
+
+Only valid retained roots are suppressed from conventional discovery. Omission
+preserves existing discovery and development-baseline defaults. A successor keeps
+the module/section release code and installation key; existing receipts are read
+unchanged and project UPDATE_AVAILABLE until an authorized upgrade. Retention
+does not authorize imports, publication, rollback, receipt rewrites or deletion.
+Restore historical bytes to recover from drift; never rehash altered history.
+Independent coverage: `test/dataReleaseRetention.test.js`.

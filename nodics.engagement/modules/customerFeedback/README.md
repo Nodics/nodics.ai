@@ -53,3 +53,5 @@ insights that reference the source in the same tenant. The update must confirm e
 matched insight was retired, including a confirmed count of zero on replay. Retrying completes an
 interrupted retirement without advancing the already anonymized source again.
 The record retains the source links, original decision evidence and deletion time.
+
+- [Complaint ownership](llm/contracts/README.md#complaint-ownership). Assign the current signed human only.

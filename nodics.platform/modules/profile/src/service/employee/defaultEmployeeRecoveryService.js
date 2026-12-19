@@ -565,14 +565,16 @@ module.exports = {
             confirmation = config.confirmation;
         if (!confirmation.templateCode || !confirmation.purpose || !Number.isSafeInteger(mail.timeoutMilliseconds))
             this.fail('UNAVAILABLE');
+        const { tenant } = context;
+        const idempotencyKey = session.operationReference + ':confirmation';
         const response = await SERVICE.DefaultEnterpriseManagementService.invokePrivateCommunication({
             local: false,
             moduleName: mail.moduleName,
             connectionName: mail.connectionName,
             apiName: '/internal/communications',
             methodName: 'POST',
-            tenant: context.tenant,
-            request: { tenant: context.tenant },
+            tenant,
+            request: { tenant },
             header: { 'X-Enterprise-Code': context.enterpriseCode },
             requestBody: {
                 sourceModule: 'profile',
@@ -585,7 +587,7 @@ module.exports = {
                 channel: 'EMAIL',
                 locale: mail.locale,
                 variables: { completedAt: session.completedAt },
-                idempotencyKey: session.operationReference + ':confirmation',
+                idempotencyKey,
             },
             maxAttempts: 1,
             timeoutMs: mail.timeoutMilliseconds,
@@ -593,26 +595,8 @@ module.exports = {
             followRedirects: false,
             requireInternalAuth: true,
         }).catch(() => this.fail('DELIVERY'));
-        let result = response;
-        for (let depth = 0; depth < 4; depth++) {
-            if (
-                !result ||
-                typeof result !== 'object' ||
-                Array.isArray(result) ||
-                result.error ||
-                result.success === false ||
-                /^ERR_/.test(result.code || '')
-            )
-                this.fail('DELIVERY');
-            if (
-                result.intentCode &&
-                ['ACCEPTED', 'QUEUED', 'DELIVERING', 'DELIVERED', 'RETRY_PENDING', 'UNCERTAIN'].includes(result.status)
-            )
-                return;
-            if (Object.hasOwn(result, 'data') === Object.hasOwn(result, 'result')) this.fail('DELIVERY');
-            result = Object.hasOwn(result, 'data') ? result.data : result.result;
-        }
-        this.fail('DELIVERY');
+        if (!SERVICE.DefaultEnterpriseManagementService.employeeMailStatus(response, tenant, idempotencyKey))
+            this.fail('DELIVERY');
     },
     /**
      * Projects only safe user progress, never the credential, proof or principal persistence details.

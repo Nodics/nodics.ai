@@ -55,3 +55,11 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Suppression at delivery
+
+Follow the [owner contract](llm/contracts/durable-outcome-delivery.md#suppression-at-delivery). Use the same recipient, purpose, channel and active window for acceptance and delivery.
+
+- [Suppression evidence](llm/contracts/durable-outcome-delivery.md#suppression-evidence). Require complete suppression results.
+
+- [Owner replay for inbox delivery](llm/contracts/durable-outcome-delivery.md#owner-replay-for-inbox-delivery). Allow only a due in-app retry on exact command replay with required live source eligibility.

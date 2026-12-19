@@ -23,6 +23,8 @@ properties. `communicationProviderOwnership.test.js` covers provider ownership;
 
 ## Telegram Delivery Configuration Authoring
 
+Use the Enterprise supplied by the delivery context. A tenant identifier cannot select an Enterprise. An unconfirmed Profile lookup may retry before sending. Explicitly withdrawn permission suppresses delivery. An uncertain send remains subject to the original reconciliation rules.
+
 Communication owns the reusable `telegramDelivery` runtime configuration schema
 in `commsCore/config/properties.js`, under the existing
 `runtimeConfigurationSchemas.telegramDelivery` namespace. nConfig
@@ -114,3 +116,7 @@ Neither decision carries credential values, changes audience or qualifies
 production sending. Revoked, malformed and unavailable decisions refuse
 provider invocation. Until adoption, an acknowledged absence preserves
 the existing deployment selection.
+
+## Rights reminders
+
+The active Staged Media module supplies a sender candidate. Require the existing sender and template approvals for MEDIA_RIGHTS_REMINDER_V1, purpose MEDIA_RIGHTS_REMINDER and IN_APP. The English template carries only the reference code. Bind the idempotency key to tenant, Enterprise, Profile recipient and notice digest. Preserve suppression, attempt and retry state. Registration of this template cannot grant delivery rights.

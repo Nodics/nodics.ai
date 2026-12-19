@@ -9,6 +9,7 @@
 
  */
 'use strict';
+const { matchesPhysicalPurchaseScope } = require('../utils/utils');
 const { isDeepStrictEqual: same } = require('node:util');
 const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const { confirmedModuleResponsePayload } = require('../../../../../../../nodics.foundation/modules/nService/src/utils/utils');
@@ -159,6 +160,8 @@ module.exports = {
     apply: function (r, evidence) {
         const scope = this.binding(evidence);
         SERVICE.DefaultStoreContextService.resolveStoreCode(r, scope.storeCode);
+        if (r.authData?.accessRestriction !== undefined && !matchesPhysicalPurchaseScope(r, scope.storeCode))
+            throw new Error('Original purchase Store is required');
         return { ...r, enterpriseCode: scope.enterpriseCode, storeCode: scope.storeCode, merchantScope: scope };
     },
     /**

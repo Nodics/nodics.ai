@@ -95,6 +95,33 @@ module.exports = {
             return structuredClone(response.result[0]);
         } finally { reads.delete(command); }
     },
+    /** Reads one ordered page solely for an in-flight, scope-verified report discovery. */
+    reportProjectionPage: async function (page) {
+        SERVICE.DefaultCouponAcquisitionReportingService.assertDiscoveryPage(page);
+        const { context, filters, proof, pageNumber, pageSize } = page;
+        const enterpriseField = filters.view === 'ISSUER' ? 'issuerEnterpriseCode' : 'redeemerEnterpriseCode';
+        const event = { promotionCode: context.promotionCode, [enterpriseField]: { $in: proof.enterpriseCodes } };
+        if (filters.scope.type === 'OUTLET') event.storeCode = filters.scope.code;
+        const query = { tenant: context.tenant, 'evidence.events': { $elemMatch: event } };
+        const schema = 'couponAcquisitionProjection';
+        const offset = (pageNumber - 1) * pageSize;
+        const command = { tenant: context.tenant, authData: SERVICE.DefaultPromotionOperationService.serviceAuthData(context),
+            query: structuredClone(query), options: { recursive: false, skipItemCache: true },
+            searchOptions: { pageNumber, pageSize, sort: { code: 1 } } };
+        reads.set(command, { schema, tenant: context.tenant, query: structuredClone(query),
+            authData: structuredClone(command.authData) });
+        let response;
+        try { response = await this.service(schema).get(command); }
+        finally { reads.delete(command); }
+        SERVICE.DefaultCouponAcquisitionReportingService.assertDiscoveryPage(page);
+        this.envelope(response);
+        if (response.code !== 'SUC_FIND_00000' || !UTILS.isAcknowledgedGeneratedFind(response) ||
+            !Array.isArray(response.result) || !Number.isSafeInteger(response.count) || response.count < 0 ||
+            [response.total, response.totalCount].some(n => n !== undefined && n !== response.count) ||
+            response.result.length !== Math.min(pageSize, Math.max(0, response.count - offset))) this.fail();
+        if (response.options?.limit !== pageSize || response.options?.skip !== offset) this.fail();
+        return { total: response.count, rows: response.result };
+    },
     /** Finds one private acquisition by its original immutable command; never exposes arbitrary predicates or generic enumeration. */
     acquisitionByCommand: async function (r, operationKey, orderCode) {
         for (const value of [operationKey, orderCode])

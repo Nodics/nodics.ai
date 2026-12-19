@@ -154,6 +154,9 @@ module.exports = {
       state: record.approved?.state || "DRAFT",
       enabled: this.isEnabled(record),
       approvedRevision: record.approved?.revision || null,
+      ...(record.approved?.state === "READY" && record.previousApproval &&
+        this.digest(record.draft) === this.digest(record.approved.definition)
+        ? { previousApprovedRevision: record.previousApproval.revision } : {}),
       approvedSourceCount: record.approved?.definition?.sources?.length || 0,
       hasDraftChanges: Boolean(record.approved?.definition &&
         this.digest(record.draft) !== this.digest(record.approved.definition)),
@@ -258,6 +261,24 @@ module.exports = {
   saveDraft: async function (request) {
     const scope = await this.scope(request, "copilot.knowledge.source.manage");
     const body = request.body || {};
+    if (Object.hasOwn(body, "restoreApprovedRevision")) {
+      if (Object.keys(body).some(key => !["code", "revision", "restoreApprovedRevision"].includes(key)) ||
+          !Number.isSafeInteger(body.restoreApprovedRevision) || body.restoreApprovedRevision < 1)
+        throw new CLASSES.NodicsError("ERR_CPK_00027");
+      const record = await this.revision(request, scope, body.code, body.revision);
+      const prior = record.previousApproval;
+      if (record.approved?.state !== "READY" || prior?.revision !== body.restoreApprovedRevision ||
+          prior.revision >= record.approved.revision ||
+          this.digest(record.draft) !== this.digest(record.approved.definition) ||
+          prior.digest !== this.digest([scope, record.code, prior.revision, prior.definition]))
+        throw new CLASSES.NodicsError("ERR_CPK_00028");
+      const draft = this.draft(prior.definition);
+      for (const source of draft.sources)
+        await SERVICE.DefaultCopilotKnowledgeModelService.readDescriptor(request, scope, source);
+      if (this.digest(await this.scope(request, "copilot.knowledge.source.manage")) !== this.digest(scope))
+        throw new CLASSES.NodicsError("ERR_CPK_00002");
+      return this.project(await this.transition(request, scope, record, { draft }));
+    }
     const draft = this.draft(body.draft);
     if (body.code === undefined)
       return this.project(await this.insert(request, scope, { code: "ckb-" + randomUUID(), draft }));
@@ -280,7 +301,8 @@ module.exports = {
     const models = SERVICE.DefaultCopilotKnowledgeModelService;
     for (const source of definition.sources)
       await models.readDescriptor(request, scope, source);
-    await this.scope(request, "copilot.knowledge.source.manage");
+    if (this.digest(await this.scope(request, "copilot.knowledge.source.manage")) !== this.digest(scope))
+      throw new CLASSES.NodicsError("ERR_CPK_00002");
     const selected = new Set(definition.sources.map(source => this.sourceKey(source)));
     const removedSources = (record.approved?.definition?.sources || [])
       .filter(source => !selected.has(this.sourceKey(source)));
@@ -292,7 +314,15 @@ module.exports = {
       removedSources,
       state: definition.sources.length || removedSources.length ? "BUILDING" : "READY",
     };
-    const current = await this.transition(request, scope, record, { approved });
+    const patch = { approved };
+    if (record.approved?.state === "READY" && this.digest(record.approved.definition) !== this.digest(definition)) {
+      const prior = record.approved;
+      patch.previousApproval = {
+        revision: prior.revision, definition: prior.definition,
+        digest: this.digest([scope, record.code, prior.revision, prior.definition]),
+      };
+    }
+    const current = await this.transition(request, scope, record, patch);
     if (approved.state === "READY") return this.project(current);
     return this.build(request, scope, current);
   },
@@ -394,8 +424,10 @@ module.exports = {
           },
         });
         if (report?.state !== "PROJECTED" || report.sourceCode !== source.code ||
+            report.sourceVersion !== source.version || report.indexTenant !== scope.tenantCode ||
             report.sourcePolicyDigest !== source.sourcePolicyDigest ||
-            report.publication?.evidence !== "DURABLE_GENERATION")
+            report.publication?.evidence !== "DURABLE_GENERATION" ||
+            typeof report.publication.generation !== "string" || !report.publication.generation.trim())
           throw new CLASSES.NodicsError("ERR_CPK_00026");
       }
     } catch {

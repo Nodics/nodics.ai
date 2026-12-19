@@ -60,3 +60,15 @@ leaves first use disabled until a reviewed adoption. Explicit false still
 denies. An explicitly enabled existing deployment can proceed only after
 acknowledged absence until it adopts its exact decisions. Retained records
 and purpose-bound privacy operations preserve their existing ownership.
+
+## Shopper feedback
+
+The signed customer supplies the review content, target, site, locale and channel. Customer identity comes from Engagement's verified principal. Reject supplied owner, moderation, authenticity, state, identity and revision fields at first submission. The withdrawal command uses the original review code and expected revision. Submission, moderation and the public projection remain separate decisions.
+
+## Current edition moderation
+
+For an approval or restoration, read a single current edition with a content hash before saving moderation. Reject a conflicting requested edition. Record the owner version on the moderation and verify version and hash again at projection. Use counted, uncached reads for the unique projection, current edition, authenticity evidence and published response. Ambiguous evidence cannot choose a public quote. Hiding or withdrawal does not depend on renewed approval or a readable current edition.
+
+## Review reminders
+
+Enforce the owner eligibility window, state, reminder count and next due time. Respect suppression and withdrawal.

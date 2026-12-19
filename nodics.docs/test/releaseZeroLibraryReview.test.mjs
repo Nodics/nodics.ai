@@ -70,9 +70,25 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     assert.deepEqual(ids(next), ids(oldLibrary));
     const live = contract.validateDataRelease(path.join(framework, 'nodics.docs'));
     const inventory = require('./fixtures/releaseZeroLibraryReview/circaInventoryBeforeConsolidation/selection.json');
-    assert.equal(live.releaseComposition.checksum, inventory.currentLibraryChecksum);
+    const consolidated = path.join(workspace, 'consolidated-inventory');
+    prepareReview(consolidated, true, { consolidated: true });
+    const inventoryLibrary = contract.validateDataRelease(path.join(consolidated, 'nodics.docs'));
+    assert.equal(inventoryLibrary.releaseComposition.checksum, inventory.currentLibraryChecksum);
+    assert.deepEqual(ids(inventoryLibrary), ids(next));
     assert.deepEqual(ids(live), ids(next));
-    for (const doc of live.documents) {
+    assert.equal(live.releaseComposition.checksum, '3915526b2608c4a7e9516654676f0a0b396a1cd510c27b6e44cbb759fb440b2d');
+    for (const doc of inventoryLibrary.documents) {
+        const current = live.documents.find(item => item.id === doc.id);
+        if (doc.id === inventory.documentId) {
+            const rows = current.blocks.find(block => block.kind === 'table' && block.headers[0] === 'Section').rows;
+            assert.equal(rows.length, 89);
+            assert.equal(new Set(rows.map(row => row[0])).size, rows.length);
+            assert.ok(rows.every(row => row[2] === '0.0.0'));
+            for (const name of ['networkOperators', 'circaMediaIntake']) assert.ok(rows.some(row => row[0] === name));
+        } else if (doc.id === 'framework.release-upgrade-compatibility') {
+            assert.ok(doc.body.includes('UPDATE_AVAILABLE at the same version'));
+            assert.ok(current.body.includes('INVALID_RELEASE, including 0.0.0'));
+        } else assert.equal(hashBody(current), hashBody(doc), doc.id);
         const previous = next.documents.find(item => item.id === doc.id);
         if (doc.id !== inventory.documentId) {
             assert.equal(hashBody(doc), hashBody(previous), doc.id);
@@ -127,7 +143,11 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     const navigation = contract.readReleaseRecords(next.releaseComposition, 'Component').records.find(row => row.code === 'nodicsDocumentationNavigation').properties.items;
     assert.ok(navigation.every(row => !['accelerators.agora-electronics-product-semantics','accelerators.agora-telco-service-journey'].includes(row.code)));
     assert.throws(() => contract.readReleaseRecords({ ...next.releaseComposition, children: [original.children[0], ...next.releaseComposition.children.slice(1)] }, 'Component'), { code:'ERR_TOOL_DOC_00011' });
-    reviewArticles(candidate, next);
+    const currentRoot = path.join(workspace, 'current');
+    prepareReview(currentRoot, true, { currentSources: true });
+    const selected = contract.validateDataRelease(path.join(currentRoot, 'nodics.docs'));
+    assert.equal(selected.releaseComposition.checksum, live.releaseComposition.checksum);
+    reviewArticles(currentRoot, selected);
     t.diagnostic('Shipping source only: ' + next.releaseComposition.checksum + ', ' + projection.sections.length + ' Release 0 sections');
 });
 

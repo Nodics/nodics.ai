@@ -11,6 +11,8 @@
 
 
 const { confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { intentCode: communicationIntentCode } = require("../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
+const { confirmedModuleResponsePayload, isAcknowledgedModuleResponse } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
 
 /**
@@ -197,6 +199,22 @@ module.exports = {
       throw this.lifecycleError("Identity lifecycle cannot be confirmed. Refresh the record and inspect its status before trying again");
     }
   },
+  /**
+   * Returns the delivery state only for the Communication intent requested by Profile.
+   * @param {Object} response Private Communication reply.
+   * @param {string} tenant Admitted sender partition.
+   * @param {string} key Original idempotency key.
+   * @returns {string|undefined} Confirmed status, never a guarantee of inbox delivery.
+   */
+  employeeMailStatus: function (response, tenant, key) {
+    const receipt = confirmedModuleResponsePayload(response, 3);
+    if (
+      !receipt || Array.isArray(receipt) ||
+      receipt.intentCode !== communicationIntentCode(tenant, key) ||
+      !["ACCEPTED", "QUEUED", "DELIVERING", "DELIVERED", "RETRY_PENDING", "UNCERTAIN"].includes(receipt.status)
+    ) return undefined;
+    return receipt.status;
+  },
   /** Sends only fixed Profile Communication commands inside a detached qualified private entry. Verified HTTPS protects the private command. Failures never expose proofs, addresses or provider diagnostics. @param {Object} invocation Owner-built transport options. @returns {Promise<Object>} Existing transport acknowledgement. */
   invokePrivateCommunication: async function (invocation) {
     try {
@@ -331,6 +349,7 @@ module.exports = {
     if (!transport || typeof transport.invokeModule !== "function") {
       throw this.error("Employee verification transport is unavailable.");
     }
+    const { operation, challengeCode, generation } = command;
     const response = await this.invokePrivateCommunication(
       {
         local: false,
@@ -356,22 +375,14 @@ module.exports = {
         requireInternalAuth: true,
       },
     );
-    return this.registrationVerificationResponse(response, command.operation);
+    return this.registrationVerificationResponse(response, operation, challengeCode, generation);
   },
 
   /** Accepts only bounded successful transport envelopes and the versioned owner reply; uncertain writes are never auto-replayed. */
-  registrationVerificationResponse: function (response, operation) {
+  registrationVerificationResponse: function (response, operation, challengeCode, generation) {
     let value = response;
     for (let depth = 0; depth < 4; depth++) {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        Array.isArray(value) ||
-        value.success === false ||
-        value.error ||
-        (Array.isArray(value.errors) && value.errors.length) ||
-        (typeof value.code === "string" && value.code.startsWith("ERR_"))
-      ) {
+      if (!isAcknowledgedModuleResponse(value) || Array.isArray(value)) {
         throw this.error(
           "Employee verification result could not be confirmed.",
         );
@@ -379,6 +390,8 @@ module.exports = {
       if (value.contractVersion === 1) {
         if (
           !/^CV_[a-f0-9]{64}$/.test(value.challengeCode || "") ||
+          (challengeCode !== undefined && value.challengeCode !== challengeCode) ||
+          (generation !== undefined && value.generation !== generation) ||
           typeof value.status !== "string" ||
           !Number.isSafeInteger(value.revision) ||
           value.revision < 1 ||
@@ -519,7 +532,7 @@ module.exports = {
         rows
           .filter(
             (row) =>
-              row.active !== false && row.type === ENUMS.ContactType.EMAIL.key,
+              row.active === true && row.type === ENUMS.ContactType.EMAIL.key,
           )
           .map((row) => this.normalizeEmail(row.value)),
       );
@@ -1748,6 +1761,9 @@ module.exports = {
 
   /** Creates or refreshes one email pre-assignment for enterprise employee registration. */
   preAssignAccess: async function (request) {
+    if (request.params?.enterpriseCode && request.body?.enterpriseCode !== undefined &&
+        request.params.enterpriseCode !== request.body.enterpriseCode)
+      throw this.error("Enterprise invitation target is inconsistent");
     if (CONFIG.get('commandReceipts')?.enabled === true && CONFIG.get('commandReceipts').owners?.profile === true) {
       if (!SERVICE.DefaultEnterpriseCommandReceiptService) throw this.error('Native command receipts are unavailable');
       return SERVICE.DefaultEnterpriseCommandReceiptService.execute(request, 'INVITE', () => this.preAssignAccessOriginal(request));
@@ -1756,7 +1772,9 @@ module.exports = {
   },
   /** Preserves the native invitation lifecycle and consent/role guards beneath optional receipt capture. @param {Object} request Original invitation. @returns {Promise<Object>} Native invitation projection. */
   preAssignAccessOriginal: async function (request) {
-    let body = request.body || {};
+    const body = { ...request.body };
+    const inviter = this.principalCode(request.authData);
+    const actorEnterprise = request.authData?.entCode;
     let enterpriseCode = String(
       (request.params && request.params.enterpriseCode) ||
         body.enterpriseCode ||
@@ -1786,6 +1804,9 @@ module.exports = {
     if (registered) {
       if (
         registered.active === true &&
+        !registered.invitationWithdrawal &&
+        registered.scopeCode === enterpriseCode &&
+        registered.scopeType === (role.scopeType || "ENTERPRISE") &&
         registered.roleCode === roleCode &&
         registered.tenantCode === enterprise.tenantCode &&
         SERVICE.DefaultEnterpriseRegistrationService.digest(
@@ -1839,6 +1860,9 @@ module.exports = {
     ) {
       throw this.error("Enterprise access message exceeds configured length");
     }
+    if (existing && (existing.tenantCode !== enterprise.tenantCode || existing.active !== true ||
+        existing.invitationWithdrawal || existing.identityClaimed))
+      throw this.error("Enterprise invitation is no longer available");
     if (existing && (existing.registration || existing.membership))
       throw this.error(
         "Registration or membership acceptance is already in progress. Review its existing state.",
@@ -1859,7 +1883,7 @@ module.exports = {
       status: "PENDING",
       active: true,
       expiresAt: expiresAt,
-      invitedBy: this.principalCode(request.authData),
+      invitedBy: inviter,
     };
     if (message) model.message = message;
     const membershipOwner = SERVICE.DefaultEnterpriseMembershipService;
@@ -1868,6 +1892,11 @@ module.exports = {
         request,
         enterpriseCode,
       );
+    if (this.principalCode(request.authData) !== inviter || request.authData?.entCode !== actorEnterprise ||
+        request.body?.roleCode !== body.roleCode || request.body?.email !== body.email ||
+        expiresAt.getTime() <= Date.now())
+      throw this.error("Enterprise invitation changed during authorization");
+    const expected = structuredClone(model);
     const command = {
       tenant: this.assignmentTenant(),
       authData: request.authData,
@@ -1880,10 +1909,14 @@ module.exports = {
         : command,
     );
     const confirmInvitation = (row) => {
-      if (!row || row.code !== model.code || row.enterpriseCode !== model.enterpriseCode ||
-          row.tenantCode !== model.tenantCode || row.normalizedEmail !== model.normalizedEmail ||
-          row.roleCode !== model.roleCode || row.scopeCode !== model.scopeCode || row.scopeType !== model.scopeType ||
-          row.status !== "PENDING" || row.active !== true || this.commandDigest(row.groupCodes) !== this.commandDigest(model.groupCodes))
+      if (!row || row.code !== expected.code || row.enterpriseCode !== expected.enterpriseCode ||
+          row.tenantCode !== expected.tenantCode || row.normalizedEmail !== expected.normalizedEmail ||
+          row.email !== expected.email || row.invitedBy !== expected.invitedBy ||
+          row.roleCode !== expected.roleCode || row.scopeCode !== expected.scopeCode || row.scopeType !== expected.scopeType ||
+          row.status !== "PENDING" || row.active !== true || row.invitationWithdrawal || row.identityClaimed ||
+          row.registration || row.membership || new Date(row.expiresAt).getTime() !== expected.expiresAt.getTime() ||
+          this.commandDigest([row.groupCodes, row.invitationAuthority]) !==
+            this.commandDigest([expected.groupCodes, expected.invitationAuthority]))
         throw this.error("Enterprise invitation could not be confirmed");
       return row;
     };
@@ -1895,13 +1928,14 @@ module.exports = {
       (CONFIG.get("enterpriseManagement") || {}).notifications?.enabled === true
     ) {
       await SERVICE.DefaultEnterpriseNotificationService.request(
-        model.code,
+        expected.code,
         "INVITATION",
+        { revision: saved.revision, identity: SERVICE.DefaultEnterpriseNotificationService.assignmentIdentity(saved) },
       );
       saved = confirmInvitation(await membershipOwner.read(
         "DefaultEnterpriseAccessAssignmentService",
         this.assignmentTenant(),
-        { code: model.code },
+        { code: expected.code },
       ));
     }
     return this.projectAssignment(saved, fields);

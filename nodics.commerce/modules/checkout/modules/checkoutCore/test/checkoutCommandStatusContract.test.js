@@ -110,7 +110,7 @@ test("private route has independent customer permission/exposure and disabled ca
     secured: true, authTokenTypes: ["access"], accessGroups: ["customerUserGroup", "employeeUserGroup"],
     permission: "commerce.checkout.place", apiExposure: "commerceCustomer",
     requestPrivacy: { sensitive: true }, cache: { enabled: false },
-    key: "/checkouts/commands/:commandCode", method: "GET",
+    restrictedPurpose: "PHYSICAL_PURCHASE", key: "/checkouts/commands/:commandCode", method: "GET",
     controller: "DefaultCheckoutCustomerController", operation: "commandStatus",
   });
 });

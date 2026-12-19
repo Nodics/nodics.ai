@@ -160,6 +160,21 @@ test('Staged adopts only its exact Store reader scope and never enables seller-o
   await assert.rejects(policy.installContribution(request));
   generated.save = save;
   assert.equal((await policy.preflightContribution(request)).data.status, 'READY');
+  const originalPayload = structuredClone(payload);
+  delete payload.placement;
+  payload.contractVersion = 3;
+  await assert.rejects(policy.preflightContribution(request));
+  SERVICE.DefaultRuntimeReceiverApprovalService = { matchesDeploymentReceiver(role, modules, receiver) {
+    return role === 'COMMERCE_STAGED' && modules.length === 1 && modules[0] === 'bidding' &&
+      receiver.project === 'project' && receiver.environment === 'local' && receiver.server === 'staged';
+  } };
+  placement.serverCode = 'otherStaged';
+  await assert.rejects(policy.preflightContribution(request));
+  placement.serverCode = 'staged';
+  assert.equal((await policy.preflightContribution(request)).data.status, 'READY');
+  payload.placement = originalPayload.placement;
+  await assert.rejects(policy.preflightContribution(request));
+  delete payload.placement;
   assert.equal(row, undefined);
   assert.equal((await policy.installContribution(request)).data.status, 'INSTALLED');
   assert.equal((await policy.installContribution(request)).data.status, 'CURRENT');

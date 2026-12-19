@@ -16,10 +16,11 @@ layered customization contract.
 
 ## Standard Structure For Generated Modules And Group Modules
 
-Use this structure when generating a new capability module or pure group module.
-Project, environment, server, and node module generation follows this module
-standard where applicable, but also needs topology-specific rules that are
-defined separately in `nodics.foundation/modules/nSetup/llm/standards/module-generation-guide.md`.
+Select the [generation and audit row](nodics-structure-matrix.md#generation-checklist-matrix)
+first. Use this structure when generating a new capability module or pure group module.
+Only the required surface and approved ownership apply to each package.
+Project, environment, server, and node module generation follows the
+[topology-specific rules](module-generation-guide.md).
 
 ```text
 module/                         Module boundary and ownership root.
@@ -176,20 +177,13 @@ The three configuration files are mandatory even when empty. Empty files are
 reserved layered extension points; they must export an object and explain why
 they are empty. Runtime behavior must not be hidden in tooling or documentation.
 
-`config/properties.js` is the standard owner for configurable values and policy
-defaults. Do not create extra module config files for command registries,
-quality gates, discovery exclusions, governance policy, provider defaults, or
-similar data when a namespaced property subtree can own it. Examples include
-`tooling.commands`, `tooling.discovery`, and
-`tooling.documentationGovernance`.
-
+Use the [configuration decision order](../contracts/customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
 The owner of the reusable default is always the module that owns the capability.
-Later project, environment, server, and node modules contribute only deltas:
-topology, coordinates, secret references, active runtime composition, or
-intentional overrides such as disabling an inherited API category for one
-runtime. This applies to all property namespaces, including `apiExposure`,
-data import/export, media management, provider settings, operational limits,
-permissions, discovery flags, and tooling gates.
+Keep required technical defaults in the owner's `config/properties.js`.
+For tooling this includes `tooling.commands`, `tooling.discovery` and
+`tooling.documentationGovernance`. Preserve explicit restrictions such as
+a receiver disabling an inherited API category. Route permissions and
+employee assignments keep their own authorities.
 
 Keep `config/properties.js` thin. It must not contain executable business logic,
 builders, collection transformations, lifecycle calculators, provider calls, or

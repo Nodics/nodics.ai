@@ -38,10 +38,9 @@ for startup/bootstrap data, `data/core-vNNN` for core/reference imports, and
 `data/sample-vNNN` for demo/sample imports. Do not create empty `data/` folders
 on project roots or pure group modules.
 
-The current unreleased framework and Kickoff baseline uses only `v001` source
-roots within each data type. Future releases must use the existing forward-release
-contracts once installations depend on immutable release bytes; consolidation
-does not remove support for numbered upgrades.
+Follow the [pre-release authoring guideline](../../../../../.github/CONTRIBUTING.md#authoring-data-before-the-first-production-release)
+for current source layout and version selection. A later release follows the
+forward-release contract once installations depend on immutable bytes.
 
 Existing local installations can retain receipts for the pre-consolidation
 bytes. Inspect installed history before adopting this rebased baseline and use
@@ -133,11 +132,9 @@ and AI tools do not invent parallel source structures.
 
 ## Configuration Ownership Contract
 
-Every module uses `config/properties.js` as the standard home for configurable
-values, policy defaults, command declarations, discovery settings, and
-governance gate data. Specialized configuration should be represented as
-namespaced property subtrees such as `tooling.commands`,
-`tooling.discovery`, or `tooling.documentationGovernance`.
+Classify the input using the [configuration decision order](customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
+Every module uses `config/properties.js` as the standard home for technical defaults
+such as `tooling.commands`, `tooling.discovery` and `tooling.documentationGovernance`.
 
 Do not add sibling config files like `config/tooling.js` or
 `config/documentation-governance.json` merely to avoid touching

@@ -26,7 +26,7 @@ const life = require('../src/service/defaultCustomerFeedbackLifecycleService');
 const repo = require('../src/service/defaultCustomerFeedbackRepositoryService');
 const operation = require('../src/service/defaultCustomerFeedbackOperationService');
 const privacy = require('../../engagementCore/src/service/defaultEngagementPrivacyService');
-const auth = { tenant: 't', principalId: 'actor', tokenType: 'access' };
+const auth = { tenant: 't', principalId: 'actor', tokenType: 'access', principalType: 'human' };
 
 function matches(row, query) {
     return Object.entries(query).every(([key, expected]) => {
@@ -107,6 +107,13 @@ test('uses exact Feedback owner policy for new records, optimistic actions and s
     const raced = await Promise.allSettled([operation.act(act), operation.act(act)]);
     assert.equal(raced.filter(result => result.status === 'fulfilled').length, 1);
     assert.equal(raced.find(result => result.status === 'rejected').reason.code, 'ERR_FEEDBACK_00004');
+    const claim = { ...act, actionCode: 'ASSIGN', payload: { expectedRevision: 1 } };
+    await assert.rejects(operation.act({ ...claim, payload: { ...claim.payload, assigneeId: 'another' } }));
+    await assert.rejects(operation.act({ ...claim, authData: { ...auth, principalType: 'customer' } }));
+    await operation.act(claim);
+    assert.equal((await repo.get('customerFeedback', 't', code, auth)).assigneeId, 'actor');
+    await assert.rejects(operation.act({ ...claim, actionCode: 'START',
+        authData: { ...auth, principalId: 'other' }, payload: { expectedRevision: 2 } }), {code: 'ERR_FEEDBACK_00002'});
     const derive = { tenant: 't', authData: auth, payload: { feedbackCodes: [code], confidence: 0, insightType: 'TOPIC', value: { topic: 'reference' } } };
     configuration.insight.enabled = false;
     const before = calls.length;

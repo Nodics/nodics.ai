@@ -19,6 +19,7 @@
 module.exports = {
     catalog: {
         catalog: {
+            dataReleaseOperations: { saveAll: { preview: 'DefaultDataReleaseService.previewKeyedSaves' } },
             super: 'base',
             model: true,
             service: {

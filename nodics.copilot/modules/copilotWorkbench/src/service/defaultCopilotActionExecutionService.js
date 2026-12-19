@@ -11,6 +11,9 @@
 "use strict";
 
 /** @module copilotWorkbench/service/DefaultCopilotActionExecutionService @description Claims one approved synchronous action through generated persistence and retains bounded row outcomes without retrying uncertain domain writes. @layer service @owner copilotWorkbench @override Later implementations must preserve CAS, caller identity, immutable approval and owning-domain execution. Not a workflow engine or compensation owner. */
+const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { isAcknowledgedModuleResponse } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
+
 module.exports = {
   /** Flattens one immutable plan and rejects duplicate or unbounded command identities. @param {Object} plan Reviewed plan. @returns {Object[]} Ordered native rows. */
   rows: function (plan) {
@@ -60,7 +63,8 @@ module.exports = {
       action.enterpriseCode !== (auth.enterpriseCode || auth.entCode) ||
       action.tenantCode !== request.tenant ||
       action.principalCode !== auth.loginId ||
-      !Number.isSafeInteger(action.audit.revision)
+      !Number.isSafeInteger(action.audit.revision) ||
+      action.audit.revision < 0 || action.audit.revision >= Number.MAX_SAFE_INTEGER
     )
       throw new CLASSES.NodicsError("ERR_CPW_00002");
     const audit = {
@@ -87,56 +91,17 @@ module.exports = {
     } catch (error) {
       throw new CLASSES.NodicsError("ERR_CPW_00003");
     }
-    const result = response && response.result;
-    if (
-      !response ||
-      !/^SUC_/u.test(response.code || "") ||
-      response.error ||
-      response.success === false ||
-      response.acknowledged === false ||
-      (response.errors !== undefined &&
-        (!Array.isArray(response.errors) || response.errors.length)) ||
-      !result ||
-      result.error ||
-      result.success === false ||
-      result.acknowledged === false ||
-      (result.errors !== undefined &&
-        (!Array.isArray(result.errors) || result.errors.length)) ||
-      !(
-        result.matchedCount === 1 ||
-        (result.matchedCount === undefined && result.modifiedCount === 1)
-      )
-    )
+    if (!isConfirmedGeneratedRevisionUpdate(response))
       throw new CLASSES.NodicsError("ERR_CPW_00001");
     return { ...action, ...next };
   },
   /** Accepts only one explicitly persisted domain record matching the requested identity. @param {Object} response Owning API envelope. @param {string} code Expected record code. @returns {boolean} Confirmed record result. */
   persisted: function (response, code) {
-    if (
-      !response ||
-      !/^SUC_/u.test(response.code || "") ||
-      response.error ||
-      response.success === false ||
-      response.acknowledged === false ||
-      (response.errors !== undefined &&
-        (!Array.isArray(response.errors) || response.errors.length))
-    )
+    if (!isAcknowledgedModuleResponse(response) || !/^SUC_/u.test(response.code || ""))
       return false;
-    const result = response.result;
-    const records = Array.isArray(result)
-      ? result
-      : result && typeof result === "object"
-        ? [result]
-        : [];
-    return (
-      records.length === 1 &&
-      records[0]?.code === code &&
-      !records[0].error &&
-      records[0].success !== false &&
-      records[0].acknowledged !== false &&
-      (records[0].errors === undefined ||
-        (Array.isArray(records[0].errors) && records[0].errors.length === 0))
-    );
+    const records = Array.isArray(response.result) ? response.result : [response.result];
+    return records.length === 1 && records[0]?.code === code &&
+      isAcknowledgedModuleResponse(records[0]);
   },
   /** Executes ordered primary/related rows after a single atomic claim, retaining uncertain outcomes and stopping subsequent writes. @param {Object} action Owned approved action. @param {Object} input Revision/digest intent. @param {Object} context Current policy context. @param {Object} request Trusted API request. @param {Function} submit Owning domain submitter. @param {Object} policy Canonical policy owner. @returns {Promise<Object>} Safe execution outcome. */
   execute: async function (action, input, context, request, submit, policy) {

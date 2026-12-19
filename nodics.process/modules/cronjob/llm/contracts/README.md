@@ -61,6 +61,9 @@ credentials here. A downstream owner proves its own source and effects.
 
 ## Business scheduler workspace
 
+Check [the current job and target](inactive-schedule-drafts.md#recheck-the-owner-trigger)
+before offering another approval or draft. Activation remains independent.
+
 New schedules use the existing reviewed inactive-draft contract and explicitly
 approved Cron target records. The Axis business workspace no longer supplies an active
 demo definition, execution node or one-second timer. This changes no generic

@@ -140,7 +140,8 @@ module.exports = {
   execute: async function (original, phase) {
     if (!approvalPhases.includes(phase)) throw new Error("Unsupported bundle publication phase");
     const author = SERVICE.DefaultProductListingAuthoringService;
-    const runtimeScope = author.runtimeScope(original), policy = this.policy(original.tenant), auth = structuredClone(original.authData);
+    const permission = phase === "inspect" ? "commerce.product.read" : "commerce.product.publish";
+    const runtimeScope = author.runtimeScope(original, permission), policy = this.policy(original.tenant), auth = structuredClone(original.authData);
     const enterprisePolicy = structuredClone(CONFIG.get('publish', original.tenant)?.approvalWorkflow?.runtimeEnterpriseScope);
     const configuredCatalog = CONFIG.get('product', original.tenant)?.marketplaceAuthoring?.catalogVersion;
     const selectors = structuredClone(original.payload), state = author.requestState(original);
@@ -149,7 +150,7 @@ module.exports = {
         typeof selectors.storeCode !== 'string' || !selectors.storeCode || Object.keys(original.query || {}).length)
       throw new Error("Exact bundle publication selectors are required");
     const check = () => {
-      if (!same(runtimeScope, author.runtimeScope(original)) || !same(policy, this.policy(original.tenant)) || !same(state, author.requestState(original)) ||
+      if (!same(runtimeScope, author.runtimeScope(original, permission)) || !same(policy, this.policy(original.tenant)) || !same(state, author.requestState(original)) ||
           !same(enterprisePolicy, CONFIG.get('publish', original.tenant)?.approvalWorkflow?.runtimeEnterpriseScope) ||
           configuredCatalog !== CONFIG.get('product', original.tenant)?.marketplaceAuthoring?.catalogVersion)
         throw new Error("Automatic Product command changed");
@@ -159,6 +160,8 @@ module.exports = {
     if (!approvals?.open || !approvals?.assertCurrent) throw unavailable();
     const approval = await approvals.open(original, "product", approvalScope); check();
     if (!Array.isArray(approval?.entries) || (!approval.entries.length && policy.enabled !== true)) throw unavailable();
+    // A compatibility flag alone never gives a read-only principal automation authority.
+    if (!approval.entries.length && phase === "inspect") author.runtimeScope(original, "commerce.product.publish");
     const assertAutomaticCurrent = async () => {
       if (SERVICE.DefaultRuntimeReceiverApprovalService !== approvals ||
           await approvals.assertCurrent(approval, original, "product", approvalScope) !== true ||

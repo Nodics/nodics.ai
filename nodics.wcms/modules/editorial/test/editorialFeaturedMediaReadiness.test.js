@@ -32,7 +32,8 @@ function fixture(change = {}) {
     const state = { pointer: true, intact: true, drift: false, metadataReads: 0, pointerReads: 0, writes: 0, ...change };
     const asset = { code: 'image-a', active: true, status: 'READY', versionId: 2, enterpriseCode: 'business-a',
         checksum: 'a'.repeat(64), checksumAlgorithm: 'sha256', sizeBytes: 42, mimeType: 'image/png',
-        access: 'PUBLIC', legalHold: false, ...change.asset };
+        access: 'PUBLIC', legalHold: false, ownerModule: 'editorial', ownerType: 'EDITORIALARTICLE',
+        ownerReference: 'article-a', reusable: false, ...change.asset };
     const request = { tenant: 'tenant-a', authData: { entCode: 'business-a' }, editorial: { article: { code: 'article-a', revision: 1 } } };
     const article = { code: 'article-a', revision: 1, status: 'APPROVED', featuredMediaCode: asset.code,
         contentTypeCode: 'BLOG', internalName: 'Article', slug: 'article-a', siteCodes: ['site-a'], authorCodes: ['author-a'] };
@@ -102,4 +103,61 @@ test('content readiness cannot mark a featured image ready without Media proof, 
     assert.equal(readiness.evaluate(x.article, locales, {}, { ready: true }).ready, true);
     await featured.evaluate(x.request, x.article);
     assert.equal(x.asset.legalHold, true); assert.equal(x.state.writes, 0);
+});
+
+test('publishing another owner’s image needs a current right for the exact article, even when bytes are live', async () => {
+    const x = fixture({ asset: { ownerReference: 'other' } });
+    let reads = 0;
+    SERVICE.DefaultMediaReferenceService = { get: async ({ query, tenant }) => {
+        assert.equal(query.ownerModule, 'editorial');
+        assert.equal(query.ownerSchema, 'editorialArticle');
+        assert.equal(query.ownerCode, x.article.code);
+        assert.equal(query.mediaCode, x.asset.code);
+        reads++;
+        return { code: 'SUC_FIND_00000', result: [] };
+    } };
+    assert.equal((await featured.evaluate(x.request, x.article)).ready, false);
+    assert.equal(reads, 1);
+    assert.equal(x.state.pointerReads, 0);
+    x.asset.reusable = true;
+    assert.equal((await featured.evaluate(x.request, x.article)).ready, true);
+    assert.equal(reads, 1);
+    assert.equal(x.state.writes, 0);
+});
+
+test('changed authority, article or Media proof cannot qualify a featured image', async () => {
+    for (const change of [
+        (x, proof) => { proof.dependencies[0].checksum = 'b'.repeat(64); },
+        (x, proof) => { proof.dependencies[0].versionId++; },
+        (x, proof) => { delete proof.dependencies[0].activeVersion; },
+        x => { x.request.authData.loginId = 'another'; },
+        x => { x.article.revision++; },
+        x => { x.asset.ownerReference = 'other'; },
+    ]) {
+        const x = fixture();
+        SERVICE.DefaultMediaDependencyReadinessService = { inspectAssets: async (...args) => {
+            const proof = await media.inspectAssets(...args);
+            change(x, proof);
+            return proof;
+        } };
+        assert.equal((await featured.evaluate(x.request, x.article)).ready, false);
+        assert.equal(x.state.writes, 0);
+    }
+});
+
+test('a current article reference may qualify while revocation during inspection stops the same use', async () => {
+    for (const revoked of [false, true]) {
+        const x = fixture({ asset: { ownerReference: 'another' } });
+        let reads = 0;
+        SERVICE.DefaultMediaReferenceService = { get: async ({ query }) => {
+            reads++;
+            return { code: 'SUC_FIND_00000', result: revoked && reads === 2 ? [] : [{ ...query,
+                enterpriseCode: 'business-a', evidence: { approvalStatus: 'APPROVED', rightsStatus: 'APPROVED',
+                    targetCode: 'article-a', productionUseAllowed: true, checksum: x.asset.checksum, checksumAlgorithm: 'sha256' }
+            }] };
+        } };
+        assert.equal((await featured.evaluate(x.request, x.article)).ready, !revoked);
+        assert.equal(reads, 2);
+        assert.equal(x.state.writes, 0);
+    }
 });

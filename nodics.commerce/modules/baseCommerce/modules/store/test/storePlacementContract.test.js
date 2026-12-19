@@ -244,6 +244,11 @@ function fixture(t) {
   const generated = generatedStore();
   global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["store"].includes(moduleName), },
     DefaultRuntimeReceiverApprovalService: {
+      /** Simulate the existing receiver decision before any individual change. */
+      selectionDecision: async function (...args) {
+        const proof = await this.open(...args);
+        return { current: {}, entries: proof.entries, adopted: !!state.approvedEntries, verify: () => this.assertCurrent(proof) };
+      },
       open: async (_request, moduleName, scopeCode, options) => {
         assert.equal(moduleName, "store");
         assert.equal(scopeCode, "placementRead");
@@ -821,7 +826,7 @@ test("copied/mutated fixed query is denied before driver I/O, simultaneous origi
 test("the default private placement reader requires adopted evidence", async t => {
   const f = fixture(t);
   delete f.config.store.placementRead.enabled;
-  await assert.rejects(owner.placement(f.request), /No adopted placement/);
+  await assert.rejects(owner.placement(f.request), /Store placement is not bound to this deployment/);
   assert.equal(f.finds, 0);
   f.approvedEntries = f.config.store.placementRead.callers;
   const result = await owner.placement(f.request);

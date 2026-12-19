@@ -33,15 +33,16 @@ const coreProtection = require('../../engagementCore/src/service/defaultEngageme
 async function verifyPublishedForm() {
     const query = require('../src/service/defaultContactFormQueryService');
     const tenant = 'form-tenant';
-    const definition = { tenant, code: 'contact', currentVersion: 2, status: 'ACTIVE' };
-    const version = { tenant, definitionCode: 'contact', version: 2, status: 'ACTIVE' };
+    const identity = { code: 'contact', submissionType: 'CONTACT', targetCapability: 'contactSubmission' };
+    const definition = { tenant, ...identity, currentVersion: 2, status: 'ACTIVE', active: true };
+    const version = { tenant, definitionCode: 'contact', version: 2, status: 'ACTIVE', active: true };
     const previousServices = global.SERVICE;
     let current = definition, versions = [version], definitionReads = 0, revoke = false;
     global.SERVICE = {
         DefaultContactRequestRepositoryService: require('../src/service/defaultContactRequestRepositoryService'),
         DefaultEngagementFormDefinitionService: {
             get: async request => {
-                assert.deepEqual(request.query, { code: 'contact', tenant, status: 'ACTIVE' });
+                assert.deepEqual(request.query, { ...identity, tenant, status: 'ACTIVE', active: true });
                 assert.equal(request.options.skipItemCache, true);
                 definitionReads++;
                 return { result: [revoke && definitionReads === 2 ? { ...current, status: 'RETIRED' } : current], count: 1 };
@@ -49,7 +50,7 @@ async function verifyPublishedForm() {
         },
         DefaultEngagementFormVersionService: {
             get: async request => {
-                assert.deepEqual(request.query, { definitionCode: 'contact', version: 2, tenant, status: 'ACTIVE' });
+                assert.deepEqual(request.query, { definitionCode: 'contact', version: 2, tenant, status: 'ACTIVE', active: true });
                 assert.deepEqual(request.authData, global.SERVICE.DefaultContactRequestRepositoryService.internalAccess());
                 assert.equal(request.searchOptions.pageSize, 2);
                 return { result: versions, count: versions.length };
@@ -60,7 +61,22 @@ async function verifyPublishedForm() {
     try {
         assert.deepEqual(await read(), version);
         assert.equal(definitionReads, 2);
-        for (const mismatch of [{ version: 1 }, { tenant: 'different' }, { status: 'RETIRED' }]) {
+        current = { ...definition, sites: ['portal'] };
+        versions = [{ ...version, locales: ['en'] }];
+        assert.equal(await read(), undefined);
+        const selected = { tenant, definitionCode: 'contact', site: { code: 'portal' }, locale: 'en' };
+        assert.equal((await query.getActiveForm(selected)).version, 2);
+        assert.equal(await query.getActiveForm({ ...selected, locale: undefined }), undefined);
+        assert.equal(await query.getActiveForm({ ...selected, site: 'other' }), undefined);
+        current = definition;
+        versions = [version];
+        for (const mismatch of [{ active: false }, { active: undefined }, { submissionType: 'FEEDBACK' },
+            { targetCapability: 'customerFeedback' }, { targetCapability: undefined }]) {
+            current = { ...definition, ...mismatch };
+            assert.equal(await read(), undefined);
+        }
+        current = definition;
+        for (const mismatch of [{ active: false }, { active: undefined }, { version: 1 }, { tenant: 'different' }, { status: 'RETIRED' }]) {
             versions = [{ ...version, ...mismatch }];
             assert.equal(await read(), undefined);
         }

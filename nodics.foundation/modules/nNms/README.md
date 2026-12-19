@@ -35,7 +35,13 @@ Health check:
 2. `checkActiveNode` pings remote nodes.
 3. Success keeps the node active.
 4. A transport outage classified by nService marks that peer inactive and calls `DefaultNodeStateChangeHandlerService.handleNodeInactive`. An authorization or request failure keeps the prior peer state. Monitoring visits the remaining eligible peers before reporting the first such failure.
-5. Node state handlers publish `nodeUpEvent` and `nodeDownEvent` through the event service.
+5. Only the active local health monitor dispatches responsibility transitions.
+   An inbound startup announcement is informational. A verified deployment
+   instance alone does not prove which physical node sent an announcement.
+6. The monitor binds the original nEvent request once and awaits its listener.
+   A failed listener rejects the check. Only a peer observed down by this monitor
+   is eligible for a recovery probe. An acknowledged secure ping and successful
+   release are both required before that peer returns to active service.
 
 Responsibility:
 
@@ -48,7 +54,8 @@ on each eligible peer's selected module connection. It skips itself, the failed
 node and known inactive peers. The receiving System checks the original service
 principal against the monitored module, configured node, default tenant and
 matching deployment before recording the grant on that module. A refusal holds
-the normal node-down pipeline. Each responding peer must return its exact
+the normal node-down pipeline. At least one eligible independent peer must
+grant responsibility. Each responding peer must return its exact
 `SUC_RES_00001` acknowledgement. The grant remains local to the receiving process. Down and Up reactions for one
 module and peer run in observation order, including pending peer grant requests.
 A release clears retained work only after its owning pipeline succeeds. Other

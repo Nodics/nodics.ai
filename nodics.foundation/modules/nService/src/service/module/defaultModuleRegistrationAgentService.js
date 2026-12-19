@@ -571,6 +571,15 @@ module.exports = {
       runtime: runtime,
     });
     if (backoffice) registration.backoffice = backoffice;
+    if (moduleName === "system") {
+      const peers = SERVICE.DefaultModuleService?.recentPeerOutcomes?.(config.leaseTtlMs);
+      if (peers?.length) registration.peerObservations = peers.slice(-512);
+    }
+    if (moduleName === "system" && this._configurationObservation &&
+        this._configurationObservation.instanceId === registration.instanceId &&
+        this._configurationObservation.expiresAt > Date.now()) {
+      registration.configurationObservation = { ...this._configurationObservation.receipt };
+    }
     if (registration.clientCallable) {
       if (moduleName === "system") {
         try {
@@ -617,6 +626,30 @@ module.exports = {
     if (!provider || typeof provider.refreshInternalAuthTokens !== "function") return false;
     await provider.refreshInternalAuthTokens();
     return true;
+  },
+
+  /** After authenticated registration, refresh committed state without delaying the next lease.
+   * Only the next signed System registration can present this observation. Failure is retried by the existing heartbeat.
+   */
+  observeConfiguration: function (modules) {
+    const owner = SERVICE.DefaultRuntimeConfigurationSchemaService;
+    if (!modules.includes("system") || typeof owner?.reconcileNode !== "function" || this._configurationPending) return;
+    const admission = this._operationalState;
+    const instanceId = this.getInstanceId();
+    this._configurationObservation = null;
+    const checkedAt = Date.now();
+    this._configurationPending = Promise.resolve().then(() => owner.reconcileNode(async tenant => {
+      const auth = await this.assertModuleOperational("system", tenant);
+      if (this._operationalState !== admission || Date.now() >= admission.expiresAt || this._terminalRegistrationFailure)
+        throw new Error("Registration changed during configuration recovery");
+      if (modules.includes("dynamo") && (admission.modules.get("dynamo") !== true || !auth.modules.includes("dynamo")))
+        throw new Error("Configuration owner is inactive");
+      return auth;
+    })).catch(() => ({ state: "UNAVAILABLE" })).then(receipt => {
+      if (this._operationalState === admission && !this._terminalRegistrationFailure && admission.expiresAt > Date.now()) {
+        this._configurationObservation = { instanceId, expiresAt: admission.expiresAt, receipt: { ...receipt, checkedAt } };
+      }
+    }).finally(() => { this._configurationPending = null; });
   },
 
   /** Registers or renews all locally served module leases in one bounded cycle. */
@@ -676,12 +709,14 @@ module.exports = {
         response = await SERVICE.DefaultModuleService.fetch(buildRequest());
       }
       this.recordOperationalState(response, modules);
+      this.observeConfiguration(modules);
       this._registered = modules;
       this._registeredTarget = { moduleName: config.moduleName, connectionName: config.connectionName };
       this._metrics.successes++;
       this._metrics.lastSuccessAt = new Date().toISOString();
       return true;
     } catch (error) {
+      this._configurationObservation = null;
       if (this.isPermanentRegistrationFailure(error)) {
         this._terminalRegistrationFailure = true;
         this._operationalState = null;
@@ -840,6 +875,7 @@ module.exports = {
     if (this._registrationPromise) await this._registrationPromise;
     this._operationalState = null;
     this._terminalRegistrationFailure = false;
+    this._configurationObservation = null;
     if (deregister) await this.deregister();
     return true;
   },

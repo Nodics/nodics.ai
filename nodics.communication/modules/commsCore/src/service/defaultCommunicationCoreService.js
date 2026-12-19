@@ -46,6 +46,18 @@ module.exports = {
       require("./defaultCommunicationTemplateService");
     return renderer.renderLegacy(template, variables, policy);
   },
+  /** Matches the exact recipient, purpose and channel at one instant. @param {object} command Owner command or persisted intent. @param {object[]} suppressions Scoped entries. @returns {boolean} Active opt-out. */
+  suppressed: function (command, suppressions) {
+    const now = new Date(command.now ?? Date.now()).getTime();
+    return (suppressions || []).some(item => {
+      if (item.recipientId !== command.recipientId || item.purpose !== command.purpose ||
+          item.channel !== command.channel) return false;
+      const start = item.activeFrom == null ? -Infinity : new Date(item.activeFrom).getTime();
+      const end = item.activeUntil == null ? Infinity : new Date(item.activeUntil).getTime();
+      // Unreadable or contradictory opt-out evidence cannot prove permission to contact.
+      return !Number.isFinite(now) || !(start < end) || (start <= now && now < end);
+    });
+  },
   /**
    * Creates one provider-neutral intent and returns existing evidence for replay.
    * @param {object} command Validated domain request.
@@ -59,16 +71,7 @@ module.exports = {
     if (existing) return { duplicate: true, intent: existing };
     if (!Array.isArray(policy.allowedChannels) || !policy.allowedChannels.includes(command.channel))
       throw new Error("communication channel is not allowed");
-    let suppressed = (suppressions || []).some(
-      (item) =>
-        item.recipientId === command.recipientId &&
-        item.purpose === command.purpose &&
-        item.channel === command.channel &&
-        (!item.activeFrom ||
-          new Date(item.activeFrom) <= (command.now || new Date())) &&
-        (!item.activeUntil ||
-          new Date(item.activeUntil) > (command.now || new Date())),
-    );
+    const suppressed = this.suppressed(command, suppressions);
     return {
       duplicate: false,
       intent: {

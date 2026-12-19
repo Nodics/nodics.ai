@@ -25,7 +25,7 @@ module.exports = {
     const owner = SERVICE.DefaultOrderOperationService;
     const orders = await owner.orders(participant), order = orders[0];
     if (orders.length !== 1 || !order || order.code !== participant.orderCode) throw owner.accessDeniedError();
-    const request = { ...participant, enterpriseCode: order.enterpriseCode };
+    const request = { ...participant, enterpriseCode: order.enterpriseCode, storeCode: order.storeCode };
     if (operation === "listOwn") return owner.lifecycle(request, order.code);
     if (!["preview", "create"].includes(operation)) throw new Error("Unsupported participant lifecycle operation");
     // An appeal is review intent, not financial reversal authority.
@@ -130,7 +130,6 @@ module.exports = {
         ],
         itemSelectionRequired: true,
         quantitySelectionRequired: true,
-        returnMethods: ["PICKUP", "DROP_OFF", "STORE_RETURN"],
         rmaRequired: true,
         inspectionRequired: true,
         rejectionAppealSupported: true,
@@ -164,7 +163,6 @@ module.exports = {
         ],
         itemSelectionRequired: true,
         quantitySelectionRequired: true,
-        returnMethods: ["PICKUP", "DROP_OFF", "STORE_RETURN"],
         rmaRequired: true,
         replacementSelectionRequired: true,
         inspectionRequired: true,
@@ -182,7 +180,6 @@ module.exports = {
         reasonCodes: ["DAMAGED_ITEM", "WRONG_ITEM", "MISSING_PART"],
         itemSelectionRequired: true,
         quantitySelectionRequired: true,
-        returnMethods: ["PICKUP", "DROP_OFF", "STORE_RETURN"],
         rmaRequired: true,
         replacementSelectionRequired: true,
         inspectionRequired: true,
@@ -359,6 +356,13 @@ module.exports = {
     const requiresRma = ["RETURN", "EXCHANGE", "REPLACEMENT"].includes(
       request.payload.requestType,
     );
+    const fulfillment = SERVICE.DefaultFulfillmentOperationService;
+    const returnMethods = requiresRma && fulfillment?.returnMethods
+      ? (await fulfillment.returnMethods({ tenant: request.tenant, authData: request.authData,
+          storeCode: request.storeCode, merchantEnterprise: request.enterpriseCode })).methods.map(method => method.code) : [];
+    if (requiresRma && request.storeCode && (!returnMethods.length ||
+        (evidence.returnMethod !== undefined && !returnMethods.includes(evidence.returnMethod))))
+      throw new Error("The selected return method is unavailable for this Store");
     const preview = {
       tenant: request.tenant,
       enterpriseCode: request.enterpriseCode,
@@ -376,7 +380,7 @@ module.exports = {
         policy.replacementSelectionRequired === true,
       appealEvidenceRequired: policy.appealEvidenceRequired === true,
       inspectionRequired: policy.inspectionRequired === true,
-      returnMethods: policy.returnMethods || [],
+      returnMethods,
       refundMethods: policy.refundMethods || ["ORIGINAL_PAYMENT"],
       rmaCode: requiresRma
         ? evidence.rmaCode || `${request.orderCode}:RMA:${Date.now()}`
@@ -408,6 +412,8 @@ module.exports = {
     if (existing) return existing;
     const preview = await this.preview(request);
     const evidence = this.evidence(request);
+    if (preview.rmaCode && request.storeCode && !preview.returnMethods.includes(evidence.returnMethod))
+      throw new Error("Select an available Store return method");
     evidence.submissionIntent = submissionIntent;
     if (preview.rmaCode && !evidence.rmaCode)
       evidence.rmaCode = preview.rmaCode;

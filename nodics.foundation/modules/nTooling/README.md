@@ -113,3 +113,9 @@ The reference ownership gate keeps reviewed observation envelopes and catalogue
 evidence outside config. Properties may select nPublish's existing four scalar
 plan-reference fields; they do not own observation defaults or receiver enablement.
 See [reference ownership](llm/contracts/tooling-governance-contracts.md#reference-demo-ownership).
+
+## Interpreting build and recovery evidence
+
+Topology status reports the latest two build attempts for the selected runtime and the byte ranges in its private build log. A changed build manifest or a different running build invalidates the previous match. Inspect an interrupted attempt before restarting. A successful build still needs its own runtime check.
+
+Fresh and retained runs can be compared only when both commands succeeded once on unchanged clean Framework and project commits. The comparison never triggers a reset. Browser evidence has its own lifecycle and must match the selected project, environment, run and freshness window.

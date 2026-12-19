@@ -57,7 +57,7 @@ function fixture(approved = true) {
     });
     const process = clone(defaults);
     process.actionAdapters.allowedActions = ['cms.applyPublicationDecision'];
-    process.publicationDecisionCallback = { target: { ...process.publicationDecisionCallback.target, moduleName: 'cms', connectionName: 'cmsStaged' } };
+    process.publicationDecisionCallback = { target: { connectionName: 'cmsStaged' } };
     state.process = process;
     global.CONFIG = { get: key => key === 'process' ? process : key === 'defaultTenant' ? 'default' : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
@@ -68,6 +68,10 @@ function fixture(approved = true) {
         DefaultProcessIncidentService: owner(() => [incident]), DefaultProcessDefinitionVersionService: owner(() => [version]),
         DefaultProcessAuditEventService: owner(() => []), DefaultProcessRuntimeLifecycleService: lifecycle,
         DefaultProcessActionAdapterRegistryService: registry, DefaultProcessPublicationDecisionCallbackService: callback,
+        DefaultDeploymentModuleOwnershipService: {
+            selectedModuleMetadata: (_, publication) => publication === 'STAGED' ? [{ moduleName: 'cms', value: 'capability' }] : [],
+            readSelectedModuleProperty: () => require('../../../../nodics.wcms/modules/cms/config/properties').process.actionAdapters.definitions,
+        },
         DefaultModuleService: { invokeModule: async descriptor => {
             state.descriptors.push(clone(descriptor.requestBody));
             if (state.failure) throw new Error('Temporary callback transport failure');
@@ -94,6 +98,29 @@ function governedRequeue(f, tenant = 'default') {
     const receiver = { project: 'reference', environment: 'local', server: 'workflowHost' };
     const role = { code: 'PROCESS', publication: 'OPERATIONAL' };
     const records = new Map();
+    f.instance.startEnterpriseCode = 'enterprise';
+    const controls = new Map();
+    SERVICE.DefaultWorkflowOperationControlService = {
+        get(input) {
+            authority.guardRead(input);
+            const row = controls.get(input.query.code);
+            return { code: 'SUC_FIND_00000', count: row ? 1 : 0, result: row ? [clone(row)] : [] };
+        },
+        save(input) {
+            authority.guardSave(input);
+            assert.equal(input.options.insertOnly, true);
+            assert(!controls.has(input.model.code));
+            controls.set(input.model.code, clone(input.model));
+            return { code: 'SUC_SAVE_00000', result: clone(input.model) };
+        },
+        update(input) {
+            authority.guardUpdate(input);
+            const row = controls.get(input.query.code);
+            assert.equal(row.revision, input.query.revision);
+            Object.assign(row, clone(input.model.$set));
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+        },
+    };
     const entries = ['deadLetterRequeue'];
     const permission = { granted: true };
     const config = CONFIG.get;
@@ -107,7 +134,7 @@ function governedRequeue(f, tenant = 'default') {
     f.request.tenant = tenant;
     f.request.authData = { principalType: 'human', tokenType: 'access', tenant,
         entCode: 'enterprise', loginId: 'recovery-operator', userGroups: ['adminGroup'] };
-    f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, reason: 'Reviewed repair' };
+    f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, incidentCode: f.incident.code, expectedRequeueCount: 0, reason: 'Reviewed repair' };
     f.incident.status = 'DEAD_LETTER';
     f.incident.attempt = 3;
     Object.assign(SERVICE, {
@@ -167,9 +194,16 @@ function governedRequeue(f, tenant = 'default') {
         f.version.policy = clone(definition.policy);
         f.instance.status = 'WAITING'; f.instance.currentNode = 'publicationReview';
         f.task.status = 'CLAIMED'; f.task.assignee = 'original-reviewer';
-        f.request.authData.loginId = 'original-reviewer'; f.request.taskCode = f.task.code;
-        const decision = { approved, outcome: approved ? 'approved-from-documentation-dashboard' : 'rejected-from-documentation-dashboard',
-            reason: approved ? 'Framework documentation publication approved from Documentation publication center'
+        Object.assign(f.instance.context, { enterpriseCode: 'issuer', requestedBy: 'requesting-employee' });
+        f.request.authData = { loginId: 'original-reviewer', principalType: 'human', tokenType: 'access',
+            tenant: 'default', entCode: 'issuer', permissions: ['cms.publication.approve'] };
+        SERVICE.DefaultSecuredRequestPipelineService = {
+            getGrantedPermissions: request => request.authData.permissions,
+            getRouteActionAuthorizationConfig: () => ({}),
+            isPermissionGranted: (permission, granted) => granted.includes(permission),
+        };
+        f.request.taskCode = f.task.code;
+        const decision = { approved, reason: approved ? 'Framework documentation publication approved from Documentation publication center'
                 : 'Framework documentation publication rejected from Documentation publication center' };
         f.request.runtimeOperation = { decision: clone(decision) };
         await lifecycle.completeTask(f.request);
@@ -306,7 +340,7 @@ function governedRequeue(f, tenant = 'default') {
         f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 };
         f.request.runtimeOperation = {
             expectedAttempt: 3,
-            requeueDeadLetter: true,
+            requeueDeadLetter: true, incidentCode: f.incident.code, expectedRequeueCount: 0,
             reason: 'Framework callback defect corrected',
             correlationId: 'support-case-1',
         };
@@ -326,7 +360,7 @@ function governedRequeue(f, tenant = 'default') {
         f.incident.status = 'DEAD_LETTER';
         f.incident.attempt = 3;
         f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 };
-        f.request.runtimeOperation = { requeueDeadLetter: true, reason: 'Reviewed repair' };
+        f.request.runtimeOperation = { requeueDeadLetter: true, incidentCode: f.incident.code, expectedRequeueCount: 0, reason: 'Reviewed repair' };
         await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00024');
         assert.strictEqual(f.incident.status, 'DEAD_LETTER');
         assert.deepStrictEqual(f.audits, []);
@@ -349,7 +383,7 @@ function governedRequeue(f, tenant = 'default') {
         f.incident.attempt = 3;
         f.incident.requeueCount = 0;
         f.process.runtime.deadLetterRequeue = { enabled: true, maximumRequeues: 1 };
-        f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, reason: 'Reviewed repair' };
+        f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, incidentCode: f.incident.code, expectedRequeueCount: 0, reason: 'Reviewed repair' };
         const originalUpdate = SERVICE.DefaultProcessIncidentService.update;
         SERVICE.DefaultProcessIncidentService.update = request => {
             f.incident.requeueCount = 1;
@@ -363,6 +397,8 @@ function governedRequeue(f, tenant = 'default') {
     }
     {
         const f = fixture();
+        governedRequeue(f);
+        f.incident.status = 'OPEN';
         f.incident.attempt = 0;
         f.incident.requeueCount = 1;
         f.incident.lastRequeueReason = 'Interrupted response after requeue';
@@ -384,8 +420,9 @@ function governedRequeue(f, tenant = 'default') {
         f.incident.status = 'DEAD_LETTER';
         f.incident.attempt = 3;
         f.incident.requeueCount = 0;
-        f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, reason: 'Reviewed repair' };
+        f.request.runtimeOperation = { expectedAttempt: 3, requeueDeadLetter: true, incidentCode: f.incident.code, expectedRequeueCount: 0, reason: 'Reviewed repair' };
         mutate(f);
+        f.request.runtimeOperation.expectedRequeueCount = f.incident.requeueCount;
         await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00023');
         assert.strictEqual(f.incident.status, 'DEAD_LETTER');
         checks++;
@@ -476,6 +513,53 @@ function governedRequeue(f, tenant = 'default') {
         assert.equal(resumed.code, 'SUC_PROCESS_00012');
         assert.equal(f.descriptors.length, 1);
         assert(f.audits.some(item => item.eventType === 'process.incident.requeueResumed'));
+        checks++;
+    }
+    {
+        const f = fixture();
+        governedRequeue(f);
+        Object.assign(f.incident, { status: 'OPEN', attempt: 0, requeueCount: 1, lastRequeueReason: 'Interrupted' });
+        f.request.runtimeOperation = { expectedAttempt: 0 };
+        SERVICE.DefaultProcessIncidentService.update = async () => ({
+            code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 0, modifiedCount: 0 },
+        });
+        await assert.rejects(lifecycle.retryInstance(f.request), error => error.code === 'ERR_PROCESS_00024');
+        assert.equal(f.descriptors.length, 0);
+        checks++;
+    }
+    for (const tenant of ['default', 'dedicated']) {
+        const f = fixture();
+        const owner = governedRequeue(f, tenant);
+        const inspect = async () => (await lifecycle.requeueAdmission(f.request)).data;
+        const change = (enabled, expectedRevision) => lifecycle.requeueAdmission({
+            ...f.request, runtimeOperation: { enabled, expectedRevision, reason: 'Reviewed recovery window' },
+        }, true);
+        assert.equal((await inspect()).enabled, false);
+        f.request.authData.userGroups = ['employeeUserGroup'];
+        assert.equal((await inspect()).mayManage, false);
+        await assert.rejects(change(true, 0));
+        f.request.authData.userGroups = ['adminGroup'];
+        await change(true, 0);
+        await assert.rejects(change(false, 0));
+        await change(false, 1);
+        await assert.rejects(lifecycle.retryInstance(f.request));
+        await change(true, 2);
+        for (const bad of [{ incidentCode: 'another' }, { expectedRequeueCount: 1 }])
+            await assert.rejects(lifecycle.retryInstance({ ...f.request, runtimeOperation: { ...f.request.runtimeOperation, ...bad } }));
+        f.instance.startEnterpriseCode = 'another';
+        await assert.rejects(lifecycle.retryInstance(f.request));
+        delete f.instance.startEnterpriseCode;
+        await assert.rejects(lifecycle.retryInstance(f.request));
+        f.instance.startEnterpriseCode = 'enterprise';
+        assert.equal(f.incident.status, 'DEAD_LETTER');
+        f.request.authData.userGroups = ['employeeUserGroup'];
+        await lifecycle.retryInstance(f.request);
+        assert.equal(f.incident.requeueCount, 1);
+        assert.equal(f.incident.status, 'RESOLVED');
+        f.request.authData.userGroups = ['adminGroup'];
+        await owner.install();
+        await owner.install('REVOKE');
+        await assert.rejects(change(true, 3));
         checks++;
     }
     console.log('Completed decision retry: ' + checks + ' scenarios passed');

@@ -64,6 +64,13 @@ module.exports = { backofficeApplicationInitialization: {
       "dataType": "sample",
       "targetRuntimeRole": "COMMERCE"
     },
+    "customerDelivery": {
+      "kind": "Store delivery and returns",
+      "required": true,
+      "trigger": "USER",
+      "dataType": "sample",
+      "targetRuntimeRole": "COMMERCE"
+    },
     "commerceCatalog": {
       "kind": "Commerce catalog",
       "required": true,

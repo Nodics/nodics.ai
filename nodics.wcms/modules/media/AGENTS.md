@@ -182,3 +182,19 @@ Workflow receiver can also discover Process definitions for admitted peer action
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Reference rights and the reviewing employee
+
+Use the signed Media operator and the route reference. Recheck the asset and reference scope separately. Keep approval, activation, withdrawal and disposal distinct. See [the owner contract](llm/contracts/media-lifecycle-contracts.md).
+
+## Publication and cleanup evidence
+
+Use the [library publication proof](llm/contracts/media-library-publication.md) for exact uses. Preserve actor and destination through verification. Use the shared retention clock for physical cleanup and confirm a matching deletion receipt before claiming success. See [lifecycle controls](llm/contracts/media-lifecycle-contracts.md).
+
+Follow [ownership across referenced media transfer](llm/contracts/media-library-publication.md#ownership-across-referenced-media-transfer). Both referenced export paths require fresh, acknowledged READY evidence in the selected partition before reading storage.
+
+- [Rights, transfers and cleanup](llm/contracts/README.md#rights-transfers-and-cleanup). Compare the reviewed use with a detached lookup.
+
+- [Asset intake and repair review](llm/contracts/README.md#asset-intake-and-repair-review). Keep intake rights checks separate from publication.
+
+- [Staged image inspection and repair](llm/contracts/README.md#staged-image-inspection-and-repair). Keep intake scoped to the exact human, owner, asset, use and current version.

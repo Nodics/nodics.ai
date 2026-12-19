@@ -20,7 +20,62 @@ const commands = new Set();
  */
 const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
+const reviewedWrites = new WeakSet();
+
 module.exports = {
+  /** A generated request cannot create or alter the protected scope of an unattended activation. */
+  protectScheduledAction: function (request) {
+    if (reviewedWrites.has(request)) return true;
+    const model = request.model || {};
+    if (/\bscheduledActionAuthority\b/.test(JSON.stringify(model)) ||
+        Object.hasOwn(model, "$rename") || Array.isArray(model) && model.some(item =>
+          Object.keys(item || {}).some(key => key.startsWith("$")))) this.fail();
+    const changesDefinition = JSON.stringify(model).includes('jobDetail');
+    if (changesDefinition && request.query && request.options?.insertOnly !== true)
+      this.protectScheduledRemoval(request);
+    return true;
+  },
+  /** Fences generic removal against the persisted, owner-reviewed schedule. */
+  protectScheduledRemoval: function (request) {
+    request.query = { ...request.query, 'jobDetail.scheduleLifecycle.scheduledActionAuthority': { $exists: false } };
+    return true;
+  },
+  /** Rechecks the protected activation, original Cron target and live timer for the current Process relationship. */
+  currentScheduledAction: async function (request, published, jobCode, enterpriseCode) {
+    const draft = this.drafts();
+    const code = draft.code(jobCode);
+    if (!request.tenant || !enterpriseCode || CONFIG.get("cronjob")?.scheduleDrafts?.enabled !== true ||
+        CONFIG.get("cronjob")?.scheduleDrafts?.activationEnabled !== true) this.fail();
+    const result = await SERVICE.DefaultCronJobService.get({ tenant: request.tenant, authData: request.authData,
+      query: { code }, options: { skipItemCache: true, recursive: false }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+    if (!isCompleteGeneratedFind(result, 1) || result.result.length !== 1) this.fail();
+    const [row] = result.result;
+    const original = row.jobDetail?.scheduleDraft;
+    const lifecycle = row.jobDetail?.scheduleLifecycle;
+    const scope = { tenantCode: request.tenant, enterpriseCode, actor: original?.actor };
+    if (row.code !== code || row.tenant !== undefined && row.tenant !== request.tenant || !scope.actor ||
+        original?.tenantCode !== request.tenant || original.enterpriseCode !== enterpriseCode ||
+        lifecycle?.intent !== "ACTIVATE" || lifecycle.state !== "ACTIVE" || lifecycle.actor !== scope.actor ||
+        !Number.isSafeInteger(lifecycle.revision) || lifecycle.revision < 1 || !lifecycle.completedAt ||
+        !published.scheduledAction || !require("node:util").isDeepStrictEqual(lifecycle.scheduledActionAuthority, published.scheduledAction) ||
+        original.definitionDigest !== this.definitionDigest(row) || row.active !== true || row.runOnInit !== false ||
+        row.tempNode || row.runOnNode !== CONFIG.get("nodeId") || published.cronJobCode !== code ||
+        row.jobDetail.processTrigger?.triggerCode !== published.triggerCode) this.fail();
+    const binding = { projectCode: NODICS.getEnvironmentName(), environmentCode: NODICS.getSelectedEnvironmentName(),
+      serverCode: NODICS.getServerName(), enterpriseCode, runOnNode: row.runOnNode };
+    const selected = await SERVICE.DefaultCronJobScheduleTargetService.find(request, binding, original.targetCode);
+    const target = selected?.target;
+    if (selected?.row.active !== true || !target || target.triggerCode !== published.triggerCode ||
+        !target.expressions.includes(row.trigger?.expression) ||
+        !require("node:util").isDeepStrictEqual(target.context, row.jobDetail.processTrigger.context) ||
+        lifecycle.reviewDigest !== draft.digest({ scope, code, revision: lifecycle.revision - 1, intent: "ACTIVATE",
+          definitionDigest: original.definitionDigest, start: row.start ?? null, end: row.end ?? null,
+          emails: row.emails ?? null, target, published }) ||
+        this.project({ row, lifecycle, scope, revision: lifecycle.revision }).data.state !== "ACTIVE") this.fail();
+    await SERVICE.DefaultCronJobService.assertOperational(request.tenant);
+    return { revision: lifecycle.revision, digest: lifecycle.reviewDigest, context: target.context,
+      actor: lifecycle.actor, expression: row.trigger.expression };
+  },
   /** Resolves the existing draft contract owner. @returns {Object} Owner. */
   drafts: function () {
     return SERVICE.DefaultCronJobScheduleDraftService;
@@ -177,7 +232,7 @@ module.exports = {
   transition: async function (request, value, operation, patch = {}) {
     this.drafts().assertScope(request, value.scope);
     const row = value.row;
-    const response = await SERVICE.DefaultCronJobService.update({
+    const write = {
         tenant: request.tenant,
         authData: request.authData,
         query: {
@@ -197,8 +252,14 @@ module.exports = {
           ...patch,
           jobDetail: { ...row.jobDetail, scheduleLifecycle: operation },
         },
-    });
-    if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail();
+    };
+    reviewedWrites.add(write);
+    try {
+      const response = await SERVICE.DefaultCronJobService.update(write);
+      if (!isConfirmedGeneratedRevisionUpdate(response)) this.fail();
+    } finally {
+      reviewedWrites.delete(write);
+    }
   },
   /** Projects current local runtime evidence without confusing a lifecycle success string with an active timer. @param {Object} value Scoped persisted job. @returns {Object} Inert receipt. */
   project: function (value) {
@@ -329,6 +390,7 @@ module.exports = {
       intent: value.intent,
       state: "DISPATCHING",
       reviewDigest: value.reviewDigest,
+      ...(value.published?.scheduledAction ? { scheduledActionAuthority: value.published.scheduledAction } : {}),
       occurredAt: new Date().toISOString(),
       previous: value.lifecycle
         ? {

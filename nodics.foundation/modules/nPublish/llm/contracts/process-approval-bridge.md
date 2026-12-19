@@ -1,5 +1,9 @@
 # Process Approval Bridge
 
+Follow the [Workflow sequence](../../../../../nodics.process/modules/workflow/llm/contracts/README.md#manual-and-automatic-steps).
+nPublish binds the publication and expected revision to that sequence.
+It keeps the activation decision and target receipt with their existing owners.
+
 ## Native Domain Continuation
 
 A configured domain may expose `authorizeAdministrativeOperation` and
@@ -138,15 +142,55 @@ does not modify Process services, routes, domain graphs or shared configuration.
 
 ## Authority And Recovery
 
-A shared deployment principal retains its signed deployment enterprise. A
-different business enterprise requires the exact tenant and receiver's approved
-`publish/runtimeEnterprises` record through nAuth. Adopt the reviewed entries
-with an explicit receiver approval release and an original signed operator for
-that tenant. An explicit
-`publish.approvalWorkflow.runtimeEnterpriseScope.enabled: false` disables that
-path. Existing deployments with an explicit true can use their legacy
-`enterpriseCodes` list after acknowledged absence. Revocation, read errors and
-drift fail closed. Wildcards, duplicates and unselected owners reject.
+An employee submits a publication with the existing signed access token. A
+same-Enterprise operation uses its authenticated Enterprise and tenant throughout
+the request. It does not read a service-delegation setting or require an
+imported publication receiver grant. The same signed employee cannot select a
+different Enterprise by changing the publication context.
+
+Product, Pricing, Promotion, Inventory and Tax contribute separate explicit Init
+sections for employee reviews. A new signed employee submission checks its
+owner’s `employeeReview` definition and reviewer permission on Process before
+writing the pending publication. nPublish records the definition code, version,
+source reference and original employee in that transition. Retries and callbacks
+verify the recorded selection. An unavailable employee definition holds the new
+submission at validation. Install that owner’s employee Workflow Init section
+on Process before submitting new employee work. Previously pending publication
+references and authorized service submissions retain their original definition.
+
+### Enterprise publishing access
+
+A shared deployment principal retains its signed deployment Enterprise.
+A same-Enterprise operation needs no separate delegation. A cross-Enterprise
+caller must be a signed non-system service. The receiving publisher verifies
+its existing nAuth `publish/runtimeEnterprises` evidence and the exact
+Enterprise control before acting. Neither discovery nor a human publishing
+permission authorizes a future service call.
+
+On a fresh receiver, use **Enterprise publishing access** in Axis. BackOffice
+advertises a unique local publisher with a Staged review owner or an eligible
+delivery owner. Select the receiver and one active Enterprise from Profile in
+the signed partition. Inspect the current decision and provide a reason to
+allow or suspend access. The guarded `publicationLifecycle` routes require
+an access-token administrator meeting nAuth's existing operator checks and
+`publish.lifecycle.withdraw`. They never install an import or create a role.
+
+- `GET /enterprise-delegations` lists eligible Enterprise codes only.
+- `GET /enterprise-delegations/:enterpriseCode` returns the current decision,
+  receiver-bound control identity and revision.
+- `POST /enterprise-delegations/:enterpriseCode` requires `expectedCode`,
+  `expectedRevision`, `enabled` and `reason`. The receiver derives placement,
+  saves through the private owner control and confirms the resulting revision.
+  Inspect the current decision after an uncertain response before acting again.
+
+A new control starts closed. Changing an observed revision invalidates a pending
+proof even if the administrator restores the same value. A prior adoption
+continues to restrict the eligible set and survives source retirement. A
+suspension narrows it. Revocation remains terminal. Explicit
+`publish.approvalWorkflow.runtimeEnterpriseScope.enabled: false` disables
+cross-Enterprise service operation. Explicit true retains the legacy list only
+after acknowledged absence. A read error never enables fallback. Replaying
+the original receipt cannot create or widen any delegation.
 
 The callback first claims the exact completed action, then binds its business
 enterprise to the stored publication. Keep the current receiver proof bound to

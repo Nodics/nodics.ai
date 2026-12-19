@@ -31,9 +31,12 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     let mediaConfig = { publication: { maximumAssets: 2, maximumAssetBytes: 100,
         maximumTotalBytes: 100, retentionDays: 7, garbageCollectionBatchSize: 10 } };
     global.CONFIG = { get: key => key === 'media' ? mediaConfig : undefined };
+    const uploaded = request => ({ code: request.mediaCode, checksum, tenant: request.tenant,
+        enterpriseCode: request.enterpriseCode, ownerType: request.ownerType, ownerReference: request.ownerReference,
+        businessPurpose: request.businessPurpose, reusable: request.reusable });
     global.SERVICE = {
         DefaultMediaService: {
-            get: async request => request.query.code === 'hero' ? { result: [{ code: 'hero', active: true, status: 'READY',
+            get: async request => request.query.code === 'hero' ? { code: 'SUC_FIND_00000', result: [{ code: 'hero', active: true, status: 'READY',
                 name: 'Hero', folderCode: 'cmsAssets', formatCode: 'original', providerCode: 'staged-local',
                 storageKey: 'private/staged/path.png', originalFileName: 'hero.png', mimeType: 'image/png',
                 sizeBytes: buffer.length, checksum: checksum, checksumAlgorithm: 'sha256', access: 'PUBLIC' }] } : { result: [] }
@@ -41,14 +44,15 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
         DefaultMediaStorageProviderRegistryService: { read: async request => {
             assert.strictEqual(request.storageKey, 'private/staged/path.png'); return buffer;
         } },
-        DefaultMediaUploadService: { upload: async request => { saved = request; return { code: request.mediaCode, checksum: checksum }; } }
+        DefaultMediaUploadService: { upload: async request => { saved = request; return uploaded(request); } }
     };
 
     let assets = await service.exportReferenced(['hero', 'hero'], { tenant: 'default', authData: {} });
     assert.strictEqual(assets.length, 1);
     assert.strictEqual(assets[0].contentBase64, buffer.toString('base64'));
     assert.strictEqual(Object.prototype.hasOwnProperty.call(assets[0], 'storageKey'), false);
-    global.SERVICE.DefaultMediaService.get = async () => ({ result: [] });
+    assert.strictEqual(assets[0].reusable, false);
+    global.SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
     let imported = await service.importReferenced(assets, { tenant: 'default', authData: {}, transactionContext: { id: 'tx' } });
     assert.strictEqual(imported[0].code, 'hero');
     assert.strictEqual(saved.transactionContext, undefined);
@@ -56,7 +60,7 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     assert.strictEqual(saved.businessPurpose, 'CMS_PUBLICATION');
     assert.strictEqual(saved.ownerType, 'CMS_PUBLICATION_ASSET');
     assert.strictEqual(saved.ownerReference, checksum);
-    assert.strictEqual(saved.reusable, true);
+    assert.strictEqual(saved.reusable, false);
     assert(saved.retentionUntil instanceof Date);
     let productAsset = Object.assign({}, assets[0], {
         code: 'productHero',
@@ -71,21 +75,38 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     assert.strictEqual(saved.ownerType, 'PRODUCT');
     assert.strictEqual(saved.ownerReference, 'linenWrapDress');
     assert.strictEqual(saved.reusable, false);
+    await service.importReferenced([{ ...productAsset, reusable: true }], { tenant: 'default' });
+    assert.strictEqual(saved.reusable, true);
+    const prior = { code: 'hero', active: true, status: 'READY', businessPurpose: 'CMS_PUBLICATION',
+        ownerType: 'CMS_PUBLICATION_ASSET', ownerReference: checksum, checksum, reusable: false };
+    const existing = patch => async () => ({ code: 'SUC_FIND_00000', result: [{ ...prior, ...patch }] });
+    global.SERVICE.DefaultMediaService.get = existing({});
+    const repeated = await service.importReferenced(assets, { tenant: 'default' });
+    assert.deepStrictEqual(repeated, [prior]);
+    for (const patch of [{ enterpriseCode: 'other' }, { ownerReference: 'other' }, { reusable: true },
+        { tenant: 'other' }, { active: false }, { ownerType: 'PRODUCT' }, { businessPurpose: 'other' }]) {
+        global.SERVICE.DefaultMediaService.get = existing(patch);
+        await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00015' });
+    }
+    const old = { checksum: 'stale-online-checksum', ownerReference: 'stale-online-checksum' };
+    global.SERVICE.DefaultMediaService.get = existing({ ...old, legalHold: true });
+    await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00019' });
+    global.SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
+    global.SERVICE.DefaultMediaUploadService.upload = async request => ({ ...uploaded(request), reusable: true });
+    await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00015' });
     let refreshed = false;
-    global.SERVICE.DefaultMediaService.get = async request => request.query.code === 'hero'
-        ? { result: [{ code: 'hero', checksum: 'stale-online-checksum' }] }
-        : { result: [] };
+    global.SERVICE.DefaultMediaService.get = existing(old);
     global.SERVICE.DefaultMediaUploadService.upload = async request => {
         refreshed = true;
         saved = request;
-        return { code: request.mediaCode, checksum: checksum };
+        return uploaded(request);
     };
     imported = await service.importReferenced(assets, { tenant: 'default', authData: {} });
     assert.strictEqual(imported[0].code, 'hero');
     assert.strictEqual(refreshed, true);
     assert.strictEqual(saved.mediaCode, 'hero');
     assert.strictEqual(saved.files[0].buffer.equals(buffer), true);
-    global.SERVICE.DefaultMediaService.get = async () => ({ result: [
+    global.SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', result: [
         { code: 'hero', checksum: 'first' },
         { code: 'hero', checksum: 'second' }
     ] });
@@ -234,7 +255,10 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
         { code: 'held', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z', legalHold: true }
     ] });
     global.SERVICE.DefaultMediaLifecycleCoordinationService = { ...require('../src/service/storage/defaultMediaLifecycleCoordinationService'),
-        deleteExpired: async request => deleted.push(request.mediaCode) };
+        deleteExpired: async request => {
+            deleted.push(request.mediaCode);
+            return { mediaCode: request.mediaCode, deleted: true };
+        } };
     let collected = await service.collectGarbage({ tenant: 'default', authData: {},
         protectedMediaCodes: ['active', 'rollback'], now: '2026-06-01T00:00:00.000Z', dryRun: false });
     assert.deepStrictEqual(deleted, ['orphan']);
@@ -243,6 +267,13 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
         protectedMediaCodes: ['active', 'rollback'], now: 'invalid' });
     assert.strictEqual(unverifiedClock.retained, 4);
     assert.strictEqual(unverifiedClock.deleted, 0);
+    const originalDelete = SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired;
+    for (const receipt of [undefined, { deleted: true, mediaCode: 'other' }, { deleted: false, mediaCode: 'orphan' }]) {
+        SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired = async () => receipt;
+        await assert.rejects(service.collectGarbage({ tenant: 'default', protectedMediaCodes: ['active', 'rollback'],
+            now: '2026-06-01T00:00:00.000Z', dryRun: false }), { code: 'ERR_MED_00019' });
+    }
+    SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired = originalDelete;
     assert.deepStrictEqual(deleted, ['orphan']);
     console.log('media publication transfer contract validated');
 })().catch(error => { console.error(error); process.exit(1); });

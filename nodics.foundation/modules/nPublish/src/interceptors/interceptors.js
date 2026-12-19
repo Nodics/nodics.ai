@@ -23,11 +23,13 @@ module.exports = Object.fromEntries(['preSave', 'preUpdate', 'preRemove'].map(tr
     handler: 'DefaultPublicationDeliverySelectionService.protect',
 }]));
 
-for (const [trigger, guard] of [
-    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
-]) {
-    module.exports['publishRuntimeReceiverApproval' + trigger] = {
-        type: 'schema', item: 'publishRuntimeReceiverApproval', trigger, active: 'true', index: -80,
-        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
-    };
+for (const item of ['publishRuntimeReceiverApproval', 'publishOperationControl']) {
+    for (const [trigger, guard] of [
+        ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+    ]) {
+        module.exports[item + trigger] = {
+            type: 'schema', item, trigger, active: 'true', index: -80,
+            handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+        };
+    }
 }

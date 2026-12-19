@@ -465,3 +465,65 @@ test("the signed tenant can narrow Sample credit admission without expanding the
   assert.equal((await owner.preflightContribution(request)).ready, false);
   assert.equal(writes, 0);
 });
+
+test("reviewing one Sample instruction binds the actor and never posts or restores a revoked credit", async () => {
+  SERVICE.DefaultRuntimeReceiverApprovalService = require(
+    "../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService");
+  SERVICE.DefaultDataReleaseService.discoverReleases = () => [request.contribution];
+  SERVICE.DefaultSecuredRequestPipelineService.hasPlatformFullAccess = () => true;
+  stores.approval = [];
+  delete policy.loyalty.sampleCredits.allowedEnvironments;
+  request.contribution.environmentScope = ["ALL"];
+  SERVICE.DefaultEnterpriseProviderService = { resolveEnterpriseTenant: async code => code === "merchant" ? "tenant" : "other" };
+  const actor = { ...request.authData, entCode: "default", permissions: ["import.sample.run"], loginId: "administrator" };
+  const command = (action, preview, authData = actor) => approvals.reviewCredit({
+    tenant: request.tenant, authData,
+    httpRequest: { body: { action, enterpriseCode: "merchant", instructionCode: payload.credits[0].code, ...(preview && { preview }) } },
+  });
+  await assert.rejects(command("enable", undefined, request.authData));
+  await assert.rejects(approvals.reviewCredit({ tenant: "tenant", authData: actor,
+    httpRequest: { body: { action: "enable", enterpriseCode: "foreign", instructionCode: payload.credits[0].code } } }));
+  request.contribution.environmentScope = ["QA"];
+  await assert.rejects(command("enable"));
+  request.contribution.environmentScope = ["ALL"];
+  const first = await command("enable");
+  assert.match(first.preview, /^[0-9a-f]{64}$/);
+  await assert.rejects(command("enable", first.preview, { ...actor, loginId: "different" }));
+  assert.equal(approvalWrites, 0);
+  assert.deepEqual(await command("enable", first.preview), { saved: true });
+  await assert.rejects(command("enable", first.preview));
+  assert.equal(stores.approval[0].enterpriseCode, "merchant");
+  assert.equal(actor.entCode, "default");
+  request.contribution.version = "0.0.2";
+  await assert.rejects(approvals.read(request, { ...approvedBinding, version: "0.0.2" }));
+  assert.equal((await command("enable")).preview, undefined);
+  const withdrawal = await command("disable");
+  assert.equal(withdrawal.details.Release, source.releaseCode + " 0.0.1");
+  assert.match(withdrawal.preview, /^[0-9a-f]{64}$/);
+  assert.deepEqual(await command("disable", withdrawal.preview), { saved: true });
+  assert.equal((await command("enable")).preview, undefined);
+  assert.equal(stores.approval[0].status, "REVOKED");
+  assert.equal(approvalWrites, 2);
+  assert.equal(writes, 0);
+  assert.deepEqual(stores.ledger, []);
+});
+
+test("uncertain credit authority cannot post even with a matching in-transaction readback", async () => {
+  const service = SERVICE.DefaultLoyaltySampleCreditApprovalRecordService;
+  const { update, get } = service;
+  const unavailable = { code: "ERR_LOYALTY_SAMPLE_CREDIT_UNAVAILABLE" };
+  service.get = async input => ({ ...await get(input), total: 2 });
+  await assert.rejects(owner.installContribution(request), unavailable);
+  service.get = get;
+  service.update = async input => {
+    const response = await update(input);
+    response.result.writeConcernError = { code: 64 };
+    return response;
+  };
+  await assert.rejects(owner.installContribution(request), unavailable);
+  assert.equal(stores.approval[0].revision, 0);
+  assert.equal(stores.ledger.length, 0);
+  service.update = update;
+  assert.equal((await owner.installContribution(request)).data.receipts[0].action, "CREDITED");
+  assert.equal(stores.ledger.length, 1);
+});

@@ -29,6 +29,12 @@ module.exports = {
         };
         return request;
     },
+    /** Forward authenticated repair context only through the fixed owner facade. */
+    acceptRepairHandoff: function (request, callback) {
+        request.httpResponse?.setHeader?.('Cache-Control','no-store');
+        const result = FACADE.DefaultBackofficeOperationalReadinessFacade.acceptRepairHandoff(request).then(result => ({code:'SUC_SYS_00000',result}));
+        return callback ? result.then(value => callback(null,value),callback) : result;
+    },
     /** Normalizes readiness repair execution request input. */
     prepareRepair: function (request) {
         let body = request.httpRequest && request.httpRequest.body || {};

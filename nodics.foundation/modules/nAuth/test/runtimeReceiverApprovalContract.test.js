@@ -192,6 +192,97 @@ test('an adopted receiver scope survives configuration removal and a revocation 
     await service.installContribution(dedicated);
     assert.equal(stored.tenant, dedicated.tenant);
     assert.deepEqual(stored.entries, entries);
+
+    const original = structuredClone(stored);
+    const role = CONFIG.get('runtimeRole');
+    const local = { projectCode: receiver.project, environmentCode: receiver.environment, serverCode: receiver.server,
+        runtimeRole: role, modules: ['store'], remoteModules: [] };
+    let topology = [local, { ...local, nodeCode: 'worker' }];
+    SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => topology };
+    const portable = { contractVersion: 3, tenants: payload.tenants, policies: [selection] };
+    assert.equal(releases.matchesContributionTenant(portable, dedicated.tenant), false);
+    SERVICE.DefaultDataReleaseService.readContributionPayload = async () => structuredClone(portable);
+    await service.installContribution(dedicated);
+    assert.deepEqual(stored, original);
+    for (const invalid of [
+        [local, { ...local, serverCode: 'otherStore' }],
+        [{ ...local, serverCode: 'otherStore' }], [{ ...local, environmentCode: 'outside' }],
+        [{ ...local, runtimeRole: { ...role, publication: 'ONLINE' } }], [{ ...local, remoteModules: ['store'] }],
+    ]) {
+        topology = invalid;
+        await assert.rejects(service.preflightContribution(dedicated));
+    }
+    topology = [local];
+    await assert.rejects(service.preflightContribution(command));
+    await assert.rejects(service.preflightContribution({ ...dedicated, contribution: { ...command.contribution, destinationRole: 'OTHER' } }));
+    portable.receiver = receiver;
+    await assert.rejects(service.preflightContribution(dedicated));
+    delete portable.receiver;
+    delete portable.tenants;
+    portable.tenant = dedicated.tenant;
+    await service.installContribution(dedicated);
+    assert.deepEqual(stored, original);
+    stored = undefined;
+    await service.installContribution(dedicated);
+    assert.deepEqual(stored.receiver, original.receiver);
+    assert.deepEqual(stored.entries, entries);
+    portable.policies = [{ moduleName: 'store', scopeCode: selection.scopeCode, action: 'REVOKE', digest: selection.digest }];
+    await service.installContribution(dedicated);
+    portable.policies = [selection];
+    await assert.rejects(service.installContribution(dedicated));
+    assert.equal(stored.status, 'REVOKED');
+
+    // The signed digest is still over the original full claims, even when the source selects a role.
+    SERVICE.DefaultServiceTokenService = require('../src/service/identity/defaultServiceTokenService');
+    const caller = { ...local, runtimeRole: { code: 'PROCESS', publication: 'OPERATIONAL' },
+        serverCode: 'workServer', instanceCode: 'worker-1' };
+    const business = { tenant: dedicated.tenant, serviceId: 'apiAdmin', placements: entries[0].placements };
+    const claims = [{ ...business, projectCode: receiver.project, environmentCode: receiver.environment,
+        serverCode: 'workServer', instanceCode: 'worker-1', assignmentCode: 'native-work-runtime-deployment' }];
+    const adopt = { ...selection, digest: service.digest(claims), entries: [{ callerRole: 'PROCESS', ...business }] };
+    portable.contractVersion = 4;
+    portable.policies = [adopt];
+    stored = undefined;
+    for (const candidates of [[], [caller, { ...caller, nodeCode: 'replica' }], [{ ...caller, instanceCode: '' }],
+        [{ ...caller, projectCode: 'other' }], [{ ...caller, instanceCode: 'worker-2' }]]) {
+        topology = [local, ...candidates];
+        await assert.rejects(service.installContribution(dedicated));
+        assert.equal(stored, undefined);
+    }
+    topology = [local, caller];
+    adopt.entries[0].serverCode = caller.serverCode;
+    await assert.rejects(service.installContribution(dedicated));
+    delete adopt.entries[0].serverCode;
+    afterRead = () => { topology = [local]; };
+    await assert.rejects(service.installContribution(dedicated));
+    assert.equal(stored, undefined);
+    afterRead = undefined;
+    topology = [local, caller];
+    await service.installContribution(dedicated);
+    const adoptedClaims = structuredClone(stored);
+    await service.installContribution(dedicated);
+    assert.deepEqual(stored, adoptedClaims);
+    assert.deepEqual(stored.entries, claims);
+    // A retained literal decision has the same claims but different immutable source provenance.
+    stored = undefined;
+    portable.contractVersion = 3;
+    portable.policies = [{ ...adopt, entries: claims }];
+    await service.installContribution(dedicated);
+    const historical = structuredClone(stored);
+    portable.contractVersion = 4;
+    portable.policies = [adopt];
+    dedicated.contribution = { ...dedicated.contribution, checksum: 'f'.repeat(64) };
+    await service.installContribution(dedicated);
+    assert.deepEqual(stored, historical);
+    topology = [local];
+    await assert.rejects(service.installContribution(dedicated));
+    portable.policies = [{ moduleName: adopt.moduleName, scopeCode: adopt.scopeCode, action: 'REVOKE', digest: adopt.digest }];
+    await service.installContribution(dedicated);
+    assert.equal(stored.status, 'REVOKED');
+    assert.deepEqual(stored.entries, claims);
+    topology = [local, caller];
+    portable.policies = [adopt];
+    await assert.rejects(service.installContribution(dedicated));
 });
 
 test('receiver adoption keeps its signed human admissions independent of broader deployment groups', t => {
@@ -242,14 +333,20 @@ test('receiver adoption keeps its signed human admissions independent of broader
 
 test('receiver approval preview derives a single business partition and preserves the canonical owner digest', async t => {
     const preview = require('../src/utils/previewReceiverApproval');
-    const previous = { SERVICE: global.SERVICE, NODICS: global.NODICS };
+    const previous = { SERVICE: global.SERVICE, NODICS: global.NODICS, CONFIG: global.CONFIG };
     t.after(() => Object.assign(global, previous));
     const receiver = { project: 'project', environment: 'env', server: 'ownerServer' };
+    const role = { code: 'PREVIEW', publication: 'OPERATIONAL' };
+    global.CONFIG = { get: key => key === 'runtimeRole' ? role : undefined };
+    const placement = { projectCode: receiver.project, environmentCode: receiver.environment, serverCode: receiver.server,
+        runtimeRole: role, modules: ['example'], remoteModules: [] };
+    const topology = [placement];
     const schema = { runtimeReceiverApprovalScopes: { selection: null },
         runtimeReceiverApprovalValidators: { selection: 'ExampleService.check' } };
     global.NODICS = { getEnvironmentName: () => receiver.project, getSelectedEnvironmentName: () => receiver.environment,
         getServerName: () => receiver.server, getModule: () => ({ rawSchema: { exampleRuntimeReceiverApproval: schema } }) };
     global.SERVICE = { DefaultRuntimeReceiverApprovalService: service, DefaultModuleService: { isLocalModuleActive: n => n === 'example' },
+        DefaultDeploymentModuleOwnershipService: { runtimeTopology: () => topology },
         ExampleService: { check: ({tenant, entries}) => entries.every(entry => entry.tenant === tenant && entry.phase === 'inspect') } };
     const entry = { enterpriseCode: 'retailer', principalEnterpriseCode: 'operator', phase: 'inspect' };
     const selection = { moduleName: 'example', scopeCode: 'selection', entries: [entry] };
@@ -257,10 +354,26 @@ test('receiver approval preview derives a single business partition and preserve
     const resolve = async code => placements.get(code);
     const result = await preview.prepare(selection, resolve);
     const technical = [{...entry, tenant:'shared'}];
-    assert.deepEqual(result, { contractVersion: 1, tenant: 'shared', receiver, policies: [
+    assert.deepEqual(result, { contractVersion: 3, tenant: 'shared', policies: [
         { moduleName: 'example', scopeCode: 'selection', action: 'ADOPT', entries: technical, digest: service.digest(technical) }
     ] });
     assert.equal(entry.tenant, undefined);
+    SERVICE.DefaultServiceTokenService = require('../src/service/identity/defaultServiceTokenService');
+    const caller = { ...placement, serverCode: 'senderServer', instanceCode: 'sender-1',
+        runtimeRole: { code: 'SENDER', publication: 'OPERATIONAL' } };
+    topology.push(caller);
+    const bound = await preview.prepare({ ...selection, entries: [{ ...entry, callerRole: 'SENDER' }] }, resolve);
+    assert.equal(bound.contractVersion, 4);
+    assert.deepEqual(bound.policies[0].entries, [{ ...entry, callerRole: 'SENDER', tenant: 'shared' }]);
+    const expected = [{ ...technical[0], projectCode: receiver.project, environmentCode: receiver.environment,
+        serverCode: caller.serverCode, instanceCode: caller.instanceCode, assignmentCode: 'env-sender-runtime-deployment' }];
+    assert.equal(bound.policies[0].digest, service.digest(expected));
+    topology.pop();
+    await assert.rejects(preview.prepare({ ...selection, entries: [{ ...entry, callerRole: 'SENDER' }] }, resolve),
+        /one enrolled deployment placement/);
+    topology.push({ ...placement, serverCode: 'ambiguous' });
+    await assert.rejects(preview.prepare(selection, resolve), /one logical receiver/);
+    topology.pop();
     await assert.rejects(preview.prepare({...selection,entries:[{...entry,tenant:'shared'}]}, resolve), /without a tenant selector/);
     placements.set('operator','other');
     await assert.rejects(preview.prepare(selection,resolve), /one exact receiver partition/);

@@ -238,6 +238,7 @@ test("co-located preflight reaches the registered typed nImport controller throu
   });
 
   group.expectedReleases = { "partner:issuance": "1.0.0" };
+  group.expectedChecksums = { "partner:issuance": "a".repeat(64) };
   assert.deepEqual(await owner.invokeDataReleaseOperation("preflight", group, request), {
     validation: { importExecuted: false },
   });
@@ -248,6 +249,7 @@ test("co-located preflight reaches the registered typed nImport controller throu
   assert.equal(received[0].tenant, request.tenant);
   assert.deepEqual(received[0].releaseRequest, {
     dataType: "sample", releaseCodes: ["partner:issuance"], expectedReleases: group.expectedReleases,
+    expectedChecksums: group.expectedChecksums,
   });
   assert.equal(received[0].router, NODICS.getRouter("import_datareleases_preflightsample", "import"));
   assert.equal(request.releaseRequest, undefined);

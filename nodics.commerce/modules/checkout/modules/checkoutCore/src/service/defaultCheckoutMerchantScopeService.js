@@ -54,7 +54,11 @@ module.exports = {
             searchOptions: { pageSize: 2, limit: 2, pageNumber: 1 }, options: { recursive: false, skipItemCache: true } }));
         if (!same(cart.state(r), snapshot)) throw new Error('Checkout participant changed during scope read');
         const row = rows[0];
-        if (!row) return r;
+        if (!row) {
+            if (!expected && r.authData?.accessRestriction !== undefined)
+                throw new Error('Original purchase Store is unavailable');
+            return r;
+        }
         const evidence = row.evidence, scope = cart.binding(evidence?.merchantScope);
         if (Object.entries(query).some(([key, value]) => key.split('.').reduce((record, part) => record?.[part], row) !== value) ||
             !cart.identifier(row.ownerId) || !same(evidence.ownerRef, r.ownerRef) ||

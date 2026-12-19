@@ -12,6 +12,7 @@
 'use strict';
 
 /** @module workflow/service/DefaultProcessRemoteActionAdapterService @description Dispatches allowed actions using scoped runtime identity and a single-claim execution in the existing Process instance. @layer service @owner workflow @override Select connections and bounded timeouts; preserve authoritative execution, tenant scope and claim atomicity. */
+const { isAcknowledgedModuleResponse } = require('../../../../../../nodics.foundation/modules/nService/src/utils/utils');
 const { isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
 module.exports = {
@@ -22,6 +23,8 @@ module.exports = {
 
     /** Retains generated-model tenant and actor boundaries. */
     serviceRequest: function (request, additions) {
+        if (additions?.model && SERVICE.DefaultProcessRuntimeLifecycleService?.serviceRequest)
+            return SERVICE.DefaultProcessRuntimeLifecycleService.serviceRequest(request, additions);
         return Object.assign(
             { tenant: request.tenant, authData: request.authData, options: { recursive: false } },
             additions,
@@ -55,35 +58,26 @@ module.exports = {
         );
         const callerEnterprise = request.authData && request.authData.entCode;
         const crossEnterprise = callerEnterprise && callerEnterprise !== auth.entCode;
-        const enterpriseSelection = this.getPolicy().runtimeEnterpriseScope?.enabled;
         const contextEnterprise = execution && execution.instance &&
             execution.instance.context && execution.instance.context.enterpriseCode;
-        let enterpriseApproval;
-        const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
-        if (crossEnterprise && (enterpriseSelection === undefined || enterpriseSelection === true) &&
-            contextEnterprise === callerEnterprise && owner?.open && owner?.assertCurrent) {
-            enterpriseApproval = await owner.open(
-                request, 'workflow', 'remoteActionEnterprises', { requireAdopted: enterpriseSelection !== true });
+        let delegation;
+        if (crossEnterprise && contextEnterprise === callerEnterprise) {
+            delegation = await SERVICE.DefaultProcessRuntimeLifecycleService.workflowDelegation(
+                request, 'remoteActionEnterprises', callerEnterprise);
         }
-        const selectedEnterprises = enterpriseApproval?.entries;
-        const crossEnterpriseAdmitted = Array.isArray(selectedEnterprises) && selectedEnterprises.length > 0 &&
-            selectedEnterprises.length <= 100 && new Set(selectedEnterprises).size === selectedEnterprises.length &&
-            selectedEnterprises.every(code => typeof code === 'string' &&
-                /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code)) &&
-            selectedEnterprises.includes(callerEnterprise);
         if (
             auth.runtimeInstanceId !== SERVICE.DefaultModuleRegistrationAgentService.getInstanceId() ||
             auth.runtimeScope.projectCode !== NODICS.getEnvironmentName() ||
             auth.runtimeScope.environmentCode !== NODICS.getSelectedEnvironmentName() ||
             auth.runtimeScope.serverCode !== NODICS.getServerName() ||
-            (crossEnterprise && !crossEnterpriseAdmitted)
+            (!callerEnterprise || (crossEnterprise && !delegation))
         ) {
             throw new CLASSES.NodicsError(
                 'ERR_PROCESS_00019',
                 'Process runtime credential belongs to another deployment or enterprise',
             );
         }
-        return { token, auth, enterpriseApproval, enterpriseSelection, callerEnterprise };
+        return { token, auth, enterpriseApproval: delegation?.proof, delegation, callerEnterprise };
     },
 
     /** Persists the exact published action and completed task decision before sending an opaque callback handle. */
@@ -100,7 +94,9 @@ module.exports = {
         );
         const key = SERVICE.DefaultProcessActionAdapterRegistryService.actionKey(node && node.action);
         const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
-        const allowed = approvals.action
+        const allowed = approvals.scheduledTarget ? registry.scheduledAction(node?.action, approvals.deployed) : approvals.reviewerTarget
+            ? registry.publicationDecisionAction(node?.action, approvals.deployed) || registry.businessDecisionAction(node?.action, approvals.deployed)
+            : approvals.action
             ? registry.approvedRemoteAction(node?.action, approvals.action)
             : approvals.deployed
                 ? registry.findDeployedAction(node?.action, approvals.deployed)
@@ -123,6 +119,12 @@ module.exports = {
                 'Published Process action execution is unavailable',
             );
         }
+        if (approvals.reviewerTarget)
+            execution = allowed.remote.reviewedOwnerRecord === true
+                ? await registry.reviewedBusinessDecision(request, { instance, version, node }, allowed)
+                : await registry.reviewedPublicationDecision(request, { instance, version, node }, allowed);
+        if (instance.scheduledFiring)
+            execution = await SERVICE.DefaultProcessScheduledActionService.current(request, { instance, version, node }, allowed);
         const previous = instance.activeRemoteAction;
         if (
             previous &&
@@ -145,14 +147,10 @@ module.exports = {
                     : previous && previous.nodeCode === node.code && previous.taskCode
                     ? { code: previous.taskCode, instanceCode: instance.code, status: 'COMPLETED' }
                     : { instanceCode: instance.code, nodeCode: instance.currentNode, status: 'COMPLETED' };
-            const result = await lifecycle.taskService().get(
-                this.serviceRequest(request, {
-                    query: query,
-                    searchOptions: { pageSize: 1, pageNumber: 1, sort: { completedAt: -1 } },
-                }),
-            );
-            task = result && result.result && result.result[0];
-            if (!task || !task.completedAt || !task.completedBy) {
+            task = await lifecycle.readOwnedStartRecord(request, lifecycle.taskService(), query, true);
+            if (!task || !task.completedAt || !task.completedBy || (approvals.reviewerTarget &&
+                (task.completedBy !== execution.completedTask.completedBy || task.code !== execution.completedTask.code ||
+                    !require('node:util').isDeepStrictEqual(task.decision, execution.decision)))) {
                 throw new CLASSES.NodicsError(
                     'ERR_PROCESS_00019',
                     'Remote decision requires an authoritative completed Process task',
@@ -180,8 +178,23 @@ module.exports = {
             runtimeScope: auth.runtimeScope,
             enterpriseCode: auth.entCode,
             expiresAt,
-            journaled: allowed.remote.recordAttempts === true,
+            journaled: Boolean(instance.scheduledFiring) || allowed.remote.recordAttempts === true,
         };
+        if (approvals.delegation) {
+            const { code, revision } = approvals.delegation.control;
+            active.enterpriseDelegation = { enterpriseCode: approvals.callerEnterprise, code, revision };
+        }
+        if (approvals.reviewerTarget && allowed.remote.reviewedOwnerRecord === true) {
+            active.reviewerSession = execution.reviewerSession;
+            active.reviewedSubject = { tenant: request.tenant, enterpriseCode: execution.context.enterpriseCode,
+                taskCode: task.code, actor: task.completedBy, definitionChecksum: version.checksum,
+                contributionChecksum: version.contributionChecksum };
+        }
+        if (instance.scheduledFiring) {
+            active.scheduledTargetAuthority = structuredClone(instance.scheduledFiring.action.receiver);
+            active.actor = execution.actor;
+        }
+        if (approvals.reviewerTarget) active.reviewerTargetAuthority = structuredClone(approvals.reviewerTarget);
         if (approvals.action) active.governedTargetAuthority = structuredClone(declaration.targetAuthority);
         if (approvals.deployed && !approvals.action) active.deployedActionApproval = true;
         await this.assertCurrentApprovals(request, approvals);
@@ -209,19 +222,22 @@ module.exports = {
         const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
         if (approvals.action)
             await owner.assertCurrent(approvals.action, request, 'workflow', 'additionalActionAdapters');
+        if (approvals.scheduledRestrictions)
+            await owner.assertCurrent(approvals.scheduledRestrictions, request, 'workflow', 'additionalActionAdapters');
+        if (approvals.reviewerRestrictions)
+            await owner.assertCurrent(approvals.reviewerRestrictions, request, 'workflow', 'additionalActionAdapters');
         if (approvals.deployed)
             await owner.assertCurrent(approvals.deployed, request, 'workflow', 'deployedActionAdapters');
         if (approvals.enterprise) {
-            const currentSelection = () => this.getPolicy().runtimeEnterpriseScope?.enabled;
-            if (currentSelection() !== approvals.enterpriseSelection ||
-                await owner.assertCurrent(approvals.enterprise, request, 'workflow', 'remoteActionEnterprises') !== true ||
-                currentSelection() !== approvals.enterpriseSelection)
+            if (approvals.delegation?.proof !== approvals.enterprise ||
+                request.authData?.entCode !== approvals.callerEnterprise)
                 throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process business enterprise is no longer selected');
+            await approvals.delegation.verify();
         }
     },
 
     /** Sends one authenticated callback; success and failure retire its handle before a governed retry. */
-    execute: async function (request, execution, declaration, actionApproval, deployedApproval) {
+    execute: async function (request, execution, declaration, actionApproval, deployedApproval, reviewerRestrictions, scheduledRestrictions) {
         const policy = this.getPolicy();
         if (!declaration?.apiName) {
             throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Remote process action target is unavailable');
@@ -235,13 +251,30 @@ module.exports = {
                 { tenant: request.tenant, authData: authorization.auth }, declaration.callerModule || declaration.moduleName);
         }
         const approvals = { action: actionApproval, deployed: deployedApproval, enterprise: authorization.enterpriseApproval,
-            enterpriseSelection: authorization.enterpriseSelection, callerEnterprise: authorization.callerEnterprise };
+            delegation: authorization.delegation, callerEnterprise: authorization.callerEnterprise };
+        if (scheduledRestrictions) {
+            if (actionApproval || deployedApproval?.entries?.length !== 0 || !target.targetAuthority.server ||
+                !target.targetAuthority.environment || !require('node:util').isDeepStrictEqual(target.targetAuthority,
+                    execution.instance.scheduledFiring?.action.receiver))
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Scheduled receiver is unavailable');
+            approvals.scheduledTarget = target.targetAuthority;
+            approvals.scheduledRestrictions = scheduledRestrictions;
+        }
+        if (reviewerRestrictions) {
+            approvals.reviewerRestrictions = reviewerRestrictions;
+            if (actionApproval || deployedApproval?.entries?.length !== 0 || !target.targetAuthority.server ||
+                !target.targetAuthority.environment || (declaration.reviewedOwnerRecord === true
+                    ? !['STAGED', 'OPERATIONAL'].includes(target.targetAuthority.publication)
+                    : target.targetAuthority.publication !== 'STAGED'))
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Publication reviewer receiver is unavailable');
+            approvals.reviewerTarget = target.targetAuthority;
+        }
         const started = await this.begin(request, execution, declaration, authorization.auth, approvals);
         const handle = started.active;
         let status = 'FAILED';
         try {
             await this.assertCurrentApprovals(request, approvals);
-            const result = await SERVICE.DefaultModuleService.invokeModule({
+            const response = await SERVICE.DefaultModuleService.invokeModule({
                 moduleName: declaration.moduleName,
                 connectionName: target.connectionName,
                 connectionType: target.connectionType || policy.connectionType,
@@ -257,8 +290,15 @@ module.exports = {
                 timeoutMs: target.timeoutMs === undefined ? policy.timeoutMs : target.timeoutMs,
                 maxAttempts: 1,
                 requestBody: { instanceCode: started.instance.code, executionCode: handle.code },
-                responseSelector: (response) => (response && (response.result || response.data)) || response,
             });
+            // A one-use claim proves admission only. Keep an uncertain owner reply on the failed attempt.
+            if (!isAcknowledgedModuleResponse(response))
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Remote action was not acknowledged');
+            const result = Object.hasOwn(response, 'result') ? response.result :
+                Object.hasOwn(response, 'data') ? response.data : response;
+            if (!isAcknowledgedModuleResponse(result)) {
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Remote action outcome was not confirmed');
+            }
             const current = await SERVICE.DefaultProcessRuntimeLifecycleService.requireInstance(
                 request,
                 started.instance.code,
@@ -280,7 +320,8 @@ module.exports = {
                 await SERVICE.DefaultProcessInstanceService.update(
                     this.serviceRequest(request, {
                         query: { code: started.instance.code, 'activeRemoteAction.code': handle.code },
-                        model: { $set: { 'activeRemoteAction.status': status } },
+                        model: { $set: { 'activeRemoteAction.status': status },
+                            ...(handle.reviewerSession ? { $unset: { 'activeRemoteAction.reviewerSession': '' } } : {}) },
                     }),
                 ),
             );
@@ -330,9 +371,68 @@ module.exports = {
             const approval = await owner.open(request, 'workflow', 'deployedActionAdapters');
             const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
             const operation = active.actionKey.slice(active.moduleName.length + 1);
-            if (!registry.findDeployedAction({ moduleName: active.moduleName, operation }, approval)?.remote)
+            const action = { moduleName: active.moduleName, operation };
+            const allowed = active.scheduledTargetAuthority && approval.entries.length === 0 ?
+                registry.scheduledAction(action, approval) || registry.findDeployedAction(action, approval) :
+                active.reviewerTargetAuthority && approval.entries.length === 0
+                ? (active.reviewedSubject ? registry.businessDecisionAction(action, approval) : registry.publicationDecisionAction(action, approval))
+                : registry.findDeployedAction(action, approval);
+            if (active.scheduledTargetAuthority && approval.entries.length === 0) {
+                const restrictions = await owner.open(request, 'workflow', 'additionalActionAdapters');
+                if (!allowed || registry.approvedRemoteAction(action, restrictions) ||
+                    auth.runtimeScope.serverCode !== active.scheduledTargetAuthority.server ||
+                    auth.runtimeScope.environmentCode !== active.scheduledTargetAuthority.environment ||
+                    !require('node:util').isDeepStrictEqual(active.scheduledTargetAuthority, instance.scheduledFiring?.action.receiver) ||
+                    !require('node:util').isDeepStrictEqual(active.context, instance.context))
+                    throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Scheduled receiver or action selection changed');
+                await owner.assertCurrent(restrictions, request, 'workflow', 'additionalActionAdapters');
+            }
+            if (active.reviewerTargetAuthority) {
+                const restrictions = await owner.open(request, 'workflow', 'additionalActionAdapters');
+                if (registry.approvedRemoteAction(action, restrictions))
+                    throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Publication reviewer receiver selection changed');
+                await owner.assertCurrent(restrictions, request, 'workflow', 'additionalActionAdapters');
+                if (active.reviewedSubject) {
+                    const lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
+                    const version = await lifecycle.requireVersion(request, instance.definitionCode, instance.version);
+                    const node = lifecycle.findNode(version.graph, active.nodeCode);
+                    const original = await lifecycle.completedDecisionExecution(request, { instance, version, node });
+                    const subject = active.reviewedSubject;
+                    const session = active.reviewerSession;
+                    if (!session || session.tenant !== request.tenant || session.loginId !== subject.actor ||
+                        !Number.isSafeInteger(session.exp) || session.exp <= Math.floor(Date.now() / 1000) ||
+                        await SERVICE.DefaultAuthenticationProviderService.isTokenRevoked(session.jti) !== false ||
+                        await SERVICE.DefaultPrincipalSecurityStampService.validate(session) !== true)
+                        throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'The original reviewer session is no longer current');
+                    if (!allowed?.remote?.reviewedOwnerRecord || subject.tenant !== request.tenant ||
+                        subject.enterpriseCode !== original.context.enterpriseCode || subject.actor !== original.completedTask.completedBy ||
+                        subject.taskCode !== original.completedTask.code || subject.definitionChecksum !== version.checksum ||
+                        subject.contributionChecksum !== version.contributionChecksum ||
+                        !require('node:util').isDeepStrictEqual(active.context, original.context) ||
+                        !require('node:util').isDeepStrictEqual(active.decision, original.decision))
+                        throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'The original owner review changed before its claim');
+                }
+                const pinned = active.reviewerTargetAuthority;
+                const declaration = allowed?.remote;
+                const override = this.getPolicy().targets?.[declaration?.target];
+                const target = declaration && registry.resolveRemoteTarget(declaration, override || {});
+                if (!target || !require('node:util').isDeepStrictEqual(target.targetAuthority, pinned) ||
+                    auth.runtimeScope.serverCode !== pinned.server || auth.runtimeScope.environmentCode !== pinned.environment)
+                    throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Publication reviewer receiver does not match');
+            }
+            if (!allowed?.remote)
                 throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process action is no longer approved');
             await owner.assertCurrent(approval, request, 'workflow', 'deployedActionAdapters');
+        }
+        if (instance.scheduledFiring || active.scheduledTargetAuthority) {
+            const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+            const declaration = registry.declaredOwnerAction(active.actionKey);
+            const target = active.scheduledTargetAuthority;
+            if (!target || !declaration || !require('node:util').isDeepStrictEqual(target, instance.scheduledFiring?.action.receiver) ||
+                !require('node:util').isDeepStrictEqual(instance.context, active.context) ||
+                auth.runtimeScope.serverCode !== target.server || auth.runtimeScope.environmentCode !== target.environment)
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Scheduled receiver has changed');
+            await SERVICE.DefaultProcessScheduledActionService.current(request, { instance, node: { code: active.nodeCode } }, declaration);
         }
         if (active.governedTargetAuthority) {
             const target = active.governedTargetAuthority;
@@ -348,6 +448,18 @@ module.exports = {
                 throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process action receiver is no longer approved');
             registry.resolveRemoteTarget(allowed.remote);
             await owner.assertCurrent(approval, request, 'workflow', 'additionalActionAdapters');
+        }
+        // Pin newly issued cross-Enterprise handles through the final one-use claim.
+        // Historical handles retain their original evidence and expiry.
+        if (active.enterpriseDelegation) {
+            const { enterpriseCode, code, revision } = active.enterpriseDelegation;
+            if (enterpriseCode !== active.context?.enterpriseCode || enterpriseCode !== instance.context?.enterpriseCode)
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process business Enterprise changed');
+            const delegation = await SERVICE.DefaultProcessRuntimeLifecycleService.workflowDelegation(
+                request, 'remoteActionEnterprises', enterpriseCode);
+            if (delegation.control.code !== code || delegation.control.revision !== revision)
+                throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process delegation changed before claim');
+            await delegation.verify();
         }
         this.requireChanged(
             await SERVICE.DefaultProcessInstanceService.update(
@@ -376,10 +488,12 @@ module.exports = {
             data: {
                 instance: { code: instance.code, definitionCode: instance.definitionCode,
                     version: instance.version, context: active.context },
+                ...(active.scheduledTargetAuthority ? { scheduled: true } : {}),
                 nodeCode: active.nodeCode,
                 executionCode: active.code,
                 attemptRecorded: active.journaled === true,
                 taskCode: active.taskCode,
+                ...(active.reviewedSubject ? { reviewedSubject: active.reviewedSubject } : {}),
                 actor: active.actor,
                 body: { decision: active.decision },
             },

@@ -21,6 +21,7 @@ module.exports = {
     cors: {
       originEndpointDefaults: {
         agora: {
+          useLaunchTls: true,
           port: { $config: "env", name: "VITE_AGORA_APPAREL_PORT", type: "number", fallback: 3300 },
         },
       },

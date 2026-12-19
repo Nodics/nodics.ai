@@ -171,3 +171,7 @@ Database fallback defaults to false. A caller/deployment may intentionally selec
 
 
 Readiness is configuration and connection evidence only. It never establishes index or projection freshness from an active client, promises database fallback from the fallback flag, or enables a repair command merely by naming it. Generic search repair entries remain unavailable until an owning command exists; use the application owner refresh/rebuild contract. Missing provider activity evidence is not healthy. Source and query visibility must be verified against the selected published revision.
+
+## Reading search status
+
+Inspect the effective policy and initialized engines for the requested tenant. A client from another tenant cannot establish availability. Verify freshness and a scoped reader query before relying on a selected search engine. Use the owning module for rebuilds and projection changes. Knowledge ingestion has a separate owner and evidence path.

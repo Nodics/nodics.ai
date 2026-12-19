@@ -139,7 +139,7 @@ test('Core source adoption repairs the original scoped pointer and preserves ope
                 assert.equal(options.upsert, false);
                 const row = partitions[tenant][schemaName].find(item => match(item, query));
                 if (row) Object.assign(row, model.$set);
-                return { result: { matchedCount: Number(!!row), modifiedCount: Number(!!row) } };
+                return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: Number(!!row), modifiedCount: Number(!!row) } };
             }
         };
     }
@@ -225,7 +225,7 @@ test('key import preserves the first owner, the stored identity and subsequent m
             assert.deepEqual(Object.keys(input.model.$set), ['defaultMessage']);
             if (acknowledge) Object.assign(current, input.model.$set);
             updates++;
-            return { result: { acknowledged: true, matchedCount: Number(acknowledge), modifiedCount: Number(acknowledge) } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: Number(acknowledge), modifiedCount: Number(acknowledge) } };
         }
     };
     global.SERVICE = { DefaultLocalizationKeyService: service };
@@ -282,7 +282,7 @@ test('draft edits retain an imported code and cannot recreate a concurrently rem
                 Object.assign(stored, model.$set);
                 stored.auditTrail.push(model.$push.auditTrail);
             }
-            return { result: { matchedCount: Number(Boolean(stored)), modifiedCount: Number(Boolean(stored)) } };
+            return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: Number(Boolean(stored)), modifiedCount: Number(Boolean(stored)) } };
         }
     };
     global.SERVICE = { DefaultLocalizationReleaseManagementService: { repository: () => ({ ...repository, getKey: async () => ({}) }), actor: () => 'editor' },
@@ -458,4 +458,55 @@ test('original failed pointers require separate pre-write histories, unchanged p
     store.OnlinePointer.length=0;
     store.Value[0].message='Operator change';
     await assert.rejects(prove(request), {code:'ERR_LOC_00004'});
+});
+
+test('a release lookup requires a unique confirmed match in the requested tenant', async () => {
+    const row = { tenant: 'retail', version: 'v1' };
+    const lookup = response => repository.first({ get: async input => {
+        assert.equal(input.options.skipItemCache, true);
+        assert.equal(input.searchOptions.pageSize, 2);
+        return response;
+    } }, { tenant: 'retail' }, { version: 'v1' });
+    assert.equal(await lookup({ result: [] }), undefined);
+    assert.equal(await lookup({ result: [row] }), row);
+    for (const reply of [{ code: 'ERR_FIND', result: [] }, { result: [], totalCount: 1 },
+        { result: [row, row] }, { result: [{ ...row, version: 'v2' }] },
+        { result: [{ ...row, tenant: 'foreign' }] }, { result: [row], data: [] }]) {
+        await assert.rejects(lookup(reply), { code: /^ERR_LOC_/ });
+    }
+});
+
+test('publication refuses out-of-scope translations and unconfirmed pointer changes', async t => {
+    const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
+    t.after(() => {
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete global[key];
+            else global[key] = value;
+        }
+    });
+    global.CONFIG = { get: () => ({ authority: { maximumKeysPerRelease: 10 } }) };
+    const request = { tenant: 'retail', locale: 'ar', scopeCode: 'store', channel: 'web', namespaces: ['app'] };
+    const row = { ...request, code: 'title', namespace: 'app', state: 'APPROVED' };
+    let page = { result: [row] };
+    let saved;
+    const pointer = { get: async () => ({ result: saved ? [saved] : [] }), save: async () => ({ result: {} }) };
+    global.SERVICE = { DefaultLocalizationValueService: { get: async () => page },
+        DefaultLocalizationOnlinePointerService: pointer };
+    assert.deepEqual(await repository.listApprovedValues(request), [row]);
+    for (const change of [{ tenant: 'other' }, { locale: 'en' }, { namespace: 'other' }, { state: 'DRAFT' }]) {
+        page = { result: [{ ...row, ...change }] };
+        await assert.rejects(repository.listApprovedValues(request), { code: 'ERR_LOC_00003' });
+    }
+    const activate = () => repository.activateRelease({ ...request, version: 'v1' }, { rootCode: 'store' }, request);
+    await assert.rejects(activate(), { code: 'ERR_LOC_00004' });
+    pointer.save = async ({ model }) => ({ result: (saved = model) });
+    assert.deepEqual(await activate(), { version: 'v1' });
+    saved = { ...saved, releaseVersion: 'v0' };
+    for (const reply of [{ code: 'ERR_UPDATE', result: { modifiedCount: 1 } },
+        { code: 'SUC_UPD_00000', result: { modifiedCount: 1, nModified: 0 } },
+        { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, writeErrors: [{}] } },
+        { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 1 } }]) {
+        pointer.update = async () => reply;
+        await assert.rejects(activate(), { code: 'ERR_LOC_00004' });
+    }
 });

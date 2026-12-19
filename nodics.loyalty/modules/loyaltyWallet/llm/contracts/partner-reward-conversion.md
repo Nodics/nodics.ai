@@ -286,6 +286,10 @@ The capability method may return true only after these guards exist.
 
 ## Provider Contract And Recovery
 
+Use the original quote and conversion. An owner status command may reconcile
+a pending transfer. Keep it separate from a read-only support projection.
+Never resubmit an uncertain provider credit to learn its status.
+
 Resolve the service solely through the framework registry, never a request or a
 model's arbitrary service name. Required methods: `capabilities()`, `quote`,
 `execute`, `reconcile`. Qualification is

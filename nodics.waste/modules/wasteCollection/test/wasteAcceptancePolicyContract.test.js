@@ -43,3 +43,8 @@ assert.strictEqual(summaryOnly.accepted, false);
 assert.strictEqual(summaryOnly.reasonCode, 'WASTE_ACCEPTANCE_NO_ACTIVE_RULE');
 
 console.log('Waste acceptance policy contract validated');
+
+const disabled = { ...rules[0], active: false };
+assert.strictEqual(policy.evaluate({ collectionPoint, facts, rules: [disabled] }).reasonCode,
+    'WASTE_ACCEPTANCE_NO_ACTIVE_RULE', 'An inactive row cannot authorize handling through a stale business status');
+assert.strictEqual(policy.evaluate({ collectionPoint, facts, rules: [...rules, { ...disabled, decision: 'REJECT' }] }).accepted, true);

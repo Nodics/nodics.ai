@@ -9,6 +9,7 @@
 
  */
 'use strict';
+const details = require('../utils/utils');
 const { isDeepStrictEqual } = require('node:util');
 
 // Private, request-local persistence admission. Only execute can mint these tokens.
@@ -296,6 +297,12 @@ module.exports = {
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 4000) this.fail('STORAGE');
         const model = {};
         for (const [name, value] of Object.entries(input)) {
+            if (['alternateIdentifiers', 'classifications', 'variantAxes', 'productRelations'].includes(name)) {
+                if (!Array.isArray(value) || schema.definition[name]?.type !== 'array' || schema.definition[name].readOnly === true ||
+                    schema.backoffice.fields?.[name]?.readOnly === true) this.fail('INPUT');
+                model[name] = structuredClone(value);
+                continue;
+            }
             if (['tenant', 'enterpriseCode', 'revision', 'versionId', 'publicationReferences', 'listingAuthoring',
                 'createdBy', 'updatedBy', 'ownerId', 'ownerType', 'accessGroups', '_id'].includes(name) ||
                 name.startsWith('$') || name.includes('.') || typeof value !== 'string' || !value.trim() ||
@@ -315,12 +322,52 @@ module.exports = {
         } else if (!Object.keys(model).length) this.fail('INPUT');
         return model;
     },
+    /** Require scoped current references and refuse identifier collisions or retirement while referenced. */
+    validateDetails: async function (token, root) {
+        const { scope, storage, request } = this.admitted(token);
+        const owner = { ...root, tenant: scope.tenant, enterpriseCode: scope.enterpriseCode };
+        try { details.validateProductDetails(owner); } catch { this.fail('INPUT'); }
+        if (root.status !== 'ARCHIVED') for (const entry of root.productRelations || []) {
+            const target = await this.loadRoot(token, entry.code);
+            try { details.assertProductRelation(owner, entry, target); } catch { this.fail('CONFLICT'); }
+        }
+        if (!root.alternateIdentifiers?.length && root.status !== 'ARCHIVED' && root.versionId === undefined) return;
+        const conditions = [{ 'productRelations.code': root.code }, ...(root.alternateIdentifiers || []).map(id =>
+            ({ alternateIdentifiers: { $elemMatch: { type: id.type, value: id.value } } }))];
+        const pageSize = CONFIG.get('defaultPageSize', scope.tenant), max = this.policy(request.tenant).maximumPageNumber;
+        if (!Number.isSafeInteger(pageSize) || pageSize < 1 || !Number.isSafeInteger(max) || max < 1) this.fail('STORAGE');
+        const seen = new Set();
+        let total;
+        for (let pageNumber = 1; pageNumber <= max; pageNumber++) {
+            const response = await storage.service.get({ ...this.local(token),
+                query: { tenant: scope.tenant, enterpriseCode: scope.enterpriseCode, catalogVersion: root.catalogVersion, $or: conditions },
+                searchOptions: { pageNumber, pageSize, sort: { code: 1 } } });
+            this.admitted(token);
+            this.envelope(response, 'SUC_FIND_00000');
+            if (!Array.isArray(response.result) || !Number.isSafeInteger(response.count) ||
+                total !== undefined && total !== response.count || response.result.length !== Math.min(pageSize, response.count - seen.size))
+                this.fail('CONFLICT');
+            total = response.count;
+            for (const row of response.result) {
+                this.assertRow(token, row);
+                if (row.catalogVersion !== root.catalogVersion || seen.has(row.code)) this.fail('CONFLICT');
+                seen.add(row.code);
+                if (row.code === root.code || row.status === 'ARCHIVED') continue;
+                if (row.productRelations?.some(item => item.code === root.code) ||
+                    root.alternateIdentifiers?.some(id => row.alternateIdentifiers?.some(other =>
+                        other.type === id.type && other.value === id.value))) this.fail('CONFLICT');
+            }
+            if (seen.size === total) return;
+        }
+        this.fail('CONFLICT');
+    },
     /** Creates version zero or appends exactly one scoped successor; no upsert, delete, publication or automatic retry. */
     writeAdmitted: async function (token, payload) {
         const { operation, scope, storage, request } = this.admitted(token);
         const revalidate = async () => { await administrativeRequests.get(request)?.revalidate(); this.admitted(token); };
         if (operation === 'create') {
             const model = this.writableModel(payload, true, request.tenant);
+            await this.validateDetails(token, model);
             if (await this.loadRoot(token, model.code, true)) this.fail('CONFLICT');
             await revalidate();
             const response = await storage.service.save({ ...this.local(token), query: { tenant: scope.tenant, enterpriseCode: scope.enterpriseCode, code: model.code },
@@ -353,6 +400,7 @@ module.exports = {
             current.status === 'ARCHIVED' || current.listingAuthoring !== undefined ||
             (model.code !== undefined && model.code !== current.code) ||
             (model.catalogVersion !== undefined && model.catalogVersion !== current.catalogVersion)) this.fail('CONFLICT');
+        await this.validateDetails(token, { ...current, ...model });
         // Lifecycle UI sends a row echo; it never becomes the archive write model or authority.
         if (operation === 'archive' && payload.model !== undefined && !isDeepStrictEqual(payload.model, this.project(current))) this.fail('INPUT');
         await revalidate();

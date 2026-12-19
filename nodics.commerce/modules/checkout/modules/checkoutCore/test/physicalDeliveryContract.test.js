@@ -180,9 +180,17 @@ test('a private original purchase uses Fulfillment, Order and consignment owners
         DefaultFulfillmentCheckoutDeliveryService: delivery,
         DefaultFulfillmentOperationService: require(fulfillmentRoot + 'defaultFulfillmentOperationService'),
         DefaultFulfillmentReturnExecutionService: require(fulfillmentRoot + 'defaultFulfillmentReturnExecutionService'),
-        DefaultFulfillmentCustomerMethodsService: { get: async () => {
+        DefaultFulfillmentMethodReviewService: { store: async (tenant, code) => {
+            assert.equal(tenant, submission.tenant);
+            assert.equal(code, merchantScope.storeCode);
+            return { code, enterpriseCode: merchantScope.enterpriseCode, currency: method.currency };
+        } },
+        DefaultFulfillmentCustomerMethodsService: { get: async ({query}) => {
             catalogReads++;
-            return { code: 'SUC_FIND_00000', result: [{ code: 'customerMethods', tenant: submission.tenant,
+            const code = 'customerMethods:' + merchantScope.storeCode;
+            assert.deepEqual(query, {tenant: submission.tenant, code});
+            return { code: 'SUC_FIND_00000', result: [{ code, tenant: submission.tenant,
+                storeCode: merchantScope.storeCode, enterpriseCode: merchantScope.enterpriseCode,
                 active: true, methods: [method], returnMethods: [] }] };
         } },
         DefaultFulfillmentCheckoutDeliveryRecordService: privateDelivery,

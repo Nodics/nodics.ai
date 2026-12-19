@@ -598,8 +598,7 @@ module.exports = {
             searchOptions: { limit: 2, pageSize: 2, pageNumber: 1 }
         });
         if (
-            !response ||
-            !Array.isArray(response.result) ||
+            !mediaPolicy.mediaPageConfirmed(response, response?.result, 1, true) ||
             response.result.length !== 1 ||
             response.result[0].code !== mediaCode ||
             !this.inScope(response.result[0], request)
@@ -607,8 +606,83 @@ module.exports = {
             this.fail();
         return response.result[0];
     },
+    /** A non-reusable asset needs approval for this exact use outside its original owner. */
+    approvedUse: async function (asset, input, request) {
+        if (asset.reusable === true || (asset.ownerReference === input.ownerCode &&
+            asset.ownerType === input.ownerSchema.toUpperCase() && (asset.ownerModule ?
+                asset.ownerModule === input.ownerModule : input.ownerModule === input.ownerSchema))) return true;
+        const query = { active: true, status: 'ACTIVE', ownerModule: input.ownerModule, ownerSchema: input.ownerSchema,
+            ownerCode: input.ownerCode, mediaCode: asset.code };
+        const page = await SERVICE.DefaultMediaReferenceService.get({ tenant: request.tenant, authData: request.authData,
+            query: { ...query }, skipcache: true, options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+        const row = page?.result?.[0], evidence = row?.evidence;
+        return mediaPolicy.mediaPageConfirmed(page, page?.result, 1, true) && !!row &&
+            (row.tenant === undefined || row.tenant === request.tenant) &&
+            (!row.enterpriseCode || row.enterpriseCode === request.authData.entCode) &&
+            Object.entries(query).every(([key, value]) => row[key] === value) &&
+            evidence?.approvalStatus === 'APPROVED' && evidence.rightsStatus === 'APPROVED' &&
+            mediaPolicy.mediaReferenceLicenseCurrent(evidence) &&
+            evidence.targetCode === input.ownerCode && evidence.productionUseAllowed === true &&
+            evidence.checksum === asset.checksum && evidence.checksumAlgorithm === asset.checksumAlgorithm;
+    },
+
+    /** Returns path-free evidence for one authorized Staged use. Never publishes an image or grants rights. */
+    inspectPublicationUse: async function (input, request) {
+        this.assertOperator(request, 'media.storage.policy.view');
+        const fields = ['mediaCode', 'ownerModule', 'ownerSchema', 'ownerCode'];
+        this.assertInput(input, ['use', ...fields]);
+        if (!['publication', 'intake'].includes(input.use) || fields.some(key => !this.identifier(input[key])) ||
+            CONFIG.get('runtimeRole')?.publication !== 'STAGED' || request.authData.principalType !== 'human' || request.authData.isSystem) this.fail();
+        const tenant = request.tenant, enterpriseCode = request.authData.entCode;
+        const subject = request.authData.loginId, principal = request.authData.principalId;
+        const authorization = request.authorization;
+        const selection = { ...input };
+        const verify = () => {
+            this.assertOperator(request, 'media.storage.policy.view');
+            if (request.tenant !== tenant || request.authData.entCode !== enterpriseCode ||
+                request.authorization !== authorization || request.authData.loginId !== subject ||
+                request.authData.principalId !== principal || request.authData.principalType !== 'human' ||
+                request.authData.isSystem || CONFIG.get('runtimeRole')?.publication !== 'STAGED' ||
+                Object.keys(selection).some(key => input[key] !== selection[key])) this.fail();
+        };
+        const asset = { ...await this.current(selection.mediaCode, request) };
+        verify();
+        const available = item => item.code === selection.mediaCode && item.active === true && item.status === 'READY' && item.access === 'PUBLIC' &&
+            (item.tenant === undefined || item.tenant === tenant) && item.checksumAlgorithm === 'sha256' &&
+            /^[a-f0-9]{64}$/.test(item.checksum) && Number.isSafeInteger(item.versionId) && item.versionId >= 0;
+        if (!available(asset)) this.fail();
+        const permitted = await this.approvedUse(asset, selection, request);
+        verify();
+        const confirmUse = async () => {
+            const current = await this.current(selection.mediaCode, request);
+            verify();
+            if (!available(current) || ['versionId', 'checksum', 'enterpriseCode', 'ownerReference', 'ownerType', 'ownerModule',
+                'reusable', 'legalHold'].some(key => current[key] !== asset[key])) this.fail();
+            const confirmed = await this.approvedUse(current, selection, request);
+            verify();
+            return permitted && confirmed;
+        };
+        if (selection.use === 'intake') {
+            return { ...selection, versionId: asset.versionId, checksum: asset.checksum,
+                status: await confirmUse() ? 'USAGE_CONFIRMED' : 'RIGHTS_REVIEW_REQUIRED' };
+        }
+        if (!permitted) this.fail();
+        const readiness = await SERVICE.DefaultMediaDependencyReadinessService.inspectAssets(
+            { code: selection.ownerCode, targetVersion: String(asset.versionId) }, [{ ...asset }], request);
+        verify();
+        const item = readiness?.dependencies?.[0];
+        if (readiness?.owner !== 'media' || readiness.status !== 'READY' || readiness.qualified !== true ||
+            !Array.isArray(readiness.dependencies) || readiness.dependencies.length !== 1 ||
+            item?.owner !== 'media' || item.mediaCode !== asset.code || item.versionId !== asset.versionId ||
+            item.checksum !== asset.checksum || item.status !== 'ACTIVE' ||
+            item.qualified !== true || item.storedBytesVerified !== true || !/^[a-f0-9]{64}$/.test(item.activeVersion)) this.fail();
+        const activeVersion = item.activeVersion;
+        if (!await confirmUse()) this.fail();
+        return { ...selection, tenant, enterpriseCode, versionId: asset.versionId, checksum: asset.checksum, activeVersion };
+    },
     /** Returns current record/version and only the commands this operator can initiate. */
     inspect: async function (input, request) {
+        if (['publication', 'intake'].includes(input?.use)) return this.inspectPublicationUse(input, request);
         this.assertOperator(request, 'media.storage.policy.view');
         this.assertInput(input, ['mediaCode']);
         const record = await this.current(input.mediaCode, request);

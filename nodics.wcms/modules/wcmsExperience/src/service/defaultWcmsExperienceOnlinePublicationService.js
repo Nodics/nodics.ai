@@ -13,6 +13,7 @@
 'use strict';
 const settings = require('./defaultWcmsExperienceSettingsService');
 const crypto = require('node:crypto');
+const { isCompleteGeneratedFind } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 /** @module wcmsExperience/service/defaultWcmsExperienceOnlinePublicationService
  * @description Publishes complete immutable Online experience generations from active public CMS manifests through Discovery.
  * @layer service @owner wcmsExperience
@@ -68,14 +69,16 @@ module.exports = {
         const maxBytes = owner.bound(policy, 'maximumProjectionBytes', code);
         const response = await SERVICE.DefaultCmsOnlinePublicationPointerService.get({tenant: request.tenant, authData: request.authData,
             query: {site, active: true, accessMode: 'PUBLIC'}, options: {skipItemCache:true}, searchOptions:{pageNumber: 1, limit:max+1,pageSize:max+1}});
-        if (!Array.isArray(response?.result) || response.result.length > max) this.fail();
+        if (!isCompleteGeneratedFind(response, max) || response.result.some(row => row.site !== site ||
+            row.active !== true || row.accessMode !== 'PUBLIC' || !row.manifestCode ||
+            (row.tenant !== undefined && row.tenant !== request.tenant))) this.fail();
         const pointers = response.result.sort((a,b) => JSON.stringify([a.path,a.locale,a.channel]).localeCompare(JSON.stringify([b.path,b.locale,b.channel])));
         const manifests = SERVICE.DefaultCmsPublicationManifestOrchestrationService, memo = new Map(), entries = new Map(), pins = [];
         if (new Set(pointers.map(pointer=>JSON.stringify([pointer.path,pointer.locale,pointer.channel]))).size !== pointers.length) this.fail();
         for (const pointer of pointers) {
             if (!memo.has(pointer.manifestCode)) memo.set(pointer.manifestCode, await manifests.getManifest(pointer.manifestCode,request));
             const manifest = memo.get(pointer.manifestCode);
-            if (!manifest || manifest.active !== true || !manifest.contentHash) this.fail();
+            if (!manifest || manifest.code !== pointer.manifestCode || manifest.active !== true || !manifest.contentHash) this.fail();
             let graph = manifest.snapshot;
             if (graph?.bundleType === 'SITE_INDEX') this.fail(); // Online pointers must select their prepared route manifest.
             if (graph?.bundleType === 'SITE') {
@@ -114,14 +117,19 @@ module.exports = {
         const descriptor = {digest:source.digest,contentDigest:source.digest,count:source.values.length};
         const assertCurrent = async()=>{if((await this.source(site,request)).digest!==source.digest)this.fail();};
         const unchanged = await owner.unchanged(scope,descriptor,{assertCurrent});
-        if(unchanged) return {state:'CURRENT',unchanged:true,generation:unchanged.currentGeneration.token,documentCount:descriptor.count};
+        if (unchanged) {
+            await this.verifyProjection(site, projectionRequest, scope, unchanged.currentGeneration, source);
+            await assertCurrent();
+            await this.assertReader(scope, unchanged.currentGeneration);
+            return {state:'CURRENT',unchanged:true,generation:unchanged.currentGeneration.token,documentCount:descriptor.count};
+        }
         // An outbox retry may observe a completed repair, but may never restart an uncertain writer.
         if(options.inspectOnly===true)throw SERVICE.DefaultWcmsExperienceResolverService.error('ERR_WCMS_EXPERIENCE_ONLINE_INSPECTION_REQUIRED');
         let claimed = await owner.begin(scope,descriptor), token=claimed.pendingGeneration.token;
         for (const [position,value] of source.values.entries()) {
             await assertCurrent();
             const started = await owner.startWrite(scope,claimed);
-            const payload = {...value,publicationOwner:scope.ownerCode,publicationGeneration:token};
+            const payload = {...structuredClone(value),publicationOwner:scope.ownerCode,publicationGeneration:token};
             const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({tenant:request.tenant,authData:projectionRequest.authData,
                 targetAuthority:{publication:'ONLINE'},indexName:scope.indexName,model:{code:'experience-online-'+token+'-'+position,tenant:request.tenant,
                     active:true,ownerType:scope.ownerType,ownerCode:value.code,indexConfigurationCode:scope.indexConfigurationCode,status:'CURRENT',payload,sourceHash:source.digest}});
@@ -132,6 +140,7 @@ module.exports = {
         const refreshed=await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({tenant:request.tenant,authData:projectionRequest.authData,targetAuthority:{publication:'ONLINE'},indexName:scope.indexName});
         const shards=(refreshed?.result?.body || refreshed?.result)?._shards;
         if(!owner.acknowledged(refreshed)||!shards||shards.failed!==0||!Number.isSafeInteger(shards.successful)||shards.successful<1||await owner.count(scope,token)!==descriptor.count)this.fail();
+        await this.verifyProjection(site, projectionRequest, scope, claimed.pendingGeneration, source);
         await assertCurrent();await owner.publish(scope,claimed);
         return {state:'CURRENT',unchanged:false,generation:token,documentCount:descriptor.count};
     },
@@ -140,13 +149,41 @@ module.exports = {
         const request=context.sourceRequest || context, scope=this.scope(context.site,request), owner=SERVICE.DefaultDiscoveryGenerationPublicationService;
         const manifest=await owner.read(scope),current=manifest?.currentGeneration;
         if(!current)return [];
+        const rows = await this.generationRows(context.site, request, scope, current);
+        await this.assertReader(scope, current);
+        return rows.map(row => row.payload);
+    },
+    /** A concurrent switch or withdrawal invalidates the in-flight reader result. */
+    assertReader: async function (scope, expected) {
+        const fresh = await SERVICE.DefaultDiscoveryGenerationPublicationService.read(scope);
+        if (!require('node:util').isDeepStrictEqual(fresh?.currentGeneration, expected)) this.fail();
+    },
+    /** Check every placement against the frozen source before accepting a new or unchanged generation. */
+    verifyProjection: async function (site, request, scope, current, source) {
+        const rows = await this.generationRows(site, request, scope, current);
+        const byCode = new Map(rows.map(row => [row.code, row.payload]));
+        for (const [position, value] of source.values.entries()) {
+            const payload = byCode.get('experience-online-' + current.token + '-' + position);
+            if (!require('node:util').isDeepStrictEqual(payload, {
+                ...value, publicationOwner: scope.ownerCode, publicationGeneration: current.token,
+            })) this.fail();
+        }
+    },
+    /** Use the same scoped Discovery query during activation and public reads. */
+    generationRows: async function (site, request, scope, current) {
+        const owner = SERVICE.DefaultDiscoveryGenerationPublicationService;
         const response=await SERVICE.DefaultDiscoveryDocumentProjectionService.doSearch({tenant:request.tenant,authData:request.authData,targetAuthority:{publication:'ONLINE'},
             indexName:scope.indexName,query:owner.query(scope,current.token),options:{size:settings.current().bound(this.policy(request.tenant), 'maximumPlacements', 'ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE'),track_total_hits:true}});
         const result=response?.result?.body || response?.result,hits=SERVICE.DefaultDiscoveryRuntimeService.findHits(response,0);
         if(!owner.acknowledged(response)||result?.timed_out!==false||result?._shards?.failed!==0||!hits||hits.total?.relation!=='eq'||hits.total.value!==current.count||hits.hits.length!==current.count)this.fail();
         const rows=SERVICE.DefaultDiscoveryRuntimeService.records(response);
-        if(rows.some(row=>row.tenant!==request.tenant||row.payload?.publicationOwner!==scope.ownerCode||row.payload?.publicationGeneration!==current.token||row.payload?.site!==context.site||row.payload?.publicationStatus!=='ONLINE'))this.fail();
-        return rows.map(row=>row.payload);
+        if (rows.length !== current.count || new Set(rows.map(row => row.code)).size !== current.count ||
+            rows.some(row => row.tenant !== request.tenant || row.ownerType !== scope.ownerType ||
+                row.indexConfigurationCode !== scope.indexConfigurationCode || row.sourceHash !== current.digest ||
+                row.active !== true || row.status !== 'CURRENT' || row.ownerCode !== row.payload?.code ||
+                row.payload?.publicationOwner !== scope.ownerCode || row.payload?.publicationGeneration !== current.token ||
+                row.payload?.site !== site || row.payload?.publicationStatus !== 'ONLINE')) this.fail();
+        return rows;
     },
     /** Returns the exact private receipt for an admitted operator. */
     inspect: async function (site,request) {

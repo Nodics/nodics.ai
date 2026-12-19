@@ -13,6 +13,12 @@
 module.exports = {
   commsApi: {
     customer: {
+      receiveRightsNotice: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["employeeUserGroup"],
+        permission: "communication.customer.read", apiExposure: "communicationCustomer",
+        key: "/employee/communications/media-rights", method: "POST", requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        controller: "DefaultCommunicationApiController", operation: "receiveRightsNotice",
+      },
       listEmployeeInbox: {
         secured: true, authTokenTypes: ["access"], accessGroups: ["employeeUserGroup"],
         permission: "communication.customer.read", apiExposure: "communicationCustomer",
@@ -508,4 +514,34 @@ module.exports.commsApi.internal.executeVerification = {
         "Stale generation, consumed proof or conflicting state; do not automatically repeat a business operation",
     },
   },
+};
+
+module.exports.commsApi.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'communication.delivery.retry', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultCommsSchemaDelegationController', operation: 'review',
+    },
+};
+
+module.exports.commsApi.commsSchemaParticipation = {
+    read: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'runtime.config.update', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delivery/:operation', method: 'GET', controller: 'DefaultCommsSchemaParticipationController', operation: 'read',
+    },
+    change: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'runtime.config.update', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delivery/:operation', method: 'POST', controller: 'DefaultCommsSchemaParticipationController', operation: 'change',
+    },
+};
+
+/** Review the owner selection independently of access to downstream operations. */
+module.exports.commsApi.reviewSettings = {
+    templates: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'runtime.config.update', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/templates', method: 'POST', controller: 'DefaultCommsApiReviewSettingsController', operation: 'templates',
+    },
 };

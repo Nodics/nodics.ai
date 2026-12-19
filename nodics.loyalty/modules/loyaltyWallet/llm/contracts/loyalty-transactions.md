@@ -57,6 +57,9 @@ schema selection and request forwarding are separate owner changes.
 
 ## Refusal And Recovery
 
+Read the original operation and ledger before resolving an uncertain commit.
+A balance alone cannot identify the earning or justify posting it again.
+
 The shared Loyalty status owner defines:
 
 | Code | HTTP | Meaning |

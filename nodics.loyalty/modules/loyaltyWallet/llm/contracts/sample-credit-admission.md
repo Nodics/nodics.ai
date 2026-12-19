@@ -78,6 +78,8 @@ wallet, balance or ledger reads.
 
 ## Posting And Recovery
 
+Use a complete approval lookup and verify the generated insert or single revision change before reading back the decision. Refused, partial or uncertain evidence cannot fund a wallet.
+
 1. Preflight every instruction before any write.
 2. Begin the Loyalty transaction through nDatabase.
 3. Recheck current operator, wallet, source approval and expected balance. Fence

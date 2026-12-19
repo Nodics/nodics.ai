@@ -68,12 +68,15 @@ Common Waste reference data belongs here when it serves the whole Waste
 functional module. Do not place material records, submissions, receipts, impact
 results, movement, or partner policy here.
 
-Waste Core owns opening-release admission evidence through its private
-`openingSamples` receiver approval. Preserve the exact immutable release
-checksum, tenant and Enterprise for each selected release. An acknowledged
-missing record may use the legacy review during migration. Revocation rejects
-the run even when legacy settings remain. The opening installer still requires
-both original human permissions, local owners, source checks and exact readback.
+Waste Core owns Local reference opening imports. Require a signed human with
+both Sample import and Waste approval permissions. Bind the exact release
+code and checksum through nImport or its original scoped execution. Verify
+the bootstrap Enterprise against Profile's active tenant mapping when no
+earlier approval or review exists. Retained approvals, revocations and legacy
+scope restrictions remain decisive. Check the independent per-release stop
+before writes and completion. Never infer ownership solely from a shared
+tenant, the caller, or a collection point's operator. Keep owner colocation,
+approved sources, conditional inserts and exact readback on recovery.
 
 `holdLegacyRequest` owns only the managed asset audit receipt for a domain-qualified
 legacy request. Require original human/tenant identity, fresh domain revalidation,
@@ -145,3 +148,15 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+Keep [employee scope continuity](llm/contracts/README.md#employee-scope-continuity)
+on fresh and repeated Profile reads. Test actor switches and denials through the
+operational roles contract before changing any staff scope reader.
+
+Preserve [ordered point scope checks](llm/contracts/README.md#operational-point-inventories) and direct denials in both employee choices and queries. Exercise the last page in Waste Verification.
+
+- [Operational assignments](llm/contracts/README.md#operational-assignments). Use stable owner queries across assignment pages and enforce tenant and operator reference identity.
+
+- [Point reference ownership](llm/contracts/README.md#point-reference-ownership). Reject contradictory module and schema aliases before applying operational point access.
+
+- [Collection point owner aliases](llm/contracts/README.md#collection-point-owner-aliases). Resolve the operator from the existing Profile Enterprise reference under either complete naming convention.

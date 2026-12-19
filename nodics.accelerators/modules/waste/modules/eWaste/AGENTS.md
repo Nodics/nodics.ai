@@ -447,3 +447,15 @@ the selected Sample pack's sealed `eWasteExperiencePresentation` source.
 Experience reads it from the exact active project module and honors later
 presentation overrides. It supplies no application enrollment, consent, Store
 admission or provider configuration.
+
+Preserve the point revision in [read-only retention](llm/contracts/e-waste-domain.md#protected-draft-media-retention)
+and [reward source identity](llm/contracts/e-waste-domain.md#approval-reward-assessment-and-settlement)
+on every changed draft. Keep both checks independent of scheduler activation.
+
+Follow [scoped reward selection and replay](llm/contracts/e-waste-domain.md#scoped-reward-selection-and-replay). Only exact Waste replacement evidence can date a displaced photo. Inspection remains read-only.
+
+- [Draft retention and estimates](llm/contracts/README.md#draft-retention-and-estimates). Report missing lifecycle periods and inconsistent pages through inspection.
+
+- [Evidence review and reward estimates](llm/contracts/README.md#evidence-review-and-reward-estimates). Keep draft retention review read-only and report missing periods.
+
+- [Detached photo review](llm/contracts/README.md#detached-photo-review). Inspect only signed application submissions in the operator Enterprise using Waste Core reference checks.

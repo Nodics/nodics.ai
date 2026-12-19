@@ -209,6 +209,12 @@ module.exports = {
      */
     checkAccess: function (request, response, process) {
         const auth = request.authData || {};
+        // A signed purpose can only narrow existing authorization. It never substitutes for route, group or action checks.
+        if (auth.accessRestriction!==undefined && (auth.tokenType!=='access' || !auth.accessRestriction?.purpose ||
+            request.router?.restrictedPurpose!==auth.accessRestriction.purpose ||
+            !/^[a-f0-9]{32}$/.test(auth.accessRestriction.scope || ''))) {
+            return process.error(request,response,new CLASSES.NodicsError('ERR_AUTH_00003','Restricted session'));
+        }
         if (auth.runtimeScope && (auth.tokenType !== 'service' || !Array.isArray(auth.modules) ||
             (!auth.modules.includes(request.moduleName) && !this.hasOwnerRuntimeCaller(request)))) {
             process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime credential does not authorize the requested module'));
@@ -303,17 +309,18 @@ module.exports = {
         if (signedTenant !== undefined && request.tenant !== undefined && signedTenant !== request.tenant) return false;
         if ([router.permission, router.permissions, router.permissionConfig].every(value => value === undefined)) return true;
         const runtimeBound = Boolean(request.authData?.runtimeScope);
+        const restricted = Boolean(request.authData?.accessRestriction);
         const tenant = signedTenant || request.tenant;
         const hosted = tenant && (typeof CONFIG.getProperties !== 'function' || CONFIG.getProperties(tenant));
         const required = [this.getRoutePermissions(router, hosted ? tenant : undefined)];
         if (runtimeBound && hosted && router.permissionConfig !== undefined) required.push(this.getRoutePermissions(router));
         if (required.some(permissions => !permissions.length)) return false;
         const config = this.getRouteActionAuthorizationConfig();
-        if (config.enabled === false && !runtimeBound) {
+        if (config.enabled === false && !runtimeBound && !restricted) {
             return true;
         }
         let grantedPermissions = this.getGrantedPermissions(request);
-        if (grantedPermissions.length === 0 && config.strict === false && !runtimeBound) {
+        if (grantedPermissions.length === 0 && config.strict === false && !runtimeBound && !restricted) {
             return true;
         }
         return required.every(permissions =>
@@ -383,6 +390,7 @@ module.exports = {
      */
     getGrantedPermissions: function (request) {
         let authData = request.authData || {};
+        if (authData.accessRestriction) return this.normalizePermissions(authData.permissions).filter(p=>!p.includes("*"));
         if (authData.runtimeScope) return this.normalizePermissions(authData.permissions).filter(permission => permission !== '*');
         let permissions = [];
         ['permissions', 'userGroupPermissions', 'actionPermissions', 'authorities', 'scopes'].forEach(property => {

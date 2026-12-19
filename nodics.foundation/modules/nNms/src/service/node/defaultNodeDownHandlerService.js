@@ -42,38 +42,33 @@ module.exports = {
     },
 
     /**
-
-     * Processes node down behavior.
-
-     *
-
-     * @param {*} event Method input.
-
-     * @param {*} callback Method input.
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
+     * Accept one native nEvent request from this process's active health monitor.
+     * @param {Object} request Original event envelope.
+     * @param {Function} callback Native listener completion.
+     * @returns {Promise} Result after serialized owner work.
      */
-
-    handleNodeDown: function (event, callback, request) {
-        event.moduleConfig = CONFIG.get('nodePingableModules')[event.target];
-        event.moduleName = event.target;
-        if (UTILS.isBlank(event.moduleConfig)) {
-            throw new Error('Invalid target or module not enabled for NMS: ' + event.target);
-        } else if (!event.localNode) {
-            throw new Error('Invalid localNode value');
-        } else if (!event.remoteNode) {
-            throw new Error('Invalid remoteNode value');
-        } else {
-            return SERVICE.DefaultNodeConfigurationService.runPeerTransition(event.moduleName, event.remoteNode, async () => {
-                const serverConfig = SERVICE.DefaultRouterService.getModuleServerConfig(event.moduleName);
-                await this.requestResponsibility(event.moduleName, event.remoteNode, Object.keys(serverConfig.getNodes()));
-                await SERVICE.DefaultPipelineService.start(event.moduleConfig.nodeDownHandler, event, {});
-                return { success: true, code: 'SUC_EVNT_00000', message: 'Event processed successfuly' };
-            }).then(result => callback(null, result), callback);
-        }
+    handleNodeDown: function (request, callback) {
+        const manager = SERVICE.DefaultNodeManagerService;
+        const observed = manager.consumeHealthObservation(request, 'nodeDownEvent');
+        const { moduleName, nodeId, localNode, monitor, state } = observed;
+        const event = { event: 'nodeDownEvent', target: moduleName, moduleName, moduleConfig: monitor,
+            localNode, remoteNode: nodeId };
+        return SERVICE.DefaultNodeConfigurationService.runPeerTransition(moduleName, nodeId, async () => {
+            manager.assertHealthScope(observed);
+            if (state.requested || state.handled || state.granted || state.remoteData)
+                throw new Error('Responsibility is already held or pending');
+            const registered = { ...SERVICE.DefaultRouterService.getModuleServerConfig(moduleName).getNodes() };
+            await this.requestResponsibility(moduleName, nodeId, Object.keys(registered));
+            manager.assertHealthScope(observed);
+            const current = SERVICE.DefaultRouterService.getModuleServerConfig(moduleName).getNodes();
+            if (Object.keys(current).length !== Object.keys(registered).length ||
+                Object.keys(registered).some(id => current[id] !== registered[id]))
+                throw new Error('Peer registration changed during negotiation');
+            if (state.requested || state.handled || state.granted || state.remoteData)
+                throw new Error('Responsibility changed during negotiation');
+            await SERVICE.DefaultPipelineService.start(monitor.nodeDownHandler, event, {});
+            return { success: true, code: 'SUC_EVNT_00000', message: 'Event processed successfully' };
+        }).then(result => callback(null, result), callback);
     },
 
     /**
@@ -95,7 +90,7 @@ module.exports = {
     requestResponsibility: async function (moduleName, downNode, nodes) {
         const peers = nodes.filter(nodeId => nodeId !== CONFIG.get('nodeId') && nodeId !== downNode &&
             SERVICE.DefaultNodeConfigurationService.isNodeActive(moduleName, nodeId));
-        if (!peers.length) return true;
+        if (!peers.length) throw new CLASSES.NodicsError('ERR_RES_00001');
         const transport = SERVICE.DefaultModuleService;
         const header = transport.buildInternalAuthorizationHeader({ tenant: CONFIG.get('defaultTenant') });
         const grants = await Promise.all(peers.map(nodeId => transport.fetch(transport.buildRequest({

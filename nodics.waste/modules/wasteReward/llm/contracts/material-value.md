@@ -46,6 +46,10 @@ Payment currency, payer/payee, batch and valuation must match. Each covered allo
 
 ## Loyalty handoff and recovery
 
+Display assessment and release separately. Reconcile the original payment
+and Loyalty earning independently. A valuation or a successful assessment
+cannot establish either outcome or authorize a second credit.
+
 Before credit, freeze payment evidence and CREDIT_PENDING in the batch via CAS. Open the existing CUSTOMER or ENTERPRISE wallet through /wallets, then call /reward-earnings with recorded program/type/scale/amount, sourceType WASTE_MATERIAL_VALUE, sourceCode allocation.code, reasonCode RECYCLER_PAID_MATERIAL_VALUE and stable allocation.code + ':material-value' idempotency. Metadata labels Material value and preserves valuation, payment, original contribution/beneficiary and policy version. No random program, asset-wide settled flag or employee wallet is used.
 
 Only matching returned ledger evidence marks COMPLETED, including source/target, reasonCode RECYCLER_PAID_MATERIAL_VALUE, metadata.sourceLabel Material value, evidenceHash, originalOwnerRef and paymentRef. Unsuccessful nested envelopes cannot disguise a successful result. Lost credit responses, failure after credit and concurrent retries retain the frozen source and re-invoke the existing idempotent Loyalty operation. No second source key, manual balance edit or compensation debit. Notification/consumer displays read owner evidence separately. A wallet response without a matching ledger record is not completion.
@@ -76,8 +80,10 @@ Original ownership prefers the uniquely matched asset.originalOwnerRef by source
 
 ## Permanent Mock Valuation And Payment Provider
 
-Waste Reward reads two independent private nAuth receiver approvals through
-the existing `RUNTIME_RECEIVER_APPROVALS` installer. `mockEvidenceProvider`
+Waste Reward reads two independent private receiver decisions. Import the
+valuation and payment evidence through Axis, then use **Material value
+simulation** to review the qualification and manage each decision separately.
+Both service roles come from the provider. Historical revocations still apply. `mockEvidenceProvider`
 admits new reads from the built-in mock. `syntheticEvidence` permits use and
 settlement of synthetic evidence. Each approval identifies the exact tenant,
 runtime receiver, valuation and payment provider service names, and qualification

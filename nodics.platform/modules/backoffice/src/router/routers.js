@@ -1335,6 +1335,13 @@ module.exports = {
           },
         },
       },
+      acceptRepairHandoff: {
+        requestPrivacy: { sensitive:true },
+        secured:true, accessGroups:["runtimeConfigAdminUserGroup"], permission:"backoffice.operationalReadiness.repair",
+        authTokenTypes:["access"], apiExposure:"serviceRegistry", key:"/operations/readiness/accept",
+        method:"POST", cache:{enabled:false}, controller:"DefaultBackofficeOperationalReadinessController",
+        operation:"acceptRepairHandoff", responses:{200:{description:"Single-use owner claim acknowledgement"}}
+      },
       executeRepair: {
         secured: true,
         accessGroups: ["runtimeConfigAdminUserGroup"],

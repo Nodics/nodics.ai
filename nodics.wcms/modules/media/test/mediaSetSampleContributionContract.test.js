@@ -37,7 +37,7 @@ test('a current prerequisite never substitutes for live scoped assets or the ori
     const generated = (rows) => ({
         get: async ({ tenant, authData, query }) => {
             assert.equal(tenant, 'a'); assert.equal(authData.entCode, 'enterprise');
-            return { code: 'SUC_GET_00000', result: rows.has(query.code) ? [structuredClone(rows.get(query.code))] : [] };
+            return { code: 'SUC_FIND_00000', result: rows.has(query.code) ? [structuredClone(rows.get(query.code))] : [] };
         },
         save: async ({ tenant, authData, model, options }) => {
             assert.equal(tenant, 'a'); assert.equal(authData.entCode, 'enterprise'); assert.equal(options.insertOnly, true);

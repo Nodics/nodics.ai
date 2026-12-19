@@ -112,9 +112,12 @@ async function main() {
   const includeFresh = process.argv.includes('--include-fresh');
   const requireExternal = process.argv.includes('--require-external');
   const plan = createQualificationPlan({ includeFresh });
-  const localResults = executeLocal ? executeLocalPlan(plan) : null;
   const workspace = resolveWorkspace();
-  const report = createReport(plan, localResults, { environmentName, sourceCommits: resolveSourceCommits(workspace) });
+  const before = evidence.qualificationSources(workspace);
+  const localResults = executeLocal ? executeLocalPlan(plan) : null;
+  const after = executeLocal ? evidence.qualificationSources(workspace) : before;
+  const recoveryComparison = evidence.recoveryComparison(before, after, localResults, environmentName);
+  const report = createReport(plan, localResults, { environmentName, sourceCommits: after.commits, recoveryComparison });
   if (executeLocal) {
     const outputPath = path.join(projectRoot, 'envs', environmentName, 'generated', 'deployment-qualification', 'latest.json');
     writeReport(report, outputPath);
@@ -123,7 +126,7 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
     console.log('Run with --execute-local to execute qualification gates; these include builds, dependency checks and live acceptance. Add --include-fresh only for the bounded Local reset.');
   }
-  if (report.summary.failed > 0 || (requireExternal && report.summary.externalPending > 0)) process.exitCode = 1;
+  if ((executeLocal && includeFresh && !recoveryComparison.comparable) || report.summary.failed > 0 || (requireExternal && report.summary.externalPending > 0)) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

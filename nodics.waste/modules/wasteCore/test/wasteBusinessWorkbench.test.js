@@ -83,7 +83,7 @@ function fixture(t, level = 'view') {
         DefaultSchemaAuthoringPolicyService: require(foundation + 'nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService'),
         DefaultRecordOwnershipPolicyService: require(foundation + 'nDatabase/database/src/service/access/defaultRecordOwnershipPolicyService'),
         DefaultBackofficeCapabilityDefinitionService: require(foundation + 'nService/src/service/module/defaultBackofficeCapabilityDefinitionService') };
-    let inject = () => {}, scopes = { principalCode: 'employee-a', scopes: [{ scopeType: 'BUSINESS_UNIT', scopeCode: 'point-a' }], deniedScopes: [] };
+    let inject = () => {}, scopes = { principalCode: 'employee-a', enterprise: { code: 'enterprise-a' }, scopes: [{ scopeType: 'BUSINESS_UNIT', scopeCode: 'point-a' }], deniedScopes: [] };
     SERVICE.DefaultModuleService = { invokeModule: async request => { scopeCalls.push(request); return { data: structuredClone(scopes) }; } };
     const names = ['wasteCore', 'wasteCollection', 'wasteSubmission', 'wasteReceipt', 'wasteVerification', 'wasteImpact'];
     for (const moduleName of names) {
@@ -471,4 +471,13 @@ test('original Waste creation and update read back through the same physical par
     assert.equal((await persistence.update('wasteAsset', f.request, stored, { status: 'HELD' })).revision, 2);
     assert.deepEqual(selected, [original, original, original]);
     assert.throws(() => persistence.context({ tenant: original, authData: { tenant: '' } }), { code: 'ERR_WASTE_CONTEXT_REQUIRED' });
+});
+
+test('the same signed scopes cover complete authored point references and reject conflicting aliases', async t => {
+    const f = fixture(t);
+    f.rows.wasteCollectionPoint[0].operatorEnterpriseRef = { moduleName:'profile', schemaName:'enterprise', code:'enterprise-a' };
+    const result = await run(f, 'search', { query:{} }, 'wasteCollectionPoint');
+    assert(result.data.records.some(point => point.code === 'point-a'));
+    f.rows.wasteCollectionPoint[0].operatorEnterpriseRef.module = 'other';
+    await assert.rejects(run(f, 'search', { query:{} }, 'wasteCollectionPoint'), /PROVIDER_SCOPE/);
 });

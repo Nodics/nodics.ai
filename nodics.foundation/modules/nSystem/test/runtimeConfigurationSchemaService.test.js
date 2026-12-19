@@ -228,7 +228,7 @@ const service = require('../src/service/config/defaultRuntimeConfigurationSchema
         }
     });
     assert.strictEqual(reload, 'Runtime configuration reloaded: electronicsTenant:tenant:electronicsTenant:telegramExternalIdentity');
-    assert.strictEqual(tenantPatches.length, 1);
+    assert.strictEqual(tenantPatches.length, 0, 'the original save already applied this exact revision');
 
     await assert.rejects(() => service.saveUpdate({
         tenant: 'electronicsTenant',

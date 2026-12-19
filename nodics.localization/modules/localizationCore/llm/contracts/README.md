@@ -12,3 +12,5 @@
 ## Recovery of the original Axis language bootstrap
 
 For a failed first installation of Core 0.0.2, nImport verifies the authenticated actor, original execution, source fingerprint and failed installation before asking Localization for read-only evidence. Localization checks both original English and Arabic dispatches against their separate pre-write failures. It verifies the installed prerequisite, its eight source records and the absence of both pointers by code and by scope, channel and locale. Changed content, a current or inactive pointer, incomplete history or an ambiguous read withholds proof. The original nImport recovery operation owns the retry and receipt. New installations use the explicit prerequisite in Core 0.0.3.
+
+Generated reads must confirm the requested tenant and all owner selectors. Unique lookups bypass the item cache and reject duplicate matches. Online activation verifies the first pointer by reading it back. A failed service reply cannot confirm a revision change.

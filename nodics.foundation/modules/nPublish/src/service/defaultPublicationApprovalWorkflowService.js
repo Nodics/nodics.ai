@@ -26,10 +26,24 @@ module.exports = {
             throw new Error('Native publication approval scope changed');
         return scope;
     },
+    /** Selects the owner's employee graph without changing the signed domain, callback or source publication. */
+    nativeReviewPolicy: function (domain) {
+        if (!domain || !Object.hasOwn(domain, 'employeeReview')) return domain;
+        const review = domain.employeeReview;
+        const fields = ['definitionCode', 'reviewNodeCode', 'reviewPermission'];
+        if (domain.requesterBinding !== undefined || !review || typeof review !== 'object' || Array.isArray(review) ||
+            Object.keys(review).length !== fields.length || fields.some(field => !Object.hasOwn(review, field) ||
+                typeof review[field] !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(review[field])) ||
+            review.definitionCode === domain.definitionCode)
+            throw new CLASSES.NodicsError('ERR_PUB_00001', 'Employee publication review declaration is invalid');
+        return { ...domain, ...review, requesterBinding: 'NATIVE_ACTOR' };
+    },
+
     /** Resolves the explicit domain policy without falling back to another approval owner. */
-    policy: function (domain) {
+    policy: function (domain, employee = false) {
         const settings = (CONFIG.get('publish') || {}).approvalWorkflow || {};
-        const policy = (settings.domains || {})[domain];
+        const configured = (settings.domains || {})[domain];
+        const policy = employee ? this.nativeReviewPolicy(configured) : configured;
         if (!policy || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(policy.definitionCode || '') ||
             !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(policy.ownerModule || '') ||
             policy.actionKey !== policy.ownerModule + '.applyPublicationDecision' ||
@@ -108,8 +122,14 @@ module.exports = {
 
     /** Captures only the stored candidate's authenticated native requester before the pending CAS. */
     approvalEvidence: async function (publication, request) {
-        if (this.policy(publication.domain).requesterBinding !== 'NATIVE_ACTOR') return {};
         const auth = request.authData || {};
+        const configured = this.policy(publication.domain);
+        const split = configured.employeeReview !== undefined;
+        if (split && auth.principalType !== 'human' &&
+            (auth.principalType !== 'service' || auth.tokenType !== 'service' || auth.isSystem || auth.tenant !== request.tenant))
+            throw new CLASSES.NodicsError('ERR_PUB_00002', 'Publication requires its authenticated employee or service');
+        const policy = this.policy(publication.domain, split && auth.principalType === 'human');
+        if (policy.requesterBinding !== 'NATIVE_ACTOR') return {};
         const requester = this.requireText(auth.loginId, 'requester');
         const actor = this.requireText(SERVICE.DefaultPublicationLifecycleService.getActor(request), 'actor');
         const native = this.administrativeScope(publication, request);
@@ -121,7 +141,6 @@ module.exports = {
             (publication.entCode && publication.entCode !== (native?.enterpriseCode || auth.entCode))) {
             throw new CLASSES.NodicsError('ERR_PUB_00002', 'Publication requires its authenticated native requester');
         }
-        const policy = this.policy(publication.domain);
         const target = this.target();
         this.assertSource(policy);
         const headers = request.httpRequest && request.httpRequest.headers || {};
@@ -168,7 +187,7 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication Process candidate changed during inspection');
         }
         return { requesterBinding: 'NATIVE_ACTOR', requestedBy: requester, requestedActor: actor,
-            workflowVersion: candidate.version };
+            workflowVersion: candidate.version, ...(split ? { definitionCode: policy.definitionCode } : {}) };
     },
 
     /** Reads the exact pending-revision journal marker; legacy instances keep their original context. */
@@ -189,12 +208,22 @@ module.exports = {
         if (!Number.isSafeInteger(proof.workflowVersion) || proof.workflowVersion < 1) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication Process version journal is invalid');
         }
-        return { requestedBy: this.requireText(proof.requestedBy, 'requester'), workflowVersion: proof.workflowVersion };
+        return { requestedBy: this.requireText(proof.requestedBy, 'requester'), workflowVersion: proof.workflowVersion,
+            ...(proof.definitionCode === undefined ? {} : { definitionCode: this.requireText(proof.definitionCode, 'definition') }) };
     },
 
     /** Derives a stable reference for the pending revision, including its immutable source and domain. */
-    reference: function (publication) {
-        const policy = this.policy(publication.domain);
+    reference: function (publication, admission) {
+        const recorded = admission === undefined ? this.requesterEvidence(publication) : admission;
+        const employee = recorded?.requesterBinding === 'NATIVE_ACTOR' || recorded?.workflowVersion !== undefined;
+        const policy = this.policy(publication.domain, employee);
+        if (employee && policy.employeeReview && recorded.definitionCode !== policy.definitionCode)
+            throw new CLASSES.NodicsError('ERR_PUB_00004', 'The recorded employee publication definition does not match');
+        return this.referenceForPolicy(publication, policy);
+    },
+
+    /** Computes the same pending-source reference from an owner declaration selected in its publication context. */
+    referenceForPolicy: function (publication, policy) {
         const values = ['code', 'domain', 'rootType', 'rootCode', 'sourceVersion', 'correlationId']
             .map(key => this.requireText(publication[key], key));
         if (!Number.isSafeInteger(publication.revision) || publication.revision < 1) {
@@ -205,7 +234,115 @@ module.exports = {
             .digest('hex');
     },
 
-    /** Opens the receiving publisher's exact tenant approval and returns a request-bound recheck. */
+    /** Resolves one local source or delivery receiver without granting its callers any authority. */
+    enterpriseReceiver: function () {
+        const role = CONFIG.get('runtimeRole');
+        const graph = SERVICE.DefaultDeploymentModuleOwnershipService;
+        if (!role?.code || !graph?.runtimeTopology || !SERVICE.DefaultModuleService?.isLocalModuleActive?.('publish')) return;
+        const matching = graph.runtimeTopology().filter(row => row.runtimeRole.code === role.code &&
+            row.runtimeRole.publication === role.publication && row.modules.includes('publish') && !row.remoteModules.includes('publish'));
+        if (new Set(matching.map(row => row.serverCode)).size !== 1 || matching[0].serverCode !== NODICS.getServerName()) return;
+        const source = role.publication === 'STAGED' && Object.values(CONFIG.get('publish')?.approvalWorkflow?.domains || {})
+            .some(domain => domain?.sourcePublication === role.publication && domain.ownerModule &&
+                domain.actionKey === domain.ownerModule + '.applyPublicationDecision' &&
+                SERVICE.DefaultModuleService.isLocalModuleActive(domain.ownerModule));
+        if (source || SERVICE.DefaultPublicationDeliverySelectionService?.eligibleOwners?.().length) return role;
+    },
+
+    /** Only Profile determines placement. A list of eligible Enterprises is never a grant. */
+    placedEnterprise: function (tenant, code) {
+        return typeof code === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code) &&
+            NODICS.getActiveEnterprises().includes(code) && NODICS.getTenantForEnterprise(code) === tenant;
+    },
+
+    /** Pins the current nAuth evidence and the independent control for one receiver and business Enterprise. */
+    enterpriseDecision: async function (request, enterpriseCode, inspect = false) {
+        const fail = () => { throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication business enterprise is not selected for this deployment'); };
+        const tenant = request.tenant, auth = structuredClone(request.authData);
+        const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const selection = () => CONFIG.get('publish', tenant)?.approvalWorkflow?.runtimeEnterpriseScope?.enabled;
+        const enabled = selection();
+        if ((enabled !== undefined && enabled !== true) || !owner?.open || !owner.assertCurrent || !owner.operationControl) fail();
+        const scope = [request, 'publish', 'runtimeEnterprises'];
+        const target = { enterpriseCode };
+        const control = await owner.operationControl(...scope, target);
+        const requireAdopted = enabled !== true && !inspect && control.enabled !== true;
+        const proof = await owner.open(...scope, { requireAdopted });
+        const entries = proof?.entries;
+        if (!Array.isArray(entries) || entries.length > 100 || new Set(entries).size !== entries.length ||
+            entries.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code))) fail();
+        const bounded = entries.length > 0 || enabled === true;
+        if (bounded && !entries.includes(enterpriseCode)) fail();
+        // A dormant compatibility list must never become an adopted decision through an Axis change.
+        if (entries.length && enabled !== true && !requireAdopted) {
+            const adopted = await owner.open(...scope, { requireAdopted: true });
+            if (!equal(adopted.entries, entries) || await owner.assertCurrent(adopted, ...scope) !== true) fail();
+        }
+        const admitted = control.enabled ?? bounded;
+        if (!inspect && !admitted) fail();
+        const verify = async () => {
+            if (selection() !== enabled || SERVICE.DefaultRuntimeReceiverApprovalService !== owner ||
+                await owner.assertCurrent(proof, ...scope) !== true ||
+                !equal(control, await owner.operationControl(...scope, target)) ||
+                selection() !== enabled || SERVICE.DefaultRuntimeReceiverApprovalService !== owner ||
+                request.tenant !== tenant || !equal(request.authData, auth)) fail();
+            if ((!bounded || inspect) && (!this.enterpriseReceiver() || !this.placedEnterprise(tenant, enterpriseCode))) fail();
+        };
+        await verify();
+        return { admitted, control, verify };
+    },
+
+    /** Lists, inspects or changes only the signed administrator's current publication receiver. */
+    manageEnterprise: async function (request, operation) {
+        const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const tenant = request.tenant, command = structuredClone(request.httpRequest?.body);
+        const actor = owner.operator(request);
+        const fail = () => { throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication delegation could not be confirmed'); };
+        const verify = () => {
+            const security = SERVICE.DefaultSecuredRequestPipelineService;
+            if (tenant !== request.tenant || !equal(command, request.httpRequest?.body) ||
+                !equal(actor, owner.operator(request)) || !this.enterpriseReceiver() ||
+                CONFIG.get('apiExposure')?.categories?.publicationLifecycle?.enabled !== true ||
+                !security.isPermissionGranted('publish.lifecycle.withdraw', security.getGrantedPermissions(request))) fail();
+        };
+        verify();
+        if (operation === 'list') {
+            const enabled = CONFIG.get('publish', tenant)?.approvalWorkflow?.runtimeEnterpriseScope?.enabled;
+            if (enabled !== true && enabled !== undefined) fail();
+            const scope = [request, 'publish', 'runtimeEnterprises'];
+            const proof = await owner.open(...scope);
+            const enterprises = NODICS.getActiveEnterprises().filter(code => NODICS.getTenantForEnterprise(code) === tenant &&
+                (proof.entries.length || enabled === true ? proof.entries.includes(code) : true)).sort();
+            if (await owner.assertCurrent(proof, ...scope) !== true ||
+                enabled !== CONFIG.get('publish', tenant)?.approvalWorkflow?.runtimeEnterpriseScope?.enabled) fail();
+            verify();
+            return enterprises;
+        }
+        const enterpriseCode = request.httpRequest?.params?.enterpriseCode;
+        if (!this.placedEnterprise(tenant, enterpriseCode)) fail();
+        const decision = await this.enterpriseDecision(request, enterpriseCode, true);
+        const check = () => {
+            verify();
+            if (enterpriseCode !== request.httpRequest?.params?.enterpriseCode) fail();
+        };
+        check();
+        let result = decision.control;
+        if (operation === 'change') {
+            if (!command || Object.keys(command).length !== 4 ||
+                !['enabled', 'expectedCode', 'expectedRevision', 'reason'].every(key => Object.hasOwn(command, key)) ||
+                command.expectedCode !== result.code || command.enabled === decision.admitted) fail();
+            const { enabled, expectedRevision, reason } = command;
+            result = await owner.changeOperationControl(request, 'publish', 'runtimeEnterprises', { enterpriseCode },
+                { enabled, expectedRevision, reason }, async () => { await decision.verify(); check(); });
+            check();
+            const saved = await this.enterpriseDecision(request, enterpriseCode, true);
+            if (!equal(result, saved.control) || saved.admitted !== enabled) fail();
+            check();
+        } else if (operation !== 'inspect') fail();
+        return { enterpriseCode, expectedCode: result.code, revision: result.revision, enabled: result.enabled ?? decision.admitted };
+    },
+
+    /** Keeps same-Enterprise requests independent of any standing service delegation. */
     openRuntimeEnterprise: async function (request, enterpriseCode) {
         if (typeof enterpriseCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(enterpriseCode)) {
             throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication business enterprise is invalid');
@@ -213,37 +350,25 @@ module.exports = {
         const auth = structuredClone(request.authData || {});
         const tenant = request.tenant;
         const fail = () => { throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication business enterprise is not selected for this deployment'); };
-        const selection = () => CONFIG.get('publish', tenant)?.approvalWorkflow?.runtimeEnterpriseScope?.enabled;
-        const enabled = selection();
         if (!tenant || auth.tenant !== tenant) fail();
-        let approval;
-        const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+        let decision;
         if (enterpriseCode !== auth.entCode) {
-            if (auth.tokenType !== 'service' || auth.principalType !== 'service' || auth.isSystem ||
-                !auth.runtimeScope || (enabled !== undefined && enabled !== true) ||
-                !owner?.open || !owner?.assertCurrent) fail();
-            approval = await owner.open(request, 'publish', 'runtimeEnterprises', { requireAdopted: enabled !== true });
-            const entries = approval?.entries;
-            if (!Array.isArray(entries) || entries.length > 100 || new Set(entries).size !== entries.length ||
-                entries.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code)) ||
-                !entries.includes(enterpriseCode)) fail();
+            if (!auth.entCode || auth.tokenType !== 'service' || auth.principalType !== 'service' || auth.isSystem || !auth.runtimeScope) fail();
+            decision = await this.enterpriseDecision(request, enterpriseCode);
         }
         const assertCurrent = async () => {
-            if (approval) {
-                if (selection() !== enabled || SERVICE.DefaultRuntimeReceiverApprovalService !== owner) fail();
-                if (await owner.assertCurrent(approval, request, 'publish', 'runtimeEnterprises') !== true) fail();
-                if (selection() !== enabled || SERVICE.DefaultRuntimeReceiverApprovalService !== owner) fail();
-            }
+            if (decision) await decision.verify();
             if (request.tenant !== tenant || !equal(request.authData, auth)) fail();
         };
-        await assertCurrent();
+        if (request.tenant !== tenant || !equal(request.authData, auth)) fail();
         runtimeEnterpriseProofs.set(assertCurrent, { tenant, enterpriseCode, auth });
         return assertCurrent;
     },
 
     /** Builds bounded context from stored source and human scope, or a previously claimed private callback scope. */
     context: function (publication, request, claimedEnterprise, assertRuntimeEnterprise) {
-        const policy = this.policy(publication.domain);
+        const requester = this.requesterEvidence(publication);
+        const policy = this.policy(publication.domain, !!requester);
         const auth = request.authData || {};
         const tenant = this.requireText(request.tenant, 'tenant');
         if (claimedEnterprise !== undefined) {
@@ -277,14 +402,13 @@ module.exports = {
             sourceVersion: publication.sourceVersion, workflowRef: reference,
             tenantCode: tenant, enterpriseCode: enterprise, correlationId: publication.correlationId,
         };
-        const requester = this.requesterEvidence(publication);
         if (requester !== undefined) Object.assign(context, requester);
         return context;
     },
 
     /** Starts the configured definition through the existing human-authorized Process API. */
     requestApproval: async function (publication, request) {
-        const policy = this.policy(publication.domain);
+        const policy = this.policy(publication.domain, !!this.requesterEvidence(publication));
         this.assertSource(policy);
         if (publication.state !== 'PENDING_APPROVAL') {
             throw new CLASSES.NodicsError('ERR_PUB_00005', 'Publication is not pending approval');

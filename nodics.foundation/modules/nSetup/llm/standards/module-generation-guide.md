@@ -45,6 +45,11 @@ duplicate index and that dependency order is executable.
 
 ## New Module Acceptance Checklist
 
+Supply the approved index explicitly. The generator checks the boundary
+and planned project containers against the Framework and enclosing Nodics
+project inventory before writing. Resolve a conflict in the hierarchy
+proposal. nConfig still verifies the full graph at composition.
+
 Use this checklist for every new or repaired module-shaped boundary before
 implementation work continues:
 
@@ -52,10 +57,10 @@ implementation work continues:
    `AGENTS.md` chain, the nearest module `README.md`, the nearest module
    `AGENTS.md`, `standards/module-standard.md`, this guide, and the relevant
    row in `standards/nodics-structure-matrix.md`.
-2. Generate with `structure:generate` where practical. If a compatibility path
-   requires manual creation, compare against generated output and keep all
-   mandatory config, router, pipeline, utility, LLM, README, AGENTS, and test
-   extension points.
+2. Use the [generation matrix](nodics-structure-matrix.md#generation-checklist-matrix)
+   for both generation and audit. Prefer `structure:generate`. On a manual
+   compatibility path preserve the required files and extension stubs for
+   the approved kind and ownership. Never add an implementation to fill a slot.
 3. Run `npm run structure:audit -- --fail` before adding business behavior.
 4. Run `npm run module:metadata`; when normalization changes ownership,
    runtime flags, or kind metadata, update the normalizer/source contract
@@ -103,55 +108,20 @@ capability, provider, environment, server, node, index, path, and
 
 ## Choose The Module Kind
 
-Before creating files, classify the module by purpose:
-
-| Kind | Purpose | Typical ownership |
-| --- | --- | --- |
-| `group` | Container that owns and orders child modules. Concrete environments are also group modules because they contain server modules. | Framework capability group, project group, environment group. |
-| `capability` | Reusable business or platform capability. | Framework module or project module. |
-| `project` | Customer/application composition root when the project owns behavior. | Customer or application repository. |
-| `server` | One runnable process composition inside an environment. | Project runtime topology layer. |
-| `node` | Instance-specific process override below a server. | Deployment/node layer. |
-
-Use the kinds supported by current module metadata validation. If a new kind is
-needed, update the metadata contract and tests first rather than inventing a
-parallel naming rule.
+Use the [boundary matrix](nodics-structure-matrix.md#boundary-matrix) and
+[metadata matrix](nodics-structure-matrix.md#metadata-matrix). A generation
+option and the emitted metadata kind can differ. For example, a concrete
+environment contains servers and is emitted as a group. New kinds require
+a metadata contract and tests first.
 
 ## Required Files
 
-Every generated capability module or pure group module must include the
-standard discoverable surface:
-
-```text
-module/
-  package.json
-  nodics.js
-  AGENTS.md
-  README.md
-  config/
-    properties.js
-    prescripts.js
-    postscripts.js
-  llm/
-    contracts/
-      README.md
-    examples/
-      README.md
-    generated/
-```
-
-For capability modules, generate `src/` when the module owns source
-definitions or implementation. Generate standard blank definition files such as
-`src/event/listeners.js`, `src/pipelines/pipelines.js`,
-`src/schemas/schemas.js`, `src/search/indexes.js`, and
-`src/interceptors/interceptors.js` as `module.exports = {}` when the extension
-point is intentionally present but no definitions exist yet.
-
-For pure group modules, `src/` and `test/` are not mandatory unless the group
-owns executable behavior, source definitions, or tests. Add `data/` only when
-the module owns import/export or initializer data. Empty extension files are
-allowed only when they are intentional layered extension points and document why
-they are empty.
+Use the [module standard](module-standard.md#required-files) and
+[folder matrix](nodics-structure-matrix.md#folder-matrix) for the selected
+row. A pure container needs no business source, test suite or data to make
+it loadable. Retain intentional blank registries for declared surfaces.
+Create data roots only for real owner data. Keep all three config stubs,
+including in structural packages where none contributes runtime behavior.
 
 Concrete modules declare existing Init, Core and Sample releases in their
 `data/manifest.json`, using `data/init-v001`, `data/core-v001` and
@@ -284,10 +254,10 @@ verification boundary.
 
 ## Layered Override Boundary
 
-When generating a custom module, decide whether it contributes a new capability
-or overrides an existing one:
+For a runtime participant, use only the following extension points that
+match the approved ownership. Structural containers register none of them.
 
-- Properties: add or override keys in `config/properties.js`.
+- Properties: follow the [configuration decision order](../contracts/customer-config-classification-contract.md#startup-necessity-and-operational-ownership).
 - Schemas: contribute schema definitions with governed schema override metadata.
 - Routers: contribute route definitions with governed router override metadata
   in `src/router/routers.js`; keep app-level router configuration in
@@ -304,9 +274,9 @@ or overrides an existing one:
   `src/pipelines/pipelines.js`.
 - Interceptors, validators, data, and tests: use the existing Nodics loaders and
   ownership conventions.
-- Utilities: generate `src/utils/utils.js`, `src/utils/enums.js`, and
-  `src/utils/statusDefinitions.js` so helpers, enum contracts, and status/error
-  definitions have explicit ownership from the first commit.
+- Utilities: for an owned utility surface keep the required
+  `src/utils/utils.js`, `src/utils/enums.js` and `src/utils/statusDefinitions.js`
+  stubs. Do not invent helpers, enums or errors to populate them.
 
 Do not copy a whole framework service, router, schema, or module just to change
 one decision. Use the smallest later-layer contribution that preserves the

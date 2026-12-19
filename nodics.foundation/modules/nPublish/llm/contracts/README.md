@@ -22,3 +22,15 @@ remains readable history; its stored ONLINE state is not current delivery proof.
 Unknown/negative target evidence holds recovery. This read-only presentation adds
 no lifecycle transition or permission. Customize provider evidence through the
 existing contract, not caller flags or replacement history.
+
+## Reconciliation selection continuity
+
+Check the same tenant, actor, credential and optional publication code after audit, outbox, selection and each receiver call. Reject duplicate, foreign or out-of-selection records before provider dispatch. A failed item stays attributable to that item. A missing item selector after a scoped request must never start general reconciliation. Earlier effects remain with their respective owners and require inspection before recovery.
+
+## Audit recovery
+
+Verify the journal, publication, authority, tenant and repository across asynchronous recovery before using the recorded result.
+
+## Ordered setup roots
+
+Resolve dependsOn from earlier roots in the same plan. Require current Online proof before submission. Resume an existing Staged or validated request under its original identity.

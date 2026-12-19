@@ -208,6 +208,10 @@ module.exports = function compose(t) {
     NODICS.getModule = name => ({ rawSchema: require(path.join(owners[name].path, "src/schemas/schemas"))[name] });
     for (const owner of Object.keys(owners)) {
       const rows = new Map();
+      SERVICE["Default" + owner[0].toUpperCase() + owner.slice(1) + "DelegationControlService"] = { get: async request => {
+        approvals.guardRead(request);
+        return { code: "SUC_FIND_00000", count: 0, result: [] };
+      } };
       SERVICE["Default" + owner[0].toUpperCase() + owner.slice(1) + "RuntimeReceiverApprovalService"] = {
         get: async request => {
           approvals.guardRead(request);

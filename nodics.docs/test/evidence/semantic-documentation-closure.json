@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewDate": "2026-12-04",
+  "reviewDate": "2026-12-19",
   "reviewType": "MANUAL_SEMANTIC_SOURCE_EDITORIAL_REVIEW",
   "reviewStatus": "COMPLETED_BOUNDED_SOURCE_EDITORIAL_REVIEW",
   "sourceReviews": [
@@ -46,7 +46,8 @@
     "semantic-documentation-owner-revalidation-2026-11-27.json",
     "semantic-documentation-owner-revalidation-2026-12-02.json",
     "semantic-documentation-owner-revalidation-2026-12-04.json",
-    "semantic-documentation-import-stream-revalidation-2026-12-04.json"
+    "semantic-documentation-import-stream-revalidation-2026-12-04.json",
+    "semantic-documentation-owner-revalidation-2026-12-19.json"
   ],
   "boundary": "Manual source-editorial review only. The audit independently reopens stale canonical sections or source bytes. This artifact grants no publication approval and does not certify browser, provider or business acceptance.",
   "items": [
@@ -134,11 +135,11 @@
         "boundary": "Authorized source CMS successor and exact baseline pin only; no owner runtime implementation change, native operation, approval, publication, financial write or provider acceptance."
       },
       "remediation": [],
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The selected profile still determines which preparation stages run. BackOffice checks the original actor and selected stage, and nPublish reads a plan bound to its module, digest and deployment. An aggregate observation provides status evidence. It does not initiate a stage or establish business approval.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "The setup reader separates action required, pending and running steps. A failed preparation returns the selected group and checksums for inspection. Observation status alone cannot start a repair. The repair route retains its administrator admission.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -256,11 +257,11 @@
           ]
         }
       },
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The CMS route table assigns separate operations and permissions to draft composition, validation, documentation governance and publication handoff. The publication contract retains an exact source revision and binds its review to the owner decision. The authoring and delivery paths described in the guide remain distinct.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "CMS keeps the delivery resolver, scoped designer changes and migration checks separate. Publication verifies the manifest identity and the selected Media version. A draft or missing dependency cannot substitute for that publication evidence.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -324,7 +325,7 @@
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
       },
       "remediationPriority": "P0",
-      "reviewedAt": "2026-11-26",
+      "reviewedAt": "2026-12-19",
       "sourceRevalidation": {
         "reviewer": "Codex",
         "assessment": "Reviewed ownership from upload and import through placement, queue recovery, delivery and physical cleanup. Local retained writes require exclusive creation, durable write and byte verification. NAS delegates filesystem operations and the default Cloud adapter reports unavailable. Ordinary cleanup requires an elapsed retention boundary, an eligible exact candidate and an unheld asset. An invalid boundary retains publication media. Versioned and retained media have a separate cleanup denial. The source tests distinguish provider receipts, queue recovery and operator qualification.",
@@ -386,6 +387,11 @@
             }
           ]
         }
+      },
+      "currentOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Upload checks the storage request and format. Cleanup consults both direct references and Media set membership and retains legal holds. A scoped transfer and the selected delivery format remain separate checks after upload.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -501,11 +507,11 @@
           ]
         }
       },
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The JSON reader streams a top-level array into the header handler and reports decoder failures separately from filesystem or handler failures. The JS reader accepts keyed exports. The guide describes both shapes and treats generated export provenance as informational. Neither provider selects a release number.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "The export owner now rejects failed or conflicting source replies before producing a file. This preserves the guide's instruction to resolve authorization or provider problems before creating another artifact. Parser and masking contracts have not changed.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -676,11 +682,11 @@
       },
       "remediation": [],
       "previousRationale": "Product/Pricing/operational Inventory, exact physical reversal, version-2 coupon finality and staff-attestation boundaries remain source-backed. But four Commerce/Fulfillment articles still require LOCAL_SIMULATION and LOCAL class while current owners select SIMULATION via explicit deployment allowlist independent of class. Hash refresh would conceal a real editorial contradiction.",
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Promotion still separates preview from operational coupon issuance. Its commit path requires the applicable purchase evidence and retains idempotency and issuer controls. The instructions for authoring Product, Pricing, Inventory and Fulfillment data continue to distinguish publication from stock receipt, payment and coupon issuance.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "Product inspection uses the Store target. Promotion and Digital check the original customer or Enterprise decision, and order reversal and recovery check the original command and persisted effects. A listing or an opening Inventory receipt cannot establish physical fulfillment or settlement.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -774,11 +780,11 @@
         },
         "canonicalSections": 12
       },
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "CMS resolves the exact content-pack or Sample descriptor before publication. Its Media readiness checks distinguish stored source metadata from verified asset bytes and refuse changed activation evidence. BackOffice preparation and nPublish observation retain separate states. The runbook's Staged review and Online activation steps remain necessary. The manifest authoring service permits pre-production edits before installation. The installed content-pack reader checks the owning update policy, version and checksum for every version. The default rejects different content at the same version. The Staged source projection and publication decision remain independent.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "CMS verifies the approval revision and selected route, Media verifies the retained target, and nPublish records delivery evidence separately. An unverified Online observation still calls for inspection. Staged validation alone cannot justify another publication.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -846,11 +852,11 @@
         ],
         "boundary": "Re-read eight cited current anchors and three registry owner files. Only canonical component provenance moves with the selected successor; registration/activation/dependency/status/visibility explanation and non-live boundary remain unchanged."
       },
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The functional catalogue reads scoped runtime registrations and activation receipts. The registry projects availability using the observations it has for each placement. The documented distinction between a runtime advertising a module, an administrator activating it and its data becoming ready still applies.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "BackOffice now scopes peer observations by the authorized module and system lease. A visible registration still needs its own active dependencies and health evidence. A peer observation cannot grant an operator access.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -988,7 +994,7 @@
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
       },
       "remediationPriority": "P1",
-      "reviewedAt": "2026-11-27",
+      "reviewedAt": "2026-12-19",
       "sourceRevalidation": {
         "reviewer": "Codex",
         "assessment": "The CMS schema expands the three documentation-maturity classifications to accept PARTIAL. Locale records, content and product attributes, language fallback and the import and release boundary retain their existing owners. Verified these distinctions in the CMS, Product and localization registry tests.",
@@ -1048,8 +1054,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The Localization public bundle retains the authenticated tenant and Enterprise, server-owned scope, channel, representation validator and Vary header. Management requests select only declared business fields and preserve established scope before the authenticated facade. Public bundles, translation editing, review and Online publication remain distinct in the guide. Returning the callback promise permits one delivery and preserves the original owner refusal.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+        "assessment": "The additional CMS management receipt and Product variant and authoring fields do not select a fallback translation. Localization still reads an approved locale within the requested namespace and tenant. Duplicate matches fail before pointer use.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -1131,11 +1137,11 @@
         }
       },
       "remediation": [],
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "New payment attempts select a method binding from commerce.payment.providerSelection and the installed provider confirms admission. Capture and refund use the original provider and operation evidence. The Stripe sandbox checks the recorded offline mode and exact capture receipt. The guide distinguishes new-payment selection from historical settlement.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "The Payment guidance keeps the selected method and provider with Commerce. A confirmed capture, original authorization and order recovery remain separate from Checkout admission. A sandbox capture proves no external settlement.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -1186,11 +1192,11 @@
         "boundary": "Source, manifest and documentation checks only. No deployed or browser journey was exercised."
       },
       "remediationPriority": null,
-      "reviewedAt": "2026-11-27",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Read the canonical Shopping List boundary against its Store owner. Store context now requires both affirmative outlet persistence and an active channel tied to the selected Store, in the original tenant. Shopping List still takes customer identity from the signed token. Saving purchase intent does not adopt a Cart, price, stock reservation or Checkout decision. Existing Store matching and the caller permission are preserved.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+        "assessment": "Store resolves an active merchant Store within the Enterprise and checks the selected channel. Shopping List keeps the authenticated customer's Store context and purchase intent. A store code alone provides no customer identity.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -1264,7 +1270,7 @@
           ]
         }
       ],
-      "reviewedAt": "2026-11-27",
+      "reviewedAt": "2026-12-19",
       "sourceRevalidation": {
         "reviewer": "Codex",
         "assessment": "Read the three secured System POST route definitions through their controller, facade and Node Manager operations. Route method and URL come from the router. The tests cover peer identity, target modules, authenticated pings, timer cleanup and re-entry. The source describes recovery without granting operational permission.",
@@ -1295,8 +1301,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The guide now distinguishes a classified transport outage from a refused authenticated request. A refused peer retains its previous state. Startup notification and periodic checks visit the remaining eligible peers before reporting the first request error. Neither the source nor this release qualifies distributed ownership or automatic revival.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+        "assessment": "The node manager limits outstanding probes and classifies outages before publishing state transitions. The owner still defaults nodePingTimeout to 10000 milliseconds. Stopping a timer does not move or complete business work.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -1949,7 +1955,7 @@
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
       },
       "remediationPriority": null,
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "sourceRevalidation": {
         "latestImplementationReview": {
           "assessment": "The SMTP and SMS providers validate the currently selected transport lease immediately before dispatch. Credential changes and unavailable senders fail through owner outcomes. A successful provider handoff is separate from mailbox or handset delivery. The documented SMTP/SMS boundaries, private credentials and uncertainty limits still hold.",
@@ -1986,8 +1992,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The Communication owner binds delivery claims and transport selection to the intent. Employee email uses its designated sender and credential reference. Telegram resolves its approved delivery slot. The provider runbook keeps template selection, transport configuration and confirmed delivery distinct.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "Communication checks owner settings and channel scope before dispatch. Templates follow the active owner and channel with a bounded file inventory. Retry remains tied to the original intent and cannot turn a preview into delivery evidence.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2112,11 +2118,11 @@
           ]
         }
       },
-      "reviewedAt": "2026-11-27",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Verified the canonical Contact article against the effective owner. Customer list queries and item lookup bind the original signed owner before paging, verify returned tenant, owner and exact item, and then still pass through the public DTO check. This changes neither intake/handoff command structure nor the activation and operator permissions described in the article.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+        "assessment": "Contact lookup and validation check the definition and version before submission and routing. Testimonial moderation and customer consent use separate Engagement operations. Contact consent alone cannot authorize a testimonial.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2222,7 +2228,7 @@
           ]
         }
       ],
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "sourceRevalidation": {
         "unusedImportReview": {
           "date": "2026-11-26",
@@ -2244,8 +2250,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Process definition publication freezes a specific version. Task decisions use the published actor policy. The publication callback resolves the CMS Staged target and forwards the original authorized context. CMS owns the publication request and the review subject. The source map assigns these responsibilities to the matching owners.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "Workflow retains its versioned instance and task evidence. Process obtains available actions from active owner declarations, and the publication callback resolves the CMS decision target. Human review and unattended execution retain distinct checks.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2348,7 +2354,7 @@
           ]
         }
       ],
-      "reviewedAt": "2026-11-27",
+      "reviewedAt": "2026-12-19",
       "sourceRevalidation": {
         "latestImplementationReview": {
           "assessment": "Reviewed the inactive authoring example, explicit activation checks and asynchronous save acknowledgement. The post-save hook dispatches only for Boolean true and captures the original tenant, code and runtime once. In the documented ordinary active save the acknowledgement still precedes the best-effort handoff. The focused Cron regression and normal lifecycle confirm both paths.",
@@ -2382,8 +2388,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Read the Cron data and runtime lifecycle sections against the current scheduler, timer wrapper and pre-save interceptor. Each shares Cron's optional date interpretation. Epoch zero is a real bound, invalid or reversed bounds fail, and start/enforcement retains the selected node and tenant. A declared job or positive data import still does not prove timer activation. The original closure's operational qualification remains in effect.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+        "assessment": "Cron verifies draft management through the secured route. The saved revision and scheduled action protect activation, and the running job checks firing ownership before dispatch. An inactive definition alone cannot run a scheduled operation.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2509,11 +2515,11 @@
           ]
         }
       },
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Prerequisite planning accepts an exact numeric version, including zero, and verifies its checksum and current receipt. The first-install recovery reader also validates the original owner manifest and source bytes. Updating a shipping manifest does not edit a receipt. The separately documented explicit forceCurrent behavior and upgrade checks still apply. A completed receipt fixes its checksum at every manifest version, including zero. Planning and the conditional write both enforce that rule. A forced retry requires the existing verified zero-write recovery record, the original tenant, exact source, and current receipt revision. A fresh target still accepts an exact Release 0 manifest and later releases.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "Corrected the Release 0 example. nTooling identifies an unreleased authoring baseline. nImport compares semantic versions and returns INVALID_RELEASE on equal-version checksum drift. The bounded LOCAL recovery checks the unchanged CURRENT receipt and a zero-work run. No installed receipt was modified.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       }
     },
     {
@@ -2852,11 +2858,11 @@
       },
       "remediation": [],
       "previousRationale": "Changed Program/Reservation schemas remain schema owners, WasteApi an implemented API, Nexus inert configuration and nSetup governance. Unchanged exact-byte classifications retain prior bounded evidence. WasteReward now implements payment-gated material-value release but its whole-module row remains SCHEMA_DEFINED/assessment-only. The linked Circa guide also wrongly couples carbon with asset ownership. These are editorial gaps, not runtime acceptance blockers.",
-      "reviewedAt": "2026-12-04",
+      "reviewedAt": "2026-12-19",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Communication verification uses bounded attempts, expiry and a scoped challenge revision. The offline Stripe adapter requires a matching payment operation and receipt. Neither is a substitute for a signed user identity or proof of an external provider operation. The source classification and its listed access boundaries remain applicable.",
-        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+        "assessment": "Waste exposes its opening controls through authenticated internal operations. Reward and simulation decisions remain with their owners. Provider qualification, synthetic evidence and the right to perform an operation remain separate. No internal route becomes a public application interface.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
       },
       "priorAggregateDisposition": {
         "disposition": "OPEN_CONTENT_GAP",
@@ -3676,7 +3682,7 @@
     "framework.release-upgrade-compatibility": {
       "owner": "nodics.foundation/modules/nTooling",
       "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
-      "articleBlocksSha256": "1ee44414aae228283ad5f47d29308426aae06e123d93f6519332588f237ab529",
+      "articleBlocksSha256": "92d073a33015c453027684f2b5493d84622661ba1ef19c559d92a7906f26deef",
       "sections": [
         {
           "anchor": "frameworkReleaseUpgradeCompatibility-12-explaining-an-effective-runtime",
@@ -4221,41 +4227,41 @@
     }
   },
   "sourceFileSha256": {
-    "nodics.wcms/modules/cms/llm/contracts/publication-manifest-contract.md": "f3c1fb2ad0a976f838aaf230748b02aa4d54e7a77f1ae6123e10e55befd78ded",
+    "nodics.wcms/modules/cms/llm/contracts/publication-manifest-contract.md": "9e254d595fb0be9a71ec36d41a8fe697749e386ca911a1cc11426d7fe13a4d77",
     "nodics.platform/modules/backoffice/src/controller/defaultBackofficeApplicationInitializationController.js": "ae7aaa389ac44d12b8899cb62b1add334932d40acf2df92b51a90f5adaa0a6d4",
-    "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md": "04a78daf7d8996754b3cb700b6e1d1964db4ed167caaf58a95cb9a67e00c1e36",
-    "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md": "ee598d26e7bf7580b08933edb96aad192e518317f9e6e331dea0c8ae0769a7dc",
-    "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": "876a132df9c70ae3f91629d92395839b94a58204dfeef891eefc21e2015741b5",
+    "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md": "172be09994f7fcca723677961cb4c7248a62f12eb23005bfc4bad141dafde6fc",
+    "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md": "3cfc13bbe78d5a1bbdaab05790fd2ed8e22bbc8f41a9856d14f133b002c57b38",
+    "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": "11e14e5541d98ac88fc8997e292204c9e182141444a0e11b78fc895417cb2995",
     "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js": "c650951795bf8b63fd93e3c27bfe894ae79bb92fa05c399e7ce3429f29f9b1af",
-    "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryService.js": "bb03860515ade44d8960fd3d951f17fe3838577f9bc1c2563a3d1705c81a7a9c",
+    "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryService.js": "b521482a47f0830fa5fb6d96c9b1559cdff8a5d3132e83057fe455e3b68ee344",
     "nodics.wcms/modules/cms/src/service/delivery/defaultCmsDeliveryCacheInvalidationService.js": "32e2688fa7ed4309af110c503c15dec651a0c5e12f4c2497e5796c9f66bcb567",
-    "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationManifestOrchestrationService.js": "4e80060bef6ff692b613f8c2f7668e0a2e43b4e82290f96148d940d139b66ba4",
-    "nodics.wcms/modules/cms/src/service/migration/defaultCmsMigrationService.js": "72a52f5e99702c586c6c917af37aee4b463b51224f84a0a1436ca13349b6cf71",
-    "nodics.wcms/modules/cms/src/service/documentation/defaultCmsDocumentationGovernanceService.js": "dee12f000113a3eb448c53797a8318e7b89077c2a2bf4c6a7f5cb17dce09ba69",
-    "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js": "8f676317af8de94bea5007e639fcd519693b15653fb9c8e0019e53201a072582",
-    "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js": "662c9cbc35769d2009ea3fcdacb87e73550f8c47316c55a3489f27c4839898c0",
+    "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationManifestOrchestrationService.js": "e7113270f7b70bc29db32f1f5bf8af3ace2c87ddca9452b8619772ea5ee9f2dc",
+    "nodics.wcms/modules/cms/src/service/migration/defaultCmsMigrationService.js": "e7566d2fec4f188ee0540efed8263ee6360e17b3146aec763059afca1e3046e5",
+    "nodics.wcms/modules/cms/src/service/documentation/defaultCmsDocumentationGovernanceService.js": "62c722c1234f4fd6835305a5068b603dca3fd273298cdca22d383b0f9579f2e4",
+    "nodics.wcms/modules/cms/src/service/publication/defaultCmsMediaDependencyReadinessService.js": "c09c80117ef8b643a29a0253e847f75e6180f418dfcb493d239ab5fa9c166627",
+    "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js": "b8250aa6f7c915cedab71cbeeeeba3b8ab849a1f744b6307931d64ab4b6a7685",
     "nodics.foundation/modules/nData/nImport/import/src/service/media/defaultMediaReleaseAssetHydrationService.js": "fb1fb7e79bb2a719246730edefc0de68a8b1d997e1dd41da9ff6f4bab2d3a0d2",
     "nodics.wcms/modules/media/src/service/storage/provider/defaultCloudMediaStorageProviderService.js": "0c28f03d05e0ee7856d25a1776258b03d61bf83d33af3d786524bcadea89deb0",
-    "nodics.wcms/modules/media/src/service/storage/defaultMediaCleanupLifecycleService.js": "159c2791675080b1f4008412003e054f248a3203bbe33d2ba37f68d342a47ea7",
-    "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js": "22ab339d809a0760ff66c87dabc7428272bbe4a5f992d440d01c51683ca63a1f",
-    "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js": "0ff4b810efa4560bf36a76c4682e054a42df5f383cd1c6d3508ad027f9738fb7",
+    "nodics.wcms/modules/media/src/service/storage/defaultMediaCleanupLifecycleService.js": "6fa3016b19b48253abf706311ad29c0510ba87800c538131e82476dc7d2ef700",
+    "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js": "9628de4f94501538c70c24dbbb127f4adf811cf723d53ef82fb027ba3eb87bc4",
+    "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js": "951c81f25fe7993551e005bb5b24cbc8c3bc6efbaa58b9457348b1b97db0c68a",
     "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js": "f11d7cb42dc65048a09f8fbf92070416eba69bd2d145f8d4107c73104954a9f7",
     "nodics.foundation/modules/nData/nImport/jsonImport/src/service/init/defaultJsonFileDataProcessService.js": "0aa636e56568dd39dd284e32e429c01ae0bfe425bf4cdc95928543239cb4063d",
     "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js": "aa2194bb5dd1881589f079ec21232f8d81601e6220019afc6a444965dcaa0dcf",
     "nodics.foundation/modules/nData/nImport/excelImport/src/service/init/defaultExcelFileDataProcessService.js": "9d9ca61a6f0b8b4be0c0759731b832a7f90b22d1d934d8147c1b6558ff999927",
-    "nodics.foundation/modules/nData/nExport/export/src/service/DataExportService.js": "7c147e415a12c98956d55fbb29a8bd7d7cf158443b49ef71aabf974ad52e900a",
+    "nodics.foundation/modules/nData/nExport/export/src/service/DataExportService.js": "45d5efdff300ba44b78256297d87d4cd6be2baab4716aa9f27213ab61ad60388",
     "nodics.foundation/modules/nData/nExport/excelExport/src/service/defaultExcelExportRenderService.js": "108c6737fe750028c88efa087818e2bf98d9ba717e4940cf6195ecdcc7f5e563",
-    "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductListingAuthoringService.js": "46dd2e418f0d1704df7fde85523367ef45e7fbe55c1e82288863ff8eb526ce9a",
+    "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductListingAuthoringService.js": "98d63e6710ee767e4d78aaaa355f8df08d62bd1c53fae8dd83e216cccd146eb5",
     "nodics.commerce/modules/baseCommerce/modules/inventory/src/service/defaultInventoryOperationService.js": "65672ff955b9c94c2823979ede44ed319e88c045376c94b119ccc3d25893f01a",
     "nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultPricingPublicationService.js": "fb243f4aa560ce2a93fae551c6b95741444303daf4f4ac2a4d215a5f0434e2ce",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultCarrierSandboxAdapterService.js": "6dd89730092b1449cc51ebd96e9f1158b4d61e329e6cebbf41938e1ceee537da",
-    "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService.js": "c56d748dbe4ba0916a04a2123a1d48793abca2f640250107f1510fe0a1b19217",
+    "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentIntegrationReadinessService.js": "9423aee296fb3d54c5220ab060b280af08b6483c83644c95e16d402df856e05b",
     "nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService.js": "ed5de7113015e70f2f33a30a88a74c1e48ab68e84146bbbc74b4e70cb3f56b58",
     "nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService.js": "239d74e23b805e7fc785d7d0992e154328df62c4ff553c3125aa19319925c3bf",
-    "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService.js": "6747b78ca87250073547d5e9eaaf40704197b25177f82c40688695f9d3659132",
-    "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js": "3a624ed6c46168b69544f078c9d4687ae90c4e2dc448a4b4303b1f2702b3377d",
+    "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService.js": "e2b9d1167716cfdd148432ff340419be89d6b9134fb93153f1ce607e7eb3914f",
+    "nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService.js": "dda007d939c9468d4d61dd6afba0ca72f56837142e84bfe3dac5a488b617e6fd",
     "nodics.platform/modules/backoffice/src/service/registry/defaultFunctionalModuleCatalogueService.js": "4e8a80e9d0f33c89ea976423b39e0e1fddc223430cfa9d009d0533fa1b85ed7e",
-    "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeRegistryService.js": "edc8e6191a1cd38ec75e941286d6f1e4c4cd704a9b8a5d2cd6d6102f0361edc3",
+    "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeRegistryService.js": "575d9cf1248a02b7af08e7b9a6cc6185a68a41b5caa4fbfc5271228f20155bd3",
     "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/schemas/schemas.js": "2f06e96ceab02782775b417001cfe84572975b73ddc128df1f3f4dc308120748",
     "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchRankingService.js": "a0f9c18063431388162f3e7e6aa02848dc8b8e85992f1c6fa1c30ff4810490fb",
     "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchPublicationService.js": "4c3cbfab41e54fa6c7b2b2bd61a9ae5df857d6c3c64f97f6668dc7d0338bfc7b",
@@ -4271,7 +4277,7 @@
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/router/routers.js": "3a29d0019a3281283a516d7c5bdec1d932fc04b741d77055bbacd4e46d21ad6e",
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/service/defaultShoppingListOperationService.js": "bd504599fe09e3d6ec834a61de94bb40788c255820ef656bb1bc227126ef7b17",
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/controller/defaultShoppingListCustomerController.js": "c42bce389c1a882d70100ad6e5c1d7ce24a5179fb92c89d7f9c332d518c20815",
-    "nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js": "6d10607f431d786e952887acccb263f73f7ee23d68b4d0949a3a205f7ec34e6b",
+    "nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js": "3fc43ca551717da4f779b77e390c655296d6d2a60b48bf1f42cc43a11a698efd",
     "nodics.foundation/modules/nNms/src/service/config/defaultNodeConfigurationService.js": "15aaa90576d82a91444e5d73edbfab5827421652cc77ac30b69bf3eb6ddb51ea",
     "nodics.foundation/modules/nNms/src/router/routers.js": "fc369ca8a4e8f42105e71995a271d68feb3a848d5185da3a4926baf096e63cce",
     "nodics.foundation/modules/nNms/config/properties.js": "dece83b17ca940d633125d9c89e536a9037788f33502064720729bde9cf8782f",
@@ -4298,63 +4304,63 @@
     "nodics.foundation/modules/nToken/src/service/DefaultTokenService.js": "ed976436733f33a0218bbd0e7ab554fce0c400568b93aac7ac0f8a16d316fb3b",
     "nodics.foundation/modules/nToken/src/service/pipelines/defaultValidateTokenPipelineService.js": "d488175abbddd0198f60348ab559d7634df6c38e1afbce9d18502d9569dec3c4",
     "nodics.foundation/modules/nToken/config/properties.js": "6ac1535b75d274bb2aaf59c6027f383a3ade00b1bdad308fa4d6454665ad6175",
-    "nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService.js": "e66e2da42a7eddf009686f80b35aaadb0cef7640c04d30c5d10ffb7c6f85cffb",
-    "nodics.communication/modules/commsCore/src/service/defaultCommunicationTemplateService.js": "de3504c9d2fb54480275af755fcd44d6b4afb941a58c896d8ef42b837aff2e51",
+    "nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService.js": "490c5a3dba985aa40ce651845072b4b1c87f3def7575a82d8b711488db893550",
+    "nodics.communication/modules/commsCore/src/service/defaultCommunicationTemplateService.js": "9e4e852f9e1d58eee9a730fe16d45428567ac87cf97a1ad413c268793b0ca2fe",
     "nodics.communication/modules/smtpCommsProvider/src/service/defaultSmtpCommunicationProviderService.js": "5142ceec5d547c0aa723900344cba011b1ee90ccb2f36961935a69b4678bc4ca",
     "nodics.communication/modules/smsCommsProvider/src/service/defaultSmsCommunicationProviderService.js": "8b4a0f26cec1a543945620b2ca74d51e9de24e486ae3a44c95dcc647e3584cf7",
-    "nodics.engagement/modules/contactSubmission/src/service/defaultContactSubmissionOperationService.js": "d96173b6e9dd3c7109f6c3560bc3b15a35e252de34f9d2cdcff5e457ece78e5f",
+    "nodics.engagement/modules/contactSubmission/src/service/defaultContactSubmissionOperationService.js": "d7ee186efa404c461cc6829b431bbf29e674c9cfa5f78f356a382fa75e40e30b",
     "nodics.engagement/modules/contactSubmission/src/service/defaultContactRoutingService.js": "68fa9688cf3e07da20b65a63cc9cfa60abe8ce32a96d959691972a6ea35b051c",
     "nodics.engagement/modules/contactSubmission/src/service/defaultContactHandoffRecoveryService.js": "01faa867e4c385a8b901831273cb417b4a8397b54054afb76677852696e44c1f",
     "nodics.engagement/modules/contactSubmission/src/service/defaultContactOperatorService.js": "b5889cc447a7090a6850a9a2f3f80a4473d30ae48b7325f6791d4c5b6f27946f",
-    "nodics.engagement/modules/contactSubmission/src/schemas/schemas.js": "9abec7266a0ac91a7ebb34001de4e83cfe86f25e970d06d5090ed06bd73fac3c",
+    "nodics.engagement/modules/contactSubmission/src/schemas/schemas.js": "dcbf3a940f298df6f586a98e8d00456f053eb9f1c89aa4d2b9f4c7decf2cf1ef",
     "nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService.js": "fd346bdf0e177bf3ad908e79949cae2311bb44d0c422c384ca73d659d22170d9",
     "nodics.process/modules/workflow/src/service/definition/defaultProcessDefinitionLifecycleService.js": "472625aeba1c20de89e711086554dd9e548b0ac7fc723188782a9faee11a4d09",
-    "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js": "2987614c6ab99792055deec8a0c844b5ea22c5fb837a415def4a1713ec40805d",
-    "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js": "124f8a62e781e42042c3d3b49e9420b6486242cbea6e60ed1c7f8b8711e1a610",
+    "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js": "530b1a3965098757b252c407ea0b85674386158d1c0c8cb78716ec9989248947",
+    "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js": "dfb10486f8426a3e9ef3f83615d56d15fe1070a4218de1f262d38b95d039bd66",
     "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationWorkflowService.js": "517117d09b08896a6f90e00fc3882adafc5a47681bdd51aaeb8073cd3c3ae36e",
     "nodics.process/modules/cronjob/src/schemas/schemas.js": "a51595a90da297f1f3f7526f9cef679de5f3166a1ac4947d65f652d906d533e9",
-    "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobRuntimeService.js": "dab52e16f7e59bae26066d860f186bea882c3959ff1ce1dc7e390fd67bf1a046",
-    "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleDraftService.js": "518fe44731c5895b4f0541acf2799341c5bdd7cdbdd80fad7c9e1fbf994b4507",
-    "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": "ff38fe5c836a5e41feb46557c91bae901f4178c872cc4089fc798bdafc63455f",
-    "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": "9396fff0ec28ddd7dc6c334900adefa83c561d513c1fe14089ad0a2edb822043",
+    "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobRuntimeService.js": "72f690679843a0731ab96080790a540cf19e418d006f7a501141d97211fd5657",
+    "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleDraftService.js": "e6b7c51edfcd56652acb97838d08c7f59dd2cb1ed80bd0f34ef3ca8aa6178bba",
+    "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": "b59321157c3bfd438823179090d392e3004457710b7bb68c73ce67cc4c72c174",
+    "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": "9acc91e66c56384d6cee5804bef5812cdd661a8a554a3edb8c7465998c3a40a3",
     "nodics.docs/scripts/audit-source-coverage.mjs": "ffcc50de8d71f093e67f65342a36a1d1fed04583b3bfbf156082ed3eb6c6e24d",
-    "nodics.platform/modules/backoffice/src/router/routers.js": "b5bb881750ba1949194cd26d46f0db772d981cc95c4b5cb57a248b81edb13ca0",
-    "nodics.wcms/modules/cms/src/service/designer/defaultCmsDesignerCompositionService.js": "0d7cc2bb350a869d5d4486aee2aa3288ad61371c4e4adebb1f3adef10e317253",
+    "nodics.platform/modules/backoffice/src/router/routers.js": "be2df8ac0a247a030cd4dd55e7cb018d334490b5b5c8a42a0ed16caf72aa46b2",
+    "nodics.wcms/modules/cms/src/service/designer/defaultCmsDesignerCompositionService.js": "a4ab0277b5fccf2b54a1ba67759ad54cabf6d80e0a21277ed69beb8c42536614",
     "nodics.wcms/modules/cms/src/router/routers.js": "75ea1a541263bcb8f6d6e80ba7e03079060bb3945e1c64a05a877d07af3f77c8",
     "nodics.wcms/modules/media/src/service/storage/provider/defaultLocalMediaStorageProviderService.js": "ebdc0cf43b59ad4081aa0ad8b5f1ee6e47e177f59294eadedf7e287cec3650a0",
     "nodics.wcms/modules/media/src/service/storage/provider/defaultNasMediaStorageProviderService.js": "2f381a69cc919bb11770c6e7776ae45609a7e6e4981ab2c89f2c8540a4ed62a1",
-    "nodics.wcms/modules/media/src/service/storage/defaultMediaDeliveryService.js": "16560f9a08d5d61704ad1a9d88648ba696eeb8a52e0fc5d0744ccf7d96dabd4a",
+    "nodics.wcms/modules/media/src/service/storage/defaultMediaDeliveryService.js": "4403086d7cbc5dc8256b7cdd4001ad100efaab41b7cff2595c903a2dbc9358e6",
     "nodics.wcms/modules/media/src/service/storage/defaultMediaImportSourceResolverService.js": "3e7ec8b7e35fbf3d071d94291612eee404e43d8a016473e253b039507489570d",
-    "nodics.commerce/modules/baseCommerce/modules/product/src/router/routers.js": "11548e9ec7cfdf44b279273b773916b8e0dd8c6b0d87e50c74abaaa363e1d772",
+    "nodics.commerce/modules/baseCommerce/modules/product/src/router/routers.js": "fa82b781e6f4cc5760e8a8dbe98742a4a0400a4f53e468386194ab101376bcc9",
     "nodics.commerce/modules/baseCommerce/modules/inventory/src/router/routers.js": "70024a99142696d647322d5e4701efd571a88100b7303729f86b8e40a1df32d8",
     "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductDiscoveryService.js": "22c857be43b30e4be0dbc34a6346bc9980a609cb58d3724d2629fbc473557546",
     "nodics.localization/modules/localizationCore/src/schemas/schemas.js": "e98d51a4b4a2285f8234b4563a521628cc5a52b003a13b1a37a66173505e92e5",
-    "nodics.wcms/modules/cms/src/schemas/schemas.js": "c44ea9c2438206d405f4395e5a4b6a4cb9fa75485c6fb600c1722113d9666e47",
-    "nodics.commerce/modules/baseCommerce/modules/product/src/schemas/schemas.js": "f0019955486d3d9233914730ce798b96e006c8ddaec8dbb8d61938ffb9ad2915",
+    "nodics.wcms/modules/cms/src/schemas/schemas.js": "3fff0953986357df3ec4c71ba871f2e9594a5f487f669d4b757748bfacb1f376",
+    "nodics.commerce/modules/baseCommerce/modules/product/src/schemas/schemas.js": "c75f10a373f4d3d607b73c9e204ccffe4235ec4f786b12a8d0b1e15e2e6ca903",
     "nodics.localization/modules/localizationCore/src/service/defaultLocalizationContributionService.js": "bb24f7dd8047300146633b657e0b84650879207dc8edd91e20def8890c33b227",
     "nodics.localization/modules/localizationCore/src/service/defaultLocalizationImportExportService.js": "5f136f23ce2ea8e3b55daf7ad590e4565e238ae2a1139f8b47264af8d556268f",
     "nodics.localization/modules/localizationCore/src/service/defaultLocalizationReleaseManagementService.js": "c1e47fd6c2f72645ce4bbaaeeb9bf66b40da55425be569252d999a624616a7cd",
     "nodics.localization/modules/localizationApi/src/controller/defaultLocalizationApiController.js": "02b2e09b8bd715b9b06ce53c3338a060ddd93a0f1bf2f4ed052a2c383b02f7ae",
     "nodics.localization/modules/localizationApi/src/facade/defaultLocalizationApiFacade.js": "dfd734724d5585cdc2645531c5699ff2f5255f61f4831976881578f5b268229f",
     "nodics.commerce/modules/payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService.js": "58674e0ffb7f8d9d1b9a4549e5f579afcc2851abc9b3e36c7edaea06dcc47166",
-    "nodics.engagement/modules/contactSubmission/src/service/defaultContactValidationService.js": "6a5a06a77e9e6587a76afc7b9500857439288635c05abccebbdb5c550317a985",
-    "nodics.engagement/modules/contactSubmission/src/service/defaultContactFormQueryService.js": "2ebe2ecee4403c7ca52fe8ac6e77ffa1479525fbe8a355b31f9eb43052d665a2",
+    "nodics.engagement/modules/contactSubmission/src/service/defaultContactValidationService.js": "c80435a56343ea28e68bc6b3531279aaf996846c7db5c6dc957b6c2789d7c861",
+    "nodics.engagement/modules/contactSubmission/src/service/defaultContactFormQueryService.js": "99c2cd43c219ebd1907ad75d92fbb2d2a277158ea1410acc4f02fbd6ce7562d9",
     "nodics.engagement/modules/contactSubmission/src/service/defaultContactHandoffDispatchService.js": "71be14fc3d8462b821eee8c4a45976aaab37a86c116f91e0b222cf30d7bdb034",
     "nodics.engagement/modules/contactSubmission/src/service/defaultContactHandoffRepositoryService.js": "fb7b19d276586dead156a3ffe5b8739b2b8d53763dfa4d20acd9922e724e4d5f",
     "nodics.engagement/modules/engagementCore/src/schemas/schemas.js": "726e1c2676de56ccad3a012779a1b23a1cd1a4443aa46e077b4558089dbd9639",
-    "nodics.engagement/modules/engagementApi/src/router/routers.js": "b049c3876823bbc023147bb11c54e705f1dd3f4d1935760ea663b603cb38b549",
-    "nodics.engagement/modules/engagementApi/src/facade/defaultEngagementApiFacade.js": "e1872f3881775ff6a7ec7d226d18033b5df6affbff384adb7e1133e7a0047563",
-    "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationAdapterService.js": "59e0d8fe91678d8103423a259dc7d9a5e0598253d18c6269f3e43d194b444edf",
+    "nodics.engagement/modules/engagementApi/src/router/routers.js": "6e6b8d3629494e66bfc0ddf42b1aff098c377a614a14bd096a326ae8e3afc72d",
+    "nodics.engagement/modules/engagementApi/src/facade/defaultEngagementApiFacade.js": "13ba22aa416ec2cb589004ed5a50ea197ab0b30d8d9a99c943ac24b737ae1168",
+    "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationAdapterService.js": "f5a0502e214ec475ccbb6c8cfb80ce65b1b15768d9c69874d1ff9f9f38bd65d6",
     "nodics.wcms/modules/cms/test/cmsPublicationHistoryCapacity.test.js": "9ecfcd47dc4666abf4ec9e7fefcdf3d9da06fc7f235ffa57a42a6e1d2f7df0e9",
-    "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTargetService.js": "a79fc9de2b7973a6e675e8ffe1aa51ce35a10acac94a99a17de9730f92fb1105",
+    "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTargetService.js": "675647633f289d9a16679f79d0f4226f7e4ddbe2b7a57ce987b16ae276767e37",
     "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationModuleTransportService.js": "cd26092768dc0d45104b51b2f7642e315e748d701cbda8a64ad27d3f3e5ca014",
     "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationVersionProviderService.js": "7e285a38afd4d5d6f0b5d79f9ddcc7cf52c6824a29741c32f011c8ef42d3724a",
-    "nodics.wcms/modules/cms/test/cmsMediaDependencyReadinessContract.test.js": "073570d0dd35630d3c4d883a1d1a4e75882764a57dccad4cebe2d218e81dbc46",
-    "nodics.wcms/modules/media/test/mediaRetainedPublicationContract.test.js": "bf106b9cdd0d4dbb4e7000489b4738c43cf2d61b2c50bd08453e1c896c128346",
+    "nodics.wcms/modules/cms/test/cmsMediaDependencyReadinessContract.test.js": "33997261d4566140a09eaa558816f784688cf61ca6c1fdfdae4eeacc9c0ccc52",
+    "nodics.wcms/modules/media/test/mediaRetainedPublicationContract.test.js": "825a1a8023e0eabed92e21abb241fc0216b81c3739f6404607cbed5545586af7",
     "nodics.wcms/modules/media/test/mediaPublicationIntegrationContract.test.js": "c71d7dd97da9b569eaf54926d6f92e114a00b4151a738b173da6b454789836dd",
     "nodics.foundation/modules/nData/nImport/import/config/properties.js": "c799bef205b24d8ea0e1d675a61cfac28589a7d3ccdfd7e0d9997e58bab8f65e",
     "nodics.foundation/nodics.js": "9699b2a6c1c491d6bb1cd6458b33d0e331fdbb3f59a20e416321fb54428cc682",
-    "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js": "607d8592981e11d3cd36b7ef122cc4f9cc4cdbf3319add01b12e0b9457c23ec6",
+    "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js": "7ca1f7f4d9c522ddeaaced21b936f729b4f75ad34611eaf5559bd4a5e5499f26",
     "nodics.process/modules/cronjob/config/properties.js": "0be43b3dfec8c6463ea2ea179b192d5c379c333a39fdd44a1de88ea2d5a5eb00",
     "nodics.foundation/modules/nConfig/src/utils/utils.js": "b902021f37333fce29fccfb10aa7391dfc228de9b3807849176e1c87a1cff1f9",
     "nodics.foundation/modules/nCache/cache/config/properties.js": "088c6bc54773603f9d99d17949d75b5f911866dbc63286879d0240c42cb84533",
@@ -4365,23 +4371,23 @@
     "nodics.foundation/modules/nDatabase/database/vDatabase/llm/contracts/per-schema-versioning-contract.md": "8e6f9d485a44ab05fff08f4b01aeb432f00c166ffee315742bbee43f8485ba65",
     "nodics.foundation/modules/nToken/src/service/pipelines/defaultGenerateTokenPipelineService.js": "837a72a0daaf5865243971fab42fa6480cef69f50bb4eb6be9450b9da20b4527",
     "nodics.foundation/modules/nOtp/README.md": "5ac322f42bb6b8c1efd522c1529dae06080aa7434b25e8201d6317736f1495cf",
-    "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": "104ac08210c9caf883eebc0e869dea838d93c47caad087a8b99e38d673e8ae02",
-    "nodics.process/modules/workflow/config/properties.js": "e12044c7eb263f87d717ead1e19a2df1d94cfff3279583c059a062cecf7d6820",
+    "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": "f41d289c0d127cb2a1aab21aa96fda90df414d3edb3d03c040059e64ceafe882",
+    "nodics.process/modules/workflow/config/properties.js": "add7de20730bd9ecb23b4479bf6c33e373b16fc4610394a60d3d4b419d282f29",
     "nodics.process/modules/cronjob/src/lib/cronJob.js": "352287d2e7fa212b007240b61643fa83917b45effc3b533141121ba7ccc257b8",
     "nodics.process/modules/cronjob/src/utils/enums.js": "c262f82450b39fa095aeb7891749bfb4d2dbf3109ae6e018d5ab21ba4eb5ffe8",
     "nodics.process/modules/cronjob/src/service/trigger/defaultCronJobTriggerHandlerService.js": "9092e938280fa3e2990071d233291a19ce5989e5f139966deb1daadef4b0ef0c",
     "nodics.process/modules/cronjob/src/service/interceptor/defaultStartValueValidatorInterceptorService.js": "3e2a615cdc93baa5002fc258dc8a461088a62bddae4e4b6ff1b26e61f3833d1f",
     "nodics.process/modules/cronjob/src/service/interceptor/defaultJobActivatorInterceptorService.js": "5889784650f27e29d6771f576bfd58ea5e5ebb8fb36f3392eb13f3a3bcacd65c",
-    "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleLifecycleService.js": "68553f147bc0670acd78f1f4d21be07c8ebadeadc973972b0b871d2e03182b95",
-    "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md": "73dba162a2d686b0405e290e29b6367ebc879d929c30037386e910fda767a8eb",
+    "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleLifecycleService.js": "19ac02fe339c7f717a9e4c32b736ce4960e18dec337c6242804f7cb5fb410449",
+    "nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md": "ee867102a415692b0d87ea5fccdee02dd0cae665788bcd41df39da64025d55dc",
     "nodics.foundation/modules/nDatabase/database/src/schemas/schemas.js": "b8d8386c426c6fcb3f78375e4114bd833f8e746ba34234cb83e811df59cf12af",
-    "nodics.foundation/modules/nData/nImport/import/llm/contracts/README.md": "252a26462d2e4ebd7bec5f0fd4e560f855ffd817cfa6f610107362d914661edb",
+    "nodics.foundation/modules/nData/nImport/import/llm/contracts/README.md": "34cd30cb2f2dda024bf787baba9d2ce75b30ce26f19aa328163219f785658f55",
     "nodics.discovery/modules/discoveryMapping/src/service/defaultDiscoveryFieldPolicyService.js": "baffec23d546fcb68b1cb16033815f18172f4ccaf039e9c3531a306ef5fdda16",
     "nodics.discovery/modules/discoveryRanking/src/service/defaultDiscoveryRankingEngineService.js": "daf7a91b1cb29f4af99fcdc27514fb6d9f4855e8b566d9c4830012f27414bd77",
     "nodics.discovery/modules/discoverySource/src/service/defaultDiscoverySourceRegistryService.js": "0eb96244aadf426841ab02e0976190bbf2c09f15307955636866ebbb40c72713",
-    "nodics.waste/modules/wasteApi/src/router/routers.js": "1268799e250be91d5bed87a577507c367f315509b774e07b8d2b0bc3e106c8f3",
-    "nodics.waste/modules/wasteApi/src/controller/defaultWasteInternalController.js": "347f695acbd18dfa81b290efe0f7a0d01d5d54dac158ea7bacb75906e3a5aa09",
-    "nodics.waste/modules/wasteApi/src/facade/defaultWasteInternalFacade.js": "157f07e53a3e2a2ac52e6b3353f8223671bcbe02c0f174ac1ff4983cc65bbeab",
+    "nodics.waste/modules/wasteApi/src/router/routers.js": "f7e135d2537919cfc8c3804ece2fc340d5b805dbff987cf7a381e68dcc89a80e",
+    "nodics.waste/modules/wasteApi/src/controller/defaultWasteInternalController.js": "25f470dfb4ec0a20ad25e84a90370f0f6a0fa954f9eac4ecd526b7b276ca4f46",
+    "nodics.waste/modules/wasteApi/src/facade/defaultWasteInternalFacade.js": "de26e82230a5ac9f3db7880767269b889112edb771f1e57496387f99509036a1",
     "nodics.loyalty/modules/loyaltyProgram/src/schemas/schemas.js": "3adcab362bd7827a654255e5f5ff69da99aec4e78f9f29ad7ec331519d4904ce",
     "nodics.loyalty/modules/loyaltyRedemption/src/schemas/schemas.js": "22743131c279f0a17251ceca6ddd1939ad5a920243fd5d20bf01a36d719a778d",
     "nodics.loyalty/modules/loyaltyReservation/src/schemas/schemas.js": "c162da617487c5c72144d665e3d0ef5812979c56432b1a541825feaf79b884b2",
@@ -4389,7 +4395,7 @@
     "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOperatorService.js": "560721388955427520138a27b385fd8483abbd5c3a1452a48055368a3086351b",
     "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOutcomeRegistryService.js": "8542ac80bc9fe2d8b4f410bd1d8ffa5fbdabb5333e71d772c05f08ba206f57ea",
     "nodics.rulesEngine/modules/rulesCore/src/service/defaultRulePropertyCatalogueRegistryService.js": "d4948901f67baa054adb999082bf7a933f3805527ddc5e81b63f720552e4e3d3",
-    "nodics.waste/modules/wasteReward/src/schemas/schemas.js": "944e95c7c066d83efea6220b587f6ff6ab5bee416b1ec3ae2bb90f210d04017a",
+    "nodics.waste/modules/wasteReward/src/schemas/schemas.js": "9dc8cdf317571d13f4a7c3785bad5fad8efe1ddc9b4eebcb4f0f40f39f976696",
     "nodics.wcms/modules/cmsStaged/src/schemas/schemas.js": "35fb39114f945516e471ade5679aee6a9565c2f3e078385ae809ba92229c09b8",
     "nodics.commerce/modules/payment/modules/paymentMethods/modules/loyaltyRewardPayment/src/service/defaultLoyaltyRewardPaymentMethodService.js": "3327a41f47921ebeb5a558caa9971434ef88150c7d22b11d1aed7987c7c9f1f9",
     "nodics.communication/modules/commsVerification/src/service/defaultCommunicationVerificationService.js": "361204b29ec4c18ee7f36eec88e5e1a2401968fff07aff5bab9a7c08477f95c7",
@@ -4434,43 +4440,43 @@
     "nodics.foundation/modules/nFacade/src/facade/validator/defaultValidatorFacade.js": "ce52a1189e860917671160f56d11fbfb577ba52af1fcb45cfdb5ae8558201052",
     "nodics.foundation/modules/nSetup/package.json": "89c196e15dd81342ae20224c57242fa95c915a54a530c6d1a4740e7cf74b9288",
     "nodics.foundation/modules/nSetup/AGENTS.md": "6ef607335901666509f20621bb8e7e1f597df41e7166212080718da5baea8427",
-    "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultPhysicalOrderReversalService.js": "5899f01624ced36db7acfd7c632eb47b8e19e057e5bddb929bae749f624164f1",
-    "nodics.commerce/modules/checkout/modules/order/src/service/defaultOrderRefundRecoveryService.js": "e7f7099d4f71976ee559e7959f139727166bb76478fad58525c1a40172ff5652",
+    "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultPhysicalOrderReversalService.js": "6bd07431d52670c62df9d2c571b194b328c90cb9e8c307da36a31556d486d120",
+    "nodics.commerce/modules/checkout/modules/order/src/service/defaultOrderRefundRecoveryService.js": "bf647007c0afc571d1990d766f892905ca2e604791c6e5b2b600a91aaebfb6cb",
     "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionMerchantScopeService.js": "8b5d8503a01f772f7c48684242fd8d1356381bd9d058c0ac30deddd5463ddd51",
     "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionCouponBudgetService.js": "0df540df97ace30376e0f990b055045debd6d3bb189eaae3e009e97031c5153a",
     "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/issuer-merchant-stock-admission.md": "e3627f022adc465918745c14319e685d22ba130be945787dda8f53174a2f435e",
     "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/coupon-bound-issuer-budget.md": "19f5eec3a094cf31d2226194c9bddc8c5db37f4236c000ea221a8287c0fc1b38",
-    "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js": "073f43cd704d025ea2209bb9bb066da7d6b8a3435ceea7d804890e4bf186f563",
+    "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js": "4d34ff5756dce87a7705a92d779bc149bff8404a7982d3908f344463e37da9e3",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceOwnershipService.js": "27d8a6166c052767bc4f012bf132997c068a04987a21c4bdc8e783a092843514",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceRefundService.js": "95d9c34bfd2fcf794467b2d9f3ea47179870ab7982b08c3bbd2846bafd0c6e98",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/persisted-digital-ownership.md": "9bcdb139a075bfaa6c88b948b43e363a72db0c82e4ea223bbfcde76581370353",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentItemDeliveryEvidenceService.js": "719c6cf5e30d31a5a0006df35aaea0dc38674e1697245eb946f56acbc4822af6",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/llm/contracts/verified-item-delivery.md": "68c341494ae97e6571240627220105aadae95f968a4a47ee012af52053d90caf",
-    "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js": "95d1c488e89a93ac5be49db42a83d77965afe112b5c009921203fa16d665a0a9",
+    "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js": "9036c091389f957ad14a531ae01404802426151f33c0ce1ae89f9c97a2fe6814",
     "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionMerchantScopeContract.test.js": "d7685921f09b7bd4dd0df1a202314e43870607567576391cf77f2ef905344626",
     "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionItemBenefitService.js": "f703cff721786b7e8b8a6047f07c591a1b6e1af4badaa7768254e98df1a7f983",
     "nodics.commerce/modules/baseCommerce/modules/promotion/llm/contracts/verified-item-benefits.md": "1399f509f3e14e2b6c0194fe1f7916a77ee87a7757af2caae9d8a6ffdd4995f5",
     "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionItemSimulationContract.test.js": "d60907bda962dfa3d76c9cbf9fcd1024be56a0a1085f9116f55315c905b17853",
     "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionUsedBenefitReversalDisabledContract.test.js": "dfa0d1d83dabd8a518d1aff57c3a2427cd70cad30ca7010ad6c36fecac563fc7",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceItemMerchantProviderService.js": "f0cd65ba65b5f7257233465bf098cf71b61ebbdddadcbf0c53ad9f724534af5d",
-    "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/merchant-redemption-contract.md": "41e4e9fb95f28f9105820f80f462ea083dd1d97d4a62dadc64ecb7e24084f82b",
+    "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/merchant-redemption-contract.md": "8c58dd22ada1f8206771c8b937f784684ddd902b4f0f6c74f9d37a990e3b49d3",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalCommerceItemMerchantContract.test.js": "b839428f22c1020031ae0e2e59169ab4b33e57dbfb2841a976a9aa72d44538ec",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/src/service/defaultFulfillmentItemSimulationService.js": "c6e01d4b8905f7a932283a406a7eba97899e7eb2ebe01d28b6f34802fcead1f8",
     "nodics.commerce/modules/fulfillment/modules/fulfillmentCore/test/fulfillmentItemSimulationContract.test.js": "8efb2772375c1e984c6e15713f4e9350478282c7ee011a05a3be1938e107cbea",
-    "nodics.foundation/modules/nTooling/test/applicationDocumentationContract.test.js": "44a85f64bdd0c3b2dd3ffd8812738e803267ac0157feba92dd71e39ad585d06f",
+    "nodics.foundation/modules/nTooling/test/applicationDocumentationContract.test.js": "7bea33d60775f3ca917b9f89d9ff9fe1eb57cce25bfcecf9f7ce4cf6edfb868f",
     "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchBenefitService.js": "04729a10426dc513f631ec9274665265a15d5e3053b23b897f8bf800b21aa9a6",
     "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchPolicyService.js": "4ca7b812a356bbdaaa42615794a3a44fae1a384602a8ee3004ea45adff3c9c4a",
     "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/config/properties.js": "977c578ba3404728d25d4376d4117acd569c54cd9b5b19359689d7d49e1b2706",
     "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductCatalogueQueryService.js": "ec45446a6fbd50af5db3a994778b20cc322c238daa800c64ef575a7b03f1adf2",
-    "nodics.commerce/modules/payment/modules/paymentCore/llm/contracts/README.md": "b19c5090e262f08a784c63a10469c5dd407c875ce89f201f3b8adaa848266485",
-    "nodics.waste/modules/wasteReward/llm/contracts/material-value.md": "ea831b4468db8950d0752e790f30441601ab1d7f8d9adaffdfb49d681a25c636",
+    "nodics.commerce/modules/payment/modules/paymentCore/llm/contracts/README.md": "1dcff5ab9ee3f7b8beb0a8804059f83c86ea41f96cd8c205db9e7c1835db47d8",
+    "nodics.waste/modules/wasteReward/llm/contracts/material-value.md": "a7c28806a3c36c368d42fc5ccea3b55883ea210e7a2a8f8891e0bc260698fa9c",
     "nodics.waste/modules/wasteReward/src/service/defaultWasteMaterialValueSettlementService.js": "7272f8d1c1effb1c9551d2a401ed404bb1563ca2429f620ba54c0c6eb4c49879",
-    "nodics.waste/modules/wasteReward/AGENTS.md": "f06cb305b9b7ffeaaf3645b04178b2c8dc8fe362130c3a46635b75e49efcdd50",
+    "nodics.waste/modules/wasteReward/AGENTS.md": "c8109246fce72438cf1392cde9ab7d617eb50b6dbcb05d979c5be90c58fe03c7",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/bundle-holdings-and-gifts.md": "8ff66c53c0083ec5a24ca88bb944ac789120e3e47b8d770983c857a8edc2591a",
     "nodics.commerce/modules/digitalCommerce/modules/digitalCore/test/digitalOwnershipDocumentationContract.test.js": "40d2543a04e3c88b1ac3e5be35384b659d18b7a543509670fe427b315301be37",
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/facade/defaultShoppingListCustomerFacade.js": "423eb94f8ecde890c3e768ca77f75e1434c3d75b411b520009ca87c117b3b76b",
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/schemas/schemas.js": "e3bb94dcc44693f3870f7b9307732148629b89c8b5c5524b2ced7bf1a0ca537e",
-    "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js": "7d21b4da5a6eedd5df6e45a2cfcb89138f9ed8f7efb888abefee11ce6c0af92f",
+    "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js": "c60ef40a818ef27fd38f70b0e8ec0f997417ec264cd531a7708bf655307bfcfd",
     "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService.js": "ace1d36f8a87e23d7fc9e8863a68b14044bda0d46fe75e9d93c1f3f8728b4de5",
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js": "2d4ebedf74886170ff04ff7052b5028725160f633332ab2916b474db1655e374"
   },
@@ -4481,17 +4487,33 @@
     "OPEN_CONTENT_GAP": 0
   },
   "currentRevalidation": {
-    "reviewedAt": "2026-12-04",
+    "reviewedAt": "2026-12-19",
     "reviewer": "Codex",
     "scope": [
-      "Import/export provider guides"
+      "Axis setup and user-safe error contracts",
+      "CMS exact source map",
+      "Media operations runbook",
+      "Import/export provider guides",
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Documentation publishing runbook",
+      "Module Registry journey",
+      "Localization depth",
+      "Payment Core and provider split",
+      "Shopping List Commerce boundary",
+      "NMS runtime monitoring",
+      "Communication providers",
+      "Engagement and contact submission",
+      "Workflow and BPM source map",
+      "Cron job data authoring",
+      "Release and upgrade compatibility",
+      "Internal-only classification register"
     ],
-    "requalifiedItems": 1,
-    "retainedCurrentItems": 21,
+    "requalifiedItems": 17,
+    "retainedCurrentItems": 5,
     "qualifiedItems": 22,
     "totalItems": 22,
     "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
-    "latestOwnerReview": "semantic-documentation-import-stream-revalidation-2026-12-04.json",
+    "latestOwnerReview": "semantic-documentation-owner-revalidation-2026-12-19.json",
     "openItems": []
   },
   "readmeConsolidation": {

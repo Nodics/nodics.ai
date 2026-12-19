@@ -138,7 +138,9 @@ test('operation selection identifies canonical roots and prerequisites even when
     await f.service.execute({ tenant: 'default', releaseRequest: { dataType: 'init', releaseCodes: ['authority:baseGroups'] } });
     f.request.releaseRequest.selection = { contractVersion: 1, requestedReleaseCodes: ['foreign:root'], prerequisites: [] };
     const validated = await f.service.preflight(f.request);
-    const expected = { contractVersion: 1, requestedReleaseCodes: ['authority:bootstrap'], prerequisites: [{
+    const expected = { contractVersion: 1, requestedReleaseCodes: ['authority:bootstrap'],
+        dependencies: [{ releaseCode: 'authority:baseGroups', requires: [] },
+            { releaseCode: 'authority:bootstrap', requires: ['authority:baseGroups'] }], prerequisites: [{
         releaseCode: 'authority:baseGroups', moduleName: 'authority', dataType: 'init',
         version: dependency.version, checksum: dependency.checksum,
     }] };
@@ -707,6 +709,14 @@ test('DEFAULT references preserve default bootstrap and reuse exact foreign clos
     assert.deepEqual(plan.releases.map(item => item.sectionCode), ['baseGroups', 'accessGroups', 'bootstrap']);
     const preflight = await f.service.preflight(request);
     assert.equal(preflight.data.referenceReleases.length, 4);
+    const graph = preflight.data.selection.dependencies;
+    assert.deepEqual(graph.map(node => node.releaseCode), plan.releases.map(row => row.releaseCode));
+    for (const node of graph) {
+        assert.ok(Object.isFrozen(node.requires));
+        const local = plan.releases.find(row => row.releaseCode === node.releaseCode);
+        assert.deepEqual(node.requires, (local.prerequisites || []).filter(edge => !edge.partition)
+            .map(edge => edge.moduleName + ':' + edge.sectionCode));
+    }
     assert(preflight.data.referenceReleases.every(item => item.referenceOnly && item.tenant === 'default' && item.status === 'CURRENT'));
     await f.service.installStartupReleases({ tenant: 'business' });
     assert.equal(f.imports.length, 3);

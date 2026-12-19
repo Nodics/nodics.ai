@@ -42,6 +42,10 @@ afterEach(() => { delete global.CLASSES; delete global.CONFIG; delete global.SER
 test("encoded intake retains original filename and reuses the same owner-bound photo", async () => {
   const first = await ownerService.uploadEncoded(request());
   assert.equal(first.originalFileName, "my-phone.png");
+  assert.equal(first.checksumAlgorithm, "sha512");
+  const changed = request();
+  changed.payload.mimeType = "image/jpeg";
+  await assert.rejects(ownerService.uploadEncoded(changed), { code: "ERR_MED_00007" });
   assert.equal((await ownerService.uploadEncoded(request())).code, first.code);
   assert.equal(writes, 1);
 });

@@ -86,7 +86,8 @@ test('retained article headings link to their own block and preserve signed sour
         assert.deepEqual((await caller.resolvePage({})).result.page, result);
         caller.immutableDelivery = async () => true;
         caller.getSingle = async (storage, request, query) => query.manifestCode || query.path
-            ? { manifestCode: 'example' } : { snapshot: { contractVersion: 1, page } };
+            ? { ...query, manifestCode: 'example' } : { ...query, snapshot: { ...caller.normalizeContext(),
+                accessMode: 'PUBLIC', contractVersion: 1, page } };
         assert.deepEqual((await caller.resolvePage({})).result.page, result);
     } finally {
         if (previous === undefined) delete global.SERVICE;

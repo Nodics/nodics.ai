@@ -108,6 +108,30 @@ module.exports = {
         const media = await this.loadMedia(request, this.resolveMediaCode(request));
         if (!library.inScope(media, request) || !this.isDraftRaster(media, request)) library.fail();
         this.validateAccess(request, media);
+        if (request.formatCode !== undefined) {
+            if (request.formatCode !== 'thumbnail' || media.mimeType !== 'image/png') library.fail();
+            const format = SERVICE.DefaultMediaStoragePolicyService.getFormatPolicy('thumbnail', request.tenant);
+            const actor = structuredClone(request.authData);
+            const originalTenant = request.tenant;
+            const version = structuredClone(media);
+            const owner = SERVICE.DefaultMediaRetainedPublicationService;
+            const maximum = CONFIG.get('media', request.tenant)?.upload?.maximumFileSizeBytes;
+            const bytes = await SERVICE.DefaultMediaStorageProviderRegistryService.read({
+                tenant: request.tenant, authData: request.authData, providerCode: media.providerCode,
+                storageKey: media.storageKey, maximumBytes: media.sizeBytes });
+            owner.validateBytes(owner.project(media), bytes);
+            const buffer = await require('../../utils/pngRaster').thumbnail(bytes, maximum, format);
+            this.requireDraftAccess(request);
+            const fresh = await this.loadMedia(request, this.resolveMediaCode(request));
+            if (!require('node:util').isDeepStrictEqual(actor, request.authData) || originalTenant !== request.tenant ||
+                !library.inScope(fresh, request) || !this.isDraftRaster(fresh, request) ||
+                ['code', 'checksum', 'versionId', 'mimeType', 'enterpriseCode', 'access', 'providerCode', 'storageKey']
+                    .some(key => fresh[key] !== version[key])) library.fail();
+            this.validateAccess(request, fresh);
+            return { code: 'SUC_MED_00005', buffer, fileName: 'preview.png', mimeType: 'image/png',
+                cacheControl: 'no-store', contentDisposition: 'inline',
+                responseHeaders: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'" } };
+        }
         const result = this.describeFile(request, media, this.policy(request?.tenant));
         return { ...result, cacheControl: 'no-store', contentDisposition: 'inline', responseHeaders: {
             ...result.responseHeaders, 'X-Content-Type-Options': 'nosniff',
@@ -189,6 +213,7 @@ module.exports = {
         let response = await service.get({
             tenant: request.tenant,
             authData: request.authData,
+            ...(request.formatCode === 'thumbnail' ? { skipcache:true, options:{ skipItemCache:true, recursive:false } } : {}),
             query: {
                 code: mediaCode,
                 status: { $in: policy.allowedStatuses }

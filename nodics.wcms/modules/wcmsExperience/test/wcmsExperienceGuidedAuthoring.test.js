@@ -45,3 +45,27 @@ test('real CMS admission retains the original GET selection through nested scope
  const request={tenant:'tenant',authorization:'Bearer qualification',authData:{principalType:'human',tokenType:'access',type:'Employee',loginId:'employee',tenant:'tenant',enterpriseCode:'tenant',userGroups:['employeeUserGroup'],permissions:['WCMS_EXPERIENCE_VIEW','WCMS_EXPERIENCE_EDIT','cms.backoffice.view','cms.authoring.write']},httpRequest:{query:f.request.body}};
  const value=await service.inspect(request);assert.equal(value.siteCode,'site');assert.equal(value.canEdit,true);assert.equal(value.placements.length,2);
 });
+
+test('inspection exposes the owner rank and protects wildcard language and channel placements', async () => {
+    for (const field of ['locale', 'channel']) {
+        for (const index of [0, 1]) {
+            const f = fixture();
+            delete f.rows[index][field];
+            f.rows[0].specificity = 7;
+            const view = await service.inspect(f.request);
+            assert.equal(view.placements[0].specificity, 7);
+            const body = { ...f.request.body, sourceVersion: view.sourceVersion, code: 'one',
+                expectedRevision: 0, slot: 'hero', targetType: 'DEFAULT', targetCode: '*', priority: 2 };
+            await assert.rejects(service.save({ ...f.request, body }), { code: 'ERR_WCMS_EXPERIENCE_PRIORITY_CONFLICT' });
+            assert.equal(f.calls.length, 0);
+        }
+    }
+    const other = fixture();
+    other.rows[1].locale = 'ar';
+    const saved = await service.inspect(other.request);
+    await service.save({ ...other.request, body: { ...other.request.body, sourceVersion: saved.sourceVersion,
+        code: 'one', expectedRevision: 0, slot: 'hero', targetType: 'DEFAULT', targetCode: '*', priority: 2 } });
+    assert.equal(other.calls.length, 1);
+    other.rows[0].specificity = 'invalid';
+    await assert.rejects(service.inspect(other.request), { code: 'ERR_WCMS_EXPERIENCE_AUTHORING_CONFLICT' });
+});

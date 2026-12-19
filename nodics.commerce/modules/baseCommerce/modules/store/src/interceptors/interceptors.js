@@ -24,6 +24,10 @@ module.exports = {};
 for (const [trigger, guard] of [
     ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
 ]) {
+    module.exports['storeOperationControl' + trigger] = {
+        type: 'schema', item: 'storeOperationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
     module.exports['storeRuntimeReceiverApproval' + trigger] = {
         type: 'schema', item: 'storeRuntimeReceiverApproval', trigger, active: 'true', index: -80,
         handler: 'DefaultRuntimeReceiverApprovalService.' + guard,

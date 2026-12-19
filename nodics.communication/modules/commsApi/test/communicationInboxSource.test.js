@@ -288,3 +288,41 @@ test('inbox uses the authenticated tenant for read bounds and its public project
  tenantPolicy.projections.inbox = ['recipientId'];
  await assert.rejects(facade.listInbox(request), /response projection/);
 });
+
+test('an employee can receive only the exact due Media notice with a verified inbox receipt',async()=>{
+ setup();
+ const payload={referenceCode:'poster',digest:'a'.repeat(64)};
+ const employee={...structuredClone(request),authData:{...request.authData,principalType:'human'},payload};
+ const identity={contractVersion:1,enterpriseCode:'business-a',tenant:request.tenant,recipientId:'profile-employee:one'};
+ SERVICE.DefaultLoggerService={assertSensitiveRequest(){}};
+ SERVICE.DefaultModuleService.invokeModule=async call=>{
+   assert.equal(call.header.Authorization,employee.authorization);
+   if (call.moduleName==='profile') return {code:'SUC_PRFL_00000',data:identity};
+   assert.deepEqual(call.targetAuthority,{publication:'STAGED',server:'stage'});
+   assert.deepEqual(call.requestBody,{});
+   return {code:'SUC_MED_00019',data:payload};
+ };
+ const seen=new Set();
+ const rt=SERVICE.DefaultCommunicationRuntimeService;
+ rt.mediaNoticeReceiver=()=> 'stage';
+ rt.request=async(q,c)=>{
+   assert.equal(c.recipientId,identity.recipientId);
+   assert.equal(c.sourceCode,payload.digest);
+   seen.add(c.idempotencyKey);
+   return {intentCode:'intent',status:'DELIVERED'};
+ };
+ rt.list=async(_,q,query)=>[{...query,tenant:request.tenant}];
+ const send=()=>facade.receiveRightsNotice(employee);
+ assert.deepEqual(await send(),await send());
+ assert.equal(seen.size,1);
+ await assert.rejects(facade.receiveRightsNotice({...employee,payload:{...payload,recipientId:'other'}}));
+ await assert.rejects(facade.receiveRightsNotice({...employee,payload:{...payload,digest:'b'.repeat(64)}}));
+ const deliver=rt.request;
+ const retry={status:"RETRY_PENDING",intentCode:"intent",revision:2,attempt:1,nextAttemptAt:"2027-01-01T00:00:00Z"};
+ rt.request=async()=>retry;
+ assert.deepEqual(await send(),{...retry,delivered:false});
+ rt.request=deliver;
+ assert.equal((await send()).receipt,"INBOX_intent");
+ rt.list=async()=>[];
+ await assert.rejects(send());
+});

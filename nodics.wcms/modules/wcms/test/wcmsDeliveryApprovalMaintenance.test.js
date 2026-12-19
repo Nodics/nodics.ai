@@ -105,6 +105,20 @@ test('one signed Enterprise reaches its Profile tenant, adopts through nImport, 
     await assert.rejects(maintenance.run({...selection,mode:'execute'}));assert.equal(state.writes,1);
 });
 
+test('a portable delivery Sample requires both owners on the unique closed Online receiver', async t => {
+    const { selection, payload, state } = fixture(t);
+    payload.contractVersion = 3;
+    delete payload.receiver;
+    const local = { projectCode: selection.projectCode, environmentCode: selection.environmentCode, serverCode: selection.serverCode,
+        runtimeRole: state.metadata.role, modules: ['cms', 'media'], remoteModules: [] };
+    const topology = [local];
+    SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => topology };
+    assert.equal((await maintenance.run(selection)).ready, true);
+    topology.push({ ...local, serverCode: 'other', modules: ['media'] });
+    await assert.rejects(maintenance.run(selection), /selection/);
+    assert.equal(state.writes, 0);
+});
+
 test('a foreign actor, changed Enterprise tenant, missing permissions or changed authorization cannot execute', async t => {
     const {state,selection}=fixture(t);const execute={...selection,mode:'execute'};
     for(const key of [{principalType:'service'},{tenant:'foreign'},{entCode:'other'},{isSystem:true},{runtimeScope:{}}]) {
@@ -137,7 +151,7 @@ test('extra tenant or import inputs, changed source pins, wrong receipt and wide
     state.receipts[0].tenant='other';await assert.rejects(maintenance.run(execute),/receipt/);
 });
 
-test('an Online baseline can only deny ordinary reads and purge in a new tenant', async t => {
+test('Online protects each tenant without a baseline grant and honors local revocation', async t => {
     fixture(t);
     const cms = require('../../cms/src/service/delivery/defaultCmsDeliveryService');
     const media = require('../../media/src/service/publication/defaultMediaRetainedPublicationService');
@@ -162,7 +176,7 @@ test('an Online baseline can only deny ordinary reads and purge in a new tenant'
         } };
     }
     const request = { tenant: 'newTenant', authData: { tenant: 'newTenant' } };
-    assert.equal(await cms.immutableDelivery(request), false); assert.equal(await media.isEnabled(request), false);
+    assert.equal(await cms.immutableDelivery(request), true); assert.equal(await media.isEnabled(request), true);
     const source = { moduleName: 'reference', releaseCode: 'reference:approved', version: '0.0.0', checksum: '1'.repeat(64) };
     function set(tenant, moduleName, scopeCode, value, status) {
         const scope = nAuth.scope(tenant, moduleName, scopeCode);
@@ -173,13 +187,16 @@ test('an Online baseline can only deny ordinary reads and purge in a new tenant'
     for (const status of ['APPROVED','REVOKED']) {
         set('baseline','cms','immutableDelivery','IMMUTABLE',status);
         set('baseline','media','retainedPublication','RETAINED',status);
-        await assert.rejects(cms.immutableDelivery(request), { code: 'ERR_CMS_00090' });
-        await assert.rejects(media.isEnabled(request), { code: 'ERR_MED_00014' });
+        assert.equal(await cms.immutableDelivery(request), true);
+        assert.equal(await media.isEnabled(request), true);
         await assert.rejects(lifecycle.assertPhysicalCleanup(request), { code: 'ERR_MED_00019' });
     }
-    assert.equal(await nAuth.requiresOwnOnlineDecision(nAuth.scope('baseline','cms','immutableDelivery')),false);
-    await assert.rejects(nAuth.requiresOwnOnlineDecision({ tenant: 'untrusted' }));
     set('newTenant','cms','immutableDelivery','IMMUTABLE','APPROVED');
     set('newTenant','media','retainedPublication','RETAINED','APPROVED');
     assert.equal(await cms.immutableDelivery(request),true);assert.equal(await media.isEnabled(request),true);
+    set('newTenant','cms','immutableDelivery','IMMUTABLE','REVOKED');
+    set('newTenant','media','retainedPublication','RETAINED','REVOKED');
+    await assert.rejects(cms.immutableDelivery(request), { code: 'ERR_CMS_00090' });
+    await assert.rejects(media.isEnabled(request), { code: 'ERR_MED_00014' });
+    await assert.rejects(lifecycle.assertPhysicalCleanup(request), { code: 'ERR_MED_00019' });
 });

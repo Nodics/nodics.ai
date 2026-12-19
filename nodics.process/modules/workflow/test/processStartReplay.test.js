@@ -74,6 +74,7 @@ test('native Pricing start retains seller business context independently of orig
     const original = structuredClone(f.request);
     await f.service.startInstance(f.request);
     const instance = f.records.get('tenant-a:pricing-review');
+    assert.equal(instance.startEnterpriseCode, 'default');
     assert.deepEqual(instance.context, original.runtimeOperation.context);
     const policy = f.service.policyOf(version, version.graph.nodes.find(node => node.code === 'policyReview'));
     assert.equal(policy.actorPolicy, undefined);

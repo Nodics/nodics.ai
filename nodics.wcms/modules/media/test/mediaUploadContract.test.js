@@ -69,8 +69,36 @@ class NodicsError extends Error {
         }
     };
 
+    const raster = require('../src/utils/pngRaster');
+    const codec = require('node:zlib');
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),
+        raster.chunk('IHDR', Buffer.from([0,0,0,2,0,0,0,1,8,6,0,0,0])),
+        raster.chunk('IDAT', codec.deflateSync(Buffer.from([0,255,0,0,128,0,0,0,255]))),
+        raster.chunk('IEND', Buffer.alloc(0))]);
+    assert.strictEqual(raster.inspect(png, 1024).width, 2);
+    const small = raster.inspect(await raster.thumbnail(png, 1024, { width:1, height:1 }), 1024);
+    assert.strictEqual(small.width, 1);
+    assert.deepStrictEqual(codec.inflateSync(Buffer.concat(small.parts)), Buffer.from([0,255,0,0,128]));
+    assert.throws(() => raster.inspect(png, png.length - 1));
+    const broken = Buffer.from(png);
+    broken[42] ^= 1;
+    assert.throws(() => raster.inspect(broken, 1024));
+
     const buffer = Buffer.from('code,name\n');
     const expectedChecksum = crypto.createHash('sha256').update(buffer).digest('hex');
+    const processor = { inspectBeforeStore: async input => ({ status: 'CLEAN', checksum: input.checksum }) };
+    const scoped = Object.assign(Object.create(registryService), { resolveProvider: () => ({ code: 'owner', service: processor }) });
+    await scoped.inspectBeforeStore({ buffer }, expectedChecksum, 'sha256');
+    processor.inspectBeforeStore = async () => ({ status: 'CLEAN', checksum: expectedChecksum, duplicate: true });
+    await assert.rejects(scoped.inspectBeforeStore({ buffer }, expectedChecksum, 'sha256'));
+    const shifted = { buffer, tenant: 'one' };
+    processor.inspectBeforeStore = async () => {
+        shifted.tenant = 'two';
+        return { status: 'CLEAN', checksum: expectedChecksum };
+    };
+    await assert.rejects(scoped.inspectBeforeStore(shifted, expectedChecksum, 'sha256'));
+    processor.inspectBeforeStore = async () => ({ status: 'REJECTED', checksum: expectedChecksum });
+    await assert.rejects(scoped.inspectBeforeStore({ buffer }, expectedChecksum, 'sha256'));
     const media = await uploadService.upload({
         tenant: 'default',
         enterpriseCode: 'default',

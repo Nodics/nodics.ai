@@ -226,6 +226,11 @@ test("only authorized scoped operators can approve and revoke a stored target", 
   await assert.rejects(targetOwner.approve(approval), { code: "ERR_JOB_00010" });
   request.authData.userGroups = ["runtimeConfigAdminUserGroup"];
   await assert.rejects(targetOwner.approve({ ...approval, body: { ...approval.body, runOnNode: "other" } }));
+  Object.assign(SERVICE.DefaultSecuredRequestPipelineService, {
+    hasAcceptedTokenType: () => true, hasAccessGroup: () => true, hasRoutePermission: () => true
+  });
+  exposeTargetRoutes();
+  approval.body.expectedScopeDigest = targetOwner.approvalScope(approval).digest;
   assert.equal((await targetOwner.approve(approval)).data.outcome, "APPROVED");
   await assert.rejects(targetOwner.approve(approval));
   assert.equal((await service.capabilities(request)).data.targets[0].runOnNode, "nodeA");
@@ -557,4 +562,71 @@ test("a different generated operation cannot establish an inactive schedule", as
   request.body = { code: request.body.code, reviewDigest: request.body.reviewDigest };
   SERVICE.DefaultCronJobService.get = async input => ({ ...await read(input), code: "SUC_SAVE_00000" });
   await assert.rejects(service.inspect(request), { code: "ERR_JOB_00011" });
+});
+
+/** Install the exact route metadata used by the signed approval and inspection client. */
+function exposeTargetRoutes() {
+  NODICS.getRouter = key => {
+    const row = require("../src/router/routers").cronjob.scheduleTargetAdmin[key.split("_").at(-1)];
+    return { ...row, moduleName:"cronjob", active:true, method:row.method.toLowerCase() };
+  };
+  SERVICE.DefaultRequestHandlerPipelineService = {
+    getApiExposureCategory:route=>route.apiExposure, isApiExposureEnabled:category=>category==="processManagement"
+  };
+}
+
+test("target first use binds approval to the verified manager and node without starting a schedule", async () => {
+  assert.equal((await service.capabilities(request)).data.approvalScope, undefined);
+  Object.assign(SERVICE.DefaultSecuredRequestPipelineService, {
+    getEffectiveUserGroupCodes: groups => groups, hasPlatformFullAccess: () => false,
+    hasAcceptedTokenType: () => true, hasAccessGroup: () => true,
+    hasRoutePermission: input => input.router.permission === "cronjob.lifecycle.manage"
+  });
+  assert.equal((await service.capabilities(request)).data.approvalScope, undefined);
+  request.authData.userGroups = ["runtimeConfigAdminUserGroup"];
+  exposeTargetRoutes();
+  const { approvalScope } = (await service.capabilities(request)).data;
+  SERVICE.DefaultRequestHandlerPipelineService.isApiExposureEnabled = () => false;
+  assert.equal((await service.capabilities(request)).data.approvalScope,undefined);
+  exposeTargetRoutes();
+  assert.equal(approvalScope.node, "nodeA");
+  request.body = { code: "example", label: "Example", triggerCode: "sampleTrigger",
+    expressions: ["0 0 * * * *"], confirmed: true, expectedScopeDigest: approvalScope.digest };
+  const original = CONFIG.get;
+  CONFIG.get = key => key === "nodeId" ? "nodeB" : original(key);
+  await assert.rejects(targetOwner.approve(request));
+  CONFIG.get = original;
+  assert.equal((await service.capabilities(request)).data.approvalScope.digest,approvalScope.digest);
+  assert.equal(rows.length, 0);
+});
+
+test("inactive Init rechecks the exact target and trigger after Process yields", async () => {
+  const owner = { ...service, assertManagementRoute() {} };
+  targets[0].context = {};
+  const row = { code: "job", name: "Reminder", status: "NEW", state: "NEW", active: false, runOnInit: false,
+    runOnNode: "nodeA", start: "2026-01-01T00:00:00Z", priority: 1, logResult: false,
+    jobDetail: { processTrigger: { triggerCode: targets[0].triggerCode } }, trigger: { expression: targets[0].expressions[0] } };
+  const trigger = { code: targets[0].triggerCode, triggerType: "CRON", ownerModule: "source", cronJobCode: "job",
+    active: false, status: "DRAFT" };
+  const check = () => owner.assertInactiveDraftImport(request, "source", [row]);
+  const original = structuredClone(targets);
+  for (const change of [
+    () => { targets = []; },
+    () => { targets[0].expressions = ["0 0 1 * * *"]; },
+    () => { row.trigger.expression = "* * * * * *"; },
+    result => { result.triggerType = "MANUAL"; },
+    result => { result.code = "different"; },
+  ]) {
+    targets = structuredClone(original);
+    row.trigger.expression = original[0].expressions[0];
+    SERVICE.DefaultProcessRuntimeLifecycleService = { requireTrigger: async () => {
+      const value = { ...trigger };
+      change(value);
+      return value;
+    } };
+    await assert.rejects(check());
+  }
+  SERVICE.DefaultProcessRuntimeLifecycleService.requireTrigger = async () => trigger;
+  await check();
+  assert.equal(rows.length, 0);
 });

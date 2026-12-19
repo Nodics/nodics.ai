@@ -12,8 +12,8 @@
 /**
  * @module service/enterprise/DefaultEnterpriseUpdateListenerService
  * @description Event listener for enterprise activation and deactivation. It
- * turns enterprise update events into tenant bootstrap or tenant runtime cleanup
- * on the current node.
+ * prepares a confirmed active assignment. A retirement notice conveys no
+ * authority to remove runtime resources.
  * @layer service
  * @owner nService
  * @override Project modules may override this listener to add approval,
@@ -45,101 +45,49 @@ module.exports = {
         });
     },
 
-    /**
-     * Handles enterprise activation events.
-     *
-     * @param {Object} event Enterprise event.
-     * @param {Function} callback Node-style event callback.
-     * @param {Object} request Original event request.
-     * @returns {Promise|undefined} The completion chain for asynchronous preparation or removal.
-     */
-    handleAddEnterprise: function (event, callback, request) {
-        if (event.data.enterprise) {
-            let enterprise = event.data.enterprise;
-            if (enterprise.tenant && enterprise.tenant.code) {
-                return SERVICE.DefaultEnterpriseHandlerService.fetchEnterprise().then(inventory => {
-                    const matches = inventory.filter(item => item.code === enterprise.code && item.active === true &&
-                        item.tenant?.code === enterprise.tenant.code && item.tenant.active === true);
-                    if (matches.length !== 1) throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
-                    return SERVICE.DefaultEnterpriseHandlerService.buildEnterprise(matches);
-                }).then(() => {
-                    this.LOG.debug('Enterprise: ' + enterprise.code + ' has been successfully activated');
-                    return { success: true, code: 'SUC_SYS_00000', message: 'Successfully updated enterprise' };
-                }).then(result => callback(null, result), error => {
-                    this.LOG.error('Enterprise: ' + enterprise.code + ' can not be activated');
-                    return callback({
-                        success: false,
-                        code: 'ERR_EVNT_00000',
-                        message: 'Enterprise preparation could not be confirmed'
-                    });
-                });
-            } else {
-                this.LOG.error('Enterprise model dont have tenant associated or wrong tenant object');
-                return callback({
-                    success: false,
-                    code: 'ERR_EVNT_00000',
-                    message: 'Enterprise model dont have tenant associated or wrong tenant object'
-                });
-            }
-        } else {
-            this.LOG.error('Invalid enterprise model value');
-            return callback({
-                success: false,
-                code: 'ERR_EVNT_00000',
-                message: 'Invalid enterprise model value'
-            });
+    /** Match a positive assignment from authenticated Profile inventory, including the tenant identity. */
+    confirmedAssignment: async function (code, tenant) {
+        const inventory = await SERVICE.DefaultEnterpriseHandlerService.fetchEnterprise();
+        const matches = inventory.filter(row => row.code === code);
+        if (matches.length !== 1 || matches[0].active !== true ||
+            matches[0].tenant?.code !== tenant || matches[0].tenant.active !== true)
+            throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+        return matches[0];
+    },
+
+    /** Resolve the placement again after asynchronous preparation before acknowledging the event. */
+    handleAddEnterprise: async function (event, callback, request) {
+        const enterprise = event?.data?.enterprise;
+        const code = enterprise?.code, tenant = enterprise?.tenant?.code;
+        try {
+            if (typeof code !== 'string' || !code.trim() || typeof tenant !== 'string' || !tenant.trim() ||
+                enterprise.active !== true || enterprise.tenant.active !== true)
+                throw new CLASSES.NodicsError('ERR_PROFILE_TENANT_PROVISIONING_HELD');
+            const assignment = await this.confirmedAssignment(code, tenant);
+            await SERVICE.DefaultEnterpriseHandlerService.buildEnterprise([assignment], () => this.confirmedAssignment(code, tenant));
+        } catch {
+            return callback({ success: false, code: 'ERR_EVNT_00000', message: 'Enterprise preparation could not be confirmed' });
         }
+        return callback(null, { success: true, code: 'SUC_SYS_00000', message: 'Successfully updated enterprise' });
     },
 
     /**
-     * Handles enterprise deactivation events.
-     *
-     * @param {Object} event Enterprise event.
-     * @param {Function} callback Node-style event callback.
+     * A generic event has no owner proof of retirement. Only acknowledge an
+     * already absent local tenant. Even an empty inventory cannot prove removal.
+     * @param {Object} event Identity-only enterprise notification.
+     * @param {Function} callback Original event completion.
      * @param {Object} request Original event request.
-     * @returns {Promise|undefined} The completion chain for asynchronous preparation or removal.
+     * @returns {*} The single callback result.
      */
     handleRemoveEnterprise: function (event, callback, request) {
-        if (event.data.enterprise) {
-            let enterprise = event.data.enterprise;
-            if (enterprise.tenant && enterprise.tenant.code) {
-                if (NODICS.getActiveTenants().includes(enterprise.tenant.code)) {
-                    return SERVICE.DefaultTenantHandlerService.removeTenants([enterprise.tenant.code]).then(() => {
-                        NODICS.removeInternalAuthToken(enterprise.tenant.code);
-                        this.LOG.debug('Tenant: ' + enterprise.tenant.code + ' has been successfully deactivated');
-                        return { success: true, code: 'SUC_SYS_00000', message: 'Successfully updated enterprise' };
-                    }).then(result => callback(null, result), error => {
-                        this.LOG.error('Tenant: ' + enterprise.tenant.code + ' can not be deactivated');
-                        this.LOG.error(error);
-                        return callback({
-                            success: false,
-                            code: 'ERR_EVNT_00000',
-                            error: error.toString()
-                        });
-                    });
-                } else {
-                    this.LOG.debug('Enterprise: ' + enterprise.code + ' is already deactivated');
-                    return callback(null, {
-                        success: true,
-                        code: 'SUC_SYS_00000',
-                        message: 'Successfully updated enterprise'
-                    });
-                }
-            } else {
-                this.LOG.error('Enterprise model dont have tenant associated or wrong tenant object');
-                return callback({
-                    success: false,
-                    code: 'ERR_EVNT_00000',
-                    message: 'Enterprise model dont have tenant associated or wrong tenant object'
-                });
-            }
-        } else {
-            this.LOG.error('Invalid enterprise model value');
-            return callback({
-                success: false,
-                code: 'ERR_EVNT_00000',
-                message: 'Invalid enterprise model value'
-            });
+        const enterprise = event?.data?.enterprise;
+        const tenant = enterprise?.tenant?.code;
+        const valid = typeof enterprise?.code === 'string' && enterprise.code.trim() &&
+            typeof tenant === 'string' && tenant.trim() && tenant !== (CONFIG.get('defaultTenant') || 'default');
+        if (!valid || NODICS.getActiveTenants().includes(tenant) ||
+            NODICS.getTenantForEnterprise(enterprise.code) === tenant) {
+            return callback({ success: false, code: 'ERR_EVNT_00000', message: 'Tenant retirement could not be confirmed' });
         }
-    },
+        return callback(null, { success: true, code: 'SUC_SYS_00000', message: 'Tenant already inactive' });
+    }
 };

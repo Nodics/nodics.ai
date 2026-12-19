@@ -72,3 +72,23 @@ configure Profile policy, integrators submit bounded forms through service-auth
 routes, and operators retain existing Profile registration/authentication evidence.
 Validation: `profileCustomerRegistrationForm.test.js` proves success, rejection,
 mononyms, identity stability, privileged-field isolation and customization.
+
+## Site discovery before registration
+
+The administrator selects an active application. Profile intersects credentialed
+nRouter sites with the selected operational storefront declarations for that
+module, its extensions and its declared application source. Custom applications
+without a storefront declaration can select unassigned custom aliases. A foreign
+storefront alias cannot be selected as a custom site. Inspection, activation,
+Sample first use and use of an existing active decision follow this boundary.
+An unavailable site does not prevent revoking the existing decision.
+
+A browser can POST an empty object to `/customer/browser/registration-availability`.
+The same route category, origin, canonical placement, sensitive request handling,
+no-store response and distributed request limit apply. A current explicit
+decision returns availability and the two Profile password length limits.
+Absent or suspended access returns unavailable. A compatibility setting alone
+never advertises an offer. The check accepts no account identity and provides
+no authority for a later write. Registration checks again, including the
+identity limit. Keep sign-in separate and never automatically repeat a write
+after a lost response.

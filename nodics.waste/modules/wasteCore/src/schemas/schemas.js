@@ -13,6 +13,9 @@
 
 
 module.exports = { wasteCore: {
+    wasteCoreOperationControl: {
+      super: "runtimeOperationControl", model: true, service: { enabled: true },
+    },
     wasteCoreRuntimeReceiverApproval: {
         super: 'runtimeReceiverApprovalRecord',
         model: true,

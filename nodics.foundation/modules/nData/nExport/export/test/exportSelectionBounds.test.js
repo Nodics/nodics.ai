@@ -49,7 +49,11 @@ test('an acknowledged empty selection is valid; failed or malformed source evide
     const empty = runtime([{ data: { records: [], totalCount: 0 } }]);
     const records = await empty.service.collectRecords(request, payload, descriptor);
     assert.equal(records.length, 0); assert.equal(records.truncated, false);
-    for (const bad of [{}, { status: 'FAILED', data: { records: [], totalCount: 0 } },
+    const page = { records: [], totalCount: 0 };
+    for (const bad of [{}, { status: 'FAILED', data: page }, { failed: true, data: page },
+        { data: page, result: page }, { result: { ...page, acknowledged: false } },
+        { data: { ...page, status: 'UNAVAILABLE' } }, { data: { ...page, errors: ['denied'] } },
+        { data: { ...page, failed: true } },
         { code: 'ERR_SOURCE_00001', data: { records: [], totalCount: 0 } },
         { data: { records: [], totalCount: 5 } }, { data: { records: [], totalCount: '0' } },
         { data: { records: [{ code: 'a' }], totalCount: 0 } }]) {

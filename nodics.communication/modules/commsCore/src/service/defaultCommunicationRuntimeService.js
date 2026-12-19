@@ -22,7 +22,78 @@ const ownerDefaults = require('../../config/properties').communication;
 const { intentCode: communicationIntentCode } = require("./defaultCommunicationCoreService");
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
+
+const settingReads = new WeakSet();
+
 module.exports = {
+  /** Read this domain's participation flag after the consumer has verified its original route or delivery context. */
+  ownerSetting: async function (scope, owner) {
+      const authority = SERVICE.DefaultRuntimeReceiverApprovalService;
+      const { tenant, receiver, scopeCode } = scope;
+      const model = SERVICE.DefaultCommsSchemaOperationControlService;
+      if (!model || receiver.moduleName !== owner) authority.fail();
+      const target = scopeCode;
+      const code = 'operation-' + authority.digest([scope.code, target]);
+      const input = { tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+          query: { code }, options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } };
+      let response;
+      settingReads.add(input);
+      try { response = await model.get(input); } finally { settingReads.delete(input); }
+      if (!isCompleteGeneratedFind(response, 1) || response.count !== response.result.length || Object.hasOwn(response, 'data') ||
+          authority.scope(tenant, owner, scopeCode).code !== scope.code) authority.fail();
+      const [record] = response.result;
+      if (!record) return;
+      if (record.code !== code || record.active !== true || !Number.isSafeInteger(record.revision) || record.revision < 1 ||
+          typeof record.enabled !== 'boolean' || (record.tenant !== undefined && record.tenant !== tenant) ||
+          !isDeepStrictEqual(record.subject, { receiver, scopeCode, target }) ||
+          typeof record.reason !== 'string' || !record.reason.trim() || typeof record.changedBy !== 'string' || !record.changedBy)
+          authority.fail();
+      return { enabled: record.enabled, reference: record.selection };
+  },
+
+    /** The only readers are this private projection and the signed administrator's existing guarded service. */
+    guardSettingRead: function (input) {
+        return settingReads.has(input) || SERVICE.DefaultRuntimeReceiverApprovalService.guardRead(input);
+    },
+  /** Offer only deployed Operational senders with an owner template or dispatch contract. */
+  senderOptions: function (request, scope) {
+    const policy = CONFIG.get("communication", request.tenant);
+    const templates = SERVICE.DefaultCommunicationTemplateService;
+    const candidates = new Set();
+    for (const row of SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology()) {
+      if (row.projectCode !== NODICS.getEnvironmentName() || row.environmentCode !== NODICS.getSelectedEnvironmentName() ||
+          row.runtimeRole?.publication !== "OPERATIONAL" || !row.remoteModuleGrants?.includes("commsApi")) continue;
+      for (const name of row.modules) {
+        if (row.remoteModules.includes(name)) continue;
+        if (scope === "verificationSources") {
+          if (name === "profile") candidates.add(name);
+        } else if (scope === "intentSources") {
+          const layer = NODICS.getRawModule(name);
+          if (policy?.templateResources?.modules?.[name] === false) continue;
+          if (Object.hasOwn(policy?.dispatchEligibilityOwners || {}, name) ||
+              policy?.templateResources?.modules?.[name] === true ||
+              (layer?.metaData?.nodics?.kind === "capability" && templates.localPath(layer, []))) candidates.add(name);
+        }
+      }
+    }
+    // Employee self-delivery reads the Staged owner with the employee bearer. No runtime grant follows.
+    if (scope === "intentSources" && policy?.templateResources?.modules?.media !== false &&
+        this.mediaNoticeReceiver() && templates.localPath(NODICS.getRawModule("media"), ["in_app","reference-rights"]))
+      candidates.add("media");
+    return [...candidates].sort();
+  },
+  /** Only a unique Staged Media owner within this deployment can supply a rights reminder. */
+  mediaNoticeReceiver: function () {
+    const rows = SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology().filter(row =>
+      row.projectCode === NODICS.getEnvironmentName() && row.environmentCode === NODICS.getSelectedEnvironmentName() &&
+      row.runtimeRole?.publication === "STAGED" && row.modules.includes("media") && !row.remoteModules.includes("media"));
+    return rows.length === 1 ? rows[0].serverCode : undefined;
+  },
+  /** The signed source and command permission are still required at invocation. */
+  reviewSender: function (request, scope, name) {
+    if (!this.senderOptions(request, scope).includes(name)) throw new Error("Communication source is unavailable");
+    return { entry: name };
+  },
   /** Opens one receiver scope. Its module selections never replace caller authentication. */
   sourceApproval: function (request, sourceModule, scopeCode) {
     const verification = scopeCode === "verificationSources";
@@ -65,12 +136,57 @@ module.exports = {
       throw new Error("COMMUNICATION_PROVIDER_TYPE_INVALID");
     return { ...defaults, ...selected };
   },
+  /** A malformed historical decision must never be expanded by later selection. */
+  validDelivery: function (channel, entry) {
+    return channel === 'TELEGRAM'
+      ? entry?.type === 'TELEGRAM' && Object.keys(entry).length === 2 &&
+        typeof entry.credentialReference === 'string' && /^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(entry.credentialReference)
+      : isDeepStrictEqual(entry, { type: 'SMTP', mode: 'SMTP', sandboxOnly: false });
+  },
+
+  /** Resolve one reviewed channel, preserving provider choices and explicit deployment denials. */
+  manageParticipation: async function (request, owner, change) {
+    const approval = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const operation = request.httpRequest?.params?.operation;
+    if (owner !== 'commsSchema' || !['telegram', 'smtp'].includes(operation) ||
+        CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL') approval.fail();
+    const telegram = operation === 'telegram';
+    const scope = telegram ? 'telegramOutboundDelivery' : 'employeeSmtpDelivery';
+    return approval.manageSelection(request, change, owner, scope, 'communicationManagement', 'runtime.config.update', async actor => {
+      const prior = await approval.selectionDecision(request, owner, scope, scope);
+      const [original] = prior.entries;
+      if (prior.adopted && (prior.entries.length !== 1 || !this.validDelivery(telegram ? 'TELEGRAM' : 'EMAIL', original))) approval.fail();
+      const policy = () => CONFIG.get('communication', request.tenant);
+      const channel = telegram ? 'TELEGRAM' : 'EMAIL';
+      const eligible = reference => {
+        const provider = policy()?.providers?.[channel];
+        const type = telegram ? 'TELEGRAM' : 'SMTP';
+        if (provider !== undefined && (provider?.type !== type || provider?.sandboxOnly === true || provider?.enabled === false || provider?.mode === "SANDBOX")) return false;
+        if (!SERVICE[policy()?.providerTypes?.[type]?.service]) return false;
+        if (telegram) return typeof reference === 'string' && /^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(reference) &&
+          (!provider || (provider.credentialReferences?.length === 1 && provider.credentialReferences[0] === reference));
+        const smtp = CONFIG.get('smtpCommsProvider', request.tenant);
+        return reference === 'employeeMail' && smtp?.senderReference === 'employeeMail' && smtp.credentialReference === 'employeeMail';
+      };
+      const selection = telegram ? prior.current.selection ?? original?.credentialReference : "employeeMail";
+      const enabled = prior.current.enabled ?? prior.adopted;
+      return { current: prior.current, enabled, enterpriseCode: actor.entCode, selection,
+        accepts: eligible,
+        verify: async () => {
+          await prior.verify();
+          if (change && request.httpRequest.body?.enabled && !eligible(request.httpRequest.body.selection)) approval.fail();
+        } };
+    });
+  },
+
   /** Resolves exact transport selection independently of content, intent admission and credential values. */
   channelSelection: async function (tenant, policy, channel) {
     const selected = policy.providers?.[channel];
     const scopeCode = channel === "TELEGRAM" ? "telegramOutboundDelivery" :
       channel === "EMAIL" ? "employeeSmtpDelivery" : undefined;
-    if (!scopeCode || selected === false || selected === null ||
+    // A private Telegram or employee SMTP decision cannot replace another adaptor or upgrade a sandbox.
+    const type = channel === "EMAIL" ? "SMTP" : "TELEGRAM";
+    if (!scopeCode || selected === false || selected === null || selected?.enabled === false ||
         (typeof NODICS === "undefined" || !NODICS.getModule?.("commsSchema"))) return selected;
 
     const approval = SERVICE.DefaultRuntimeReceiverApprovalService;
@@ -78,11 +194,22 @@ module.exports = {
     const decision = await approval.read(scope);
     if (approval.scope(tenant, "commsSchema", scopeCode).code !== scope.code)
       throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
-    if (!decision) return selected;
-    if (decision.status !== "APPROVED" || decision.entries.length !== 1)
+    if (decision && (decision.status !== "APPROVED" || decision.entries.length !== 1))
       throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
-
-    const entry = decision.entries[0];
+    const setting = await this.ownerSetting(scope, "commsSchema");
+    if (!isDeepStrictEqual(decision, await approval.read(scope)) || setting?.enabled === false)
+      throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+    if (!setting && !decision) return selected;
+    // Conflicting selections must never turn a sandbox into live delivery or silently switch providers.
+    if (selected?.sandboxOnly === true || selected?.mode === "SANDBOX" ||
+        (selected !== undefined && selected?.type !== type))
+      throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+    if (decision && !this.validDelivery(channel, decision.entries[0]) ||
+        setting && channel === 'EMAIL' && setting.reference !== 'employeeMail')
+      throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+    const entry = !setting ? decision.entries[0] : channel === "TELEGRAM"
+      ? { type: "TELEGRAM", credentialReference: setting.reference }
+      : { type: "SMTP", mode: "SMTP", sandboxOnly: false };
     if (channel === "TELEGRAM" && entry?.type === "TELEGRAM" &&
         Object.keys(entry).length === 2 && typeof entry.credentialReference === "string" &&
         /^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(entry.credentialReference) &&
@@ -169,7 +296,9 @@ module.exports = {
     });
     const rows = this.rows(response);
     const totals = [response.count, response.total, response.totalCount].filter(value => value !== undefined);
-    if (rows.length > limit || (typeof query.code === "string" && !isCompleteGeneratedFind(response, 1)) ||
+    if ((schema === "CommsSuppression" && (totals.some(total => total !== rows.length) ||
+        (!totals.length && rows.length === limit))) ||
+        rows.length > limit || (typeof query.code === "string" && !isCompleteGeneratedFind(response, 1)) ||
         totals.some(total => !Number.isSafeInteger(total) || total < rows.length || total !== totals[0]) ||
         new Set(rows.map(row => row?.code)).size !== rows.length ||
         rows.some(row => typeof row?.code !== "string" || !row.code ||
@@ -307,6 +436,11 @@ module.exports = {
       await confirmAdmission?.();
       if (existing.commandHash !== commandHash)
         throw new Error("Communication idempotency conflict");
+      // Only a committed owner replay can wake an inbox retry. External delivery requires separate recovery.
+      if (existing.channel === "IN_APP" && command.channel === existing.channel &&
+          existing.status === "RETRY_PENDING" && existing.requiresSourceEligibility === true &&
+          command.requiresSourceEligibility === true && existing.nextAttemptAt &&
+          new Date(existing.nextAttemptAt).getTime() <= Date.now()) return this.deliver(request, code);
       return this.project(existing);
     }
     const configured = policy.templates?.[command.templateCode];
@@ -376,6 +510,7 @@ module.exports = {
       if (
         !template ||
         template.version !== reference.version ||
+        (reference.checksum && template.resourceIdentity?.checksum !== reference.checksum) ||
         template.purpose !== command.purpose ||
         !template.sourceModules.includes(command.sourceModule)
       )
@@ -447,6 +582,12 @@ module.exports = {
     let current = await this.read(request, code);
     if (!current) throw new Error("Communication intent not found");
     const policy = CONFIG.get("communication", request.tenant) || {};
+    for (const field of ["nextAttemptAt", "expiresAt", "leaseExpiresAt"]) {
+      const date = current[field];
+      if (date === undefined && !(field === "leaseExpiresAt" && current.status === "DELIVERING")) continue;
+      if ((!(date instanceof Date) && typeof date !== "string") || !Number.isFinite(new Date(date).getTime()))
+        throw new Error("Communication delivery time is unconfirmed");
+    }
     if (current.status === "DELIVERING") {
       if (new Date(current.leaseExpiresAt).getTime() > Date.now())
         return this.project(current);
@@ -468,18 +609,15 @@ module.exports = {
       return this.project(
         await this.update(request, current, { status: "CANCELLED" }),
       );
-    const suppressions = await this.list("CommsSuppression", request, {
-      recipientId: current.recipientId,
-      purpose: current.purpose,
-      channel: current.channel,
-    });
-    if (
-      suppressions.some(
-        (s) =>
-          (!s.activeFrom || new Date(s.activeFrom) <= new Date()) &&
-          (!s.activeUntil || new Date(s.activeUntil) > new Date()),
-      )
-    )
+    const suppressed = async () => {
+      const rows = await this.list("CommsSuppression", request, {
+        recipientId: current.recipientId,
+        purpose: current.purpose,
+        channel: current.channel,
+      });
+      return SERVICE.DefaultCommunicationCoreService.suppressed(current, rows);
+    };
+    if (await suppressed())
       return this.project(
         await this.update(request, current, { status: "SUPPRESSED" }),
       );
@@ -503,14 +641,25 @@ module.exports = {
     });
     let outcome,
       providerCode = "in-app";
-    // A pre-transport read failure proves no send occurred; preserve provider uncertainty separately.
+    // A failed check before transport is a known no-send. Never retry an ambiguous send here.
+    const beforeSend = async () => {
+      try {
+        const latest = CONFIG.get("communication", request.tenant) || {};
+        if (!await this.sourceEligible(request, current, latest))
+          return { status: "SUPPRESSED", responseCode: "SOURCE_INELIGIBLE" };
+        if (await suppressed())
+          return { status: "SUPPRESSED", responseCode: "RECIPIENT_SUPPRESSED" };
+        const now = Date.now();
+        if (current.expiresAt && !(new Date(current.expiresAt).getTime() > now))
+          return { status: "SUPPRESSED", responseCode: "INTENT_EXPIRED" };
+        if (!(new Date(current.leaseExpiresAt).getTime() > now))
+          return { status: "RETRY_PENDING", responseCode: "DELIVERY_LEASE_EXPIRED" };
+      } catch (_) {
+        return { status: "RETRY_PENDING", responseCode: "SOURCE_ELIGIBILITY_UNCONFIRMED" };
+      }
+    };
     try {
-      if (!await this.sourceEligible(request, current, policy)) outcome = { status: 'SUPPRESSED', responseCode: 'SOURCE_INELIGIBLE' };
-    } catch (_) { outcome = { status: 'RETRY_PENDING', responseCode: 'SOURCE_ELIGIBILITY_UNCONFIRMED' }; }
-    try {
-      if (outcome) {
-        // Keep the frozen command and record the known pre-send outcome below.
-      } else if (current.channel === "IN_APP") {
+      if (current.channel === "IN_APP") {
         const inboxCode = "INBOX_" + current.code,
           found = (
             await this.list(
@@ -520,7 +669,8 @@ module.exports = {
               1,
             )
           )[0];
-        if (!found) {
+        if (!found) outcome = await beforeSend();
+        if (!found && !outcome) {
           try {
             await this.create("CommsInboxMessage", request, {
               code: inboxCode,
@@ -546,7 +696,7 @@ module.exports = {
               throw error;
           }
         }
-        outcome = { status: "DELIVERED", providerReference: inboxCode };
+        outcome ??= { status: "DELIVERED", providerReference: inboxCode };
       } else {
         const { tenant, channel } = current;
         const deliveryPolicy = CONFIG.get("communication", tenant) || {};
@@ -556,6 +706,7 @@ module.exports = {
         } catch (_) {
           outcome = { status: "RETRY_PENDING", responseCode: "DELIVERY_SELECTION_UNCONFIRMED" };
         }
+        outcome ??= await beforeSend();
         const provider = outcome ? undefined : this.providerPolicy({
           ...deliveryPolicy, providers: { [channel]: selection },
         }, channel);
@@ -575,7 +726,7 @@ module.exports = {
               try {
                 const latestPolicy = CONFIG.get("communication", tenant) || {};
                 const latestSelection = await this.channelSelection(tenant, latestPolicy, channel);
-                return isDeepStrictEqual(provider, this.providerPolicy({
+                return !await beforeSend() && isDeepStrictEqual(provider, this.providerPolicy({
                   ...latestPolicy, providers: { [channel]: latestSelection },
                 }, channel));
               } catch (_) {
@@ -598,7 +749,7 @@ module.exports = {
         "UNCERTAIN",
         "SUPPRESSED",
         "UNCONFIGURED",
-      ].includes(outcome.status)
+      ].includes(outcome?.status)
     )
       outcome = {
         status: "UNCERTAIN",

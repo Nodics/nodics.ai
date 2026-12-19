@@ -27,8 +27,9 @@ configuration, and the selected environment/server/node hierarchy.
 - `package.json.nodics.kind` classifies the boundary. Do not infer kind from
   `n` prefixes, folder depth, names like `Env`, `Server`, or `Node`, or sample
   project naming.
-- `package.json.nodics.runtime` and active-module configuration decide whether
-  a package participates in runtime startup.
+- Loader eligibility follows the [participation contract](../contracts/module-group-participation-contract.md#structural-non-runtime-module-groups).
+  Honor an explicit runtime or loader exclusion. Active composition selects
+  eligible packages. The `nodics.runtime` flags describe individual surfaces.
 - Explicit metadata and selected topology decide parent/child relationships.
 - Environment modules are `group` modules; server and node modules are concrete
   runtime topology modules.
@@ -164,6 +165,16 @@ governance.
 
 ## Generation Checklist Matrix
 
+Use the same row for generation and audit. First distinguish a
+[structural container](../contracts/module-group-participation-contract.md#structural-non-runtime-module-groups)
+from a runtime group. Project `modules/` and `envs/` containers are traversed
+only. They retain package identity and mandatory files, contribute no defaults,
+hooks, handlers or data, and never activate their children by implication.
+For a runtime group or concrete child, the approved ownership selects the
+applicable source and test surfaces. An empty required stub grants no behavior.
+Keep ordered indices unique in the composed graph, including generated
+container indices. Reject conflicts instead of renumbering another owner.
+
 Use this checklist after the hierarchy proposal is approved. A generator,
 developer, or AI tool must create only the files that the approved boundary
 owns, then run the matching validation commands. Generated structure is not
@@ -173,11 +184,11 @@ documentation, and generated context agree with each other.
 | Boundary | Before writing files | Generate after approval | Do not generate | Minimum validation |
 | --- | --- | --- | --- | --- |
 | Project root | Confirm project name, `groupName`, project module catalog, environment catalog, ownership summary, and whether project composition tests are required. | Root files, `config/`, `llm/`, `modules/`, `envs/`, and optional project composition `test/`. | Empty `src/`, empty `data/`, module `docs/`, server/node generated reports, environment/server/node files before topology approval. | `nodics module:metadata:validate`, `npm run test:topology` when topology exists, `npm run llm:generate`, `npm run llm:validate`. |
-| Project module group | Confirm child module names, ordering/index values, shared defaults, and whether the group owns executable behavior. | Root files, `config/`, `llm/`, child module folders, and optional `src/`, `data/`, `test/` only for owned behavior. | Empty data/source/test folders when the group only aggregates children; module `docs/`. | `nodics module:metadata:validate`, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
+| Project module group | Confirm child order, index and runtime participation. Shared defaults require an active owner. | Root files, `config/`, `llm/`, child module folders, and optional `src/`, `data/`, `test/` only for owned behavior. | Empty data/source/test folders when the group only aggregates children; module `docs/`. | `nodics module:metadata:validate`, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
 | Framework group module | Confirm framework child modules, ordering/index values, shared framework defaults, and no customer/project-specific behavior. | Root files, `config/`, `llm/`, child module folders, and optional shared source/data/tests only when framework-owned. | Customer topology, project `groupName`, project `envs/`, project module catalogs, module `docs/`. | `nodics module:metadata:validate`, `nodics test:suite --suite=tooling`, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:validate`. |
 | Capability module | Confirm capability contract, owner layer, source surfaces, data ownership, override path, provider neutrality, and tests for default plus override/customization behavior. | Root files, `config/`, `llm/`, owned `src/` directories, owned `data/`, owned `test/`, and generated artifacts only from source definitions. | Environment/server/node topology folders, hardcoded provider selection, copied framework files for one-method changes, behavior outside loader-visible paths, module `docs/`. | `nodics module:metadata:validate`, targeted module tests, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:generate`, `npm run llm:validate`. |
 | Provider module | Confirm provided capability, provider-specific config keys, selection mechanism, credential boundary, and fallback/default behavior. | Capability-style root files plus provider-owned `src/`, config defaults, tests, canonical documentation, and LLM guidance. | Global project/customer provider selection, credentials in source, unrelated provider behavior, module `docs/`. | Targeted provider tests, integration governance checks when available, `nodics module:metadata:validate`, `npm run llm:validate`. |
-| Environment module | Confirm environment purpose, deployment-wide defaults, server catalog, environment-owned data, and topology tests. | Root files, `config/`, `llm/`, server module folders, optional environment `data/` and `test/`. | Per-process `activeModules`, node ids, reusable capability implementation, empty `src/` unless real environment override is approved, module `docs/`. | `npm run test:topology`, `npm run test:topology:consolidated`, `npm run test:topology:modular` when applicable, `npm run llm:validate`. |
+| Environment module | Confirm environment purpose, deployment-wide differences, server catalog, environment-owned data and topology tests. | Root files, `config/`, `llm/`, server module folders, optional environment `data/` and `test/`. | Per-process `activeModules`, node ids, reusable capability implementation, empty `src/` unless real environment override is approved, module `docs/`. | `npm run test:topology`, `npm run test:topology:consolidated`, `npm run test:topology:modular` when applicable, `npm run llm:validate`. |
 | Server module | Confirm process role, local active groups/modules, runtime flags, endpoint coordinates, data ownership, node list, and startup/API/internal-communication tests. | Root files, `config/`, `llm/`, server-owned `src/`, `data/`, `test/`, `generated/`, and child node modules when approved. | Project `modules/`, project `envs/`, environment-wide policy, node-local ids in server-independent files, module `docs/`. | `npm run test:topology`, targeted startup/API tests, targeted internal communication tests, `nodics docs:coverage --scope=source --limit=20`, `npm run llm:validate`. |
 | Node module | Confirm parent server, node id, node-specific overrides, diagnostics/report ownership, and node validation tests. | Root files, `config/`, `llm/`, optional node-owned `src/`, `data/`, `test/`, and `generated/`. | Server-wide `activeModules`, environment-wide data, child server/env folders, reusable capability implementation, module `docs/`. | Targeted node/topology tests, `npm run test:topology` when topology changes, `npm run llm:validate`. |
 

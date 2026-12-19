@@ -45,7 +45,7 @@ beforeEach(() => {
         assert.deepEqual(descriptor.secureTransport, { required: true });
         assert.equal(descriptor.followRedirects, false);
         assert.equal(descriptor.header.Authorization, "Bearer fixture-reviewer");
-        return { data: { principalCode: "reviewer", scopes: [], deniedScopes: [] } };
+        return { data: { principalCode: "reviewer", enterprise: { code: "default" }, scopes: [], deniedScopes: [] } };
       },
     },
     DefaultSecuredRequestPipelineService: {

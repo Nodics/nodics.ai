@@ -30,14 +30,13 @@ module.exports = {
         throw new CLASSES.NodicsError('ERR_FULFILLMENT_CUSTOMER_METHODS_UNAVAILABLE');
     },
     /** Resolves the adopted record in the routed tenant, with no fallback after an owner error or a foreign record. */
-    customerMethods: async function (request) {
+    record: async function (request, code) {
         const owner = SERVICE.DefaultFulfillmentCustomerMethodsService;
         const tenant = request.tenant;
         if (typeof owner?.get !== 'function') return this.unavailableMethods();
         if (typeof tenant !== 'string' || !tenant ||
             [request.authData?.tenant, request.authData?.tenantCode].some(value => value !== undefined && value !== tenant))
             return this.unavailableMethods();
-        const code = 'customerMethods';
         let response;
         try {
             response = await owner.get({ tenant, query: { tenant, code },
@@ -54,11 +53,30 @@ module.exports = {
             return this.unavailableMethods();
         const rows = [].concat(response.result);
         if (response.count !== undefined && response.count !== rows.length) return this.unavailableMethods();
-        if (!rows.length) return this.policy(tenant);
+        if (!rows.length) return undefined;
         if (rows.length !== 1 || rows[0]?.tenant !== tenant || rows[0]?.code !== code)
             return this.unavailableMethods();
-        if (rows[0].active === false) return { methods: [], returnMethods: [] };
-        return { methods: this.publicMethods(rows[0].methods, true), returnMethods: this.publicMethods(rows[0].returnMethods, false) };
+        return rows[0];
+    },
+    /** Prefer the purchase Store's exact record. Only confirmed absence allows a historical tenant catalogue. */
+    customerMethods: async function (request) {
+        const storeCode = request.storeCode ?? request.httpRequest?.query?.storeCode;
+        let row;
+        if (storeCode !== undefined) {
+            if (typeof storeCode !== 'string' || !/^[A-Za-z0-9_.:-]{1,96}$/.test(storeCode)) return this.unavailableMethods();
+            row = await this.record(request, 'customerMethods:' + storeCode);
+            if (row) {
+                const store = await SERVICE.DefaultFulfillmentMethodReviewService.store(request.tenant, storeCode);
+                if (row.storeCode !== store.code || row.enterpriseCode !== store.enterpriseCode ||
+                    request.merchantEnterprise !== undefined && request.merchantEnterprise !== store.enterpriseCode ||
+                    row.active !== false && row.methods?.some(method => method.currency !== store.currency))
+                    return this.unavailableMethods();
+            }
+        }
+        if (!row) row = await this.record(request, 'customerMethods');
+        if (!row) return this.policy(request.tenant);
+        if (row.active === false) return { methods: [], returnMethods: [] };
+        return { methods: this.publicMethods(row.methods, true), returnMethods: this.publicMethods(row.returnMethods, false) };
     },
     /** Bounds the adopted public list and exposes only the existing customer response fields. */
     publicMethods: function (rows, shipping, legacy = false) {

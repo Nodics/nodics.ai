@@ -129,29 +129,21 @@ async function run() {
 
     resetGlobals();
     setPersistedBody(null);
-    const finalizedBody = await service.finalizeClass('defaultDynamicClassService', '{ ping: function () { return "pong"; } }');
-    assert(Buffer.isBuffer(finalizedBody));
-    assert(finalizedBody.toString('utf8').includes('Nodics - Enterprice Micro-Services Management Framework'));
-    assert(finalizedBody.toString('utf8').includes('module.exports = { ping: function ()'));
-
-    resetGlobals();
-    setPersistedBody(null);
-    let savedRequest = null;
-    service.save = function (request) {
-        savedRequest = request;
-        return Promise.resolve({ status: 'saved' });
-    };
-    const updateResult = await service.updateClass({
-        className: 'defaultDynamicClassService',
-        type: 'SERVICE',
-        body: '{ ping: function () { return "pong"; } }'
-    });
-    assert.deepStrictEqual(updateResult, { status: 'saved' });
-    assert.strictEqual(savedRequest.tenant, 'default');
-    assert.strictEqual(savedRequest.model.code, 'defaultDynamicClassService');
-    assert.strictEqual(savedRequest.model.type, 'SERVICE');
-    assert.strictEqual(savedRequest.model.active, true);
-    assert(Buffer.isBuffer(savedRequest.model.body));
+    let writes = 0;
+    service.save = async () => { writes++; };
+    const denied = error => error.code === 'ERR_AUTH_00003';
+    await assert.rejects(service.finalizeClass('sampleClass', '{}'), denied);
+    await assert.rejects(service.updateClass({ className: 'sampleClass', type: 'SERVICE', body: '{}' }), denied);
+    assert.equal(writes, 0);
+    const guards = require('../src/interceptors/interceptors');
+    const owner = require('../src/service/interceptors/defaultClassConfigurationSaveInterceptorService');
+    for (const operation of ['Save', 'Update', 'Remove']) {
+        const guard = guards['protectClass' + operation];
+        assert.equal(guard.item, 'classConfiguration');
+        assert.equal(guard.trigger, 'pre' + operation);
+        assert.equal(guard.active, true);
+        await assert.rejects(owner[guard.handler.split('.')[1]]({}), denied);
+    }
 
     resetGlobals();
     let dispatches = 0;
@@ -211,6 +203,17 @@ async function run() {
     };
     await assert.rejects(service.loadPersistedClasses(), error => error.code === 'ERR_SYS_00001');
     assert.deepEqual(pages, [1, 2]);
+    assert.equal(Object.hasOwn(SERVICE, 'SampleClass'), false);
+    // No persisted bytes are decoded during restoration or delayed event handling.
+    const trusted = Object.freeze({ revision: 'module' });
+    SERVICE.SampleClass = trusted;
+    service.get = async () => ({ code: 'SUC_FIND_00000', count: 1,
+        result: [{ ...first, body: { toString() { throw new Error('Unexpected source read'); } } }] });
+    assert.equal(await service.loadPersistedClasses(), true);
+    await assert.rejects(service.classUpdateEventHandler({ event: { data: { models: ['sampleClass'] } } }), denied);
+    assert.equal(SERVICE.SampleClass, trusted);
+    delete SERVICE.SampleClass;
+    assert.equal(await service.loadPersistedClasses(), true);
     assert.equal(Object.hasOwn(SERVICE, 'SampleClass'), false);
     service.get = async () => ({ code: 'SUC_FIND_00000', count: 0, result: [] });
     assert.equal(await service.loadPersistedClasses(), true);

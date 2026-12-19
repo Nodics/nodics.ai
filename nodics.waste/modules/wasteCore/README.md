@@ -67,3 +67,7 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+- [Point reference ownership](llm/contracts/README.md#point-reference-ownership). Reject contradictory module and schema aliases before applying operational point access.
+
+- [Collection point owner aliases](llm/contracts/README.md#collection-point-owner-aliases). Resolve the operator from the existing Profile Enterprise reference under either complete naming convention.

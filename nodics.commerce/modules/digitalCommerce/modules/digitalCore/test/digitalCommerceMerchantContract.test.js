@@ -534,6 +534,7 @@ test("governed redemption rechecks Profile placement and the original signed Ent
   const entry = { enterpriseCode: "partition", outletPolicy: "STORE_REQUIRED" };
   let rows = [entry], placement = "runtime", afterLookup;
   SERVICE.DefaultRuntimeReceiverApprovalService = {
+    selectionDecision: require("./helpers/runtimeReceiverApprovalFixture").selectionDecision,
     open: async () => ({ entries: structuredClone(rows) }),
     assertCurrent: async proof => require("node:util").isDeepStrictEqual(proof.entries, rows),
   };

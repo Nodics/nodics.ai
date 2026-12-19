@@ -36,9 +36,48 @@ const coordinates = ["projectCode", "environmentCode", "serverCode", "instanceCo
  * @owner profile
  * @override Preserve the fixed operation scope and permission pairs, exact caller binding and protected lifecycle.
  */
-const { confirmedGeneratedInsertRow } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { NativeRuntimePrincipal } = require('../../../../../../nodics.foundation/modules/nAuth/src/utils/enums');
+const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
+const review = require('../../../../../../nodics.foundation/modules/nAuth/src/utils/reviewedCommand');
 
 module.exports = {
+
+    /** Review one Enterprise and one purpose. An inactive or denied assignment is never recreated. */
+    reviewCaller: async function (request, purpose) {
+        await this.authorizeOperator(request);
+        const input = review.input(request, ['enterpriseCode']);
+        if (!this.isIdentifier(input.enterpriseCode) || !['lookup', 'evidence'].includes(purpose) ||
+            NativeRuntimePrincipal.definition.length !== 1) this.deny();
+        const scopeType = purpose === 'lookup' ? 'RUNTIME_ENTERPRISE_RESOLUTION' : 'RUNTIME_CUSTOMER_EVIDENCE';
+        const selection = { enterprises: [input.enterpriseCode], principalCode: NativeRuntimePrincipal.definition[0],
+            callerModule: purpose === 'lookup' ? 'order' : 'eWaste' };
+        const [{ model, retained }] = await this.resolveSelection(scopeType, selection);
+        const governance = SERVICE.DefaultPrincipalScopeGovernanceService;
+        const enabled = retained?.effect === 'ALLOW' && retained.active === true && governance.isEffective(retained);
+        const details = { Enterprise: input.enterpriseCode, Service: selection.callerModule,
+            Access: enabled ? 'Active' : retained ? 'Restricted' : 'No assignment' };
+        const view = review.check(request, scopeType, input, { model, retained }, details,
+            input.action === 'enable' ? !retained : enabled);
+        if (view) return view;
+        await this.authorizeOperator(request);
+        const service = SERVICE.DefaultPrincipalScopeAssignmentService;
+        const context = { tenant: request.tenant, authData: request.authData };
+        if (!retained) {
+            const row = confirmedGeneratedInsertRow(await service.save({ ...context, model: structuredClone(model),
+                options: { insertOnly: true } }));
+            if (!row || Object.keys(model).some(key => !isDeepStrictEqual(row[key], model[key]))) this.deny();
+        } else {
+            const response = await service.update({ ...context, query: { code: retained.code, active: true,
+                status: 'ACTIVE', effect: 'ALLOW', scopeType }, model: { $set: { active: false, status: 'INACTIVE' } } });
+            if (!isConfirmedGeneratedRevisionUpdate(response)) this.deny();
+        }
+        const [saved] = await this.approvalRows(model);
+        if (!saved || saved.code !== (retained || model).code || saved.active !== !retained ||
+            saved.status !== (retained ? 'INACTIVE' : 'ACTIVE')) this.deny();
+        return { saved: true };
+    },
+
     /** Denies a missing or inconsistent approval without returning record contents. */
     deny: function () {
         throw new CLASSES.NodicsError("ERR_AUTH_00003", "Profile runtime caller approval is unavailable or invalid");
@@ -182,7 +221,7 @@ module.exports = {
         const contribution = request.contribution;
         if (contribution?.dataType !== "sample" || contribution.selectionPolicy !== "EXPLICIT") this.deny();
         const scopeType = this.scopeTypes().find(type => contracts[type].installer === contribution.installer);
-        const { permission, installer, payload, codePrefix } = this.contract(scopeType);
+        const { installer, payload } = this.contract(scopeType);
         const selection = await SERVICE.DefaultDataReleaseService.readContributionPayload(contribution, installer, payload);
         if (!selection || Object.keys(selection).sort().join(",") !== "callerModule,enterprises,principalCode" ||
             !this.isIdentifier(selection.callerModule) || !this.isIdentifier(selection.principalCode) ||
@@ -190,6 +229,12 @@ module.exports = {
             !selection.enterprises.every(code => this.isIdentifier(code)) ||
             new Set(selection.enterprises).size !== selection.enterprises.length) this.deny();
 
+        return this.resolveSelection(scopeType, selection);
+    },
+
+    /** Resolve the exact same deployment and placement for owner commands and retained releases. */
+    resolveSelection: async function (scopeType, selection) {
+        const { permission, codePrefix } = this.contract(scopeType);
         const topology = SERVICE.DefaultDeploymentModuleOwnershipService;
         const caller = topology.functionalModuleReceiver(selection.callerModule, "OPERATIONAL");
         const placements = caller && topology.runtimePlacements().filter(runtime => runtime.projectCode === caller.projectCode &&

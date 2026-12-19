@@ -193,18 +193,11 @@ requirement for strict authentication.
 
 ### Copilot adapter example
 
-The `copilotProvider` module owns the shared adapter and transport contract.
-The active `ollamaProvider` module supplies its enabled adapter, loopback
-transport, model and request bounds. Employee Copilot derives permission
-to invoke its provider from the existing API selection and preserves a
-deliberate provider disablement. It derives a unique eligible local-process
-adapter. External employee inference requires an explicit selection and its
-existing qualification. API exposure and business budget admission keep their
-own checks.
-
-The employee assistant and photo metadata owners resolve their own provider
-bindings. The photo owner requires its exact adapter and profile, applies
-its own request limits and uses its existing photo-analysis admission.
+The [Copilot provider](../../../../../nodics.copilot/modules/copilotProviders/modules/copilotProvider/llm/contracts/README.md#selection-by-purpose) resolves the employee adapter
+from eligible active modules. Inherit the implementing adapter's loopback
+settings, model and bounds. Employee API admission preserves explicit
+denial and requires independent permission and budget checks. The following
+is an intentional employee API override only.
 
 ```js
 module.exports = {
@@ -248,6 +241,18 @@ genuinely vary after deployment selection and readiness are checked.
 
 ### Provider bindings by operation
 
+| Purpose | Use the existing selector |
+| --- | --- |
+| Cache channel | [Cache example](#cache-adapter-example). Enabling an engine leaves channel assignment separate. |
+| Employee assistance | [Copilot example](#copilot-adapter-example). Inherit an unambiguous supported default. |
+| Photo analysis | [Waste Submission](../../../../../nodics.waste/modules/wasteSubmission/llm/contracts/README.md#advisory-photo-recognition) checks application consent, the image adapter and its own profile. |
+| Environmental assessment | [Waste Impact](../../../../../nodics.waste/modules/wasteImpact/llm/contracts/README.md#environmental-assessment-disclosure) validates the stored purpose and any approved fallback chain. |
+| Payment | [Payment example](#payment-adapter-example). Select by payment method for new work. Resume with original evidence. |
+
+Derive a choice only where the existing owner supports it. Reject ambiguous
+or unqualified selection before dispatch. A project never needs a duplicate
+list of installed adapters.
+
 When capabilities share an adapter, the implementing owner resolves a
 provider for each distinct operation. Derive admission from that capability's
 existing selection. Resolve eligible providers and profiles before dispatch.
@@ -270,39 +275,33 @@ The implementing module still owns the definition, validation and defaults.
 A shared namespace does not move those responsibilities to a group package or
 change registered module identities, schemas, routes or data-release scopes.
 
-Before implementing a new property, record whether the module hierarchy,
-selected runtime metadata, or the consumer’s existing effective settings can
-supply the behavior. Reuse the existing owner path when it already describes
-the same policy. Record the distinct input, definition, validation and default
-when a new property is necessary. The ownership review checks these decisions.
+Use the [decision order below](#startup-necessity-and-operational-ownership) before choosing a namespace or adding a value.
 
 ### Startup necessity and operational ownership
 
-Ask whether the property is necessary before deciding where to define it.
-Trace the normal startup and operation paths to the actual reader. Record
-the first lifecycle phase that needs the value and the authority that
-already supplies it. Apply this check to existing properties and to every
-new feature across Framework, accelerators, and customer projects.
+Apply this order to new and existing inputs in Framework, accelerator and
+customer code. Include nested values, bindings, hooks, generated templates
+and later overrides. Stop when the owner and supported path are clear.
 
-- **Derive an existing fact.** Reuse the selected module, deployment metadata,
-  resolved property, or exact manifest that already supplies the answer.
-  Derivation must preserve explicit overrides and the same scope, version and
-  failure behavior.
-- **Keep a startup input.** Retain the configurable value when the runtime must
-  bind a listener, reach its store, construct its module graph, or enforce a
-  required boundary before the owning record store is ready. Its owner defines
-  and validates the complete safe default. A deployment supplies only its
-  actual difference.
-- **Use governed owner records after startup.** Admitted administrators manage
-  business definitions, selections, policies, and approval state through the
-  owning APIs and records. Use existing models before introducing one. Runtime
-  readers resolve current state through that owner with the existing tenant,
-  Enterprise and permission checks. Prove adoption of existing values and
-  preserve their meaning, revocations and audit history before retiring a
-  startup path.
-- **Retire unused configuration.** Verify readers across the loader, bindings,
-  owner functions and external contracts. Put fixture or command-only inputs
-  with the test or command that consumes them.
+1. **Find the reader.** Trace the effective value to its use and earliest
+   required phase. Check indirect readers, recovery and external contracts.
+   Retire dead, shadowed or duplicate inputs through the [retirement checks](#retiring-a-property-and-verifying-reruns).
+   Keep test and command inputs with their actual consumers.
+2. **Resolve an existing fact.** Reuse active ownership, module metadata,
+   the selected deployment endpoint, effective settings or the exact owner
+   manifest. Preserve intentional overrides, scope, ordering, explicit denials
+   and missing-value behavior. Discovery cannot authorize an operation.
+3. **Use owner data.** Manage mutable business facts, approvals and operating
+   decisions through existing owner records and APIs after startup. Preserve
+   tenant isolation, Enterprise access, revocations and history. Verify adoption
+   before removing any working fallback.
+4. **Define a necessary input once.** If a listener, storage connection, module
+   graph or pre-access boundary needs a choice before its owner data is available,
+   the implementing module supplies validation and a safe default. Keep stable
+   protocol rules and mandatory security checks in code. A secret stays private.
+5. **Extend only a difference.** Use the relevant customer capability, project,
+   environment, server or node layer according to the actual consumers. Compare
+   the effective result with and without that delta. Inherit equal values.
 
 Configuration placement evidence names the reader, first required phase,
 canonical authority, and proven replacement or reason to retain the value.
@@ -532,33 +531,28 @@ when generic tooling resolves or validates them.
 
 ## Minimal configuration requirements
 
-1. Inherit a framework default when it expresses the intended policy. Customer
-   and runtime property files may contain only an explicit value that overrides
-   a framework-defined baseline. Do not retain an equal-value copy as a pin;
-   encode mandatory security invariants in the owning framework contract or
-   enforcement logic.
-2. Put actual property overrides at the narrowest appropriate environment or
-   customer scope. Keep shared customer policy in its governed data/owner
-   authority, not as a second property/default definition.
-3. Keep deliberate activation, destination choices and credential references
+Apply the [decision order](#startup-necessity-and-operational-ownership)
+first. For an actual configuration change, preserve these constraints.
+
+1. Keep deliberate activation, destination choices and credential references
    in the appropriate composition or deployment layer. Profile owns grants.
    Derive target membership from existing composition where the capability
    defines eligibility. Keep Local opt-ins, reset allowlists and model
    inventories scoped to their approved deployments and capabilities.
-4. Keep application data descriptors with their existing application or
+2. Keep application data descriptors with their existing application or
    contribution owner. Cross-application administrative composition may own a
    shared descriptor only when activating the content/application module would
    otherwise load unrelated runtime capabilities. It must not copy application
    service code, data records or orchestration.
-5. Use the standard `config/properties.js` and established contribution
+3. Use the standard `config/properties.js` and established contribution
    contracts. Do not introduce a sibling default/configuration registry or
    executable builder solely to shrink an entry file.
-6. Ordinary arrays retain positional merge compatibility. An omitted key is
+4. Ordinary arrays retain positional merge compatibility. An omitted key is
    inherited, not deleted. Use nConfig `replace` for complete object/array
    selections and `keyed` for identity-based changes and explicit removals.
    Verify nested, empty, shortened and reordered collections through the
    actual consumer. Never silently change every array's semantics.
-7. Defaults must remain customer-neutral. Do not silently opt users into a
+5. Defaults must remain customer-neutral. Do not silently opt users into a
    provider, feature, network destination, data import or destructive operation
    while simplifying configuration.
 
@@ -663,9 +657,9 @@ receiver target are independent of the evidence location.
 
 ## Required implementation evidence
 
-Before editing, identify the owner, consumers, activation/index order, relevant
-configuration keys and security/deployment boundaries. Record the baseline
-without exposing secrets. After editing:
+Use the [change assessment](../playbooks/daily-change-checklist.md#one-change-assessment)
+for the owner, consumers, activation order, keys, boundaries and safe baseline.
+For a change to effective configuration or its readers:
 
 - compare effective configurations with and without the proposed override
   across affected environments, servers and relevant optional compositions.
@@ -675,7 +669,7 @@ without exposing secrets. After editing:
 - test a later override, an unselected runtime, safety gates and relevant array
   behavior;
 - run focused capability, topology and project acceptance checks;
-- generate and validate affected documentation and AI context;
+- follow the [impact decision](documentation-impact-contract.md#impact-decision) for documentation and generated context,
 - document migration, rollback, exact commands and the difference between
   preparation checks and live acceptance.
 

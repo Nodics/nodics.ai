@@ -52,8 +52,14 @@ function fixture(t, local) {
         getModule: name => name === 'workflow' && local ? { rawSchema } : undefined };
     global._ = require('lodash');
     const receipts = [], effects = [], calls = [];
+    const article = { code: 'source-story', status: 'APPROVED', revision: 4, siteCodes: ['news'],
+        workflowInstanceCode: 'editorial-source-story-r4' };
+    const site = { code: 'news', active: true, enterpriseCode: 'enterpriseA' };
     global.SERVICE = {
         DefaultEditorialDraftCommandService: drafts, DefaultEditorialScheduleService: schedule,
+        DefaultEditorialArticleAuthoringService: require('../src/service/defaultEditorialArticleAuthoringService'),
+        DefaultEditorialArticleService: { get: async () => ({ code: 'SUC_FIND_00000', result: [article] }) },
+        DefaultCmsSiteService: { get: async () => ({ code: 'SUC_FIND_00000', result: [site] }) },
         DefaultEditorialWorkflowAdapterService: adapter, DefaultSecuredRequestPipelineService: security,
         DefaultRequestHandlerPipelineService: exposure, DefaultProcessCommandCapabilityService: capabilities,
         DefaultRouterConfigurationService: { getRawRouters: () => raw },
@@ -81,14 +87,16 @@ function fixture(t, local) {
         calls.push({url, options});
         return { ok: true, status: 200, text: async () => JSON.stringify({ code: 'SUC_PROCESS_00010', data: options.body === undefined ? {} : JSON.parse(options.body) }) };
     };
-    return { raw, settings, receipts, effects, calls, request };
+    return { raw, settings, receipts, effects, calls, request, article, site };
 }
 
 test('the local native trigger facade admits and binds the original keyed command and unkeyed creation', async t => {
     const f = fixture(t, true);
     const response = await controller.schedule(f.request);
     assert.equal(response.code, 'SUC_PROCESS_00010');
-    assert.deepEqual(f.effects[0].body.context, { articleCode: 'source-story', revision: 4 });
+    assert.equal(f.effects[0].body.context, undefined);
+    assert.deepEqual(response.data.schedule.subject, { articleCode: 'source-story', articleRevision: 4,
+        reviewInstanceCode: 'editorial-source-story-r4', enterpriseCode: 'enterpriseA' });
     assert.equal(f.effects[0].body.cronJobCode, 'editorial-publish-source-story');
     assert.equal(f.effects[0].auth, f.request.authData);
     assert.equal(f.effects[0].tenant, 'tenant-a');
@@ -109,6 +117,10 @@ for (const [label, mutate, code] of [
     ['wrong tenant', f => { f.request.tenant = 'other'; }, 'ERR_AUTH_00003'],
     ['wrong Enterprise', f => { f.request.entCode = 'other'; }, 'ERR_AUTH_00003'],
     ['disagreeing transport Enterprise', f => { f.request.httpRequest.headers['x-enterprise-code'] = 'other'; }, 'ERR_EDT_00011'],
+    ['different persisted revision', f => { f.article.revision = 5; }, 'ERR_EDT_00006'],
+    ['withdrawn article', f => { f.article.status = 'WITHDRAWN'; }, 'ERR_EDT_00006'],
+    ['unbound review', f => { delete f.article.workflowInstanceCode; }, 'ERR_EDT_00006'],
+    ['site from another Enterprise', f => { f.site.enterpriseCode = 'enterpriseB'; }, 'ERR_AUTH_00003'],
     ['conflicting article', f => { f.request.httpRequest.body.articleCode = 'another'; }, 'ERR_EDT_00006']
 ]) test(label + ' stops scheduling before mutation or remote fallback', async t => {
     const f = fixture(t, true); mutate(f);
@@ -185,4 +197,17 @@ for (const [label, response, code] of [
     global.fetch = async () => { attempts++; if (!response) throw new Error('unconfirmed'); return response; };
     await assert.rejects(controller.schedule(f.request), { code });
     assert.equal(attempts, 1); assert.equal(f.effects.length, 0);
+});
+
+test('the owner derives an omitted revision and rejects a Process response that lost its subject', async t => {
+    const f = fixture(t, false);
+    delete f.request.httpRequest.body.revision;
+    const created = await controller.schedule(f.request);
+    assert.equal(created.data.schedule.subject.articleRevision, 4);
+    global.fetch = async (url, options) => {
+        const trigger = JSON.parse(options.body);
+        delete trigger.schedule.subject;
+        return { ok: true, status: 200, text: async () => JSON.stringify({ code: 'SUC_PROCESS_00010', data: trigger }) };
+    };
+    await assert.rejects(controller.schedule(f.request), { code: 'ERR_EDT_00010' });
 });

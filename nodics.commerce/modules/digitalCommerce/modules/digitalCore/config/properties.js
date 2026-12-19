@@ -67,6 +67,7 @@ module.exports = {
         "digitalCore.couponExpirySweep": {
           moduleName: "digitalCore",
           operation: "couponExpirySweep",
+          requiresScheduledTrigger: true,
           remote: { target: "digitalCore", moduleName: "digitalCore", targetAuthority: { publication: "OPERATIONAL" },
             apiName: "/workflow/actions/couponExpirySweep" },
         },

@@ -29,7 +29,7 @@ module.exports = {
 
     /** Returns true when a rule is active. */
     isActiveRule: function (rule) {
-        return !!rule && rule.status === 'ACTIVE';
+        return !!rule && rule.active !== false && rule.status === 'ACTIVE';
     },
 
     /** Returns true when a candidate matches an optional scalar rule field. */

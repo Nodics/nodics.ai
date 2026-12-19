@@ -154,7 +154,7 @@ module.exports = {
             return this.projectDelivery(existing, scope, submitted);
         }
         if (typeof submitted.shippingMethod !== 'string') return this.refuseDelivery();
-        const catalogue = await SERVICE.DefaultFulfillmentOperationService.shippingMethods(request);
+        const catalogue = await SERVICE.DefaultFulfillmentOperationService.shippingMethods({ ...request, storeCode: scope.storeCode, merchantEnterprise: scope.enterpriseCode });
         const matches = catalogue.methods.filter(method => method.code === submitted.shippingMethod);
         if (matches.length !== 1) return this.refuseDelivery();
         const [method] = SERVICE.DefaultFulfillmentOperationService.publicMethods(matches, true);

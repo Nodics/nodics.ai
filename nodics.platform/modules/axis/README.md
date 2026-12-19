@@ -10,12 +10,15 @@ The optional Axis documentation pack ships at 0.0.0. Its Schema Workbench guide 
 
 The previous Init 0.0.3 and Assistant Core 0.0.1 manifests and replaced payloads
 are retained in [historical evidence](test/evidence/axis-assistant-pre-release-zero/data).
-For shared files the original manifest verifies the same bytes in the active
-source. For a Staged receiver with an installed 0.0.3 receipt, nImport reports
+Shared members use the original manifest hashes. For documentation-only
+changes, [test evidence](test/evidence/axis-assistant-pre-release-zero/source-replay.json)
+pins both hashes and the exact changed range. Reconstruction runs only in the
+historical fixture. For a Staged receiver with an installed 0.0.3 receipt, nImport reports
 `DOWNGRADE_AVAILABLE` and its default policy refuses the lower version. A
 receiver with no receipt can install the selected 0.0.0 source through the
 authorized Init path. An existing 0.0.0 receipt is `CURRENT` when its checksum
-matches or `UPDATE_AVAILABLE` when the development source has changed.
+matches. Changed bytes at that same version give `INVALID_RELEASE`. Inspect the
+original receipt and use owner recovery before attempting another import.
 Online delivery requires separate publication.
 
 `axis` is the backend-owned data/support module for the Nodics Axis product.

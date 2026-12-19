@@ -68,12 +68,20 @@ module.exports = {
         let settings = this.settings(request.tenant);
         let submission = request.submission || {};
         let source = submission.sourceContext || {};
-        return Object.assign({
+        // Staff may review another Enterprise's work. Only the saved business source
+        // can select a more specific rule than the module's platform and domain.
+        const selected = {
             platformCode: settings.defaultPlatformScopeCode,
             domainCode: settings.domainScopeCode,
-            enterpriseCode: request.enterpriseCode || source.enterpriseCode,
-            campaignCode: request.campaignCode
-        }, request.scope || {});
+            enterpriseCode: source.enterpriseCode,
+            campaignCode: source.campaignCode
+        };
+        if ([submission.tenant, submission.tenantCode, request.authData?.tenant, request.authData?.tenantCode].some(value =>
+            value !== undefined && value !== request.tenant) ||
+            Object.entries(request.scope ?? {}).some(([key, value]) => !Object.hasOwn(selected, key) || selected[key] !== value) ||
+            request.campaignCode !== undefined && request.campaignCode !== source.campaignCode)
+            throw new Error('Reward policy scope conflicts with the submission');
+        return selected;
     },
 
     /** Implements resolvePolicy as an overrideable service operation. */
@@ -84,8 +92,7 @@ module.exports = {
             authData: request.authData,
             consumerModule: 'eWaste',
             policyType: settings.policyType,
-            scope: this.scope(request),
-            now: request.now
+            scope: this.scope(request)
         });
     },
 
@@ -94,7 +101,12 @@ module.exports = {
         if (!policy.scoreBandSetCode || !policy.scoreBandSetVersion) {
             throw new Error('Effective eWaste reward policy must bind an immutable score-band version');
         }
-        return SERVICE.DefaultRuleDefinitionLifecycleService.requireBandVersion(request, policy.scoreBandSetCode, policy.scoreBandSetVersion);
+        const bands = await SERVICE.DefaultRuleDefinitionLifecycleService.requireBandVersion(request, policy.scoreBandSetCode, policy.scoreBandSetVersion);
+        if (bands?.bandSetCode !== policy.scoreBandSetCode || bands.version !== policy.scoreBandSetVersion ||
+            !Number.isSafeInteger(bands.version) || bands.version < 1 ||
+            bands.tenant !== undefined && bands.tenant !== request.tenant)
+            throw new Error('Reward score bands do not match the selected policy');
+        return bands;
     },
 
     /** Implements normalizedAmount as an overrideable service operation. */
@@ -409,7 +421,17 @@ module.exports = {
         if (!request || !request.submission || !request.submission.code) throw new Error('Reward assessment requires a waste submission');
         if (!['ESTIMATED','CONFIRMED','RECALCULATED'].includes(assessmentType)) throw new Error('Unsupported reward assessment type');
 
-        let policy = await this.resolvePolicy(request);
+        const revision = request.submission.revision;
+        if (!Number.isSafeInteger(revision) || revision < 0 ||
+            request.sourceRevision !== undefined && request.sourceRevision !== revision)
+            throw new Error('Reward assessment requires the current submission revision');
+        const selection = () => ({
+            tenant: request.tenant, scope: this.scope(request), auth: request.authData,
+            submission: request.submission, assetCode: request.asset?.code, sourceRevision: request.sourceRevision,
+            facts: request.facts, descriptor: request.descriptor, impact: request.impact, verification: request.verification,
+        });
+        const original = structuredClone(selection());
+        const policy = structuredClone(await this.resolvePolicy(request));
         let bands = await this.loadBandVersion(request, policy);
         let context = SERVICE.DefaultEWasteRewardContextService.build(Object.assign({}, request, {
             assessmentType: assessmentType
@@ -452,7 +474,19 @@ module.exports = {
         let explanation = this.collectExplanation(evaluation.groupResults);
         let code = this.assessmentCode(request, assessmentType, policy);
         let existing = await this.existing(request, code);
+        if (!isDeepStrictEqual(selection(), original)) throw new Error('Reward source changed during assessment');
         if (existing) {
+            if (existing.active === false || existing.submissionCode !== request.submission.code ||
+                existing.sourceRevision !== revision || existing.assessmentType !== assessmentType ||
+                existing.assetCode !== request.asset?.code ||
+                existing.policyCode !== (policy.ruleSetCode || policy.code) || existing.policyVersion !== Number(policy.version) ||
+                existing.bandSetCode !== bands.bandSetCode || existing.bandSetVersion !== bands.version ||
+                existing.scoreBandCode !== evaluation.scoreBandCode || existing.rewardTypeCode !== rewardTypeCode ||
+                existing.calculatedScore !== String(evaluation.calculatedScore) ||
+                existing.finalScore !== String(evaluation.finalScore) ||
+                existing.rewardAmount !== this.normalizedAmount(rewardOutcome) ||
+                !isDeepStrictEqual(existing.rewardOutcome, rewardOutcome))
+                throw new Error('Reward assessment replay conflicts with the original scope or outcome');
             if (existing.sourceHash !== evaluation.sourceHash &&
                 !SERVICE.DefaultRuleEvaluationService.matchesPreviousExplanation(evaluation, existing.sourceHash,
                     existing.calculationBreakdown?.groupResults, existing.skippedRules))
@@ -510,6 +544,11 @@ module.exports = {
             metadata: { settlementTerms: this.settlementTerms(rewardOutcome, request.tenant) },
             revision: 0
         };
+        // Do not commit an award under a policy that expired or changed while reading owner evidence.
+        const current = await this.resolvePolicy(request);
+        if (!isDeepStrictEqual(selection(), original) ||
+            !isDeepStrictEqual({ ...current, resolvedAt: undefined }, { ...policy, resolvedAt: undefined }))
+            throw new Error('Reward policy changed during assessment');
         let response = await SERVICE.DefaultWasteRewardAssessmentService.save(this.serviceRequest(request, {
             model: structuredClone(model), options: { recursive: false, insertOnly: true }
         }));

@@ -78,3 +78,21 @@ test('only a missing Cron boundary is open; stored invalid dates cannot admit ta
     }
     assert.equal(calls,before);
 });
+
+test('firing proof requires the original running wrapper, current node, exact timestamp and active timer', async t => {
+    const definition = def('proof');
+    await runtime.createJob('unused', definition);
+    const job = runtime.jobPool[definition.tenant][definition.code];
+    t.after(() => { if (job.isActive()) job.stopJob(true); });
+    job.startJob(true);
+    job.getCronJob().fireOnTick();
+    await flush();
+    const at = job.getDefinition().startTime.toISOString();
+    assert.equal(runtime.ownsFiring(job, definition.tenant, definition.code, at), true);
+    assert.equal(runtime.ownsFiring({ ...job }, definition.tenant, definition.code, at), false);
+    assert.equal(runtime.ownsFiring(job, 'foreign', definition.code, at), false);
+    assert.equal(runtime.ownsFiring(job, definition.tenant, definition.code, 'wrong'), false);
+    job.stopJob(true);
+    assert.equal(runtime.ownsFiring(job, definition.tenant, definition.code, at), false);
+    release(); await flush();
+});

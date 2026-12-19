@@ -1,5 +1,8 @@
 # Account access journey integration
 
+For a new Enterprise, start with [first administrator and invited employee sign-in](enterprise-membership.md#first-enterprise-and-employee-sign-in).
+Use the original setup evidence for an interruption. Account linking requires its own proof.
+
 Functional owner: Nodics Platform. Identity/application/recovery owner: Profile.
 Process owns review tasks and decisions; Communication owns notification intents,
 template resolution and provider delivery. Axis renders inert, versioned DTOs.

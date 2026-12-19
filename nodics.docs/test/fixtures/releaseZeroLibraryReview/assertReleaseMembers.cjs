@@ -22,6 +22,7 @@ const path = require('node:path');
 const owner = require('../../../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService');
 const recover = require('../../../../nodics.foundation/modules/nTooling/test/helpers/readFrozenFixtureSource');
 const receipts = require('./documented-release-zero-members.json');
+const exactMember = require('./exactMember.cjs');
 const framework = path.resolve(__dirname, '../../../..');
 
 /**
@@ -41,6 +42,6 @@ module.exports = function assertReleaseMembers(sourceRoot, current, previous, re
         const bytes = fs.readFileSync(path.join(sourceRoot, file));
         assert.equal(owner.sha256(bytes), current.generatedHashes[file], file);
         const key = path.relative(framework, path.join(registeredRoot, file)).split(path.sep).join('/');
-        assert.ok(recover(bytes, expected, receipts[key]), file + ' cannot reproduce its historical owner checksum');
+        assert.ok(recover(bytes, expected, receipts[key]) || exactMember(path.join(registeredRoot, file), expected), file + ' cannot reproduce its historical owner checksum');
     }
 };

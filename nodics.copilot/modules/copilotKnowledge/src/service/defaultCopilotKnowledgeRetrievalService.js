@@ -70,6 +70,8 @@ module.exports = {
         if (!source || source.enabled !== true || (record.ownerType && record.ownerType !== 'COPILOT_KNOWLEDGE') || payload.classification !== source.classification || payload.version !== source.version) return false;
         if (payload.repository !== source.repository || payload.project !== source.project || payload.module !== source.module || payload.owner !== source.owner) return false;
         if (!/^[a-f0-9]{64}$/u.test(String(payload.contentDigest || '')) || !String(payload.code || '').startsWith(source.code + '|')) return false;
+        if (payload.sourceType !== source.sourceType || typeof payload.content !== 'string' || !payload.content.trim() ||
+            require('node:crypto').createHash('sha256').update(payload.content).digest('hex') !== payload.contentDigest) return false;
         return policy.decideSourceAccess(source, context, policyConfiguration).allowed;
     },
     /** Maps one authorized result to the evidence allowlist. @param {Object} record Discovery record. @param {Object} configuration Retrieval configuration. @param {Object} source Current authorized source. @returns {Object} Evidence candidate. */
@@ -97,9 +99,21 @@ module.exports = {
         const configuration = request.configuration || {};
         if (configuration.enabled !== true) throw new Error('COPILOT_KNOWLEDGE_RETRIEVAL_DISABLED');
         const input = this.normalizeRequest(request, configuration);
-        const scope = dependencies.registryService.buildQueryScope(request.registry, request.securityContext, request.policyConfiguration || {}, dependencies.policyService);
+        const currentScope = () => dependencies.registryService.buildQueryScope(
+            request.registry, request.securityContext, request.policyConfiguration || {}, dependencies.policyService);
+        const scope = currentScope();
         if (!scope.sourceCodes.length) return dependencies.policyService.deepFreeze({ queryScope: scope, evidence: [], citations: [], insufficientEvidence: true });
         const searchRequest = this.buildSearchRequest(input, scope, configuration);
+        const selectedIndex = searchRequest.filters.indexConfigurationCode;
+        const indexName = request.indexConfiguration?.indexName;
+        const publishedOnly = request.publicationEnabled === true;
+        const verify = () => {
+            if (request.configuration?.enabled !== true || request.indexTenant !== input.indexTenant ||
+                request.indexConfiguration?.indexName !== indexName || (request.publicationEnabled === true) !== publishedOnly ||
+                settings.current().text('retrieval', 'indexConfigurationCode', request.configuration) !== selectedIndex ||
+                !require('node:util').isDeepStrictEqual(scope, currentScope()))
+                throw new Error('COPILOT_KNOWLEDGE_QUERY_INVALID');
+        };
         const sources = request.registry.sources.filter(source => scope.sourceCodes.includes(source.code));
         const published = sources.filter(source => source.sourceType === 'PUBLISHED_DOCUMENTATION');
         if (published.length) {
@@ -108,11 +122,12 @@ module.exports = {
             await request.assertCurrent?.();
         }
         let generations;
-        if (request.publicationEnabled === true) {
-            generations = await dependencies.publicationService.active(request, sources);
+        if (publishedOnly) {
+            generations = new Map(await dependencies.publicationService.active(request, sources));
             if (!generations.size) return dependencies.policyService.deepFreeze({ queryScope: scope, evidence: [], citations: [], insufficientEvidence: true });
             searchRequest.filters['payload.publicationGeneration.keyword'] = [...generations.values()];
         }
+        verify();
         const records = await dependencies.discoveryRuntimeService.search({
             tenant: input.indexTenant, authData: request.authData,
             indexConfiguration: request.indexConfiguration,
@@ -123,8 +138,12 @@ module.exports = {
         if (published.length) await dependencies.publishedSourceProviderService.assertCurrent(published);
         const freshGenerations = generations ? await dependencies.publicationService.active(request, sources) : null;
         await request.assertCurrent?.();
+        verify();
         const allowed = records.filter(record => {
             const payload = this.payload(record);
+            if (!scope.sourceCodes.includes(payload.sourceCode) ||
+                (record.tenant !== undefined && record.tenant !== input.indexTenant) ||
+                (record.indexConfigurationCode !== undefined && record.indexConfigurationCode !== selectedIndex)) return false;
             if (generations && (!generations.has(payload.sourceCode) || payload.publicationOwner !== payload.sourceCode || payload.publicationGeneration !== generations.get(payload.sourceCode) || payload.publicationGeneration !== freshGenerations.get(payload.sourceCode))) return false;
             return this.resultAllowed(record, request.registry, request.securityContext, request.policyConfiguration || {}, dependencies.policyService);
         }).slice(0, input.size);

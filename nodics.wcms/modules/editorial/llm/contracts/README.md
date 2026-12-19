@@ -2,6 +2,8 @@
 
 ## Process definition authoring authority
 
+On Process, install the owner Init selection `editorial:employeeArticleReview` for new built-in article reviews. Axis uses the current employee’s `editorial.workflow.submit` right on the original Enterprise task. Editorial verifies the saved article revision, website ownership, byline and original Process version before applying the decision. The existing NEWS and BLOG content types select this reviewed definition when submitting a new revision. History and already-started reviews retain their original definition and execution evidence.
+
 Editorial owns the neutral `editorial:editorialWorkflows` release in
 `data/init-v001/records/process/editorialWorkflowDefinitionData.js`. Its approval
 and publication graphs contain only Editorial actions, with no customer reviewer
@@ -10,7 +12,10 @@ select this inactive domain contribution without activating Editorial in the
 Process runtime. The WCMS Staged content-type release stays independent.
 
 The approval definition requires a rejection reason before Process completes the
-task. Older pinned workflow versions keep their original policy and history.
+task. Axis reports the saved article decision after Editorial confirms the same
+article revision, Process instance and decision. A completed task whose callback
+still needs recovery sends the operator to the original review. Older pinned
+workflow versions keep their original policy and history.
 
 The workflow release declares `selectionPolicy: "EXPLICIT"`. nService
 projects it as optional USER-triggered data, and nImport excludes it from startup,
@@ -20,7 +25,7 @@ reviewing adoption evidence. Its non-publishable `initialPublicationPolicy: "NON
 is unchanged; the existing `editorial:init-v001` retains required Init activation.
 `editorialWorkflowContribution.test.js` exercises actual registration projection.
 
-Customer modules contribute reviewer assignment through Workflow's
+A customer module that needs a different reviewer queue can select its assignment through Workflow's
 `process.definitionContributions.reviewerAssignments` configuration. The generic
 owner hook applies only scoped TASK-node assignees; runtime servers need no
 duplicated contribution services. The framework payload is immutable and neutral;
@@ -433,6 +438,8 @@ all committed state remains unchanged on rejection. No native source status or
 receipt is edited to create this test condition.
 
 
+## Editorial workspace handoff
+
 The canonical Editorial Content authoring workspace declares the same existing
 lifecycle actions as News and Blogs. BackOffice independently filters each action
 by its existing permission; the route and backend enforcement remain unchanged.
@@ -467,7 +474,7 @@ generated Media CRUD write or new storage/permission authority is introduced.
 
 Review setup and content readiness are separate. A saved READY article still
 requires its selected published Process definition. On a fresh deployment, review
-the explicit `editorial:editorialWorkflows` selection in Data Exchange →
+the explicit `editorial:employeeArticleReview` selection in Data Exchange →
 Initialization data on the Process runtime, validate its contribution plan, then
 install through the ordinary nImport operation. Do not make this release implicit
 or install it from an acceptance harness. Existing provenance still requires the
@@ -498,6 +505,8 @@ created or repaired during inquiry. Customize the existing private archivedSourc
 projection while retaining its owner state, scope, bound and recheck guards.
 
 Featured images use workspace `featuredMedia` contract version 1: exact saved mediaCode, readiness/status, bounded Framework presentation and optional Media-owned dependency/handoff. Readiness is checked at validation, submit and publication before the article intent claim. Unknown, retired, inactive, private, wrong-enterprise, stale-version and missing-byte evidence blocks readiness. An independent browser preview is not qualification. Domain source selection stays Editorial-owned; physical qualification stays Media-owned.
+
+An active image alone does not authorize a featured placement. Editorial supplies the saved article code, module and schema to Media before and after checking the exact published bytes. Honor Media's original use, explicit reuse or approved reference for that article. A changed actor, revision, asset or withdrawn right blocks submission. Keep publication and withdrawal recovery bound to the original nPublish scope and review identity when supplied. A Process response followed by an unconfirmed article update requires inspection of the same instance. Never infer a saved review from an affected count alone.
 
 ## Draft revisions and localized copy
 
@@ -555,70 +564,8 @@ cover isolated positive, denied, stale, rollback and recovery cases. They do not
 
 ## Atomic Online publication and source ownership reference
 
-Editorial's existing Online target uses the database transaction owner for the
-complete site/language projection set, target-local article head, URL claims and
-operation receipts. Both projection and receipt schemas opt into the existing
-side-effect-free transaction contract. Receipt revisions are database-managed CAS
-tokens; source revisions remain Editorial business revisions. There is no local
-Staged fallback, new generic target store, new lifecycle journal or database index.
-Staged must select its distinct Online transport. Existing scoped runtime admission
-and target-local persistence authority remain unchanged.
-
-The version provider declares nPublish's qualified `targetReceiptContract: 'v1'`.
-Activation carries the original retained operation key, previous Online version and
-previous pointer revision; revision zero represents a qualified absent pointer.
-The target returns a correlated durable operation receipt, not submitted models or
-update counts. Exact receipt replay is read-only and retains historical completion
-independently of current visibility. UNKNOWN inspection does not prove failure.
-Failures abort the whole local transaction. Concurrent first publication and URL
-claims are fenced by existing unique record identity and managed pointer CAS.
-Unqualified legacy CURRENT rows require explicit owner review; they are not adopted.
-
-Rollback reaches the same Online owner and restores only the complete retained
-predecessor of that exact activation. It supersedes the replacement, respects
-intervening article/URL claims and refuses explicitly withdrawn predecessors.
-Withdrawal affects only its exact retained activation; withdrawing an older request
-cannot remove a newer Online set. Both operations retain original command receipts
-in the same transaction. No automatic compensation or new approval authority exists.
-
-Before nPublish effects, the Staged article claims a bounded `publicationIntent`
-containing only contract version, exact request code and source revision. This
-source-row CAS competes with draft save/archive; copy cannot change beneath a
-publication request. An older publication reference remains intact. Confirmed
-ONLINE plus exact source completion clears the intent and records the new reference.
-Unknown outcomes retain the original intent for inspection. Explicit resume uses
-that same request; nPublish FAILED recovery remains with its owning lifecycle APIs.
-Never clear intent fields or force article status through database edits.
-
-Public delivery requires active CURRENT rows under trusted tenant/site/language,
-publication windows and embargo. Allowlisted inert component filters cannot replace
-those predicates. Malformed/denied owner reads are unavailable evidence; ambiguous
-slugs fail explicitly rather than selecting an arbitrary article.
-
-`editorialAtomicOnlineTarget.test.js`, `editorialOnlineProjectionService.test.js`,
-`editorialPublicationService.test.js` and `editorialPublicVisibility.test.js` cover
-transaction failure, uncertainty, original receipt recovery, concurrent ownership,
-rollback/withdrawal, source fencing and public scope using isolated model ports.
-Native deployment and final fresh-start acceptance remain separate requirements.
-
-
-Managed receipt creation uses the existing managed-save owner with an absent revision
-selector (`revision: 0`); it must not pass ordinary `insertOnly`, which nDatabase
-correctly rejects for managed schemas. Managed updates request `returnModified`
-and require both one affected row and the actual canonical modified model/revision.
-Projection creation retains its ordinary insert-only path. The target fixture composes
-`DefaultModelConcurrencyService` and the generated save initializer before its
-isolated provider primitives, preserving the distinct admission/acknowledgement
-shapes rather than simulating them as identical saves.
-
-
-Submitting a newer READY revision for review changes only its review status and
-workflow correlation. It preserves any older `publicationCode` and
-`publicationSourceRevision` in both persistence and the returned article. Review
-submission neither withdraws that copy nor removes the user's route to inspect it.
-The saved owner reference, not a body-supplied pointer, remains authoritative.
-
-
+See [atomic Online publication](#atomic-online-publication-and-source-ownership)
+for transaction, route, replay and working revision checks.
 Rollback/withdrawal response loss uses the original nPublish journal command and
 immutable target receipt across later FAILED revisions. The workspace separately
 reports current deployment (DEPLOYED/NONE/UNKNOWN), preserving the article's
@@ -640,16 +587,7 @@ managed transaction. It does not force a timestamp edit or weaken no-op/CAS
 acknowledgement rules; same-instant managed-owner tests cover this boundary.
 
 
-The canonical Editorial Content authoring workspace declares the same existing
-lifecycle actions as News and Blogs. BackOffice independently filters each action
-by its existing permission; the route and backend enforcement remain unchanged.
-A publication handoff opens this admitted all-types workspace filtered to the
-current working article only when one qualified Staged source matches its origin.
-Historical publication copy can differ from that current article. Ambiguous or
-unavailable origins offer no guessed link. Customize navigation labels or owner
-presentation without adding a browser registry, grants or direct persistence.
-`editorialBackofficeCapability.test.js` protects canonical action parity and
-permission-filtered projections; native journeys must separately qualify handoffs.
+Use the [Editorial workspace](#editorial-workspace-handoff) for an authorized article handoff.
 
 ## Activation routing
 
@@ -685,6 +623,9 @@ rejected, narrowing/removal and no-execution examples.
 
 ## Reviewed public authors
 
+Show the Online byline from the reviewed projection. Do not look up a
+current employee profile or compose names from codes in the renderer.
+
 On submission, Editorial reads the assigned active authors in the employee’s
 authorized article scope. The article revision and its Process instance retain
 the same ordered list of author codes and display names and its digest. Approval
@@ -696,3 +637,15 @@ Site, language and article projection. Its original payload digest covers those
 labels. Recovery and replay use the existing receipt. Earlier reviews and
 projections retain the bytes they already had. Public readers display names
 only when the labels match the exact ordered author assignment in the projection.
+
+## Online Series selection
+
+Use the original tenant, site, locale, channel and validated filters throughout the bounded Online read. Give persistence its own query copy. Verify the returned payload and index agree wherever both carry article identity, slug, language, site or content type. Use publication time and code for deterministic listing. Series membership comes from the published payload.
+
+## Public collections
+
+Intersect supported selectors on the published site and locale. Keep list visibility and paging in force.
+
+## Ordered visible collections
+
+Apply current Online scope, visibility and article filters to every selected slug. Require unique bounded selections.

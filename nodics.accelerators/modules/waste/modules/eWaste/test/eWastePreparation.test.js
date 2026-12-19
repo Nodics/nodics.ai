@@ -37,8 +37,10 @@ beforeEach(() => {
         wasteCategory: { code: "ELECTRONICS", status: "ACTIVE", familyCode: "ELECTRONICS" },
         wasteCollectionPoint: { code: "CENTRE", operatingStatus: "ACTIVE", publicVisibility: "PUBLIC" },
       })[schema],
-      create: async (schema, req, record) => { writes.push(schema); records.set(schema + ":" + record.code, structuredClone(record)); return record; },
-      update: async (schema, req, old, patch) => { const record = { ...old, ...patch, revision: old.revision + 1 }; writes.push(schema); records.set(schema + ":" + record.code, structuredClone(record)); return record; },
+      create: async (schema, req, record) => {
+        if (schema === "wasteSubmission") record = { ...record, revision: 1 };
+        writes.push(schema); records.set(schema + ":" + record.code, JSON.parse(JSON.stringify(record))); return record; },
+      update: async (schema, req, old, patch) => { const record = { ...old, ...patch, revision: old.revision + 1 }; writes.push(schema); records.set(schema + ":" + record.code, JSON.parse(JSON.stringify(record))); return record; },
     },
     DefaultWasteSubmissionOperationService: operation,
     DefaultWasteMetadataAnalysisService: { ...analyzer, inspect: (...args) => inspect(...args) },
@@ -52,7 +54,8 @@ beforeEach(() => {
       assert.deepEqual(options.secureTransport, { required: true });
       assert.equal(options.tenant, "runtime");
       assert.equal(options.requestBody.owner.tenant, "runtime");
-      mediaCalls++; return { code: "PHOTO", ownerReference: "owner", mimeType: "image/png" }; } },
+      mediaCalls++; return { code: "PHOTO", ownerReference: "owner", mimeType: "image/png",
+        checksum: require("node:crypto").createHash("sha256").update(Buffer.from(options.requestBody.contentBase64, "base64")).digest("hex") }; } },
   };
 });
 afterEach(() => { delete global.CONFIG; delete global.SERVICE; });
@@ -134,4 +137,122 @@ test("foreign owners and finalized submissions cannot replace prepared evidence"
   records.get("wasteSubmission:" + existing.code).submissionStatus = "SUBMITTED";
   await assert.rejects(preparation.prepare(request({ code: existing.code, idempotencyKey: "replacement-one", expectedRevision: existing.revision })), { code: "ERR_WASTE_SUBMISSION_IMMUTABLE" });
   assert.equal(mediaCalls, 1);
+});
+
+test("only a current estimated assessment may supplement the refreshed environmental result", async () => {
+  const experience = require("../src/service/defaultEWasteExperienceService");
+  const previous = { estimatedReward: { rewardAmount: "25" }, estimatedRewardAssessmentRef: { code: "old" } };
+  const draft = { code: "draft", revision: 4, submittedFacts: { name: "Item" },
+    metadata: { ...previous, ...operation.invalidateDraftEstimate(), estimate: { code: "impact" } } };
+  SERVICE.DefaultWasteSubmissionOperationService = { ...operation, estimate: async () => structuredClone(draft) };
+  let changes = 0;
+  SERVICE.DefaultWastePersistenceService.update = async (_schema, _request, current, patch) => {
+    changes++;
+    return { ...current, ...patch };
+  };
+  const match = { code: "assessment", assessmentType: "ESTIMATED", submissionCode: draft.code,
+    sourceRevision: 4, rewardAmount: "7", policyCode: "owner", policyVersion: 2 };
+  for (const result of [null, { ...match, sourceRevision: 3 }, { ...match, assessmentType: "CONFIRMED" },
+    { ...match, submissionCode: "other" }, { ...match, tenantCode: "foreign" }, { ...match, active: false },
+    { ...match, policyVersion: undefined }, new Error("No effective policy")]) {
+    SERVICE.DefaultEWasteRewardAssessmentOperationService = { assessEstimated: async () => {
+      if (result instanceof Error) throw result;
+      return result;
+    } };
+    const current = await experience.estimate(request());
+    assert.equal(current.rewardAssessmentStatus, "UNAVAILABLE");
+    assert.equal(current.metadata.estimate.code, "impact");
+    assert.equal(current.metadata.estimatedReward, null);
+    assert.equal(current.metadata.estimatedRewardAssessmentRef, null);
+  }
+  assert.equal(changes, 0);
+  SERVICE.DefaultEWasteRewardAssessmentOperationService = { assessEstimated: async () => match };
+  const saved = await experience.estimate(request());
+  assert.equal(saved.metadata.estimatedReward.advisory, true);
+  assert.equal(saved.metadata.estimatedReward.sourceRevision, 4);
+  assert.equal(saved.metadata.estimatedReward.rewardAmount, "7");
+  assert.equal(saved.metadata.estimatedRewardAssessmentRef.code, "assessment");
+  assert.equal(changes, 1);
+});
+
+test("a prepared replacement records the displaced photo with its committed revision", async () => {
+  const first = await preparation.prepare(request());
+  const invoke = SERVICE.DefaultModuleService.invokeModule;
+  SERVICE.DefaultModuleService.invokeModule = async options => ({ ...await invoke(options), code: "PHOTO2" });
+  const replace = request({ code: first.code, expectedRevision: first.revision, idempotencyKey: "replacement-two" });
+  const second = await preparation.prepare(replace);
+  assert.notEqual(second.metadataSuggestionRefs[0].code, first.metadataSuggestionRefs[0].code);
+  assert.equal(records.get("wasteMetadataSuggestion:" + second.metadataSuggestionRefs[0].code).metadata.photoCode, "PHOTO2");
+  const history = second.metadata.replacedDraftPhotos;
+  assert.equal(history.length, 1);
+  assert.equal(history[0].mediaCode, "PHOTO");
+  assert.equal(history[0].revision, second.revision);
+  assert.equal(new Date(history[0].replacedAt).toISOString(), history[0].replacedAt);
+  assert.deepEqual(records.get("wasteSubmission:" + first.code).metadata.replacedDraftPhotos, history);
+});
+
+test("changing Enterprise cannot replay a preparation for the same customer and command", async () => {
+  const authData = { ...request().authData, entCode: "first" };
+  const first = await preparation.prepare(request({ authData }));
+  assert.equal(first.sourceContext.enterpriseCode, "first");
+  const count = writes.length;
+  const changed = request({ authData: { ...authData, entCode: "second" } });
+  await assert.rejects(preparation.prepare(changed), { code: "ERR_WASTE_RECORD_NOT_FOUND" });
+  await assert.rejects(operation.read({ ...changed, code: first.code }), { code: "ERR_WASTE_RECORD_NOT_FOUND" });
+  assert.equal(writes.length, count);
+  assert.equal(mediaCalls, 1);
+});
+
+test("a preparation key cannot change centre or replace its original photo", async () => {
+  const first = await preparation.prepare(request());
+  const moved = request();
+  moved.payload.collectionPointCode = "OTHER";
+  await assert.rejects(preparation.prepare(moved), { code: "ERR_WASTE_INPUT_INVALID" });
+  const changed = request({ code: first.code, expectedRevision: first.revision });
+  changed.payload.photo.contentBase64 = Buffer.from("changed").toString("base64");
+  await assert.rejects(preparation.prepare(changed), { code: "ERR_WASTE_INPUT_INVALID" });
+  assert.equal(mediaCalls, 1);
+});
+
+test("only Media confirmation of the analyzed bytes can create Waste evidence", async () => {
+  const invoke = SERVICE.DefaultModuleService.invokeModule;
+  for (const change of [{ checksum: "wrong" }, { ownerReference: "other" }, { mimeType: "image/jpeg" },
+    { tenant: "other" }, { checksumAlgorithm: "unknown" }]) {
+    SERVICE.DefaultModuleService.invokeModule = async input => ({ ...await invoke(input), ...change });
+    await assert.rejects(preparation.prepare(request()), { code: "ERR_WASTE_EVIDENCE_INVALID" });
+  }
+  for (const cancel of [false, true]) {
+    const current = request();
+    SERVICE.DefaultModuleService.invokeModule = async input => {
+      if (cancel) cancelled = true;
+      else current.authData.code = "changed";
+      return invoke(input);
+    };
+    await assert.rejects(preparation.prepare(current), { code: "ERR_WASTE_INPUT_INVALID" });
+  }
+  assert.deepEqual(writes, []);
+  cancelled = false;
+  SERVICE.DefaultModuleService.invokeModule = async input => ({ ...await invoke(input), checksumAlgorithm: "sha512",
+    checksum: require("node:crypto").createHash("sha512").update("test-photo").digest("hex") });
+  await preparation.prepare(request());
+  assert.equal(writes.length, 3);
+});
+
+test("interrupted preparation checks both saved children before attaching either", async () => {
+  const store = SERVICE.DefaultWastePersistenceService, create = store.create;
+  store.create = async (...args) => {
+    if (args[0] === "wasteSubmission") throw Error("interrupted");
+    return create(...args);
+  };
+  await assert.rejects(preparation.prepare(request()), /interrupted/);
+  store.create = create;
+  const [evidence, suggestion] = [...records.values()];
+  evidence.metadata.checksum = "wrong";
+  await assert.rejects(preparation.prepare(request()), { code: "ERR_WASTE_EVIDENCE_INVALID" });
+  evidence.metadata.checksum = preparation.photo(request()).checksum;
+  suggestion.metadata.photoCode = "foreign";
+  await assert.rejects(preparation.prepare(request()), { code: "ERR_WASTE_EVIDENCE_INVALID" });
+  suggestion.metadata.photoCode = "PHOTO";
+  await preparation.prepare(request());
+  assert.deepEqual(writes, ["wasteEvidence", "wasteMetadataSuggestion", "wasteSubmission"]);
 });

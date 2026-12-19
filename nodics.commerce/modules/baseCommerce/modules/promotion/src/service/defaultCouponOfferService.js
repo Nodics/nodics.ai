@@ -219,36 +219,9 @@ module.exports = {
         if (presentation?.contractVersion !== 1 || !presentation.labels ||
             Object.values(presentation.labels).some(value => typeof value !== 'string' || !value || value.length > 512) ||
             !Array.isArray(presentation.benefitOptions) || !Array.isArray(presentation.requirementOptions)) this.fail();
-        let catalogue;
-        if (CONFIG.get('runtimeRole')?.publication === 'OPERATIONAL') {
-            const owner = SERVICE.DefaultPromotionReportChannelCatalogueService;
-            const code = 'reportChannels';
-            if (typeof owner?.get !== 'function') this.fail();
-            let response;
-            try {
-                response = await owner.get({ tenant: scope.tenant, authData: workbench.persistenceAuth(),
-                    query: { tenant: scope.tenant, code }, options: { recursive: false, skipItemCache: true },
-                    searchOptions: { pageSize: 2, pageNumber: 1 } });
-                SERVICE.DefaultPromotionOperationService.assertLifecycleEnvelope(response);
-            } catch {
-                this.fail();
-            }
-            if (!isDeepStrictEqual(workbench.context(request), scope) || !UTILS.isCompleteGeneratedFind(response, 1) ||
-                response.count !== response.result.length) this.fail();
-            if (response.result.length) {
-                catalogue = response.result[0];
-                if (catalogue?.tenant !== scope.tenant || catalogue.code !== code ||
-                    typeof catalogue.active !== 'boolean') this.fail();
-            }
-        }
-        const channels = catalogue ? (catalogue.active ? catalogue.channels : []) :
-            CONFIG.get('promotion', scope.tenant)?.acquisitionReporting?.channelOptions;
         const limits = this.settings(scope.tenant);
-        const reportChannels = catalogue
-            ? SERVICE.DefaultPromotionReportChannelContributionService.validateChannels(channels, scope.tenant)
-            : this.validateReportChannels(channels, limits.maximumStores, limits.maximumTermLength);
         const security = SERVICE.DefaultSecuredRequestPipelineService;
-        return { ...structuredClone(presentation), limits: structuredClone(limits), reportChannels,
+        return { ...structuredClone(presentation), limits: structuredClone(limits), reportChannels: [],
             canCreate: SERVICE.DefaultPromotionDraftService.available(request) === true &&
                 security.isPermissionGranted('commerce.promotion.manage', security.getGrantedPermissions(request), {}) === true };
     },

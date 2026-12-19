@@ -22,7 +22,7 @@ const productPolicy = require('../utils/utils');
  * source sealing.
  * Inputs and outputs are specified on each exported member below.
  * Effects and failures remain in the existing owner flow; missing evidence is never synthetic success.
- * Exported members: create, authorizeTarget.
+ * Exported members: create, assertSubmission, authorizeTarget.
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
@@ -55,10 +55,15 @@ module.exports = {
         const automatic = SERVICE.DefaultProductBundlePublicationService?.admission(request);
         let publication = await lifecycle.getRepository().get(input.publicationCode, request);
         const graph = SERVICE.DefaultProductPublicationGraphService;
+        let enterpriseCode;
         if (publication) {
+            this.assertSubmission(publication, input, request, enterpriseCode);
             const manifest = await graph.resolve(publication, request);
-            if (publication.domain !== 'product' || publication.rootCode !== input.productCode || manifest.scope.storeCode !== input.storeCode ||
-                manifest.root.publicationReferences.capturedFromVersion !== input.versionId) throw new Error('Product publication retry identity conflict');
+            enterpriseCode = manifest.root.enterpriseCode;
+            const selection = manifest.root.publicationReferences;
+            if (manifest.scope.storeCode !== input.storeCode || selection.capturedFromVersion !== input.versionId ||
+                selection.publicationCode !== input.publicationCode)
+                throw new Error('Product publication retry identity conflict');
         } else {
             const root = await graph.read(request, { schema: 'product', code: input.productCode, versionId: input.versionId });
             const current = await graph.current(request, 'product', { code: input.productCode });
@@ -83,17 +88,39 @@ module.exports = {
             if (saved.tenant !== request.tenant || saved.enterpriseCode !== root.enterpriseCode ||
                 (owner && saved.enterpriseCode !== owner.enterpriseCode)) throw new Error('Product publication source owner mismatch');
             await automatic?.assertAutomaticCurrent();
+            enterpriseCode = saved.enterpriseCode;
             publication = await lifecycle.create({ ...request, publication: { code: input.publicationCode, domain: 'product',
                 tenantCode: saved.tenant, enterpriseCode: saved.enterpriseCode,
                 rootType: 'product', rootCode: input.productCode, sourceVersion: String(saved.versionId) } });
         }
-        if (publication.state === 'STAGED') {
+        this.assertSubmission(publication, input, request, enterpriseCode);
+        if (publication.state === 'STAGED' || publication.state === 'VALIDATING') {
             await automatic?.assertAutomaticCurrent();
             publication = await lifecycle.validate({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });
+            this.assertSubmission(publication, input, request, enterpriseCode);
         }
-        if (publication.state === 'VALIDATED' && !SERVICE.DefaultProductBundlePublicationService?.admission(request))
+        if (automatic) {
+            await automatic.assertAutomaticCurrent();
+            return publication;
+        }
+        // Process deduplicates the recorded instance if the earlier start acknowledgement was lost.
+        if (publication.state === 'VALIDATED' || (publication.state === 'PENDING_APPROVAL' && publication.workflowRef)) {
+            const original = publication.workflowRef;
             publication = await lifecycle.requestApproval({ ...request, publicationCode: publication.code, expectedRevision: publication.revision });
+            this.assertSubmission(publication, input, request, enterpriseCode);
+            if (original && publication.workflowRef !== original) throw new Error('Product approval identity changed');
+        }
         return publication;
+    },
+    /** Bind each lifecycle result to this submission and its single sealed root revision before continuing. */
+    assertSubmission: function (publication, input, request, enterpriseCode) {
+        if (!productPolicy.productPublicationResponseConfirmed(publication) ||
+            publication.code !== input.publicationCode || publication.domain !== 'product' ||
+            publication.rootType !== 'product' || publication.rootCode !== input.productCode ||
+            publication.sourceVersion !== String(input.versionId + 1) ||
+            (enterpriseCode !== undefined && publication.enterpriseCode !== undefined && publication.enterpriseCode !== enterpriseCode) ||
+            (publication.tenantCode !== undefined && publication.tenantCode !== request.tenant))
+            throw new Error('Product publication retry identity conflict');
     },
     /** Checks stored nPublish intent, source identity, target digest and immutable operation key independently of the transport caller. */
     authorizeTarget: async function (request, input) {

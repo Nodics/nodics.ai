@@ -7,7 +7,8 @@ capability groups only, not a new selectable profile or enterpriseRole. Existing
 read/transaction definitions remain unchanged. It defines parent-free
 `digitalEnterpriseSettingsUserGroup`, whose sole permission is
 `commerce.digital.bundle.configure`. The separate pinned Init prerequisite
-`enterpriseParticipationPermissions@0.0.1` creates that permission first.
+[`enterpriseParticipationPermissions`](../../data/manifest.json) creates that permission first.
+Use the version and checksum pinned by the dependent section.
 Numbered headers order finalization, not finalized record-file dispatch. Putting
 the new permission beside its dependent group can dispatch the group first and
 correctly fail Profile vocabulary validation. Use the release dependency, never

@@ -291,6 +291,12 @@ module.exports = {
         key: '/promotions/:promotionCode/redeemer-participation', method: 'POST',
         controller: 'DefaultPromotionController', operation: 'couponParticipation',
       },
+      acquisitionReportChannels: {
+        secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'],
+        permission: 'commerce.promotion.read', apiExposure: 'commerceManagement',
+        key: '/promotions/:promotionCode/acquisition-report/channels', method: 'POST',
+        controller: 'DefaultPromotionController', operation: 'acquisitionReportChannels',
+      },
       acquisitionReport: {
         secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'],
         permission: 'commerce.promotion.read', apiExposure: 'commerceManagement',
@@ -414,3 +420,11 @@ module.exports.promotion.business = Object.fromEntries([
   controller: "DefaultPromotionBusinessWorkbenchController", operation, method, key,
   cache: { enabled: false }, requestPrivacy: { sensitive: true },
 }]));
+
+module.exports.promotion.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.promotion.manage', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultPromotionDelegationController', operation: 'review',
+    },
+};

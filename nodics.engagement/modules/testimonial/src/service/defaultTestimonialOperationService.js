@@ -9,6 +9,7 @@
 
  */
 const crypto = require('crypto');
+const engagement = require('../../../engagementCore/src/utils/utils');
 /** @module testimonial/src/service/defaultTestimonialOperationService @description Implements bounded public, customer, and operator testimonial use cases without exposing generated schema CRUD. @layer service @owner testimonial @override Later modules may extend actions through secured gateway contracts. */
 module.exports = {
     /** Normalizes one public testimonial intake field. */
@@ -64,17 +65,19 @@ module.exports = {
         for (const item of items) {
             if (item?.tenant !== request.tenant || !item.candidateCode || item.status !== 'PUBLISHED' ||
                 item.channel !== query.channel || item.region !== query.region || item.locale !== locale) continue;
-            if (!evidence.has(item.candidateCode)) evidence.set(item.candidateCode,
-                await repository.consentsFor(request.tenant, item.candidateCode));
-            if (policy.currentConsent(item, evidence.get(item.candidateCode), new Date())) result.push(item);
+            if (item.enterpriseCode && item.enterpriseCode !== (typeof request.enterprise === 'string'
+                ? request.enterprise : request.enterprise?.code)) continue;
+            if (await repository.permitsProjection(item, undefined, evidence)) result.push(item);
         }
         return result;
     },
     /** Returns one customer-owned consent record. */
     getOwnConsent: async function (request) {
-        const auth = request.authData || {}, principal = auth.principalId || auth.customerCode || auth.code || auth.loginId;
-        if (!principal || !request.consentCode) return undefined;
+        const auth = request.authData || {}, principal = engagement.customerOwnerId(request);
+        if (!principal || !request.consentCode || auth.tenant !== request.tenant) return undefined;
         const record = await SERVICE.DefaultTestimonialRepositoryService.get('testimonialConsent', request.tenant, request.consentCode, auth);
+        if (record?.enterpriseCode && record.enterpriseCode !==
+            SERVICE.DefaultTestimonialModerationService.scope(request, true).enterprise) return undefined;
         return record?.tenant === request.tenant && record.code === request.consentCode && record.ownerId === principal ? record : undefined;
     },
     /** Hides matching projections under the actor who owns the operation. */
@@ -93,25 +96,29 @@ module.exports = {
     /** Withdraws verified customer consent before removing every active projection. */
     withdrawOwnConsent: async function (request) {
         const consent = await this.getOwnConsent(request);
-        if (!consent?.candidateCode) throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00001', 'testimonial consent not found');
+        if (!consent?.candidateCode || consent.status === 'DENIED') throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00001', 'testimonial consent not found');
         const withdrawnAt = consent.withdrawnAt ?? new Date();
         if (consent.status !== 'WITHDRAWN' || !consent.withdrawnAt)
             await SERVICE.DefaultTestimonialRepositoryService.save('testimonialConsent', request.tenant,
                 { ...consent, status: 'WITHDRAWN', withdrawnAt }, request.authData);
         const hiddenCount = await this.hideProjections(request.tenant, consent.candidateCode, 'CONSENT_WITHDRAWN', withdrawnAt);
-        return { consentCode: consent.code, status: 'WITHDRAWN', hiddenCount, withdrawnAt };
+        return { tenant: request.tenant, ownerId: consent.ownerId, consentCode: consent.code, status: 'WITHDRAWN', hiddenCount, withdrawnAt };
     },
     /** Executes the admitted operator action against a single candidate. */
     act: async function (request) {
         const action = String(request.actionCode || '').toUpperCase(), now = new Date();
         const candidate = request.testimonialCode, auth = request.authData, repo = SERVICE.DefaultTestimonialRepositoryService;
+        const source = await repo.get('testimonialCandidate', request.tenant, candidate, auth);
+        if (!source || (source.enterpriseCode && source.enterpriseCode !==
+            SERVICE.DefaultTestimonialModerationService.scope(request, false).enterprise))
+            throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00001', 'testimonial candidate unavailable');
         if (action === 'EMERGENCY_HIDE') {
             const hiddenCount = await this.hideProjections(request.tenant, candidate, 'EMERGENCY', now, auth);
-            return { testimonialCode: candidate, status: 'HIDDEN', hiddenCount };
+            return { tenant: request.tenant, testimonialCode: candidate, status: 'HIDDEN', hiddenCount };
         }
         if (action !== 'RECONCILE') throw SERVICE.DefaultTestimonialPolicyService.error('ERR_TESTIMONIAL_00006', 'unsupported testimonial action');
         const consents = await repo.consentsFor(request.tenant, candidate, auth);
-        const result = { examined: 0, repaired: 0, projections: [] };
+        const result = { tenant: request.tenant, testimonialCode: candidate, examined: 0, repaired: 0, projections: [] };
         for await (const page of repo.candidatePages('testimonialProjection', request.tenant, candidate, auth)) {
             const batch = SERVICE.DefaultTestimonialLifecycleService.reconcile(page, consents, now);
             for (let i = 0; i < page.length; i++) if (page[i] !== batch.projections[i])

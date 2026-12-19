@@ -115,11 +115,20 @@ module.exports = {
         const qualified = DEFAULTS.mock.evidenceDefaults.qualificationRef;
         return reference?.module === qualified.module && reference?.schema === qualified.schema;
     },
+    /** Build the built-in provider identity from the owner's registered roles and the selected qualification. */
+    simulationIdentity: function (code) {
+        const defaults = DEFAULTS.mock.evidenceDefaults;
+        return { ...defaults, qualificationRef: { ...defaults.qualificationRef, code } };
+    },
+    /** Delegate the two independent Local decisions without allowing caller-selected service names. */
+    manageSimulation: function (request, change) {
+        return SERVICE.DefaultWasteSimulationAccessService.manage(request, change, 'wasteCarbon', this, mockProviderName);
+    },
     /** Reads a singleton approval for this request. An acknowledged empty scope may use the legacy value. */
-    evidenceApproval: async function (request, scope) {
+    evidenceApproval: async function (request, scope, simulation = true) {
         const service = SERVICE.DefaultRuntimeReceiverApprovalService;
         let proof;
-        try { proof = await service.open(request, 'wasteCarbon', scope); }
+        try { proof = await service.open(request, 'wasteCarbon', scope, simulation ? { controlTarget: {} } : {}); }
         catch { this.fail('UNAVAILABLE', 'Carbon simulation approval is unavailable'); }
         const { entries } = proof || {};
         const entry = entries?.[0];
@@ -129,6 +138,11 @@ module.exports = {
                 !entry.qualificationRef || Object.keys(entry.qualificationRef).sort().join(',') !== 'code,module,schema' ||
                 Object.values(entry.qualificationRef).some(part => typeof part !== 'string' || !part.trim() || part.length > 180))))
             this.fail('UNAVAILABLE', 'Carbon simulation approval is invalid');
+        if (proof.control?.revision) {
+            if (!proof.control.enabled || !proof.control.selection || CONFIG.get('environment')?.class !== 'LOCAL')
+                this.fail('UNAVAILABLE', 'Carbon simulation is not approved');
+            return { service, proof, scope, entry: this.simulationIdentity(proof.control.selection) };
+        }
         return { service, proof, scope, entry };
     },
     /** Rechecks the exact receiver approvals immediately before consuming new evidence or writing a holding. */
@@ -184,7 +198,7 @@ module.exports = {
     /** Applies synthetic evidence admission independently for any registered, qualified custom adapter. */
     syntheticEvidence: async function (request, selection, failure) {
         if (selection.mockEvidence) return selection;
-        const approval = await this.evidenceApproval(request, 'syntheticEvidence');
+        const approval = await this.evidenceApproval(request, 'syntheticEvidence', false);
         const { entry } = approval;
         const { providerService, qualificationRef, allowSynthetic } = selection.evidence;
         if (entry ? entry.providerService !== providerService || !this.same(entry.qualificationRef, qualificationRef) : !allowSynthetic)

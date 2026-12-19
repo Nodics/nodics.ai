@@ -89,7 +89,7 @@ Axis uses the employee’s Staged Media scope to upload and inspect an image. Th
 
 Review setup and content readiness are separate. A saved READY article still
 requires its selected published Process definition. On a fresh deployment, review
-the explicit `editorial:editorialWorkflows` selection in Data Exchange →
+the explicit `editorial:employeeArticleReview` selection in Data Exchange →
 Initialization data on the Process runtime, validate its contribution plan, then
 install through the ordinary nImport operation. Do not make this release implicit
 or install it from an acceptance harness. Existing provenance still requires the
@@ -129,3 +129,8 @@ Project acceptance fixtures belong in testing. `projectRuntimeAcceptance` suppli
 ### Public article attribution
 
 Select the authors on the saved article and submit its exact revision. Axis displays the names attached to that review. A change to a selected name or author eligibility requires a new revision and review. A successful publication carries only the reviewed author codes and display names to the same Site and language as the article. Earlier publications retain their original attribution. Public readers omit the name when a publication contains only author identifiers.
+
+
+When an employee schedules an approved article, Editorial reads the saved revision and verifies that its websites belong to the employee’s Enterprise. The schedule retains the original article-review instance. A Cron operator separately activates the reviewed schedule. On firing, the Staged Editorial owner checks the original review, current site ownership and approved revision before sending the article to nPublish.
+
+- [Ordered visible collections](llm/contracts/README.md#ordered-visible-collections). Apply current Online scope, visibility and article filters to every selected slug.

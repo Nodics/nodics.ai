@@ -301,10 +301,12 @@ test('Profile Sample installers insert missing operation-specific approvals and 
         ['RUNTIME_ENTERPRISE_RESOLUTION', 'RUNTIME_ENTERPRISE_LOOKUP', 'profile.enterprise.search', 'runtimeEnterpriseLookup.json', 'order'],
         ['RUNTIME_CUSTOMER_EVIDENCE', 'RUNTIME_CUSTOMER_EVIDENCE', 'profile.customer.reference.read', 'runtimeCustomerEvidence.json', 'eWaste'],
     ];
-    for (const [scopeType, installer, permission, payload, callerModule] of selection) await t.test(scopeType, async t => {
+    for (const [scopeType, installer, permission, payload, callerModule] of selection)
+        for (const mode of ['Sample', 'review']) await t.test(scopeType + ' via ' + mode, async t => {
         const f = fixture(t);
         f.grants.length = 0;
-        const operator = { principalType: 'human', tokenType: 'access', loginId: 'platform-admin' };
+        const operator = { principalType: 'human', tokenType: 'access', loginId: 'platform-admin',
+            tenant: 'default', entCode: 'default' };
         const request = { tenant: 'default', authData: operator, contribution: {
             dataType: 'sample', selectionPolicy: 'EXPLICIT', installer,
         } };
@@ -361,7 +363,19 @@ test('Profile Sample installers insert missing operation-specific approvals and 
         }
         assert.deepEqual(await approvalsOwner.preflightContribution(request), { ready: true, approvals: 1, retained: 0 });
         assert.equal(f.grants.length, 0);
-        assert.deepEqual(await approvalsOwner.installContribution(request), { data: { added: 1, retained: 0 } });
+        const command = (action, preview) => approvalsOwner.reviewCaller({ tenant: 'default', authData: operator,
+            httpRequest: { body: { action, enterpriseCode: f.enterprise.code, ...(preview && { preview }) } } },
+        callerModule === 'order' ? 'lookup' : 'evidence');
+        if (mode === 'review') {
+            SERVICE.DefaultRuntimeReceiverApprovalService = require(foundation +
+                '/nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService');
+            const { preview } = await command('enable');
+            assert.match(preview, /^[a-f0-9]{64}$/);
+            await assert.rejects(command('enable', '0'.repeat(64)));
+            assert.equal(f.grants.length, 0);
+            assert.deepEqual(await command('enable', preview), { saved: true });
+            await assert.rejects(command('enable', preview));
+        } else assert.deepEqual(await approvalsOwner.installContribution(request), { data: { added: 1, retained: 0 } });
         const created = f.grants[0];
         assert.deepEqual(created.runtimeScope, f.placement);
         assert.equal(created.scopeCode, f.enterprise.code);
@@ -376,7 +390,18 @@ test('Profile Sample installers insert missing operation-specific approvals and 
         await assert.rejects(scopeGovernance.validateUpdate({ ...edit, authData: {}, model: { status: 'INACTIVE' } }));
         await assert.rejects(scopeGovernance.prepareRuntimeScopeRemoval(edit));
         await scopeGovernance.validateUpdate({ ...edit, model: { status: 'INACTIVE' } });
-        created.status = 'INACTIVE';
+        if (mode === 'review') {
+            SERVICE.DefaultPrincipalScopeAssignmentService.update = async input => {
+                assert.equal(input.query.code, created.code);
+                await scopeGovernance.validateUpdate(input);
+                Object.assign(created, input.model.$set);
+                return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
+            };
+            const { preview } = await command('disable');
+            assert.match(preview, /^[a-f0-9]{64}$/);
+            assert.deepEqual(await command('disable', preview), { saved: true });
+            assert.equal((await command('enable')).preview, undefined);
+        } else created.status = 'INACTIVE';
         assert.deepEqual(await approvalsOwner.installContribution(request), { data: { added: 0, retained: 1 } });
         await assert.rejects(approvalsOwner.requireApproval(scopeType, f.auth, f.enterprise.code), { code: 'ERR_AUTH_00003' });
         assert.equal(scopeGovernance.resolveAssignments(f.auth, f.grants).scopeCount, 0);

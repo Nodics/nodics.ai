@@ -524,6 +524,10 @@ module.exports = {
       },
       {
         definition: Object.assign({}, enterpriseAssociationDefinitions, {
+          allocation: {
+            type: "object",
+            description: "Exact Checkout benefit and line shares for a combined monetary decision without a coupon or budget debit.",
+          },
           code: {
             type: "string",
             required: true,
@@ -655,6 +659,10 @@ module.exports = {
       },
       {
         definition: {
+          allocation: {
+            type: "object",
+            description: "Exact Checkout benefit and line shares for a combined monetary decision without a coupon or budget debit.",
+          },
           code: {
             type: "string",
             required: true,
@@ -1181,5 +1189,23 @@ module.exports.promotion.promotionRuntimeReceiverApproval = {
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
         acquisitionRefresh: ["promotion", "acquisitionReporting", "refresh", "callers"],
+    },
+};
+
+/** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
+module.exports.promotion.promotionDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Promotion', permission: 'commerce.promotion.manage', category: 'commerceManagement', order: 1856 },
+    delegationActions: {
+        "acquisitionRefresh": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Refresh coupon acquisition reports",
+                    "callerModule": "promotion",
+                    "publication": "OPERATIONAL"
+                }
+            ]
+        }
     },
 };

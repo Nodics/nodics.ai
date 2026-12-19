@@ -352,5 +352,10 @@ module.exports = {
     /** Completes provider lifecycle initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns this module owned BackOffice capability contract. */
-    getCapability: function () { return JSON.parse(JSON.stringify(capability)); }
+    getCapability: function () {
+        const result = JSON.parse(JSON.stringify(capability));
+        if (typeof SERVICE !== 'undefined' && typeof CONFIG !== 'undefined')
+            result.navigation.push(...(SERVICE.DefaultRuntimeDelegationService?.navigation?.('workflow') || []));
+        return result;
+    }
 };

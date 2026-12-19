@@ -35,6 +35,7 @@ const stagedSourceReleases = new WeakSet();
 const releaseSourceOwners = new WeakMap();
 const governedProcessSelections = new WeakSet();
 const deployedProcessSelections = new WeakMap();
+const signedInitAdmissions = new WeakMap();
 
 /**
  * @module import/service/release/DefaultDataReleaseService
@@ -120,7 +121,7 @@ module.exports = {
       throw this.error("ERR_IMP_00003", "Governed import requires an exact release plan");
     };
     if (!releaseRequest || Object.getPrototypeOf(releaseRequest) !== Object.prototype ||
-        Object.keys(releaseRequest).some(key => !["releaseCodes", "expectedReleases", "continuation", "executionCode"].includes(key)))
+        Object.keys(releaseRequest).some(key => !["releaseCodes", "expectedReleases", "expectedChecksums", "continuation", "executionCode"].includes(key)))
       fail();
     const { releaseCodes, expectedReleases, continuation, executionCode } = releaseRequest;
     if (!Array.isArray(releaseCodes) ||
@@ -134,12 +135,18 @@ module.exports = {
           typeof version !== "string" || version.length > 128 ||
           !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(version))))
       fail();
+    const { expectedChecksums } = releaseRequest;
+    if (expectedChecksums !== undefined && (!expectedChecksums ||
+        Object.getPrototypeOf(expectedChecksums) !== Object.prototype ||
+        Object.entries(expectedChecksums).some(([code, checksum]) => !releaseCodes.includes(code) ||
+          typeof checksum !== "string" || !/^[a-f0-9]{64}$/.test(checksum)))) fail();
     if (continuation !== undefined && (mode !== "execute" || continuation !== true) ||
         executionCode !== undefined && (continuation !== true || typeof executionCode !== "string" ||
           !/^releaseExecution_[a-f0-9]{64}$/.test(executionCode)))
       fail();
     return structuredClone({
       releaseCodes,
+      ...(expectedChecksums === undefined ? {} : { expectedChecksums }),
       ...(expectedReleases === undefined ? {} : { expectedReleases }),
       ...(continuation === true ? { continuation } : {}),
       ...(executionCode === undefined ? {} : { executionCode }),
@@ -150,7 +157,13 @@ module.exports = {
    * Dispatches one typed import operation to its prepared controller when nImport
    * is co-located. The local transport does not supply actor or route authority.
    */
-  dispatchGovernedRelease: async function ({
+  dispatchGovernedRelease: async function (input) {
+    const request = await this.admitGovernedRelease(input);
+    return CONTROLLER[request.router.controller][request.router.operation](request);
+  },
+
+  /** Constructs the typed route request only after original bearer, current permissions, tenant and Enterprise verification. */
+  admitGovernedRelease: async function ({
     originalRequest, authorization, dataType, mode, releaseRequest, idempotencyKey,
   } = {}) {
     const fail = () => {
@@ -251,7 +264,8 @@ module.exports = {
       if (await SERVICE.DefaultEnterpriseHandlerService?.ensureAuthenticatedEnterprise(request) !== true) fail();
       admit();
     }
-    return CONTROLLER[route.controller][operation](request);
+    if (dataType === "init") signedInitAdmissions.set(request, { route, tenant, signedActor, selectedBody, admit });
+    return request;
   },
 
   /** Returns the client-safe release catalogue for the active runtime and tenant. */
@@ -330,13 +344,11 @@ module.exports = {
       this.validateInitializationProfilePermissions(profile, request);
     let results = [];
     for (let step of profile.steps) {
-      let selected = step.releases.filter((item) =>
-        execute
-          ? ["NOT_INSTALLED", "UPDATE_AVAILABLE", "FAILED"].includes(
-              item.status,
-            )
-          : true,
-      );
+      const selected = execute
+        ? step.releases.filter((item) =>
+            ["NOT_INSTALLED", "UPDATE_AVAILABLE", "FAILED"].includes(item.status),
+          )
+        : step.releases;
       if (selected.length === 0) {
         results.push({
           dataType: step.dataType,
@@ -359,17 +371,14 @@ module.exports = {
         : await this.preflight(operationRequest);
       results.push(result.data);
     }
+    const confirmed = await this.buildInitializationProfile(code, definition, request);
     return {
       code: "SUC_IMP_00000",
       data: {
         profileCode: code,
         mode: execute ? "INSTALL" : "VALIDATE",
         results: results,
-        profile: await this.buildInitializationProfile(
-          code,
-          definition,
-          request,
-        ),
+        profile: confirmed,
       },
     };
   },
@@ -917,22 +926,23 @@ module.exports = {
     for (const release of executablePlan.releases)
       await this.resolveCompositionSources(plan, release, true);
     const contributionPlans = await this.preflightContributions(request, plan);
-    const ready = contributionPlans.every((item) => item.ready === true);
+    const ownerPrerequisite = await this.preflightOwnerSampleOperations(request, plan, executablePlan.releases);
+    const ready = !ownerPrerequisite && contributionPlans.every((item) => item.ready === true);
     let dryRun = this.buildDryRunSummary(
       plan,
       operationReleases,
       executablePlan,
     );
+    if (ready) await this.addRecordPreviews(request, executablePlan, dryRun);
     let validation = {
       validationOnly: true,
       importExecuted: false,
       ready: ready,
       skipped: executablePlan.releases.length === 0,
-      reason: !ready
-        ? "Selected contribution plans are blocked; review owner evidence"
+      reason: ownerPrerequisite || (!ready ? "Selected contribution plans are blocked; review owner evidence"
         : executablePlan.releases.length === 0
           ? "Selected data releases are already current"
-          : "Data release plan validated; no import execution was performed",
+          : "Data release plan validated; no import execution was performed"),
     };
     return {
       code: "SUC_IMP_00000",
@@ -993,14 +1003,15 @@ module.exports = {
   },
 
   /** Matches one exact signed tenant against an immutable contribution's declared scope. */
-  matchesContributionTenant: function (payload, tenant) {
+  matchesContributionTenant: function (payload, tenant, { portable = false } = {}) {
     const isTenant = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
     if (!isTenant(tenant)) return false;
-    if (payload?.contractVersion === 1)
+    const portableEnvelope = portable && [3, 4].includes(payload?.contractVersion);
+    if (payload?.contractVersion === 1 || (portableEnvelope && Object.hasOwn(payload, "tenant")))
       return Object.hasOwn(payload, "tenant") &&
         !Object.hasOwn(payload, "tenants") && payload.tenant === tenant;
     const tenants = payload?.tenants;
-    return payload?.contractVersion === 2 && !Object.hasOwn(payload, "tenant") &&
+    return (payload?.contractVersion === 2 || portableEnvelope) && !Object.hasOwn(payload, "tenant") &&
       Array.isArray(tenants) && tenants.length > 0 && tenants.length <= 100 &&
       new Set(tenants).size === tenants.length && Array.from(tenants).every(isTenant) &&
       tenants.includes(tenant);
@@ -1392,6 +1403,175 @@ module.exports = {
     };
   },
 
+  /** Use the import pipeline's target resolution without a mutable import run or execution context. */
+  previewBinding: function (request, target) {
+    if (target.enabled !== true || target.indexName || !target.schemaName || !target.operation ||
+        !NODICS.getActiveModules().includes(target.moduleName) || !Array.isArray(target.userGroups) ||
+        !Array.isArray(request.authData.userGroups) || !target.userGroups.some(code => request.authData.userGroups.includes(code))) return;
+    const schema = NODICS.getModule(target.moduleName)?.rawSchema?.[target.schemaName];
+    const operations = schema?.dataReleaseOperations;
+    if (!operations || !Object.hasOwn(operations, target.operation)) return;
+    const operation = operations[target.operation];
+    if (!operation || !Object.hasOwn(operation, "preview")) return;
+    const preview = operation.preview;
+    if (typeof preview !== "string" || !/^Default[A-Za-z0-9]+Service\.[a-z][A-Za-z0-9]*$/.test(preview)) return;
+    const tenants = SERVICE.DefaultFileDataImportProcessService.resolveTargetTenants({ tenant: request.tenant }, { options: target });
+    if (tenants.length !== 1 || tenants[0] !== request.tenant) return;
+    const [service, method] = preview.split(".");
+    const owner = SERVICE[service];
+    if (typeof owner?.[method] !== "function") return;
+    return { owner, method: owner[method] };
+  },
+
+  /** Estimates generated code-keyed upserts only for opt-in owner schemas and exact header keys. */
+  previewKeyedSaves: async function (request, schemaName, query) {
+    const { tenant, authData, models } = request;
+    const keys = Object.keys(query || {}).sort().join(",");
+    if (!["code", "code,tenant"].includes(keys) || query.code !== "$code" ||
+        (keys === "code,tenant" && query.tenant !== "$tenant") || !tenant || authData?.tenant !== tenant)
+      return;
+    const name = "Default" + schemaName[0].toUpperCase() + schemaName.slice(1) + "Service";
+    const service = SERVICE[name];
+    if (typeof service?.get !== "function") return;
+    const counts = { create: 0, update: 0, skip: 0, error: 0 };
+    const seen = new Set();
+    for (const model of models) {
+      const code = model?.code;
+      if (typeof code !== "string" || !code.trim() || seen.has(code) ||
+          (keys === "code,tenant" && model.tenant !== tenant) ||
+          (model.tenant !== undefined && model.tenant !== tenant)) return;
+      seen.add(code);
+      const response = await service.get({ tenant, authData, query: keys === "code" ? { code } : { code, tenant },
+        options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+      if (SERVICE[name] !== service || !UTILS.isCompleteGeneratedFind(response, 1) ||
+          response.result.some(row => row.code !== code ||
+            ((keys === "code,tenant" || row.tenant !== undefined) && row.tenant !== tenant))) return;
+      counts[response.result.length ? "update" : "create"]++;
+    }
+    return counts;
+  },
+
+  /** Read the signed manifest rows only for an admitted preview operation. */
+  previewSource: function (request, current, target) {
+    const binding = this.previewBinding(request, target);
+    if (!binding) return;
+    return { target, ...binding, models: this.declaredReleaseRows(current, target.dataFilePrefix) };
+  },
+
+  /** Account for every record file exactly once or keep the whole section at release granularity. */
+  previewRelease: async function (request, release, outcome, seen) {
+    const current = this.discoverManifestRelease(release, release.dataType);
+    if (!current || current.invalidManifest || current.releaseCode !== release.releaseCode ||
+        current.version !== release.version || current.checksum !== release.checksum || current.installer ||
+        current.lifecycle !== "REFERENCE" || !this.isDestinationCompatible(current)) return;
+    const targets = this.releaseDestinationTargets(current, true);
+    if (!targets.length || new Set(targets.map(item => item.dataFilePrefix)).size !== targets.length ||
+        current.declaredFiles.filter(file => file.split("/").includes("records")).length !== targets.length ||
+        current.declaredFiles.some(file => !/(?:^|\/)(?:records|headers)\/.+\.js$/.test(file))) return;
+    // Track conflicts per destination. Unknown operations can affect any key there.
+    const sources = [];
+    let overlap = false;
+    for (const target of targets) {
+      const destination = JSON.stringify([target.moduleName, target.schemaName]);
+      if (!seen.has(destination)) seen.set(destination, new Map());
+      const keys = seen.get(destination);
+      if (!keys) continue;
+      let source;
+      try {
+        source = this.previewSource(request, current, target);
+      } catch {
+        // Do not leak errors or read unsupported rows to infer their keys.
+      }
+      if (!source) {
+        for (const previous of keys.values()) delete previous.recordPreview;
+        seen.set(destination, null);
+        continue;
+      }
+      sources.push(source);
+      for (const model of source.models) {
+        const key = model?.code;
+        if (keys.has(key)) {
+          delete keys.get(key).recordPreview;
+          overlap = true;
+        }
+        keys.set(key, outcome);
+      }
+    }
+    if (overlap || sources.length !== targets.length) return;
+    const result = { version: current.version, checksum: current.checksum, total: 0, create: 0, update: 0, skip: 0, error: 0 };
+    const actor = structuredClone(request.authData);
+    const tenant = request.tenant;
+    const admitted = source => {
+      if (request.tenant !== tenant || !isDeepStrictEqual(request.authData, actor)) return false;
+      const binding = this.previewBinding(request, source.target);
+      return binding?.owner === source.owner && binding.method === source.method;
+    };
+    for (const source of sources) {
+      if (!admitted(source)) return;
+      const { target, owner, method, models } = source;
+      const total = models.length;
+      const input = structuredClone(models);
+      const counts = await method.call(owner, { tenant, authData: request.authData, models: input }, target.schemaName, structuredClone(target.headerQuery));
+      if (!admitted(source) || !isDeepStrictEqual(models, input)) return;
+      if (!counts) return;
+      const { create, update, skip, error } = counts;
+      if (![create, update, skip, error].every(value => Number.isSafeInteger(value) && value >= 0) ||
+          create + update + skip + error !== total) return;
+      result.total += total;
+      for (const field of ["create", "update", "skip", "error"]) result[field] += counts[field];
+    }
+    if (!sources.every(admitted)) return;
+    // Keep only the bindings until the last section returns. Never retain record bodies in the summary.
+    const bindings = sources.map(({ target, owner, method }) => ({ target, owner, method }));
+    return { result, bindings };
+  },
+
+  /** Attach optional owner estimates only to executable Init reference sections in the verified plan. */
+  addRecordPreviews: async function (request, plan, dryRun) {
+    if (plan.dataType !== "init" || request.tenant !== plan.tenant ||
+        !this.releaseActorEnterprise(request.authData, plan.tenant)) return;
+    const seen = new Map();
+    let actor;
+    try {
+      actor = structuredClone(request.authData);
+    } catch {
+      // Counts are optional. An actor we cannot pin must not prevent release planning.
+      return;
+    }
+    const tenant = plan.tenant;
+    const previews = new Map();
+    for (const release of plan.releases) {
+      const outcome = dryRun.outcomes.find(item => item.releaseCode === release.releaseCode);
+      if (!outcome || !["INSTALL", "UPDATE", "RETRY"].includes(outcome.operation) ||
+          release.dataType !== plan.dataType || release.lifecycle !== "REFERENCE" || release.installer) continue;
+      try {
+        const preview = await this.previewRelease(request, release, outcome, seen);
+        if (preview) {
+          outcome.recordPreview = preview.result;
+          previews.set(outcome, preview.bindings);
+        }
+      } catch {
+        // Optional reads cannot confer execution authority or expose private owner errors.
+      }
+      if (request.tenant !== tenant || plan.tenant !== tenant || !isDeepStrictEqual(request.authData, actor)) {
+        for (const item of dryRun.outcomes) delete item.recordPreview;
+        return;
+      }
+    }
+    for (const [outcome, bindings] of previews) {
+      if (!outcome.recordPreview) continue;
+      try {
+        if (bindings.every(({ target, owner, method }) => {
+          const binding = this.previewBinding(request, target);
+          return binding?.owner === owner && binding.method === method;
+        })) continue;
+      } catch {
+        // Withdrawal of an owner must not invalidate release planning.
+      }
+      delete outcome.recordPreview;
+    }
+  },
+
   /** Projects publishable release follow-up steps without invoking nPublish. */
   dryRunPublicationFollowUp: function (release) {
     if (
@@ -1479,6 +1659,19 @@ module.exports = {
         "ERR_IMP_00002",
         "Operator execution is disabled for this data release type",
       );
+    // Reject an unconfirmed operator selection before allocating an execution or a failed installation receipt.
+    for (const item of plan.releases.filter(release => release.installer)) {
+      const provider = SERVICE[this.configuration().installers?.[item.installer]];
+      if (typeof provider?.confirmSelection !== "function") continue;
+      const body = request.releaseRequest;
+      const recorded = body?.continuation === true && body.executionCode
+        ? await SERVICE.DefaultDataReleaseExecutionService.find(request, plan) : undefined;
+      await provider.confirmSelection({ ...request, tenant: plan.tenant, contribution: item },
+        body?.releaseCodes?.includes(item.releaseCode) === true &&
+        (body.expectedChecksums?.[item.releaseCode] === item.checksum ||
+          !!recorded && recorded.code === body.executionCode && recorded.steps.some(step =>
+            step.releaseCode === item.releaseCode && step.checksum === item.checksum)));
+    }
     if (request.releaseRequest?.continuation === true)
       return SERVICE.DefaultDataReleaseExecutionService.continue(request, plan);
     return this.executePreparedPlan(request, plan);
@@ -1760,6 +1953,7 @@ module.exports = {
     operationRequest,
   ) {
     const context = identityAuthorityExecution.getStore();
+    if (context?.boundRows) return false;
     if (context?.dedicatedRecords && (!operationRequest || operationRequest !== context.operationRequest ||
         !Array.isArray(operationRequest.models) || !operationRequest.models.length ||
         !operationRequest.models.every(row => context.dedicatedRecords.has(row?.code) &&
@@ -1774,6 +1968,98 @@ module.exports = {
     );
   },
 
+  /** Reads the signed Enterprise used for private release execution and its read-only preparation check. */
+  releaseActorEnterprise: function (actor, tenant) {
+    return actor?.principalType === "human" && actor.tokenType === "access" && actor.isSystem !== true &&
+      (actor.principalId || actor.loginId || actor.userId || actor.code) && actor.tenant === tenant &&
+      !(actor.entCode && actor.enterpriseCode && actor.entCode !== actor.enterpriseCode)
+      ? actor.entCode || actor.enterpriseCode : undefined;
+  },
+
+  /** Reads an explicit operation contract from the active destination schema. Source data can select only an operation the owner already declares. */
+  ownerSampleOperation: function (release, target) {
+    if (release.dataType !== "sample" || release.selectionPolicy !== "EXPLICIT" || release.lifecycle !== "REFERENCE" ||
+        target.enabled !== true || target.indexName || !target.moduleName || !target.schemaName || !target.operation ||
+        !NODICS.getActiveModules().includes(target.moduleName)) return;
+    const schema = NODICS.getModule(target.moduleName)?.rawSchema?.[target.schemaName];
+    const operations = schema?.dataReleaseOperations;
+    if (!operations || !Object.hasOwn(operations, target.operation)) return;
+    const declaration = operations[target.operation];
+    if (declaration?.preview && Object.keys(declaration).length === 1) return;
+    if (typeof declaration?.preflight !== "string" || !/^Default[A-Za-z0-9]+Service\.[a-z][A-Za-z0-9]*$/.test(declaration.preflight) ||
+        typeof declaration.preparation !== "string" || !declaration.preparation.trim())
+      throw this.error("ERR_IMP_00003", "Sample destination operation has an incomplete owner contract");
+    return declaration;
+  },
+
+  /** Dispatches read-only checks for exact current Sample sources before any header or installation receipt can be written. */
+  preflightOwnerSampleOperations: async function (request, plan, executable) {
+    if (plan.dataType !== "sample") return;
+    const pending = new Set(executable.map(item => item.releaseCode));
+    const ownerState = new Map();
+    for (const release of plan.releases) {
+      if (release.installer || release.sourceOnly || release.selectionPolicy !== "EXPLICIT" ||
+          release.lifecycle !== "REFERENCE" || !release.declaredFiles?.length) continue;
+      for (const target of this.releaseDestinationTargets(release, true)) {
+        const declaration = this.ownerSampleOperation(release, target);
+        if (!declaration) continue;
+        const current = this.discoverManifestRelease(release, "sample");
+        const actorEnterprise = this.releaseActorEnterprise(request.authData, plan.tenant);
+        if (!actorEnterprise || request.tenant !== plan.tenant || current?.invalidManifest ||
+            current?.version !== release.version || current?.checksum !== release.checksum ||
+            !this.isDestinationCompatible(current)) return declaration.preparation;
+        const source = { active: true, actorEnterprise, operatorSnapshot: structuredClone(request.authData), originalRequest: request };
+        try {
+          const rows = this.declaredReleaseRows(current, target.dataFilePrefix);
+          const operationRequest = { tenant: plan.tenant, authData: request.authData, models: structuredClone(rows),
+            current: !pending.has(release.releaseCode) };
+          const context = { release: source, active: true, readOnly: true, boundRows: rows, operationRequest,
+            moduleName: target.moduleName, schemaName: target.schemaName, operation: target.operation,
+            tenant: plan.tenant, boundReceiver: this.sampleOperationReceiver() };
+          const [service, method] = declaration.preflight.split(".");
+          const owner = target.moduleName + "." + declaration.preflight;
+          if (!ownerState.has(owner)) ownerState.set(owner, new Map());
+          const checked = await identityAuthorityExecution.run(context, () =>
+            SERVICE[service][method](operationRequest, target.schemaName, ownerState.get(owner)));
+          if (checked?.ready !== true) return declaration.preparation;
+        } catch { return declaration.preparation; }
+        finally { source.active = false; }
+      }
+    }
+  },
+
+  /** Reads the exact checksum-pinned record source for an owner-declared operation. */
+  declaredReleaseRows: function (release, prefix) {
+    const owner = this.releaseSourceOwner(release);
+    const files = release.declaredFiles.filter(file => file.split("/").includes("records") && path.basename(file) === prefix + ".js");
+    if (files.length !== 1) throw this.error("ERR_IMP_00003", "Release operation requires one exact record source");
+    const rows = Object.values(this.requireReleaseFile(path.resolve(owner.path, "data", files[0])) || {});
+    if (!rows.length) throw this.error("ERR_IMP_00003", "Release operation requires declared rows");
+    return structuredClone(rows);
+  },
+
+  /** Captures exact runtime coordinates for an owner-declared Sample operation. */
+  sampleOperationReceiver: function () {
+    const role = CONFIG.get("runtimeRole");
+    const coordinates = [NODICS.getEnvironmentName(), NODICS.getSelectedEnvironmentName(), NODICS.getServerName(), role?.code, role?.publication];
+    if (!coordinates.every(value => typeof value === "string" && value.length) ||
+        !["OPERATIONAL", "STAGED", "ONLINE"].includes(role.publication))
+      throw this.error("ERR_IMP_00003", "Sample operation receiver is unavailable");
+    return coordinates;
+  },
+
+  /** Proves original signed scope, receiver, operation and exact source rows for the owning service. */
+  isOwnerSampleOperation: function (request, moduleName, schemaName, operation, readOnly = false) {
+    const context = identityAuthorityExecution.getStore();
+    return Boolean(context?.active && (context.readOnly === true) === readOnly && context.release.active && context.release.actorEnterprise &&
+      isDeepStrictEqual(context.release.operatorSnapshot, context.release.originalRequest?.authData) &&
+      context.release.originalRequest?.tenant === context.tenant &&
+      context.boundRows && isDeepStrictEqual(context.boundReceiver, this.sampleOperationReceiver()) &&
+      context.moduleName === moduleName && context.schemaName === schemaName && context.operation === operation &&
+      context.tenant === request?.tenant && context.operationRequest === request && Array.isArray(request.models) && request.models.length &&
+      request.models.every(row => context.boundRows.some(original => isDeepStrictEqual(row, original))));
+  },
+
   /** Reports only the exact contribution request currently executing under a claimed release. */
   isContributionExecution: function (request, installer) {
     const execution = identityReleaseExecution.getStore();
@@ -1782,6 +2068,19 @@ module.exports = {
       execution.contributionInstaller === installer &&
       request.tenant === execution.tenant &&
       request.authData === execution.request.authData;
+  },
+
+  /** Confirms explicit member selection against the employee command or the same actor's revalidated execution. */
+  confirmedContribution: function (request, installer) {
+    if (!this.isContributionExecution(request, installer)) return false;
+    const execution = identityReleaseExecution.getStore();
+    const selection = execution.originalRequest.releaseRequest;
+    const { releaseCode, checksum } = request.contribution;
+    return !!execution.actorEnterprise && isDeepStrictEqual(request.authData, execution.operatorSnapshot) &&
+      selection?.releaseCodes?.includes(releaseCode) === true &&
+      execution.parentSourceReleases.some(item => item.releaseCode === releaseCode && item.checksum === checksum) &&
+      (selection.expectedChecksums?.[releaseCode] === checksum ||
+        (execution.confirmedExecution === true && selection.expectedChecksums?.[releaseCode] === undefined));
   },
 
   /** Admits only the model write held by the exact sealed Staged release and schema operation. */
@@ -1797,6 +2096,41 @@ module.exports = {
     );
   },
 
+  /** Recheck the signed selection at the insert boundary. Only the owner may enrich the exact authored rows. */
+  insertReviewedDraft: async function (request, operation, service) {
+    const execution = identityReleaseExecution.getStore();
+    if (!execution?.active || !execution.draft)
+      throw this.error("ERR_IMP_00003", "Inactive draft requires a signed release run");
+    const draft = execution.draft;
+    const { moduleName, schemaName, dataFilePrefix, release } = draft;
+    const options = request.header.options;
+    const serviceName = "Default" + schemaName[0].toUpperCase() + schemaName.slice(1) + "Service";
+    const count = operation.models?.length;
+    const offset = draft.saved;
+    if (!execution.run || request.importRun !== execution.run || request.tenant !== execution.tenant ||
+        operation.tenant !== execution.tenant || options.moduleName !== moduleName || options.schemaName !== schemaName ||
+        options.dataFilePrefix !== dataFilePrefix || options.operation !== "saveAll" || options.insertOnly !== true ||
+        operation.options?.insertOnly !== true || service !== SERVICE[serviceName] || !count || draft.writing ||
+        offset + count > draft.rows.length)
+      throw this.error("ERR_IMP_00003", "Inactive draft requires its original insert-only operation");
+    draft.writing = true;
+    const current = await this.assertDeployedProcessReleases(execution.originalRequest, [release], "executeInit");
+    const checked = current?.get(release);
+    const processor = SERVICE.DefaultModelImportProcessService;
+    if (!execution.active || !checked || checked.owner !== draft.owner || checked.approved !== draft.approved ||
+        operation.tenant !== execution.tenant || operation.options?.insertOnly !== true ||
+        checked.moduleName !== moduleName || checked.schemaName !== schemaName || checked.dataFilePrefix !== dataFilePrefix ||
+        !isDeepStrictEqual(checked.models, draft.models) || !isDeepStrictEqual(checked.rows, draft.rows) ||
+        !isDeepStrictEqual(operation.models, processor.normalizeModelsForSchema(request.header, draft.rows.slice(offset, offset + count))))
+      throw this.error("ERR_IMP_00003", "Inactive draft changed before insertion");
+    const models = processor.normalizeModelsForSchema(request.header, checked.models.slice(offset, offset + count));
+    // The normal model pipeline validates the saveAll acknowledgement and counts confirmed rows.
+    const result = await service.saveAll({ ...operation, models });
+    draft.saved += count;
+    draft.writing = false;
+    return result;
+  },
+
   /** Binds an opt-in owner writer group to the awaited saveAll, without adding groups to the caller. */
   executeStagedSourceOperation: async function (
     request,
@@ -1805,6 +2139,8 @@ module.exports = {
   ) {
     const release = identityReleaseExecution.getStore();
     const options = request.header.options;
+    if (release?.active && release.draft)
+      return this.insertReviewedDraft(request, operationRequest, schemaService);
     const target =
       release?.active === true &&
       release.run &&
@@ -1904,6 +2240,9 @@ module.exports = {
             operation,
             operationRequest,
             dedicatedRecords: target.dedicatedRecords,
+            moduleName: target.moduleName,
+            boundRows: target.boundRows,
+            boundReceiver: target.boundReceiver,
           }
         : undefined;
     return identityAuthorityExecution.run(context, async () => {
@@ -1920,7 +2259,7 @@ module.exports = {
     const continuedExecutionId =
       SERVICE.DefaultDataReleaseExecutionService?.executionIdentity(plan);
     const recoveryPreimage = SERVICE.DefaultDataReleaseExecutionService?.recoveryPreimage?.(plan);
-    await this.preflightPrerequisitePlan(request, plan);
+    const drafts = await this.preflightPrerequisitePlan(request, plan);
     for (const release of plan.releases)
       await this.validateReleaseTargets(release, plan.tenant);
     const operationReleases = await this.operationReleases(plan, "AVAILABLE");
@@ -1940,6 +2279,8 @@ module.exports = {
       request.releaseRequest && request.releaseRequest.forceCurrent === true,
       new Set(recoveries.keys()),
     );
+    const ownerPrerequisite = await this.preflightOwnerSampleOperations(request, plan, plan.releases);
+    if (ownerPrerequisite) throw this.error("ERR_IMP_00003", ownerPrerequisite);
     if (plan.releases.length === 0)
       throw this.error(
         "ERR_IMP_00003",
@@ -1981,19 +2322,28 @@ module.exports = {
         const stagedTargets = stagedSourceReleases.has(release)
           ? this.releaseDestinationTargets(release)
           : [];
-        if (stagedTargets.length) delete importRequest.importRun;
+        const draft = drafts?.get(release);
+        if (stagedTargets.length || draft) delete importRequest.importRun;
         const operatorGroups = Array.isArray(request.authData?.userGroups)
           ? request.authData.userGroups.filter(
               (group) => typeof group === "string",
             )
           : [];
+        const actor = request.authData;
+        const actorEnterprise = this.releaseActorEnterprise(actor, plan.tenant);
         const identity = {
           active: true,
           tenant: plan.tenant,
+          confirmedExecution: continuedExecutionId && request.releaseRequest?.executionCode === continuedExecutionId,
+          parentSourceReleases: releasePlan.releases,
+          actorEnterprise,
+          originalRequest: request,
+          operatorSnapshot: actorEnterprise ? structuredClone(actor) : undefined,
           request: importRequest,
           memberRecovery: recoveryPreimage?.kind === "OWNER_MEMBERS" ? recoveryPreimage : undefined,
           targets: identityRequests.get(importRequest) || [],
           stagedTargets,
+          draft,
           operatorGroups,
         };
         const tenantAccess = tenantAccessRequests.get(request);
@@ -2009,6 +2359,10 @@ module.exports = {
           tenantAccessRequests.delete(importRequest);
           identityRequests.delete(importRequest);
         }
+        if (draft && (draft.saved !== draft.rows.length || identity.run !== importRequest.importRun ||
+            identity.run?.status !== "COMPLETED" || identity.run.summary?.recordsSucceeded !== draft.rows.length ||
+            identity.run.summary.recordsFailed !== 0))
+          throw this.error("ERR_IMP_00003", "Reviewed draft import did not save every selected row");
         this.assertPrerequisiteImportOutcome(
           plan,
           release,
@@ -2193,6 +2547,15 @@ module.exports = {
           .map((release) => [release.releaseCode, release]),
       ).values(),
     ];
+    if (body.expectedChecksums !== undefined) {
+      const pins = body.expectedChecksums;
+      if (!pins || Object.getPrototypeOf(pins) !== Object.prototype ||
+          Object.entries(pins).some(([code, hash]) =>
+            !Array.isArray(body.releaseCodes) || !body.releaseCodes.includes(code) ||
+            typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash) ||
+            !releases.some(item => item.releaseCode === code && item.checksum === hash)))
+        throw this.error("ERR_IMP_00003", "Release contents changed. Refresh and confirm the selected data again.");
+    }
     let expected = body.expectedReleases || {};
     releases.forEach((release) => {
       if (
@@ -2231,6 +2594,13 @@ module.exports = {
       requestSelection: Object.freeze({
         contractVersion: 1,
         requestedReleaseCodes: Object.freeze([...selectedCodes].sort()),
+        // Project the already validated local graph. Foreign checks stay receipt-only.
+        dependencies: Object.freeze(releases.map(release => Object.freeze({
+          releaseCode: release.releaseCode,
+          requires: Object.freeze((release.prerequisites || [])
+            .filter(reference => this.prerequisiteTenant(reference, tenant) === tenant)
+            .map(reference => reference.moduleName + ":" + reference.sectionCode)),
+        }))),
         prerequisites: Object.freeze(
           releases
             .filter((release) => !selectedCodes.has(release.releaseCode))
@@ -2622,9 +2992,9 @@ module.exports = {
 
   /** Requalifies the entire dependency graph and all source composition before the first write. */
   preflightPrerequisitePlan: async function (request, plan) {
-    await this.assertDeployedProcessReleases(request, plan.releases);
+    const drafts = await this.assertDeployedProcessReleases(request, plan.releases, "executeInit");
     const governed = plan.releases.filter(release => governedProcessSelections.has(release));
-    if (!plan.prerequisiteReferences?.length && !governed.length) return;
+    if (!plan.prerequisiteReferences?.length && !governed.length) return drafts;
     const canonical = new Map(
       this.discoverReleases(plan.dataType).map((release) => [
         release.releaseCode,
@@ -2668,12 +3038,90 @@ module.exports = {
         "ERR_IMP_00003",
         "Data release prerequisite contribution is not ready",
       );
+    return drafts;
   },
 
-  /** Rechecks a Workflow-derived recipe against the current deployed action approval before effects. */
-  assertDeployedProcessReleases: async function (request, releases) {
-    const selected = releases.filter(release => deployedProcessSelections.has(release));
+  /** Accepts only the proof issued after reauthorization on the exact live typed import route. */
+  verifiedDefinitionImport: async function (request, requiredOperation) {
+    const operation = request.router?.operation;
+    if (!["preflightInit", "executeInit"].includes(operation)) return;
+    const fail = () => { throw this.error("ERR_AUTH_00003", "The signed Init operation or selection changed"); };
+    const body = request.httpRequest?.body;
+    if (!body || !isDeepStrictEqual(request.releaseRequest, { ...body, dataType: "init" }) ||
+        (requiredOperation && requiredOperation !== operation) ||
+        NODICS.getRouter(("import_dataReleases_" + operation).toLowerCase(), "import") !== request.router ||
+        request.moduleName !== "import" || request.method !== "POST") fail();
+    // Local dispatch already bound its request privately. Direct HTTP goes through exactly the same verifier.
+    let admission = signedInitAdmissions.get(request);
+    if (!admission || requiredOperation === "executeInit") {
+      const authorization = Object.entries(request.httpRequest.headers || {}).find(([key]) => key.toLowerCase() === "authorization");
+      const verified = await this.admitGovernedRelease({ originalRequest: request, authorization: authorization?.[1],
+        releaseRequest: body, dataType: "init", mode: operation === "executeInit" ? "execute" : "preflight" });
+      admission = signedInitAdmissions.get(verified);
+    }
+    if (!admission || admission.route !== request.router || admission.tenant !== request.tenant ||
+        !isDeepStrictEqual(admission.signedActor, request.authData) || !isDeepStrictEqual(admission.selectedBody, body)) fail();
+    admission.admit();
+    const definition = require("../../router/routers").import.dataReleases[operation];
+    if (!SERVICE.DefaultSecuredRequestPipelineService.hasRoutePermission({ ...request, router: definition })) fail();
+    return true;
+  },
+
+  /** Reads a single insert-only draft header and its exact records before deferring admission to the schema owner. */
+  inactiveWorkflowDraft: function (release) {
+    if (release.installer || release.lifecycle !== "REFERENCE" || release.selectionPolicy !== "EXPLICIT" ||
+        release.declaredFiles?.length !== 2) return;
+    const headers = release.declaredFiles.filter(f => /(?:^|\/)headers\/.+\.js$/.test(f));
+    if (headers.length !== 1) return;
+    const folder = this.releaseSourceOwner(release).path;
+    const entries = Object.entries(this.requireReleaseFile(path.resolve(folder, "data", headers[0])) || {});
+    if (entries.length !== 1) return;
+    const [[moduleName, declarations]] = entries;
+    const operations = Object.values(declarations);
+    if (operations.length !== 1) return;
+    const [header] = operations;
+    const { schemaName, dataFilePrefix } = header?.options || {};
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(dataFilePrefix || "") ||
+        !isDeepStrictEqual(header, { options: { enabled: true, insertOnly: true, schemaName, dataFilePrefix,
+          operation: "saveAll" }, query: { code: "$code" } })) return;
+    const workflow = SERVICE.DefaultProcessDefinitionContributionService;
+    if (!workflow || SERVICE[this.configuration().installers?.PROCESS_DEFINITION] !== workflow) return;
+    const owner = workflow.inactiveDraftOwner(release.destinationRole, moduleName, schemaName);
+    if (!owner) return;
+    return { owner, moduleName, schemaName, dataFilePrefix, rows: this.declaredReleaseRows(release, dataFilePrefix) };
+  },
+
+  /** Check Workflow and deployment admission. Return owner-reviewed inserts keyed only by the selected release objects. */
+  assertDeployedProcessReleases: async function (request, releases, requiredOperation) {
+    let selected = releases.filter(release => deployedProcessSelections.has(release));
     if (!selected.length) return;
+    const role = CONFIG.get("runtimeRole");
+    const explicitCodes = request?.releaseRequest?.releaseCodes;
+    if (role?.code === "PROCESS" && role.publication === "OPERATIONAL" && Array.isArray(explicitCodes) &&
+        request.releaseRequest.dataType === "init" && request.authData?.tokenType === "access" &&
+        !request.releaseRequest.recoverOwnedMembers && !request.releaseRequest.recoverFailedRun && !request.releaseRequest.forceCurrent) {
+      const definitions = selected.filter(release => explicitCodes.includes(release.releaseCode) &&
+        release.dataType === "init" && release.installer === "PROCESS_DEFINITION" && release.destinationRole === role.code &&
+        release.owningDomain === release.moduleName && release.tenant === request.tenant);
+      const admission = definitions.length && await this.verifiedDefinitionImport(request, requiredOperation);
+      if (admission) {
+        const workflow = SERVICE.DefaultProcessDefinitionContributionService;
+        if (!workflow || SERVICE[this.configuration().installers?.PROCESS_DEFINITION] !== workflow)
+          throw this.error("ERR_IMP_00004", "The Workflow definition installer owner is unavailable");
+        for (const release of definitions) {
+          const current = this.discoverManifestRelease(release, "init");
+          if (current.releaseCode !== release.releaseCode || current.invalidManifest ||
+              !deployedProcessSelections.has(current) || current.owningDomain !== release.moduleName ||
+              current.installer !== release.installer || current.destinationRole !== role.code ||
+              current.checksum !== release.checksum || current.version !== release.version)
+            throw this.error("ERR_IMP_00003", "The deployed Workflow definition changed after selection");
+          this.validateDestination(current);
+          await workflow.assertHumanImportOperations(request, current);
+        }
+        selected = selected.filter(release => !definitions.includes(release));
+        if (!selected.length) return;
+      }
+    }
     const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
     if (!registry?.reviewDeployedActions) {
       if (selected.some(release => deployedProcessSelections.get(release)))
@@ -2681,10 +3129,51 @@ module.exports = {
       return;
     }
     const actions = await registry.reviewDeployedActions(request);
-    if (!actions.length && selected.every(release => !deployedProcessSelections.get(release))) return;
+    const drafts = new Map();
     const owners = new Set(actions.map(action => action.moduleName));
-    if (selected.some(release => !owners.has(release.moduleName)))
+    if (role?.code === "PROCESS" && role.publication === "OPERATIONAL" &&
+        request?.authData?.principalType === "human" && !request.authData.isSystem &&
+        request.authData.tokenType === "access" && request.authData.tenant === request.tenant &&
+        request.releaseRequest?.dataType === "init" && Array.isArray(explicitCodes) &&
+        !request.releaseRequest.recoverOwnedMembers && !request.releaseRequest.recoverFailedRun && !request.releaseRequest.forceCurrent) {
+      const pending = [];
+      for (const release of selected) {
+        if ((actions.length && !owners.has(release.moduleName)) ||
+            release.installer || release.dataType !== "init" || release.tenant !== request.tenant ||
+            release.owningDomain !== release.moduleName || !explicitCodes.includes(release.releaseCode)) {
+          pending.push(release);
+          continue;
+        }
+        const current = this.discoverManifestRelease(release, "init");
+        if (current.invalidManifest || !deployedProcessSelections.has(current) || current.checksum !== release.checksum ||
+            current.version !== release.version || current.moduleName !== release.moduleName ||
+            current.releaseCode !== release.releaseCode || current.owningDomain !== current.moduleName)
+          throw this.error("ERR_IMP_00003", "The inactive draft changed after selection");
+        const draft = this.inactiveWorkflowDraft(current);
+        // Only the projected, ungranted path needs the Workflow trigger exception.
+        // Both deployed and directly selected schedule recipes need the owner's first-insert receipt.
+        const checkTrigger = !actions.length && deployedProcessSelections.get(release) === true;
+        if (!draft || (!checkTrigger && draft.owner === SERVICE.DefaultProcessDefinitionContributionService) ||
+            !await this.verifiedDefinitionImport(request, requiredOperation)) {
+          pending.push(release);
+          continue;
+        }
+        this.validateDestination(current);
+        const models = await draft.owner.assertInactiveDraftImport(request, current.moduleName, draft.rows);
+        if (models !== undefined) {
+          if (!Array.isArray(models) || models.length !== draft.rows.length)
+            throw this.error("ERR_IMP_00003", "Incomplete owner draft review");
+          drafts.set(release, { ...draft, release, models, saved: 0, approved: actions.length > 0 });
+        }
+      }
+      if (pending.length !== selected.length &&
+          !isDeepStrictEqual(new Set((await registry.reviewDeployedActions(request)).map(item => item.moduleName)), owners))
+        throw this.error("ERR_IMP_00004", "Process action selection changed during draft verification");
+      selected = pending;
+    }
+    if (selected.some(release => (actions.length || deployedProcessSelections.get(release)) && !owners.has(release.moduleName)))
       throw this.error("ERR_IMP_00004", "Process definition release is outside the approved action scope");
+    return drafts;
   },
 
   /** A prerequisite must have a current exact tenant/environment receipt before its dependent is claimed. */
@@ -3000,7 +3489,7 @@ module.exports = {
   },
 
   /** Resolves selected destination owners from immutable headers, never role names or source package identity. */
-  releaseDestinationTargets: function (release) {
+  releaseDestinationTargets: function (release, withFilePrefix = false) {
     const owner = this.releaseSourceOwner(release);
     if (!owner?.path)
       throw this.error(
@@ -3014,12 +3503,13 @@ module.exports = {
         path.resolve(owner.path, "data", file),
       );
       for (const [moduleName, definitions] of Object.entries(headers || {})) {
-        for (const header of Object.values(definitions || {})) {
+        for (const [name, header] of Object.entries(definitions || {})) {
           const options = header?.options || {};
           if (options.enabled === false || options.enabled === "false")
             continue;
           targets.push({
             ...options,
+            ...(withFilePrefix ? { dataFilePrefix: options.dataFilePrefix || name, headerQuery: header.query } : {}),
             moduleName:
               options.moduleName === undefined
                 ? moduleName
@@ -3597,7 +4087,7 @@ module.exports = {
     const actions = actionDeclarations ?? registry.allowedActions();
     const frameworkOnly = actions.length === 1 && registry.actionKey?.(actions[0]) === "nodics.process.noop";
     const projected = actionDeclarations === undefined && frameworkOnly
-      ? this.reviewedProcessDiscoveryActions(context, registry)
+      ? (registry.availableDeployedActions?.() ?? [])
       : [];
     const owners = new Set((projected.length ? projected : actions).map(action => action?.moduleName));
 
@@ -3612,28 +4102,6 @@ module.exports = {
         if (sections === undefined || (Array.isArray(override) && !override.length)) return [];
         return [{ moduleName, sections, initOnly: true, processOnly: true, requiresActionApproval: projected.length > 0 }];
       });
-  },
-
-  /** Projects inert detached recipe visibility from the exact reviewed receiver Sample. */
-  reviewedProcessDiscoveryActions: function (context, registry) {
-    if (!registry.deployedActions) return [];
-    const installer = "RUNTIME_RECEIVER_APPROVALS";
-    const environment = String(CONFIG.get("environment")?.class || "").toUpperCase();
-    const candidates = this.discoverReleases("sample").filter(release =>
-      !release.invalidManifest && release.owningDomain === "workflow" &&
-      release.selectionPolicy === "EXPLICIT" && release.lifecycle === "REFERENCE" &&
-      release.destinationRole === CONFIG.get("runtimeRole")?.code && release.installer === installer &&
-      release.environmentScope.some(scope => scope === "ALL" || scope === environment));
-    if (candidates.length > 32) throw this.error("ERR_IMP_00003", "Too many Workflow receiver approval candidates");
-    const receiver = { project: context.projectCode, environment: context.environmentCode, server: context.serverCode };
-    const approvals = candidates.flatMap(release => {
-      const payload = this.readContributionSourcePayload(release, installer, "runtimeReceiverApprovals.json", { catalogue: true });
-      if (!isDeepStrictEqual(payload?.receiver, receiver) || !Array.isArray(payload.policies)) return [];
-      return payload.policies.filter(policy =>
-        policy?.moduleName === "workflow" && policy.scopeCode === "deployedActionAdapters" && policy.action === "ADOPT");
-    });
-    if (approvals.length > 1) throw this.error("ERR_IMP_00003", "Ambiguous Workflow discovery approval source");
-    return approvals.length ? registry.deployedActions(approvals[0]) : [];
   },
 
   /** Keeps detached Process recipes on their declared Init receiver. */
@@ -3744,6 +4212,24 @@ module.exports = {
     return this.readApplicationPreparationRecipe(owner, profileCode, options);
   },
 
+  /** Resolve a Sample's exact logical import connection from its owning manifest and unique deployed role. */
+  preparationReceiver: function (section) {
+    if (section?.kind !== 'DATA_RELEASE' || section.dataType !== 'sample' ||
+        section.selectionPolicy !== 'EXPLICIT' || !section.destinationRole) return;
+    const owner = SERVICE.DefaultDeploymentModuleOwnershipService;
+    const placements = owner?.runtimeTopology?.().filter(item => !item.nodeCode &&
+      item.runtimeRole?.code === section.destinationRole && item.modules.includes('import') &&
+      !item.remoteModules.includes('import'));
+    if (placements?.length !== 1) return;
+    const [runtime] = placements;
+    const authority = { server: runtime.serverCode, environment: runtime.environmentCode,
+      publication: runtime.runtimeRole.publication };
+    const receiver = owner.staticModuleReceiver('import', authority);
+    if (!receiver?.connectionName || receiver.runtimeRole?.code !== section.destinationRole) return;
+    if (section.installer && this.releaseInstallerReceiver(section, authority.publication)?.connectionName !== receiver.connectionName) return;
+    return receiver.connectionName;
+  },
+
   /** Reads the same confined recipe for a caller that already resolved the exact registered or detached owner. */
   readApplicationPreparationRecipe: function (owner, profileCode, options = {}) {
     if (!owner?.path || !owner.name || owner.metaData?.nodics?.kind !== "content-pack" ||
@@ -3771,6 +4257,20 @@ module.exports = {
       let context;
       const project = ({ runtimeTarget, publicationSource, ...step }) => {
         const [sourceModule, sectionCode] = step.code.split(":");
+        if (sourceModule === moduleName && step.targetServer === undefined && step.targetAuthority === undefined &&
+            (runtimeTarget === true || runtimeTarget === undefined && step.preparationTemplate)) {
+          const section = manifest.sections[sectionCode];
+          const template = step.preparationTemplate && CONFIG.get('backofficeApplicationInitialization')
+            ?.preparationTemplates?.[step.preparationTemplate];
+          const media = (step.type || template?.type) === 'MEDIA_ASSET_MANIFEST';
+          const selected = media ? SERVICE.DefaultDeploymentModuleOwnershipService
+            ?.staticModuleReceiver?.('media', { publication: 'STAGED' }) : undefined;
+          const receiver = media ? selected?.connectionName : this.preparationReceiver(section);
+          const role = media ? selected?.runtimeRole?.code : section?.destinationRole;
+          if (!receiver || !role || media && (step.manifestModule !== moduleName || !step.manifestPath) ||
+              [step.targetRuntimeRole, template?.targetRuntimeRole].some(value => value !== undefined && value !== role)) throw fail();
+          step.targetServer = receiver;
+        }
         if (runtimeTarget !== undefined) {
           // A reviewed alias may already be the signed target server value.
           const receiver = runtimeTarget === true ? step.targetServer : runtimeTarget;
@@ -3937,12 +4437,18 @@ module.exports = {
         for (const step of packages) {
           if (!step || step.enabled === false || step.useOwnerRelease === true ||
               step.runtimeTarget !== undefined || step.publicationSource !== undefined ||
-              step.targetAuthority !== undefined || !unique.has(step.targetServer) ||
+              step.targetAuthority !== undefined ||
               (step.targetRuntimeRole !== undefined && step.targetRuntimeRole !== role.code) ||
               (step.dataType !== undefined && step.dataType !== "sample") ||
               step.manifestPath !== undefined || step.publicationPlan !== undefined ||
               typeof step.code !== "string" || !step.code.startsWith(moduleName + ":")) continue;
           const section = step.code.slice(moduleName.length + 1);
+          let target = step.targetServer;
+          if (target === undefined && step.preparationTemplate && profile.dataPackages === undefined) {
+            const manifest = this.readAggregateManifest(owner, path.join(owner.path, 'data', 'manifest.json'));
+            target = this.preparationReceiver(manifest?.sections?.[section]);
+          }
+          if (!unique.has(target)) continue;
           if (/^[A-Za-z][A-Za-z0-9_-]{0,127}$/.test(section)) sections.add(section);
         }
       }
@@ -4172,6 +4678,15 @@ module.exports = {
       const source = { moduleName, sectionCode, dataType, version, checksum, selectionPolicy, capability,
         moduleRoot: this.releaseSourceOwner(release).path };
       if (installer || payloadName) source.payload = this.readContributionSourcePayload(release, installer, payloadName, { catalogue: true });
+      if (installer === "RUNTIME_RECEIVER_APPROVALS" && [3, 4].includes(source.payload?.contractVersion)) {
+        const receiver = { project: NODICS.getEnvironmentName(), environment: NODICS.getSelectedEnvironmentName(), server: NODICS.getServerName() };
+        const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const payload = source.payload;
+        const policies = approvals?.sourcePolicies?.(payload, payload.tenant ?? payload.tenants?.[0], receiver, this, release.destinationRole);
+        if (!policies?.length) continue;
+        if (payload.contractVersion === 4) source.reviewedPolicies = policies;
+        source.reviewedReceiver = { ...receiver, payloadDigest: approvals.digest(payload) };
+      }
       matches.push(source);
     }
     return matches;
@@ -5571,6 +6086,16 @@ module.exports = {
         for (const [moduleName, definitions] of Object.entries(headers || {})) {
           for (const [name, header] of Object.entries(definitions || {})) {
             const options = header?.options || {};
+            const destination = { ...options, moduleName: options.moduleName || moduleName };
+            if (this.ownerSampleOperation(release, destination)) {
+              const prefix = options.dataFilePrefix || name;
+              if (identityTargets.some(t => t.boundRows && t.moduleName === destination.moduleName &&
+                  t.schemaName === options.schemaName && t.operation === options.operation && t.dataFilePrefix === prefix))
+                throw this.error("ERR_IMP_00003", "Sample operation source is ambiguous");
+              identityTargets.push({ moduleName: destination.moduleName, schemaName: options.schemaName, operation: options.operation,
+                dataFilePrefix: prefix, boundRows: this.declaredReleaseRows(canonical[0], prefix),
+                boundReceiver: this.sampleOperationReceiver(), tenants: [plan.tenant] });
+            }
             if (
               plan.dataType === "init" &&
               (options.moduleName || moduleName) === "profile" &&
@@ -5717,6 +6242,82 @@ module.exports = {
     admission.run = request.importRun;
     placementRuns.set(admission.run, admission.placements);
     return true;
+  },
+
+  /**
+   * Returns the ownership fields of companion records in the exact release supplying this
+   * active model dispatch. The receiver schema declares its own parent schema. A loose
+   * file, a caller-supplied run, or another selected release cannot supply that authority.
+   * @param {Object} request Internal model import request.
+   * @returns {Object|undefined} Verified parent records, exact child scopes and the original scoped actor.
+   */
+  admittedParentContext: function (request) {
+    const execution = identityReleaseExecution.getStore();
+    if (!execution?.active || !execution.run || execution.run !== request.importRun ||
+        execution.tenant !== request.tenant) return;
+    const options = request.header.options;
+    const schema = NODICS.getModule(options.moduleName)?.rawSchema?.[options.schemaName];
+    const parent = schema?.dataRelease?.importParent;
+    if (!parent || schema !== request.header.rawSchema) return;
+    // Reference children can name a persisted parent on another owner. Supply only
+    // the original actor, never an unverified parent or header-authored identity.
+    if (parent.persisted === true) {
+      const actor = execution.originalRequest?.authData;
+      const incoming = Array.isArray(request.dataModel) ? request.dataModel : [request.dataModel];
+      const matches = execution.parentSourceReleases.filter(release =>
+        release.lifecycle === "REFERENCE" && release.selectionPolicy === "EXPLICIT" &&
+        release.dataType === "sample" && !release.installer &&
+        this.releaseDestinationTargets(release, true).some(target => target.enabled === true &&
+          target.moduleName === options.moduleName && target.schemaName === options.schemaName &&
+          target.operation === options.operation && target.dataFilePrefix === options.dataFilePrefix));
+      if (matches.length !== 1 || !execution.actorEnterprise || execution.originalRequest.tenant !== request.tenant ||
+          !isDeepStrictEqual(actor, execution.operatorSnapshot) || actor.runtimeScope ||
+          options.operation !== "saveAll" || options.insertOnly !== true) return;
+      const current = this.discoverManifestRelease(matches[0], "sample");
+      if (current?.invalidManifest || current?.checksum !== matches[0].checksum ||
+          current.version !== matches[0].version || !this.isDestinationCompatible(current)) return;
+      const originals = this.declaredReleaseRows(current, options.dataFilePrefix);
+      if (!incoming.length || !incoming.every(row => originals.some(source => isDeepStrictEqual(row, source))))
+        throw this.error("ERR_IMP_00003", "Import child diverges from its selected reference release");
+      return { actorEnterprise: execution.actorEnterprise };
+    }
+    const key = JSON.stringify([options.moduleName, options.schemaName, options.operation, options.dataFilePrefix]);
+    execution.parentScopes ||= new Map();
+    if (!execution.parentScopes.has(key)) {
+      const matches = [];
+      for (const release of execution.parentSourceReleases) {
+        if (release.lifecycle !== "PUBLISHABLE") continue;
+        const targets = this.releaseDestinationTargets(release).filter(target =>
+          target.moduleName === options.moduleName);
+        const children = targets.filter(target => target.operation === options.operation && target.schemaName === options.schemaName &&
+          target.dataFilePrefix === options.dataFilePrefix);
+        if (!children.length) continue;
+        if (children.length !== 1) throw this.error("ERR_IMP_00003", "Import parent has ambiguous header provenance");
+        this.validateStagedSourceRelease(release);
+        const files = SERVICE.DefaultImportUtilityService.declaredReleaseFiles([release.moduleName], [release], "data");
+        const records = target => Object.entries(files).filter(([name]) => typeof target.dataFilePrefix === "string" &&
+          target.dataFilePrefix.length && name.startsWith(target.dataFilePrefix)).flatMap(([, paths]) =>
+          paths.flatMap(file => Object.values(this.requireReleaseFile(file))));
+        const parents = targets.filter(target => target.operation === "saveAll" && target.schemaName === parent.schema).flatMap(records);
+        const scoped = Object.freeze(parents.map(row =>
+          Object.freeze({ code: row.code, tenant: row.tenant, enterpriseCode: row.enterpriseCode })));
+        const links = new Map();
+        for (const row of records(children[0])) {
+          if (links.has(row.code)) throw this.error("ERR_IMP_00003", "Duplicate child identity in release");
+          links.set(row.code, Object.freeze({ parentCode: row[parent.field], tenant: row.tenant, enterpriseCode: row.enterpriseCode }));
+        }
+        matches.push({ links, scoped });
+      }
+      if (matches.length > 1) throw this.error("ERR_IMP_00003", "Import parent has ambiguous release provenance");
+      execution.parentScopes.set(key, matches[0]);
+    }
+    const source = execution.parentScopes.get(key);
+    if (!source) return;
+    const incoming = Array.isArray(request.dataModel) ? request.dataModel : [request.dataModel];
+    if (incoming.some(row => !row || !source.links.has(row.code) || source.links.get(row.code).parentCode !== row[parent.field]))
+      throw this.error("ERR_IMP_00003", "Import child diverges from its released parent reference");
+    const childScopes = new Map(incoming.map(row => [row.code, source.links.get(row.code)]));
+    return { actorEnterprise: execution.actorEnterprise, parents: source.scoped, childScopes };
   },
 
   /** Returns exact immutable-header placement metadata only during its active import lifetime. @param {Object} request Internal model dispatch request. @returns {Object|undefined} Frozen content-free placement, never caller authority. */

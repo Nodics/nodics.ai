@@ -82,3 +82,9 @@ assert.equal(solicitation.reminder(eligible, { quietPeriodStartHour: 0, quietPer
 assert.throws(() => solicitation.reminder(eligible, { quietPeriodStartHour: 24 }, noon), /quietPeriodStartHour/);
 assert.throws(() => solicitation.reminder(eligible, { maximumReminders: null }, noon), /maximumReminders/);
 assert.equal(solicitation.eligible({ fulfilledAt: noon }, { delayAfterFulfillmentHours: 0 }, noon).eligible, true);
+
+for (const change of [{ status: 'WITHDRAWN' }, { suppressed: true }, { reviewOptOut: true },
+    { nextReminderAt: 'invalid' }, { eligibleAt: '2026-01-01T14:00:00Z' }, { reminderCount: -1 }])
+    assert.equal(solicitation.reminder({ ...eligible, ...change }, {}, noon).allowed, false);
+const followUp = solicitation.reminder(eligible, { maximumReminders: 2, reminderDelayHours: 1 }, noon);
+assert.equal(solicitation.reminder(followUp.next, { maximumReminders: 2 }, noon).reason, 'NOT_DUE');

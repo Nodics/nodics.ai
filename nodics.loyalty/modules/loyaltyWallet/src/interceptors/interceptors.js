@@ -35,3 +35,21 @@ for (const [trigger, guard] of [
         handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
     };
 }
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['loyaltyWalletOperationControl' + trigger] = {
+        type: 'schema', item: 'loyaltyWalletOperationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['loyaltyWalletDelegationControl' + trigger] = {
+        type: 'schema', item: 'loyaltyWalletDelegationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}

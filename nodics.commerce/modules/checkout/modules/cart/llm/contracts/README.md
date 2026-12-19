@@ -77,3 +77,15 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Price selection
+
+A normal Cart line requires one eligible Pricing row without conflicts. Reject a provisional selection accompanied by conflicting rows before producing a monetary decision. Existing negotiated prices and historical settlement evidence retain their own paths.
+
+## Discount decisions
+
+Reject a simulated allocation, negative discount or amount above the original subtotal before tax. Keep the issued decision and currency for Checkout. The Promotion owner rechecks the same benefit before commitment.
+
+## Limited physical purchase and net quote
+
+A PHYSICAL_PURCHASE customer may use one basket at the bound Store. Reject a different signed scope and any successor basket. Pass the current entries to Promotion. Calculate Tax on the allocated net amounts and preserve the issued decision for Checkout. Omit internal allocation evidence from the public projection.

@@ -70,13 +70,13 @@ global.SERVICE = { DefaultDeploymentModuleOwnershipService: { runtimePlacements:
             businessStatus: 'ONLINE',
             blockers: [],
             approvalDiagnostic: { status: 'APPROVED', message: 'Publication approval is complete.' },
-            publicationSummary: { online: 'ONLINE', approval: 'APPROVED', media: 'READY_OR_NOT_REQUIRED' },
+            publicationSummary: { online: 'ONLINE', approval: 'APPROVED', media: 'READY' },
             nextAction: 'Monitor Online readiness'
         }
     }) },
     DefaultBackofficeDiscoveryService: { getDiagnostics: () => ({ attempts: 2, successes: 2, failures: 0,
         lastSuccessAt: '2026-09-24T00:00:00.000Z', activeSnapshots: 2, inflight: 0 }) },
-    DefaultMediaReadinessService: { readiness: async () => ({
+    DefaultMediaOperationalReadinessService: { readiness: async () => ({
         contractVersion: 1,
         businessStatus: 'READY',
         summary: {
@@ -181,6 +181,7 @@ let originalAdminPassword = bootstrapIdentity.adminPassword;
 bootstrapIdentity.adminPassword = '';
 let missingBootstrapReport = service.startupValidationReport();
 assert.strictEqual(missingBootstrapReport.bootstrapChecks.missing, 1);
+assert.strictEqual(missingBootstrapReport.state, 'NOT_READY');
 assert(missingBootstrapReport.bootstrapChecks.checks.some(check => check.code === 'BOOTSTRAP_ADMIN_PASSWORD_PRESENT' && check.state === 'MISSING'));
 bootstrapIdentity.adminPassword = originalAdminPassword;
 let originalRequiredProperties = registry.operations.startupValidation.requiredProperties;
@@ -256,9 +257,11 @@ async function validateDeliveryAndProductionPolicy() {
         && lane.label === 'Import data'
         && lane.route === '/operations/imports-exports'
         && lane.state === 'READY'));
+    assert(aggregateReport.summary.recoveryMatrix.some(lane => lane.key === 'publishing'
+        && lane.route === '/setup-accelerators'));
     assert(aggregateReport.summary.recoveryMatrix.some(lane => lane.key === 'approval'
         && lane.label === 'Complete approvals'
-        && lane.route === '/process/approval-queue'));
+        && lane.route === '/process/tasks'));
     assert(aggregateReport.summary.recoveryMatrix.some(lane => lane.key === 'acceptance'
         && lane.label === 'Capture validation evidence'
         && lane.issueCodes.includes('BROWSER_VALIDATION_EVIDENCE_REQUIRED')
@@ -318,7 +321,7 @@ async function validateDeliveryAndProductionPolicy() {
     assert(aggregateReport.sections.some(section => section.key === 'media'
         && section.businessStatus === 'READY'
         && section.summary.readyOrNotRequiredCount === 1
-        && section.summary.mediaStateCounts.READY_OR_NOT_REQUIRED === 1
+        && section.summary.mediaStateCounts.READY === 1
         && section.summary.ownerProviderAvailable === true
         && section.summary.mediaObjectCount === 3
         && section.summary.brokenReferenceCount === 0
@@ -355,6 +358,15 @@ async function validateDeliveryAndProductionPolicy() {
         && section.summary.sourceReadinessCounts.READY === 1
         && section.summary.onlineSourceCount === 1
         && section.summary.operatorCommands.includes('Trigger documentation indexing')));
+    for (const change of [{ authorized: false }, { stale: true }, { mediaDependencies: { qualified: false } },
+        { readiness: 'WITHDRAWN' }, { available: false }]) {
+        const section = service.documentationSection([{ id: 'docs', type: 'CMS' }],
+            { bySourceId: { docs: { readiness: 'READY', ready: true, ...change } } });
+        assert.equal(section.businessStatus, 'NEEDS_ATTENTION');
+        assert.equal(section.blockers[0].code, 'DOCUMENTATION_DELIVERY_UNCONFIRMED');
+        assert.equal(section.summary.sourceReadinessCounts.READY, undefined);
+        assert.equal(section.summary.onlineSourceCount, 0);
+    }
     let documentationRepairSection = service.documentationSection([
         { id: 'kickoff.docs', label: 'Nodics Kickoff docs', type: 'CMS', route: '/docs/kickoff' },
         { id: 'axis.openapi', label: 'Axis OpenAPI', type: 'OPENAPI', route: '/swaggers' }
@@ -367,7 +379,7 @@ async function validateDeliveryAndProductionPolicy() {
         && section.summary.applicationCodes.includes('circa')));
     const arbitraryApplication = service.applicationSection({ statuses: [{
         profileCode: 'independent-profile', applicationCode: 'independent-reuse',
-        capability: { businessStatus: 'ONLINE' },
+        capability: { businessStatus: 'ONLINE', publicationSummary: { online: 'ONLINE', media: 'NOT_REQUIRED' } },
     }], errors: [] }, [{ code: 'independent-profile' }]);
     assert.deepStrictEqual(arbitraryApplication.summary.applicationCodes, ['independent-reuse']);
     assert.strictEqual(arbitraryApplication.businessStatus, 'READY');
@@ -382,7 +394,7 @@ async function validateDeliveryAndProductionPolicy() {
     let runtimeCommunication = aggregateReport.sections.find(section => section.key === 'runtimeCommunication');
     assert(runtimeCommunication.summary.reasonCodes.includes('RUNTIME_OBSERVED'));
     assert(runtimeCommunication.summary.communicationChecks.some(check => check.code === 'RUNTIME_API_KEY_GRANT_READY'
-        && check.state === 'READY'));
+        && check.state === 'UNVERIFIED'));
     assert(runtimeCommunication.summary.runtimeObservations.some(observation => observation.server === 'platformServer'
         && observation.node === 'default'
         && observation.reasonCode === 'RUNTIME_OBSERVED'));
@@ -398,26 +410,34 @@ async function validateDeliveryAndProductionPolicy() {
     assert.strictEqual(acceptanceSection.summary.onlineProfileCount, 1);
     assert(acceptanceSection.blockers.some(blocker => blocker.code === 'BROWSER_VALIDATION_EVIDENCE_REQUIRED'
         && blocker.repair.operation === 'tooling.acceptance.browserValidation'));
+    tooling.acceptance.browserValidation.maxEvidenceAgeSeconds = 3600;
+    SERVICE.DefaultInfraService = { getValidatedBuildIdentity: () => ({ project: 'test-project', environment: 'kickoffLocal' }) };
     tooling.acceptance.browserValidation.latestEvidence = {
         state: 'PASSED',
-        checkedAt: '2026-09-24T00:00:00.000Z',
+        checkedAt: new Date().toISOString(), projectCode: 'test-project', environment: 'kickoffLocal',
         runId: 'browser-smoke-1',
         command: 'npm run acceptance:local',
         urls: ['http://localhost:3100/dashboard', 'http://localhost:3600'],
         message: 'Axis and Circa browser smoke passed.'
     };
     let acceptedSection = service.acceptanceSection({ statuses: [{
-        capability: { businessStatus: 'ONLINE' }
+        capability: { businessStatus: 'ONLINE', publicationSummary: { online: 'ONLINE', media: 'NOT_REQUIRED' } }
     }], errors: [] });
     assert.strictEqual(acceptedSection.businessStatus, 'READY');
     assert.strictEqual(acceptedSection.summary.browserValidationState, 'PASSED');
     assert.strictEqual(acceptedSection.summary.browserValidationRunId, 'browser-smoke-1');
     assert.strictEqual(acceptedSection.blockers.length, 0);
+    for (const change of [{ checkedAt: '1970-01-01T00:00:00Z' }, { fixture: true }, { environment: 'foreign' }]) {
+        const acceptanceEvidence = { ...tooling.acceptance.browserValidation.latestEvidence, ...change };
+        assert.equal(service.acceptanceSection({}, { acceptanceEvidence }).summary.browserValidationState, 'STALE');
+    }
+    assert.equal(service.applicationSection({ statuses: [{ profileCode: 'site', capability: { businessStatus: 'ONLINE' } }] },
+        [{ code: 'site' }]).businessStatus, 'NEEDS_ATTENTION');
     delete tooling.acceptance.browserValidation.latestEvidence;
     global.SERVICE.DefaultToolingAcceptanceEvidenceService = {
         latestBrowserValidationEvidence: () => ({
             state: 'PASSED',
-            checkedAt: '2026-09-24T00:05:00.000Z',
+            checkedAt: new Date().toISOString(), projectCode: 'test-project', environment: 'kickoffLocal',
             runId: 'provider-browser-smoke',
             command: 'npm run docker-local:acceptance',
             evidenceFile: 'envs/kickoffLocal/generated/acceptance/browser-validation-evidence.json',
@@ -425,7 +445,7 @@ async function validateDeliveryAndProductionPolicy() {
         })
     };
     let bridgedSection = service.acceptanceSection({ statuses: [{
-        capability: { businessStatus: 'ONLINE' }
+        capability: { businessStatus: 'ONLINE', publicationSummary: { online: 'ONLINE', media: 'NOT_REQUIRED' } }
     }], errors: [] }, { environment: 'kickoffLocal' });
     assert.strictEqual(bridgedSection.businessStatus, 'READY');
     assert.strictEqual(bridgedSection.summary.browserValidationState, 'PASSED');
@@ -448,7 +468,7 @@ async function validateDeliveryAndProductionPolicy() {
         })
     };
     let failedBridgeSection = service.acceptanceSection({ statuses: [{
-        capability: { businessStatus: 'ONLINE' }
+        capability: { businessStatus: 'ONLINE', publicationSummary: { online: 'ONLINE', media: 'NOT_REQUIRED' } }
     }], errors: [] }, { environment: 'kickoffLocal' });
     assert.strictEqual(failedBridgeSection.businessStatus, 'NEEDS_ATTENTION');
     assert.strictEqual(failedBridgeSection.summary.browserValidationState, 'FAILED');
@@ -551,7 +571,9 @@ async function validateDeliveryAndProductionPolicy() {
         prerequisites: [{ code: 'IMPORT_RUNTIME_READY' }]
     }] });
     assert.strictEqual(batchPlan.state, 'DRY_RUN');
-    assert.strictEqual(batchPlan.executableCount, 1);
+    assert.strictEqual(batchPlan.candidateCount, 1);
+    assert.strictEqual(batchPlan.executableCount, 0);
+    assert.strictEqual(batchPlan.batchExecutionAllowed, false);
     assert(batchPlan.graph.nodes.some(node => node.type === 'DEPENDENCY'));
     let dryRunRepair = await service.executeRepair({
         tenant: 'default',

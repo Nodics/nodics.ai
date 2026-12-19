@@ -14,6 +14,8 @@
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 /** @module fulfillmentCore/service/defaultPhysicalOrderReversalService @description Owns reviewed full-order physical cancellation and returned-goods logistics; Inventory owns atomic stock effects and Order owns approval and financial recovery. @layer service @owner fulfillmentCore @override Preserve retained consignment, current Profile scope, immutable command identity, installed transaction qualification and exact stock proof. Manual handover attestation is not live-carrier confirmation. */
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+
 module.exports = {
     /** Reads explicit physical-operation selection, independently disabled by default. */
     policy: function (tenant) { return (CONFIG.get('fulfillmentCore', tenant) || {}).physicalOperations || {}; },
@@ -54,17 +56,16 @@ module.exports = {
         return { tenant: r.tenant, authData: SERVICE.DefaultFulfillmentReturnExecutionService.serviceAuthData(r),
             options: { recursive: false, skipItemCache: true }, ...(r.transactionContext ? { transactionContext: r.transactionContext } : {}) };
     },
-    /** Requires successful generated persistence envelopes. */
-    result: function (response) {
-        if (!response || !/^SUC_/.test(response.code || '') || response.error || response.success === false ||
-            response.errors?.length || response.result?.acknowledged === false) this.fail('Physical persistence did not confirm success');
+    /** Only a complete generated lookup can establish absence or one scoped physical record. */
+    records: function (response) {
+        if (!isCompleteGeneratedFind(response, 1)) this.fail('Physical persistence did not confirm a unique lookup');
         return response.result;
     },
     /** Reads at most one record bound to the exact tenant, enterprise, Order and buyer. */
     read: async function (name, r, query) {
         const scope = { ...query, tenant: r.tenant, enterpriseCode: r.enterpriseCode, orderCode: r.orderCode, ownerId: r.ownerId };
-        const rows = this.result(await SERVICE[name].get({ ...this.storage(r), query: scope, searchOptions: { pageSize: 2, pageNumber: 1 } }));
-        if (!Array.isArray(rows) || rows.length > 1 || rows.some(row => Object.entries(scope).some(([k,v]) => row[k] !== v)))
+        const rows = this.records(await SERVICE[name].get({ ...this.storage(r), query: scope, searchOptions: { pageSize: 2, pageNumber: 1 } }));
+        if (rows.some(row => Object.entries(scope).some(([k,v]) => row[k] !== v)))
             this.fail('Physical evidence is missing, foreign or ambiguous');
         return rows[0];
     },
@@ -89,7 +90,8 @@ module.exports = {
         const now = new Date(), model = { code, tenant: r.tenant, enterpriseCode: r.enterpriseCode, orderCode: r.orderCode,
             ownerId: r.ownerId, status, revision: 0, active: true, created: now, updated: now, occurredAt: now,
             correlationId: r.correlationId || code, idempotencyKey: code, evidence };
-        this.result(await SERVICE[name].save({ ...this.storage(r), options: { insertOnly: true, recursive: false }, model }));
+        const inserted = confirmedGeneratedInsertRow(await SERVICE[name].save({ ...this.storage(r), options: { insertOnly: true, recursive: false }, model }));
+        if (inserted?.code !== code) this.fail('Physical insertion was not acknowledged');
         const stored = await this.read(name, r, { code });
         if (!stored || stored.status !== status || stored.revision !== 0 || !isDeepStrictEqual(stored.evidence, evidence)) this.fail('Physical insert readback requires reconciliation');
         return stored;
@@ -98,10 +100,10 @@ module.exports = {
     update: async function (r, row, patch) {
         if (!Number.isSafeInteger(row.revision) || row.revision < 0 || row.revision >= Number.MAX_SAFE_INTEGER) this.fail('Invalid consignment revision');
         const intended = { ...patch, revision: row.revision + 1 };
-        const result = this.result(await SERVICE.DefaultConsignmentService.update({ ...this.storage(r),
+        const result = await SERVICE.DefaultConsignmentService.update({ ...this.storage(r),
             query: { code: row.code, tenant: r.tenant, enterpriseCode: r.enterpriseCode, orderCode: r.orderCode,
-                ownerId: r.ownerId, revision: row.revision, status: row.status }, model: { $set: intended } }));
-        if (result?.acknowledged !== true || result.matchedCount !== 1) this.fail('Concurrent consignment command requires reread');
+                ownerId: r.ownerId, revision: row.revision, status: row.status }, model: { $set: intended } });
+        if (!isConfirmedGeneratedRevisionUpdate(result)) this.fail('Concurrent consignment command requires reread');
         const stored = await this.read('DefaultConsignmentService', r, { code: row.code });
         if (!stored || Object.entries(intended).some(([key,value]) => !isDeepStrictEqual(stored[key], value)))
             this.fail('Consignment update readback requires reconciliation');
@@ -223,9 +225,9 @@ module.exports = {
     dispatchAuthority: async function (input) {
         const request = await this.operator(input);
         const scope = { tenant: request.tenant, enterpriseCode: request.enterpriseCode, code: input.code };
-        const rows = this.result(await SERVICE.DefaultCommerceOrderService.get({
+        const rows = this.records(await SERVICE.DefaultCommerceOrderService.get({
             ...SERVICE.DefaultOrderDisputeService.storage(request), query: scope }));
-        if (!Array.isArray(rows) || rows.length !== 1 || Object.entries(scope).some(([key,value]) => rows[0][key] !== value))
+        if (rows.length !== 1 || Object.entries(scope).some(([key,value]) => rows[0][key] !== value))
             this.fail('Scoped dispatch Order is unavailable');
         const order = rows[0];
         if (!['PLACED','FULFILLED','COMPLETED'].includes(order.status) || order.evidence?.refundCode) this.fail('Order is locked for reversal');

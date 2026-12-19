@@ -9,8 +9,6 @@
 
  */
 
-const _ = require('lodash');
-const RequireFromString = require('require-from-string');
 const { isAcknowledgedGeneratedFind, isCompleteGeneratedFind, readPartitionedGeneratedRows } = require('../../../../nDatabase/database/src/utils/utils');
 const { ClassType } = require('../../utils/enums');
 
@@ -171,111 +169,18 @@ module.exports = exportedService = {
         });
     },
 
-    /**
-
-
-     * Updates class information.
-
-
-     *
-
-
-     * @param {*} request Method input.
-
-
-     * @returns {*} Method result.
-
-
-     */
-
-
-    updateClass: function (request) {
-        return new Promise((resolve, reject) => {
-            let className = request.className;
-            let type = request.type;
-            (this.validateClassType || exportedService.validateClassType).call(this, type);
-            (this.finalizeClass || exportedService.finalizeClass).call(this, className, request.body).then(success => {
-                (this.save || exportedService.save).call(this, {
-                    tenant: CONFIG.get('defaultTenant') || 'default',
-                    model: {
-                        code: className,
-                        type: type,
-                        active: true,
-                        body: success
-                    }
-                }).then(success => {
-                    resolve(success);
-                }).catch(error => {
-                    reject(error);
-                });
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    /** Compatibility endpoint only. A class record is evidence and never executable authority. */
+    updateClass: async function (request) {
+        (this.validateClassType || exportedService.validateClassType).call(this, request?.type);
+        return exportedService.finalizeClass();
     },
 
-    /**
-
-     * Executes finalize class behavior.
-
-     *
-
-     * @param {*} className Method input.
-
-     * @param {*} body Method input.
-
-     * @returns {*} Method result.
-
-     */
-
-    finalizeClass: function (className, body) {
-        let byteBody = null;
-        return new Promise((resolve, reject) => {
-            const tenant = CONFIG.get('defaultTenant') || 'default';
-            SERVICE.DefaultClassConfigurationService.get({
-                tenant, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 },
-                query: {
-                    code: className
-                }
-            }).then(success => {
-                const rows = (this.readClassRows || exportedService.readClassRows).call(this, success, tenant, [className]);
-                if (rows.length > 0 && rows[0].body) {
-                    let currentClassBody = RequireFromString('module.exports = ' +
-                        body.replace(/\\n/gm, '\n').replaceAll("\"", "") + ';');
-                    let mergedClass = _.merge(RequireFromString(rows[0].body.toString('utf8')), currentClassBody);
-                    let finalClassData = JSON.stringify(mergedClass, function (key, value) {
-                        if (typeof value === 'function') {
-                            return value.toString();
-                        } else if (typeof value === 'string') {
-                            return '\'' + value + '\'';
-                        } else {
-                            return value;
-                        }
-                    }, 4);
-                    finalClassData = (this.createModuleBody || exportedService.createModuleBody).call(this, finalClassData.replace(/\\n/gm, '\n').replace(/\\t/gm, '').replaceAll("\"", ""));
-                    byteBody = Buffer.from(finalClassData, 'utf8');
-                } else {
-                    byteBody = Buffer.from((this.createModuleBody || exportedService.createModuleBody).call(this, body), 'utf8');
-                }
-                resolve(byteBody);
-            }).catch(error => {
-                reject(error);
-            });
-        });
+    /** Reject legacy direct preparation before reading, compiling or saving either body. */
+    finalizeClass: async function () {
+        throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Use a reviewed module implementation for class changes');
     },
 
-    /**
-
-     * Executes class update event handler behavior.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
-     */
-
+    /** Refuse late notifications without changing any loader-owned object. */
     classUpdateEventHandler: function (request) {
         return new Promise((resolve, reject) => {
             const models = request?.event?.data?.models;
@@ -293,28 +198,8 @@ module.exports = exportedService = {
                 }
             }).then(success => {
                 const rows = (this.readClassRows || exportedService.readClassRows).call(this, success, tenant, models, true);
-                if (rows.length > 0) {
-                    rows.forEach(classData => {
-                        let classObject = RequireFromString(classData.body.toString('utf8'));
-                        if (global[classData.type]) {
-                            if (global[classData.type][classData.code.toUpperCaseFirstChar()]) {
-                                global[classData.type][classData.code.toUpperCaseFirstChar()] = _.merge(
-                                    GLOBAL[classData.type][classData.code.toUpperCaseFirstChar()],
-                                    classObject);
-                            } else {
-                                global[classData.type][classData.code.toUpperCaseFirstChar()] = classObject;
-                            }
-                            this.LOG.debug('Successfully updated class: ' + classData.code);
-                            resolve('Successfully updated class: ' + classData.code);
-                        } else {
-                            this.LOG.error('Invalid type: ' + classData.code);
-                            reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Invalid type: ' + classData.type));
-                        }
-                    });
-                } else {
-                    this.LOG.error('Could not found any data for class name ' + request.event.data.models);
-                    reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Could not found any data for class name ' + request.event.data.models));
-                }
+                if (!rows.length) return reject(new CLASSES.NodicsError('ERR_SYS_00001', 'Class record unavailable'));
+                reject(new CLASSES.NodicsError('ERR_AUTH_00003', 'Persisted class activation is retired'));
             }).catch(error => {
                 reject(error);
             });
@@ -347,23 +232,9 @@ module.exports = exportedService = {
             } };
             readPartitionedGeneratedRows(store, { tenant, query: { active: true }, options: { skipItemCache: true } },
                 pageSize).then(rows => {
-                try {
-                    if (rows.length > 0) {
-                        rows.forEach(classModel => {
-                            let classBody = RequireFromString(classModel.body.toString('utf8'));
-                            if (global[classModel.type][classModel.code.toUpperCaseFirstChar()]) {
-                                global[classModel.type][classModel.code.toUpperCaseFirstChar()] = _.merge(
-                                    global[classModel.type][classModel.code.toUpperCaseFirstChar()], classBody
-                                );
-                            } else {
-                                global[classModel.type][classModel.code.toUpperCaseFirstChar()] = classBody;
-                            }
-                        });
-                    }
-                    resolve(true);
-                } catch (error) {
-                    reject(error);
-                }
+                // Even a complete, active row is not evidence of a reviewed implementation.
+                if (rows.length) this.LOG.warn('Ignored ' + rows.length + ' persisted class record(s). Module source remains authoritative.');
+                resolve(true);
             }).catch(error => {
                 reject(error);
             });

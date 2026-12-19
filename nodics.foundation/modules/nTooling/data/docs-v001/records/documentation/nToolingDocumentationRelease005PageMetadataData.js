@@ -927,8 +927,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
-    "sourceChecksum": "66832ecbbb3b6d8cf4b1644dcf919f28f5dcabd9507a76da61b73b3e64a8c417",
-    "sourceWordCount": 2133,
+    "sourceChecksum": "0a574b433f26c2249c6004b8b5816861b2e784a5be1446ef4efc831232e4ce01",
+    "sourceWordCount": 2093,
     "audience": [
       "business",
       "architect",

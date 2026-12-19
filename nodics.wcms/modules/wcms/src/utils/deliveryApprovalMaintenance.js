@@ -81,7 +81,7 @@ module.exports = {
             release.destinationRole === CONFIG.get('runtimeRole').code &&
             release.declaredFiles?.length === 1 && release.prerequisites?.length === 0, 'release');
         const payload = await releases.readContributionPayload(release, installer, 'runtimeReceiverApprovals.json');
-        const selected = approvals.sourcePolicies(payload, request.tenant, this.verifyReceiver(selection), releases);
+        const selected = approvals.sourcePolicies(payload, request.tenant, this.verifyReceiver(selection), releases, release.destinationRole);
         this.requireEvidence(Array.isArray(selected) && selected.length === policies.length, 'selection');
         for (const policy of policies) {
             const matches = selected.filter(item => item.moduleName === policy.moduleName && item.scopeCode === policy.scopeCode);

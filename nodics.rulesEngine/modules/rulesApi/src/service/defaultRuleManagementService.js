@@ -42,6 +42,8 @@ module.exports = {
 
     /** Implements listDefinitions as an overrideable service operation. */
     listDefinitions: async function (request) {
+        if (request.query?.authoringChoices === 'true' && Object.keys(request.query).length === 1)
+            return { code: 'RULE_AUTHORING_CHOICES', data: this.authoringChoices(request) };
         let response = await SERVICE.DefaultRuleSetService.get(this.serviceRequest(request, {
             query: request.query || {},
             searchOptions: { pageSize: 100, pageNumber: 1, ...request.searchOptions }
@@ -62,6 +64,54 @@ module.exports = {
             ['hasAcceptedTokenType', 'hasAccessGroup', 'hasRoutePermission'].every(method =>
                 typeof secured[method] === 'function' && secured[method]({ ...request, router }) === true))
             .map(([name]) => name);
+    },
+
+    /** Only registered consumers can offer a blank draft within the signed employee's Enterprise. */
+    authoringChoices: function (request) {
+        const auth = request.authData;
+        const tenant = this.lifecycle().tenant(request);
+        if (!tenant || !auth || auth.tenant !== tenant || auth.isSystem || !this.lifecycle().isCode(auth.entCode)) return [];
+        const definition = this.allowedOperations(request, 'ruleDefinitions').includes('createDefinition');
+        const bands = this.allowedOperations(request, 'scoreBandSets').includes('createBandSet');
+        if (!definition && !bands) return [];
+        const registry = SERVICE.DefaultRulePropertyCatalogueRegistryService;
+        return Object.keys(registry.providers).flatMap(code => {
+            const hint = registry.getProvider(code).authoringChoice?.(tenant);
+            if (!hint) return [];
+            const catalogue = registry.getCatalogue(code, { tenant, scopeType: 'ENTERPRISE', scopeCode: auth.entCode });
+            if (catalogue.providerCode !== code || ![code, catalogue.consumerModule, hint.policyType].every(value =>
+                this.lifecycle().isCode(value)) || !hint.label || (hint.bandOutcome && !this.lifecycle().isCode(hint.bandOutcome))) return [];
+            return [{ propertyProviderCode: code, consumerModule: catalogue.consumerModule, policyType: hint.policyType,
+                scopeType: 'ENTERPRISE', scopeCode: auth.entCode, label: hint.label, bandOutcome: hint.bandOutcome,
+                definition, bands: Boolean(hint.bandOutcome && bands) }];
+        });
+    },
+
+    /** Resolve one explicit first-use selection again at dispatch. Never author values, grants or published versions. */
+    startDraft: async function (request, bands) {
+        const model = request.model;
+        const lifecycle = this.lifecycle();
+        const choice = this.authoringChoices(request).find(item => item.propertyProviderCode === model.draftProvider);
+        if (!choice || !(bands ? choice.bands : choice.definition) ||
+            model.scopeCode !== choice.scopeCode || model.policyType !== choice.policyType ||
+            Object.keys(model).some(key => !['draftProvider', 'scopeCode', 'policyType', 'code', 'name'].includes(key)) ||
+            typeof model.name !== 'string' || !model.name.trim() || model.name.length > 120)
+            throw lifecycle.inputError('Rule authoring selection is unavailable');
+        const code = lifecycle.assertCode(model.code);
+        const common = { code, name: model.name.trim(), consumerModule: choice.consumerModule };
+        if (bands) {
+            const definition = await lifecycle.requireRuleSet(request, code);
+            if (definition.status !== 'DRAFT' || definition.scoreBandSetCode !== code ||
+                ['consumerModule','propertyProviderCode','policyType','scopeType','scopeCode'].some(key => definition[key] !== choice[key]))
+                throw lifecycle.inputError('Rule draft does not match this score band selection');
+            return lifecycle.createBandSet({ ...request, model: { ...common, outcomeType: choice.bandOutcome,
+                bands: [], gapBehavior: 'REJECT' } });
+        }
+        if (choice.bandOutcome && await lifecycle.findBandSet(request, code))
+            throw lifecycle.inputError('A score band decision already uses this code');
+        return lifecycle.createRuleSet({ ...request, model: { ...common, policyType: choice.policyType,
+            propertyProviderCode: choice.propertyProviderCode, scopeType: choice.scopeType, scopeCode: choice.scopeCode,
+            ...(choice.bandOutcome ? { scoreBandSetCode: code } : {}), definition: { groups: [] } } });
     },
 
     /** Implements getDefinition as an overrideable service operation. */

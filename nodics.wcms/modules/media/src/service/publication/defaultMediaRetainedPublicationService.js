@@ -39,8 +39,10 @@ module.exports = {
     /** Reads the exact deployment selection before choosing a retained or ordinary Media path. */
     isEnabled: async function (request) {
         const policy = this.policy();
-        if (typeof NODICS === 'undefined' || !NODICS.getModule?.('media') ||
-            !['STAGED', 'ONLINE'].includes(policy.runtimeRole)) return policy.versionProviderEnabled === true;
+        if (typeof NODICS === 'undefined' || !NODICS.getModule?.('media')) return policy.versionProviderEnabled === true;
+        const role = CONFIG.get('runtimeRole')?.publication;
+        if (!['STAGED', 'ONLINE'].includes(role) && !['STAGED', 'ONLINE'].includes(policy.runtimeRole))
+            return policy.versionProviderEnabled === true;
         const tenant = request?.tenant;
         if (!tenant || (request.authData?.tenant !== undefined && request.authData.tenant !== tenant))
             throw this.invalid('Media publication tenant is unavailable');
@@ -50,13 +52,13 @@ module.exports = {
             const approval = await owner.read(scope);
             if (tenant !== request.tenant || owner.scope(tenant, 'media', 'retainedPublication').code !== scope.code)
                 throw new Error('Media selection changed');
-            if (!approval) {
-                if (policy.versionProviderEnabled != null || policy.runtimeRole !== 'ONLINE') return policy.versionProviderEnabled === true;
-                const requiresDecision = await owner.requiresOwnOnlineDecision(scope);
-                if (tenant !== request.tenant || typeof requiresDecision !== 'boolean') throw new Error();
-                if (!requiresDecision) return false;
-            } else if (policy.versionProviderEnabled !== false && approval.status === 'APPROVED' &&
-                this.isRetainedPublication(approval.entries)) return true;
+            // A participating receiver always protects its own content, including a newly placed Enterprise.
+            const current = CONFIG.get('media')?.publication;
+            const local = CONFIG.get('media', tenant)?.publication;
+            if (scope.receiver.publication !== role || role !== policy.runtimeRole || current?.runtimeRole !== role ||
+                (local?.runtimeRole != null && local.runtimeRole !== policy.runtimeRole)) throw new Error();
+            if ([current.versionProviderEnabled, local?.versionProviderEnabled].every(value => value == null || value === true) &&
+                (approval === undefined || (approval.status === 'APPROVED' && this.isRetainedPublication(approval.entries)))) return true;
         } catch (_) {
             throw this.invalid('Media retained publication selection is unavailable');
         }

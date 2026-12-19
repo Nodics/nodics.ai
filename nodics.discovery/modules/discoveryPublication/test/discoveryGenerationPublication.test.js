@@ -189,6 +189,39 @@ beforeEach(() => {
     },
   };
 });
+test("only the persisted writer can be activated and a rejected change leaves the existing reader intact", async () => {
+  request.guardedWrites = true;
+  const begin = digest => service.begin(request, { digest: digest.repeat(64), count: 0 });
+  const first = await service.publish(request, await service.sealWriter(request, await begin("a")));
+  const pending = await begin("b");
+  const unsealed = structuredClone(pending);
+  unsealed.pendingGeneration.writer.state = "SEALED";
+  await assert.rejects(service.publish(request, unsealed), /WRITE_REFUSED/);
+  const sealed = await service.sealWriter(request, pending);
+  const changed = structuredClone(sealed);
+  changed.pendingGeneration.digest = "c".repeat(64);
+  await assert.rejects(service.publish(request, changed), /WRITE_REFUSED/);
+  const drift = structuredClone(sealed);
+  drift.currentGeneration = null;
+  await assert.rejects(service.publish(request, drift), /WRITE_REFUSED/);
+  assert.deepEqual((await service.read(request)).currentGeneration, first.currentGeneration);
+  const second = await service.publish(request, sealed);
+  assert.deepEqual(second.currentGeneration, sealed.pendingGeneration);
+  assert.deepEqual(second.publishedObsoleteGenerations, [first.currentGeneration.token]);
+});
+
+test("a writer cannot change source selection or skip writes while sealing a successor", async () => {
+  request.guardedWrites = true;
+  const pending = await service.begin(request, { digest: "a".repeat(64), count: 1 });
+  const changed = structuredClone(pending);
+  changed.pendingGeneration.digest = "b".repeat(64);
+  await assert.rejects(service.startWrite(request, changed), /WRITE_REFUSED/);
+  const incomplete = structuredClone(pending);
+  incomplete.pendingGeneration.writer.completed = 1;
+  await assert.rejects(service.sealWriter(request, incomplete), /WRITE_REFUSED/);
+  assert.deepEqual((await service.read(request)).pendingGeneration, pending.pendingGeneration);
+});
+
 test("one concurrent writer wins, current generation remains stable until publication and exact obsolete generation is removed", async () => {
   const attempts = await Promise.allSettled([
     service.begin(request, { digest: "a".repeat(64), count: 2 }),
@@ -340,7 +373,27 @@ test("durable unchanged evidence survives service reconstruction and requires cu
     published.currentGeneration.token,
   );
   assert.equal(evidence.revision, published.revision);
-  assert.equal(checked, 1);
+  assert.equal(checked, 2);
+  let guards = 0;
+  await assert.rejects(
+    restarted.unchanged(request, descriptor, {
+      assertCurrent: () => {
+        if (++guards === 2) throw new Error("authority expired during read");
+      },
+    }), /authority expired during read/,
+  );
+  const moved = { ...request };
+  await assert.rejects(
+    restarted.unchanged(moved, descriptor, {
+      assertCurrent: () => { moved.indexName = "different"; },
+    }), /DISCOVERY_GENERATION_REVIEW_STALE/,
+  );
+  const changed = { ...descriptor };
+  await assert.rejects(
+    restarted.unchanged(request, changed, {
+      assertCurrent: () => { changed.count++; },
+    }), /DISCOVERY_GENERATION_REVIEW_STALE/,
+  );
   assert.equal(removed.length, 0);
   assert.equal(
     await restarted.unchanged(request, {
@@ -437,6 +490,13 @@ test("reviewed cleanup removes only proven published origins and rejects stale r
       expectedRevision: published.revision - 1,
     }),
   );
+  assert.equal(removed.length, 0);
+  const changed = { ...request };
+  await assert.rejects(service.cleanup(changed, {
+    publishedOnly: true,
+    expectedRevision: published.revision,
+    assertCurrent: () => { changed.indexName = "anotherIndex"; },
+  }), /DISCOVERY_GENERATION_REVIEW_STALE/);
   assert.equal(removed.length, 0);
   let checks = 0;
   const result = await service.cleanup(request, {

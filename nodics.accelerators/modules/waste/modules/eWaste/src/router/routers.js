@@ -241,6 +241,12 @@ module.exports = {
         accessGroups: ["employeeUserGroup", "adminGroup"],
         permission: "waste.verification.record",
       },
+      reviewDraftPhoto: {
+        key:"/operations/draft-photo/review",method:"POST",secured:true,
+        controller:"DefaultEWasteExperienceController",operation:"reviewDraftPhoto",apiExposure:"eWasteCustomer",
+        authTokenTypes:["access"],accessGroups:["employeeUserGroup","adminGroup"],
+        permission:"waste.review.approve",requestPrivacy:{sensitive:true},cache:{enabled:false},
+      },
       audit: {
         key: "/operations/audit",
         method: "GET",
@@ -661,7 +667,7 @@ module.exports.eWaste.reviewWorkspace = {
     secured: true,
     authTokenTypes: ["access"],
     accessGroups: ["employeeUserGroup", "adminGroup"],
-    permission: "waste.review.queue.read",
+    permission: "waste.review.approve",
     apiExposure: "eWasteCustomer",
     cache: { enabled: false },
     key: "/review-workspace/:code/notification/retry",
@@ -750,3 +756,11 @@ Object.assign(module.exports.eWaste.reviewWorkspace, {
   impactReassess: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup', 'adminGroup'], permission: 'waste.verification.record', apiExposure: 'eWasteCustomer', cache: { enabled: false }, key: '/review-workspace/:code/impact-assessments', method: 'POST', controller: 'DefaultEWasteExperienceController', operation: 'impactReassess' },
   impactSelect: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup', 'adminGroup'], permission: 'waste.review.approve', apiExposure: 'eWasteCustomer', cache: { enabled: false }, key: '/review-workspace/:code/impact-assessments/selection', method: 'POST', controller: 'DefaultEWasteExperienceController', operation: 'impactSelect' }
 });
+
+module.exports.eWaste.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'waste.review.approve', apiExposure: 'wasteInternal', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultEWasteDelegationController', operation: 'review',
+    },
+};

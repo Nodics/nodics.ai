@@ -59,15 +59,15 @@ create, secured target transport and fixed Process callbacks await live qualific
 Legacy localized publication writes projections. Governed Staged-to-Online
 publication requires separate approval and activation evidence.
 
-The protected `acceptance:commerce-publication --execute --approve-publications`
-command verifies exact existing governed Online publication evidence and checks
-Online customer cards, PDPs and Media hashes without publication writes. Separate
-`--legacy-projection-qualification` additionally exercises Staged projection writes.
-It does not transfer records to Online. Missing owner adapters or approved receipts
-are explicit prerequisites, not a reason to call internal ingestion routes.
-First activation accepts an omitted optional storage predecessor only with
-explicit matching null lineage in the operation, audit and committed target receipt.
-See [the acceptance contract](llm/contracts/README.md#commerce-publication-acceptance).
+The protected `acceptance:commerce-publication --execute --approve-publications` command verifies
+existing Online approvals without publishing. Customer cards and PDPs must agree
+on primary, alternate and ordered gallery references. Public reads omit employee
+credentials. Verify each asset’s SHA-256 on WCMS Online. Delivery checks confer
+no Media approval or activation. `--legacy-projection-qualification` writes only
+Staged projections. Resolve missing adapters or approved receipts before proceeding.
+Never bypass them through internal ingestion. First activation may omit a storage
+predecessor only when the operation, audit and committed target receipt all
+record null lineage. See [the acceptance contract](llm/contracts/README.md#commerce-publication-acceptance).
 
 Generic authoring follows effective schema publication metadata and the existing
 runtime role: publishable sources are Staged-only; publication projections and

@@ -28,3 +28,12 @@ module.exports.fulfillmentCore.physical = {
     physicalReturnReceipt: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'commerce.fulfillment.return', apiExposure: 'commerceManagement', key: '/physical/reviews/:code/receipt', method: 'POST', controller: 'DefaultPhysicalFulfillmentController', operation: 'recordReceipt' },
     physicalReturnInspection: { secured: true, authTokenTypes: ['access'], accessGroups: ['employeeUserGroup'], permission: 'commerce.fulfillment.return', apiExposure: 'commerceManagement', key: '/physical/reviews/:code/inspection', method: 'POST', controller: 'DefaultPhysicalFulfillmentController', operation: 'recordInspection' }
 };
+
+/** Review the owner selection independently of access to downstream operations. */
+module.exports.fulfillmentCore.reviewSettings = {
+    delivery: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'system.schema.manage', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/delivery', method: 'POST', controller: 'DefaultFulfillmentCoreReviewSettingsController', operation: 'delivery',
+    },
+};

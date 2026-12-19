@@ -13,6 +13,7 @@
 
 const { applicationCode } = require("../utils/utils");
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 
 /** @module eWaste/service/defaultEWasteSubmissionPreparationService @description Analyzes transient image bytes before invoking Media and Waste persistence. @owner eWaste @layer service @override Projects supply trusted arrival/centre context and retain owner, content, cancellation and idempotency checks. */
 module.exports = {
@@ -41,18 +42,23 @@ module.exports = {
     const owner = store.customer(request), photo = this.photo(request);
     const commandCode = operations.commandCode(owner, request.idempotencyKey);
     const code = request.code || commandCode;
+    const scope = () => ({ tenant: request.tenant, auth: request.authData, code: request.code,
+      applicationCode: applicationCode(CONFIG.get("eWaste", request.tenant)),
+      preparationCentreCode: request.preparationCentreCode || request.payload.collectionPointCode,
+      key: request.idempotencyKey, revision: request.expectedRevision, arrival: request.preparationArrival });
+    const original = structuredClone(scope());
+    const check = () => {
+      this.assertActive(request);
+      if (!isDeepStrictEqual(original, scope())) store.fail("ERR_WASTE_INPUT_INVALID", "Preparation details changed");
+    };
+    const context = { ...request, applicationCode: original.applicationCode,
+      preparationCentreCode: original.preparationCentreCode, preparationChecksum: photo.checksum };
     const existing = await store.one("wasteSubmission", request, code);
-    if (existing) {
-      store.owned(existing, owner);
-      if (existing.metadata?.preparationChecksum === photo.checksum && existing.metadata?.preparationKey === request.idempotencyKey) return existing;
-      if (!request.code && existing.metadata?.preparationChecksum !== photo.checksum)
-        store.fail("ERR_WASTE_INPUT_INVALID", "This preparation reference belongs to a different photo");
-      if (!request.code) return existing;
-      store.revision(existing, request.expectedRevision);
-      if (!operations.editable(existing)) store.fail("ERR_WASTE_SUBMISSION_IMMUTABLE", "Submitted evidence cannot be replaced");
-    }
+    check();
+    if (existing) store.owned(existing, owner);
+    operations.submissionSource(context, existing);
+    if (operations.preparationReplay(context, existing)) return existing;
     if (request.code && !existing) store.fail("ERR_WASTE_RECORD_NOT_FOUND", "The requested record was not found");
-    this.assertActive(request);
     let analysis;
     try {
       analysis = await SERVICE.DefaultWasteMetadataAnalysisService.inspect({ ...request, photo }, existing,
@@ -61,10 +67,9 @@ module.exports = {
       if (!SERVICE.DefaultWasteMetadataAnalysisService.isRecognitionUnavailable?.(error)) throw error;
       analysis = await SERVICE.DefaultWasteMetadataAnalysisService.manualReviewAnalysis({ ...request, photo }, existing);
     }
-    this.assertActive(request);
-    const centreCode = request.preparationCentreCode || request.payload.collectionPointCode;
-    await operations.validateFacts(request, { submittedFacts: { ...analysis.proposal, preferredCollectionPointCode: centreCode } });
-    this.assertActive(request);
+    check();
+    await operations.validateFacts(request, { submittedFacts: { ...analysis.proposal, preferredCollectionPointCode: original.preparationCentreCode } });
+    check();
     // The Media receiver authenticates the calling runtime and checks the verified customer owner.
     const response = await SERVICE.DefaultModuleService.invokeModule({
       secureTransport: { required: true },
@@ -77,7 +82,13 @@ module.exports = {
         owner: { tenant: request.tenant, code: owner.code, loginId: request.authData.loginId, principalType: "customer" } },
     });
     const media = SERVICE.DefaultEWasteExperienceService.unwrap(response);
-    return operations.createPrepared({ ...request, applicationCode: applicationCode(CONFIG.get("eWaste", request.tenant)),
-      mediaDescriptor: media, preparedAnalysis: analysis, preparationChecksum: photo.checksum, preparationCentreCode: centreCode });
+    check();
+    const algorithm = media?.checksumAlgorithm ?? "sha256";
+    const checksum = algorithm === "sha256" ? photo.checksum : crypto.getHashes().includes(algorithm)
+      ? crypto.createHash(algorithm).update(Buffer.from(photo.contentBase64, "base64")).digest("hex") : null;
+    if (!checksum || media?.checksum !== checksum || media.mimeType !== photo.mimeType ||
+        media.ownerReference !== owner.code || !media.code || (media.tenant !== undefined && media.tenant !== original.tenant))
+      store.fail("ERR_WASTE_EVIDENCE_INVALID", "Media did not confirm the submitted photo");
+    return operations.createPrepared({ ...context, mediaDescriptor: media, preparedAnalysis: analysis });
   },
 };

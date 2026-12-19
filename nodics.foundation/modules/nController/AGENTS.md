@@ -33,3 +33,5 @@ This file gives AI coding agents mandatory guidance for this Nodics module or pa
 - Generated files must be recreated from source definitions; do not hand-maintain generated artifacts as source of truth.
 
 Generated update normalization must receive the trusted update operation and preserve stored tenant/enterprise placement; only creation injects those defaults. Body input cannot choose the operation.
+
+- [Diagnostic approval transport](llm/contracts/README.md#diagnostic-approval-transport). Pass the optional approvalReference to nService without accepting actor or approval authority from the body.

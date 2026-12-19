@@ -177,3 +177,11 @@ retained by their capability owners. An active Sample can adopt that manifest
 template and supply wording for the Operational Profile receiver's guided
 catalogue. The existing operator action governs any import. See
 [identity initialization ownership](llm/contracts/e-waste-domain.md#identity-initialization-ownership).
+
+## Inspecting draft photos
+
+Inspection reads the submission and its evidence again before reporting results. If either changes, repeat the inspection in the original scope. Missing referenced evidence or an incomplete page cannot qualify a photo for removal. Permanent Sample assets and unknown origins remain protected. This operation never deletes photos or schedules cleanup.
+
+- [Evidence review and reward estimates](llm/contracts/README.md#evidence-review-and-reward-estimates). Keep draft retention review read-only and report missing periods.
+
+- [Detached photo review](llm/contracts/README.md#detached-photo-review). Inspect only signed application submissions in the operator Enterprise using Waste Core reference checks.

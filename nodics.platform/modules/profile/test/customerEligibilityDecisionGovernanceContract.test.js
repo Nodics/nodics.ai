@@ -594,6 +594,11 @@ test("exact original fence reconciliation uses fresh evaluator and retained CAS;
     }),
     /CONFLICT/,
   );
+  const review = (await f.owner.inspect({tenant: "target", body: {}})).review;
+  assert.equal(review.nextAction, "REVIEW_SOURCE_CHANGE");
+  assert.equal(review.manualOverrideAllowed, false);
+  assert.equal(review.decisionId, person.customerEligibilityDecision.current.decisionId);
+  assert.equal(review.sourceHash, undefined);
   await f.owner.reconcile({
     tenant: "target",
     body: { authVersion: person.authVersion, changeId: "fixture_original" },
@@ -793,4 +798,36 @@ test("first native audit builds issuance from its privately owned new revision, 
     ),
     /CONFLICT/,
   );
+});
+
+test("onboarding inspection loses its current status on consent withdrawal, contact loss or publication drift", async () => {
+  const owner = { ...require("../src/service/customer/defaultCustomerEligibilityDecisionGovernanceService"),
+    assertPolicyCurrent:async () => true };
+  const person = { loginId:"person", active:true, customerEligibilityDecision:{ current:{ enterpriseCode:"shop", outcome:"ALLOW" } } };
+  const consent = { available:true, value:true, quality:"CUSTOMER_CONFIRMED" };
+  const email = { available:true, value:true, quality:"CONTACT_VERIFIED" };
+  const previous = global.SERVICE;
+  const context = {};
+  try {
+    global.SERVICE = { DefaultCustomerEligibilityRulePropertyService:{
+      withContext:async (input, operation) => {
+        assert.equal(input.enterpriseCode, "shop");
+        return operation(context);
+      },
+      resolveProperty:entry => {
+        assert.equal(entry.context, context);
+        return entry.propertyCode === "consent.currentTerms" ? consent : email;
+      }
+    } };
+    const read = () => owner.onboardingReview(person, "target");
+    assert.equal(await read(), "NONE");
+    email.value = false;
+    assert.equal(await read(), "REVIEW_CONTACT");
+    consent.available = false;
+    assert.equal(await read(), "REVIEW_PARTICIPATION");
+    owner.assertPolicyCurrent = async () => { throw new Error("expired"); };
+    assert.equal(await read(), "REVIEW_CURRENT_EVIDENCE");
+    person.customerEligibilityDecision.current.outcome = "DENY";
+    assert.equal(await read(), "REVIEW_ELIGIBILITY");
+  } finally { global.SERVICE = previous; }
 });

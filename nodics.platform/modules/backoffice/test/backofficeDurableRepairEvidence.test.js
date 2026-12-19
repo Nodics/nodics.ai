@@ -145,3 +145,113 @@ test("repair evidence must confirm the original generated receipt, lock and revi
   await assert.rejects(evidence.update(scope, "receipt", row, { status: "RUNNING" }), { code: "ERR_BOF_00102" });
   assert.equal(owner.calls, 0);
 });
+
+test("unconfirmed, contradictory and foreign replies cannot release the original target", async () => {
+  for (const change of [{ state: "RUNNING" }, { blockersRemaining: 1 }, { failed: true }, { evidenceReference: " " },
+    { idempotencyKey: "another-key" }, { targetIdentifiers: { sourceCode: "another-source" } }]) {
+    const { owner, dispatcher, fresh } = setup();
+    const original = owner.result;
+    owner.result = () => ({ ...original(), ...change });
+    assert.equal((await dispatcher.executeRepair(request())).state, "RECONCILIATION_REQUIRED");
+    assert.equal((await fresh().executeRepair(request())).state, "RECONCILIATION_REQUIRED");
+    assert.equal((await fresh().executeRepair(request("second-key"))).state, "REPAIR_LOCKED");
+    owner.result = original;
+    assert.equal((await fresh().executeRepair(request())).state, "COMPLETED");
+    assert.equal(owner.calls, 1);
+  }
+});
+
+test("failed completion persistence retains the claim and replay checks the stored target", async () => {
+  const { owner, h, dispatcher, fresh } = setup();
+  const store = h.services.DefaultBackofficeRepairReceiptService, update = store.update;
+  store.update = input => input.model.status === "COMPLETED" ? Promise.reject(new Error("write unavailable")) : update(input);
+  await assert.rejects(dispatcher.executeRepair(request()), { code: "ERR_BOF_00101" });
+  h.restart();
+  assert.equal((await fresh().executeRepair(request("different-key"))).state, "REPAIR_LOCKED");
+  store.update = update;
+  const result = await fresh().executeRepair(request());
+  h.state.receipt.get(result.receipt.receiptCode).result.receipt.targetIdentifiers.sourceCode = "wrong";
+  const claim = { scope: { code: result.receipt.receiptCode } };
+  const completed = { ...h.services.DefaultBackofficeRepairEvidenceService, read: async () => h.state.receipt.get(claim.scope.code),
+    transaction: async (_scope, work) => work({}) };
+  await assert.rejects(completed.uncertain(claim), { code: "ERR_BOF_00101" });
+  await assert.rejects(completed.finish(claim, result), { code: "ERR_BOF_00101" });
+  await assert.rejects(fresh().executeRepair(request()), { code: "ERR_BOF_00101" });
+  assert.equal(owner.calls, 1);
+});
+
+test("replacing a repair provider invalidates all capability observations for that owner", () => {
+  const { dispatcher, owner } = setup();
+  for (const action of ["REPAIR", "INSPECT"]) {
+    const input = request(undefined, { action }).readinessRepair;
+    assert.equal(dispatcher.repairProviderCapability(owner, input).available, true);
+  }
+  dispatcher.unregisterRepairProvider("testOwner");
+  assert.equal(Object.keys(dispatcher._repairProviderCapabilityCache).length, 0);
+  owner.repairCapability = () => ({ available: false });
+  dispatcher.registerRepairProvider("testOwner", owner);
+  assert.equal(dispatcher.repairProviderCapability(owner, request().readinessRepair).available, false);
+});
+
+test("a changed provider, target or permission during claim cannot dispatch a repair", async () => {
+  for (const change of ["provider", "permission", "target", "selector", "capability"]) {
+    const { dispatcher, owner } = setup();
+    const evidence = SERVICE.DefaultBackofficeRepairEvidenceService;
+    const original = evidence.claim;
+    const input = request();
+    SERVICE.DefaultBackofficeRepairEvidenceService = { ...evidence, async claim(req, repair) {
+      const result = await original.call(evidence, req, repair);
+      if (change === "provider") dispatcher.unregisterRepairProvider("testOwner");
+      if (change === "permission") owner.authorized = false;
+      if (change === "target") repair.targetIdentifiers.sourceCode = "other";
+      if (change === "selector") input.readinessRepair.action = "other";
+      if (change === "capability") owner.repairCapability = () => ({ available: false });
+      return result;
+    } };
+    await assert.rejects(dispatcher.executeRepair(input), error =>
+      error.code === "ERR_AUTH_00003" || error.code === "ERR_BOF_00101");
+    assert.equal(owner.calls, 0);
+  }
+});
+
+test("provider withdrawn while durable dispatch is acknowledged stays fenced", async () => {
+  const { dispatcher, owner } = setup();
+  const evidence = SERVICE.DefaultBackofficeRepairEvidenceService;
+  SERVICE.DefaultBackofficeRepairEvidenceService = { ...evidence, async dispatch(claim) {
+    const result = await evidence.dispatch(claim);
+    owner.repairCapability = () => ({ available: false });
+    return result;
+  } };
+  const result = await dispatcher.executeRepair(request());
+  assert.equal(result.state, "RECONCILIATION_REQUIRED");
+  assert.equal(owner.calls, 0);
+});
+
+test("incident and signed Enterprise changes never replay or re-dispatch an existing repair", async () => {
+  const { owner, dispatcher } = setup();
+  const incident = (ent, blockerCode) => {
+    const input = request("repair-one-incident", {blockerCode});
+    input.authData.entCode = ent;
+    return input;
+  };
+  await dispatcher.executeRepair(incident("A", "FIRST"));
+  await assert.rejects(dispatcher.executeRepair(incident("B", "FIRST")));
+  await assert.rejects(dispatcher.executeRepair(incident("A", "OTHER")));
+  assert.equal(owner.calls, 1);
+  assert.equal((await dispatcher.executeRepair(incident("A", "FIRST"))).idempotentReplay, true);
+  const projected = dispatcher.normalizeRepairResult({dryRun: true, preview: {changedCount: 99}}, {});
+  assert.equal(projected.preview.changedCount, undefined);
+});
+
+test("proposal is validated before lock, but completed receipts replay without a second source write", async () => {
+  const { owner, dispatcher } = setup();
+  let current = false;
+  owner.checkProposal = async () => { if (!current) throw new Error("changed"); };
+  await assert.rejects(dispatcher.executeRepair(request()), /changed/);
+  current = true;
+  const first = await dispatcher.executeRepair(request("second-key"));
+  current = false;
+  const replay = await dispatcher.executeRepair(request("second-key"));
+  assert.equal(replay.receipt.executionCode, first.receipt.executionCode);
+  assert.equal(owner.calls, 1);
+});

@@ -10,6 +10,8 @@
  */
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const { confirmedGeneratedFindRows, generatedRevisionUpdateCount } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { isAcknowledgedModuleResponse } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
 const authorityPolicy = require('../utils/localizationAuthorityPolicy');
 /** @module localizationCore/service/DefaultLocalizationRepositoryService @description Implements the localization repository port over generated schema services with tenant filters, immutable releases, collision checks, and CAS pointers. @layer service @owner localizationCore @override Database variants may replace this provider while preserving its isolation and concurrency contracts. */
 module.exports = {
@@ -33,10 +35,10 @@ module.exports = {
             }
             const scope = { tenant: request.tenant, authData: request.authData, options: { skipItemCache: true } };
             const read = async () => {
-                const response = this.unwrap(await service.get({ ...scope, query: { code: model.code },
-                    searchOptions: { pageSize: 2, pageNumber: 1 } }));
-                if (!Array.isArray(response) || response.length > 1 || response.some(row =>
-                    row.code !== model.code || (row.tenant !== undefined && row.tenant !== request.tenant))) {
+                const response = this.readPage(await service.get({ ...scope, query: { code: model.code },
+                    searchOptions: { pageSize: 2, pageNumber: 1 } }), { code: model.code }, 2, 'ERR_LOC_00002');
+                if (response.length > 1 || response.some(row =>
+                    row.tenant !== undefined && row.tenant !== request.tenant)) {
                     throw this.error('ERR_LOC_00002', 'Localization bootstrap tenant ownership is ambiguous');
                 }
                 return response[0];
@@ -69,8 +71,11 @@ module.exports = {
                     if (schema === 'localizationKey') query.ownerModule = current.ownerModule;
                     else Object.assign(query, { locale: current.locale, scopeType: current.scopeType, scopeCode: current.scopeCode });
                 }
-                const acknowledgement = this.unwrap(await service.update({ ...scope, options: { ...scope.options, upsert: false }, query, model: { $set: update } }));
-                if (!acknowledgement || (acknowledgement.modifiedCount ?? acknowledgement.nModified) !== 1) {
+                const changed = generatedRevisionUpdateCount(await service.update({
+                    ...scope, options: { ...scope.options, upsert: false }, query, model: { $set: update }
+                }));
+                if (changed === undefined) throw this.error('ERR_LOC_00004', 'Localization correction was not confirmed');
+                if (changed === 0) {
                     const concurrent = await read();
                     if (!concurrent || Object.entries(update).some(([field, value]) => concurrent[field] !== value)) {
                         throw this.error('ERR_LOC_00004', 'Localization seed changed during correction');
@@ -128,10 +133,9 @@ module.exports = {
         if (schema === 'localizationOnlinePointer' && current.releaseVersion === '0' && current.revision === 0 &&
             current.active === true && current.scopeCode === model.scopeCode && current.locale === model.locale &&
             current.channel === model.channel && !current.previousReleaseVersion) {
-            const prior = this.unwrap(await SERVICE.DefaultLocalizationReleaseService.get({
+            const prior = this.readPage(await SERVICE.DefaultLocalizationReleaseService.get({
                 ...scope, query: { version: current.releaseVersion }, searchOptions: { pageNumber: 1, pageSize: 1 }
-            }));
-            if (!Array.isArray(prior)) throw this.error('ERR_LOC_00003', 'Localization prior release could not be verified');
+            }), { version: current.releaseVersion }, 1);
             if (!prior.length) {
                 await this.assertBootstrapPointerTarget(model, scope);
                 update.releaseVersion = model.releaseVersion;
@@ -146,8 +150,41 @@ module.exports = {
         SERVICE.DefaultLocalizationReleaseManagementService.validate(release, scope.tenant);
     },
 
-    /** Extracts a service result consistently. */ unwrap: function (response) { return response && response.result !== undefined ? response.result : response; },
-    /** Returns the first record from a generated-service query. */ first: async function (service, request, query) { let result = this.unwrap(await service.get({ tenant: request.tenant, authData: request.authData, query: Object.assign({ tenant: request.tenant }, query), searchOptions: { pageSize: 1, pageNumber: 1 } })); return Array.isArray(result) ? result[0] : result; },
+    /** Rejects a failed service reply before interpreting its business result. */
+    unwrap: function (response) {
+        if (!isAcknowledgedModuleResponse(response)) {
+            throw this.error('ERR_LOC_00004', 'Localization operation was not acknowledged');
+        }
+        return response.result !== undefined ? response.result : response;
+    },
+    /** Checks generated find evidence and the exact owner filters before admitting a page. */
+    readPage: function (response, filters, pageSize, conflict = 'ERR_LOC_00003') {
+        let rows;
+        try {
+            rows = confirmedGeneratedFindRows(response);
+        } catch {
+            throw this.error('ERR_LOC_00003', 'Localization record query was not confirmed');
+        }
+        const page = response.data ?? response;
+        const counts = [page.count, page.total, page.totalCount].filter(value => value !== undefined);
+        if (rows.length > pageSize || counts.some(value => !Number.isSafeInteger(value) ||
+            value < 0 || Math.min(value, pageSize) !== rows.length) ||
+            rows.some(row => !row || Object.entries(filters).some(([field, expected]) =>
+                Array.isArray(expected?.$in) ? !expected.$in.includes(row[field]) : row[field] !== expected))) {
+            throw this.error(conflict, 'Localization record page differs from its request');
+        }
+        return rows;
+    },
+    /** Reads a unique current match, distinguishing confirmed absence from an ambiguous identity. */
+    first: async function (service, request, query) {
+        const scope = { ...query, tenant: request.tenant };
+        const rows = this.readPage(await service.get({
+            tenant: request.tenant, authData: request.authData, query: scope,
+            options: { skipItemCache: true }, searchOptions: { pageSize: 2, pageNumber: 1 }
+        }), scope, 2, 'ERR_LOC_00004');
+        if (rows.length > 1) throw this.error('ERR_LOC_00004', 'Localization record identity is ambiguous');
+        return rows[0];
+    },
     /** Reads complete bounded pages in stable tenant-local code order. */
     list: async function (service, request, query) {
         const maximum = authorityPolicy.integer(CONFIG.get('localization', request.tenant)?.authority, 'maximumKeysPerRelease', 1);
@@ -157,16 +194,13 @@ module.exports = {
         while (true) {
             const scope = { ...query, tenant: request.tenant };
             if (after !== undefined) scope.code = { $gt: after };
-            const page = this.unwrap(await service.get({
+            const page = this.readPage(await service.get({
                 tenant: request.tenant,
                 authData: request.authData,
                 query: scope,
                 options: { skipItemCache: true },
                 searchOptions: { pageSize, pageNumber: 1, sort: { code: 1 } }
-            }));
-            if (!Array.isArray(page)) {
-                throw this.error('ERR_LOC_00003', 'Localization record query returned an invalid page');
-            }
+            }), { ...query, tenant: request.tenant }, pageSize);
             for (const record of page) {
                 if (typeof record?.code !== 'string' || !record.code ||
                     (after !== undefined && record.code <= after)) {
@@ -206,7 +240,7 @@ module.exports = {
                 if (current.defaultMessage !== entry.defaultMessage) {
                     query.defaultMessage = current.defaultMessage;
                     const response = await service.update({ ...scope, options: { upsert: false }, query, model: { $set: { defaultMessage: entry.defaultMessage } } });
-                    this.assertAffected(this.unwrap(response));
+                    this.assertAffected(response);
                 }
             }
             result.push(model);
@@ -215,16 +249,9 @@ module.exports = {
     },
     /** Reads the exact tenant and key identity from current repository state. */
     getKey: async function (namespace, key, request) {
-        const response = this.unwrap(await SERVICE.DefaultLocalizationKeyService.get({
-            tenant: request.tenant, authData: request.authData, options: { skipItemCache: true },
-            query: { tenant: request.tenant, namespace, key }, searchOptions: { pageSize: 2, pageNumber: 1 }
-        }));
-        const rows = Array.isArray(response) ? response : response == null ? [] : [response];
-        if (rows.length > 1 || rows.some(row => !row?.code || row.tenant !== request.tenant ||
-            row.namespace !== namespace || row.key !== key)) {
-            throw this.error('ERR_LOC_00004', 'Localization key identity is ambiguous');
-        }
-        return rows[0];
+        const row = await this.first(SERVICE.DefaultLocalizationKeyService, request, { namespace, key });
+        if (row && !row.code) throw this.error('ERR_LOC_00004', 'Localization key identity is ambiguous');
+        return row;
     },
     /** Lists key definitions for requested namespaces. */ listKeys: function (request) { return this.list(SERVICE.DefaultLocalizationKeyService, request, { namespace: { $in: request.namespaces } }); },
     /** Gets one localized value in its exact override scope. */
@@ -256,10 +283,20 @@ module.exports = {
             locale: value.locale, scopeType: current.scopeType, scopeCode: current.scopeCode ?? { $exists: false }, revision: current.revision };
         const response = await service.update({ ...scope, options: { upsert: false }, query,
             model: { $set: value, $push: { auditTrail: audit } } });
-        this.assertAffected(this.unwrap(response));
+        this.assertAffected(response);
         return value;
     },
-    /** CAS-transitions a value and appends content-free audit evidence. */ transitionValue: async function (current, state, revision, audit, request) { let response = this.unwrap(await SERVICE.DefaultLocalizationValueService.update({ tenant: request.tenant, authData: request.authData, options: { upsert: false }, query: { tenant: request.tenant, code: current.code || this.code(current.locale, current.namespace, current.key), revision: current.revision, state: current.state }, model: { $set: { state: state, revision: revision }, $push: { auditTrail: audit } } })); this.assertAffected(response); return Object.assign({}, current, { state: state, revision: revision, auditTrail: (current.auditTrail || []).concat(audit) }); },
+    /** Transitions the exact current revision and appends content-free audit evidence. */
+    transitionValue: async function (current, state, revision, audit, request) {
+        const response = await SERVICE.DefaultLocalizationValueService.update({
+            tenant: request.tenant, authData: request.authData, options: { upsert: false },
+            query: { tenant: request.tenant, code: current.code || this.code(current.locale, current.namespace, current.key),
+                revision: current.revision, state: current.state },
+            model: { $set: { state, revision }, $push: { auditTrail: audit } }
+        });
+        this.assertAffected(response);
+        return { ...current, state, revision, auditTrail: (current.auditTrail || []).concat(audit) };
+    },
     /** Stores an immutable release idempotently. */ createRelease: async function (release, request) { let current = await this.getRelease(release.version, request); if (current) { if (current.checksum !== release.checksum || ['tenant', 'scopeCode', 'channel', 'locale'].some(field => current[field] !== release[field])) throw this.error('ERR_LOC_00004', 'Release version checksum collision'); return current; } let model = Object.assign({}, release, { code: release.version }); return this.unwrap(await SERVICE.DefaultLocalizationReleaseService.save({ tenant: request.tenant, authData: request.authData, model: model, options: { insertOnly: true } })); },
     /** Gets one tenant-owned immutable release. */ getRelease: function (version, request) { return this.first(SERVICE.DefaultLocalizationReleaseService, request, { version: version }); },
     /** Lists immutable release records within the requested site, channel and locale scope. */
@@ -288,9 +325,13 @@ module.exports = {
                 scopeCode: publication.rootCode, channel: release.channel, locale: release.locale,
                 releaseVersion: release.version, revision: 0
             };
-            await SERVICE.DefaultLocalizationOnlinePointerService.save({
+            this.unwrap(await SERVICE.DefaultLocalizationOnlinePointerService.save({
                 tenant: request.tenant, authData: request.authData, model, options: { insertOnly: true }
-            });
+            }));
+            const created = await this.getOnline(publication.rootCode, request);
+            if (created?.code !== model.code || created.active === false || created.releaseVersion !== release.version) {
+                throw this.error('ERR_LOC_00004', 'Online pointer creation could not be confirmed');
+            }
             return { version: release.version };
         }
         if (current.active === false) throw this.error('ERR_LOC_00004', 'Online pointer is inactive');
@@ -320,12 +361,11 @@ module.exports = {
             model: { $set: { previousReleaseVersion: current.releaseVersion, releaseVersion: target,
                 revision: Number(current.revision) + 1 } }
         });
-        this.assertAffected(this.unwrap(response));
+        this.assertAffected(response);
     },
     /** Requires proof that the original state and revision matched exactly one updated record. */
     assertAffected: function (response) {
-        if (response?.acknowledged === false || (response?.modifiedCount ?? response?.nModified) !== 1 ||
-            (response?.matchedCount !== undefined && response.matchedCount !== 1)) {
+        if (generatedRevisionUpdateCount(response) !== 1) {
             throw this.error('ERR_LOC_00004', 'Localization optimistic update conflict');
         }
     },

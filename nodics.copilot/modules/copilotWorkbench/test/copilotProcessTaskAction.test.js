@@ -193,7 +193,7 @@ function fixture(t, kind = "claim") {
               : state.action[key]) === value,
         );
         if (matches) Object.assign(state.action, structuredClone(r.model));
-        return envelope({ matchedCount: matches ? 1 : 0 });
+        return { code: "SUC_UPD_00000", result: { acknowledged: true, matchedCount: matches ? 1 : 0, modifiedCount: matches ? 1 : 0 } };
       },
     },
     DefaultProcessCommandReceiptService: {

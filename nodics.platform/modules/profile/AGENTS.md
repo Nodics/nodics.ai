@@ -652,3 +652,19 @@ launch, browser handoff, session validation, delivery and masked readiness. Neve
 authorize from discovery alone or reintroduce application mappings or copied
 launch bindings into a customer runtime's properties. See
 [external customer identity](llm/contracts/external-customer-identity.md).
+
+## Browser signup choices
+
+Use the [registration contract](llm/contracts/customer-registration-form.md).
+Keep application discovery, administrator decisions and actual registration
+separate. Recheck site ownership for existing decisions without rewriting them.
+
+## Onboarding decision identity
+
+Follow the [owner contract](llm/contracts/README.md#onboarding-decision-identity). Bind the original customer subject and tenant throughout Enterprise placement and policy evaluation.
+
+- [Shopper signup admission](llm/contracts/README.md#shopper-signup-admission). Bind the selected endpoints and request to the original review.
+
+- [Customer self service and review](llm/contracts/README.md#customer-self-service-and-review). Keep the original private request through every account membership check.
+
+- [Shopper destinations and onboarding review](llm/contracts/README.md#shopper-destinations-and-onboarding-review). Use Profile customer address codes and verify the current linked owner and active customer through the original signed private request.

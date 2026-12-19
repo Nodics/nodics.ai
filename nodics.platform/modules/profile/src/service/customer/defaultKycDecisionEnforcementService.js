@@ -383,7 +383,14 @@ module.exports = {
     try {
       const selection = this.policy(),
         owners = this.owners();
-      const context = await this.context(request, action, subject);
+      const tenant = request?.tenant;
+      const selected = structuredClone(subject);
+      const verifySubject = () => {
+        if (request?.tenant !== tenant || !require("node:util").isDeepStrictEqual(selected, subject))
+          this.fail("FORBIDDEN");
+      };
+      const context = await this.context(request, action, selected);
+      verifySubject();
       const governance =
         SERVICE.DefaultCustomerEligibilityDecisionGovernanceService;
       if (
@@ -391,7 +398,7 @@ module.exports = {
         typeof governance.record !== "function"
       )
         this.fail();
-      return await governance.withObservation(
+      const decision = await governance.withObservation(
         context,
         async (observation) => {
           const policy = await this.resolvePolicy(context, selection, owners);
@@ -405,6 +412,7 @@ module.exports = {
             typeof provider.withContext !== "function"
           )
             this.fail();
+          verifySubject();
           return await provider.withContext(context, async (input) =>
             this.evaluatePolicy(
               input,
@@ -418,6 +426,8 @@ module.exports = {
         },
         request,
       );
+      verifySubject();
+      return decision;
     } catch (error) {
       if (
         [
@@ -511,7 +521,7 @@ module.exports = {
       sourceScopes: policy.sourceScopes,
       policyFingerprint: governance.policyFingerprint(policy),
     });
-    if (result?.eligible !== approved) this.fail();
-    return result;
+    if (result?.eligible !== approved || result.decisionId !== decisionId) this.fail();
+    return { eligible: approved, decisionId };
   },
 };

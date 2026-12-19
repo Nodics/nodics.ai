@@ -100,6 +100,7 @@ module.exports = {
             rows = await this.loadPriceRows(request, authData);
         }
         const selection = SERVICE.DefaultPriceSelectionService.select(request, books, rows, exact);
+        if (selection.conflicts?.length) throw new Error('Ambiguous eligible price rows');
         if (!selection.selected) throw new Error('No eligible price row');
         return SERVICE.DefaultPricingDecisionService.decide(Object.assign({}, request, { calculationVersion: '1', correlationId: cart.correlationId }), selection.selected, exact);
     },
@@ -151,6 +152,7 @@ module.exports = {
                         ownerRef: structuredClone(request.ownerRef || cart.ownerRef),
                         cartCode: request.cartCode || cart.code,
                         couponCode: request.couponCode || cart.couponCode,
+                        pricedEntries: request.pricedEntries,
                         subtotal: request.subtotal,
                         productCodes: request.productCodes || [],
                         customerGroup: request.customerGroup || cart.customerGroup,
@@ -166,6 +168,7 @@ module.exports = {
                     tenant: request.tenant, enterpriseCode: request.enterpriseCode || cart.enterpriseCode,
                     storeCode: cart.storeCode, ownerId: request.ownerId || cart.ownerId,
                     cartCode: request.cartCode || cart.code, couponCode: request.couponCode || cart.couponCode,
+                    pricedEntries: request.pricedEntries,
                     subtotal: request.subtotal, productCodes: request.productCodes || [],
                     customerGroup: request.customerGroup || cart.customerGroup, currency: request.currency,
                     targetType: 'CART', correlationId: cart.correlationId,

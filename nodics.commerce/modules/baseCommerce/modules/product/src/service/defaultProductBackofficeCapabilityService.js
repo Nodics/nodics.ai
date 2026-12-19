@@ -40,7 +40,18 @@ module.exports = {
             presentation: this.rootPresentation({ defaultColumns: ['code', 'name', 'status', 'catalogVersion', 'versionId'] }),
             lifecycleActions: this.rootActions()
         });
-        return definitions.capability({ capabilityId: 'commerce-product', displayName: 'Catalog & Products', category: 'commerce', icon: 'commerce', navigation: [
+        const accessRole = typeof CONFIG !== 'undefined' && CONFIG.get('runtimeRole');
+        const access = accessRole?.code && accessRole.publication === 'STAGED' &&
+            CONFIG.get('apiExposure')?.categories?.commerceManagement?.enabled === true &&
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('product') === true ? [definitions.nativeWorkspace({
+                id: 'direct-catalogue', label: 'Direct listing catalogue', route: '/commerce/direct-catalogue', order: 538,
+                group: { id: 'commerce-access', label: 'Commerce settings', order: 1350 },
+                moduleName: 'product', permission: 'commerce.product.write', summary: 'Choose the Staged catalogue for listings made without a Store.',
+                backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                    workspaceCode: 'product.ownerAccess', viewCode: 'administration', title: 'Direct listing catalogue',
+                    ownerSelector: { runtimeRoleCode: accessRole.code, publicationRole: accessRole.publication } },
+            })] : [];
+        return definitions.capability({ capabilityId: 'commerce-product', displayName: 'Catalog & Products', category: 'commerce', icon: 'commerce', navigation: [...access, ...(SERVICE.DefaultRuntimeDelegationService?.navigation?.('product') || []),
             item('catalog-and-products', undefined, 'Product Workspace', '/commerce/catalog', 'product', 500, 'Review all products, create products, attention states, review readiness, publishing readiness, published products, and archived products.', { defaultColumns: ['code', 'name', 'productType', 'fulfillmentStrategy', 'status', 'catalogVersion', 'revision'], editableFields: ['code', 'name', 'productType', 'fulfillmentStrategy', 'digitalDeliveryType', 'status', 'catalogVersion', 'revision'], forbiddenFields: ['tenant', 'enterpriseCode'] }),
             node('product-information', 'Product Information', 510, 'Manage products, variants, localization, relationships, bundles where supported, and product lifecycle.', 'ACTIVE'),
             node('categories-classification', 'Categories & Classification', 520, 'Manage categories, assignments, classification, attributes, groups, variant definitions, units, and allowed values.'),

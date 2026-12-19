@@ -26,6 +26,7 @@ import templateOwner from '../../../../../../../../nodics.communication/modules/
 import serviceTokens from '../../../../../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService.js';
 import manifestSource from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js';
 import properties from '../../../config/properties.js';
+import schemas from '../../schemas/schemas.js';
 import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcceptanceOwnerData } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 const defaultAcceptanceName = 'digitalCouponReminderSource';
@@ -144,8 +145,22 @@ export function selectedCouponReminderJobs(sources = []) {
 
 function sourcePolicy(source, tenant, identity, moduleName, scopeCode) {
   if (source?.selectionPolicy !== "EXPLICIT" || source.dataType !== "sample" || !identity) return [];
-  const policies = receiverApprovals.sourcePolicies(source.payload, tenant,
-    { project: identity.projectCode, environment: identity.environmentCode, server: identity.serverCode }, releases);
+  const receiver = { project: identity.projectCode, environment: identity.environmentCode, server: identity.serverCode };
+  const { payload } = source;
+  let policies;
+  if ([3, 4].includes(payload?.contractVersion)) {
+    // The independent nImport projection has verified this source against its own receiver's topology.
+    if (!same(source.reviewedReceiver, { ...receiver, payloadDigest: receiverApprovals.digest(payload) }) ||
+        !releases.matchesContributionTenant(payload, tenant, { portable: true })) return [];
+    policies = payload.contractVersion === 4 ? source.reviewedPolicies : payload.policies;
+    if (!Array.isArray(policies) || policies.length !== payload.policies.length ||
+        policies.some((policy, index) => {
+          const original = payload.policies[index];
+          return policy.moduleName !== original.moduleName || policy.scopeCode !== original.scopeCode ||
+            policy.action !== original.action || policy.digest !== original.digest ||
+            (policy.action === "ADOPT" && receiverApprovals.digest(policy.entries) !== original.digest);
+        })) return [];
+  } else policies = receiverApprovals.sourcePolicies(payload, tenant, receiver, releases);
   const selected = policies.find(row => row.moduleName === moduleName && row.scopeCode === scopeCode);
   return selected?.action === "ADOPT" ? selected.entries : [];
 }
@@ -160,6 +175,19 @@ function callerSubjects(entries, tenant, identity) {
 }
 
 function templateSourceMatches(source, tenant, digitalPolicy, communication, digitalModule) {
+  if (!digitalModule || !digitalPolicy || communication?.templateResources?.modules?.digitalCore === false ||
+      communication?.templateResources?.enabled !== true) return false;
+  // Verify Digital's packaged resource independently of any historical import. Installed overrides and delivery require their own qualification.
+  const owner = Object.create(templateOwner);
+  owner.layers = () => [{ name: "digitalCore", path: digitalModule.moduleRoot }];
+  const resource = owner.resolve({ templateCode: reminderTemplate, channel: digitalPolicy.channel, locale: digitalPolicy.locale },
+    { ...communication, templateResources: { ...communication.templateResources,
+      selections: { ...communication.templateResources.selections, [reminderTemplate]: true } } }, "digitalCore");
+  if (source === undefined) return resource?.ownerModule === "digitalCore" &&
+    resource.requiresSelection === true && resource.purpose === "DIGITAL_COUPON_EXPIRING" &&
+    resource.sourceModules.includes("digitalCore") && resource.channel === "IN_APP" &&
+    /^[a-f0-9]{64}$/.test(resource.resourceIdentity.checksum);
+  // A supplied historical selection must still match its exact source and scope.
   const rows = sourceRecords(source).flatMap(Object.values);
   const parents = rows.filter(row => row?.tenant === tenant && row.code === reminderTemplate);
   if (parents.length !== 1) return false;
@@ -167,14 +195,6 @@ function templateSourceMatches(source, tenant, digitalPolicy, communication, dig
   const versions = rows.filter(row => row?.tenant === tenant && row.templateCode === parent.code &&
     row.version === parent.currentVersion && row.channel === "IN_APP" && row.locale === digitalPolicy?.locale);
   const [version] = versions;
-  if (!digitalModule || !digitalPolicy || communication?.templateResources?.modules?.digitalCore === false ||
-      communication?.templateResources?.enabled !== true) return false;
-  // The Sample references Digital's packaged resource. Installed overrides and delivery require their own qualification.
-  const owner = Object.create(templateOwner);
-  owner.layers = () => [{ name: "digitalCore", path: digitalModule.moduleRoot }];
-  const resource = owner.resolve({ templateCode: reminderTemplate, channel: digitalPolicy.channel, locale: digitalPolicy.locale },
-    { ...communication, templateResources: { ...communication.templateResources,
-      selections: { ...communication.templateResources.selections, [reminderTemplate]: true } } }, "digitalCore");
   return resource?.ownerModule === "digitalCore" && resource.version === parent.currentVersion && parent.status === "ACTIVE" && parent.active === true && parent.purpose === "DIGITAL_COUPON_EXPIRING" &&
     parent.channels?.includes("IN_APP") && parent.sourceModules?.includes("digitalCore") && versions.length === 1 &&
     version.status === "ACTIVE" && version.active === true && version.resourceCode === reminderTemplate &&
@@ -195,16 +215,32 @@ function couponReminderBindings(process, commerce, platform, sources, selection)
       subjects[0].some(row => row.principal === selection.runtimeEnterpriseCode && row.enterprise === expected.enterpriseCode)) :
     subjects[0].some(row => hasBusinessScope(row.enterprise));
   const communication = process.properties.communication;
-  const trusted = sourcePolicy(sources.communication, tenant, processId, "commsSchema", "intentSources");
+  // Fresh source checks establish availability only. A historic selection must still match its exact sender.
+  const senderMatches = !Object.hasOwn(sources, "communication") ||
+    sourcePolicy(sources.communication, tenant, processId, "commsSchema", "intentSources").includes("digitalCore");
   const hasOwner = (runtime, name) => runtime.ownershipEvidence?.registrations?.some(row =>
     row.moduleName === name && row.clientCallable === true) === true;
+  // A fresh deployment has no caller Sample. Check only whether all three choices can be
+  // resolved. The signed operations still have to prove each installed Enterprise decision.
+  const definitions = schemas.digitalCore.digitalCoreDelegationControl.delegationActions;
+  const available = [["sourceCallers", platform], ["sweepCallers", process], ["dispatchCallers", process]]
+    .every(([scope, caller]) => {
+      const definition = definitions[scope];
+      const choice = definition?.choices?.[0];
+      return definition?.receiver === commerce.properties.runtimeRole?.publication &&
+        definition.choices.length === 1 && choice.enterprise === true &&
+        choice.publication === caller.properties.runtimeRole?.publication &&
+        caller.ownershipEvidence?.registrations?.filter(row => row.moduleName === choice.callerModule).length === 1;
+    });
+  const selectable = available && (!selection || (id(tenant) && id(selection.runtimeEnterpriseCode) &&
+    Array.isArray(requestedScopes) && requestedScopes.length > 0 && requestedScopes.every(row => id(row?.enterpriseCode))));
   return {
     digitalConfigured: hasOwner(commerce, "digitalCore") && commerce.properties.runtimeRole?.publication === "OPERATIONAL" &&
-      digitalScopeSelected,
+      (Object.hasOwn(sources, "digital") ? digitalScopeSelected : selectable),
     profileConfigured: hasOwner(platform, "profile") && routerAdmission.isApiExposureEnabled("profileInternal",
       { requireAdmission: true }, { get: name => platform.properties[name] }) &&
       !!platform.properties.profileCouponNotifications?.permission,
-    communicationConfigured: hasOwner(process, "commsApi") && trusted.includes("digitalCore") &&
+    communicationConfigured: hasOwner(process, "commsApi") && senderMatches &&
       communication?.dispatchEligibilityOwners?.digitalCore?.DIGITAL_COUPON_EXPIRING?.moduleName === "digitalCore" &&
       digitalPolicy?.templateCode === reminderTemplate && templateSourceMatches(sources.templates, tenant, digitalPolicy, communication,
         process.dataReleaseSources.find(item => item.moduleName === "digitalCore")),

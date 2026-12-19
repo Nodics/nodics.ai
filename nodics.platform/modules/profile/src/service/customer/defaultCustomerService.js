@@ -18,13 +18,154 @@
  */
 const { isDeepStrictEqual } = require("node:util");
 const { confirmedGeneratedInsertRow, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const accountInput = Symbol("validated account name");
 module.exports = {
+  /** Imports reviewed Customer personas through Profile's private first-use owner. */
+  ensurePrivateSampleActors: function (request) {
+    return SERVICE.DefaultProfileSampleActorService.ensureActors(request, "customer");
+  },
   /** Preserves installed bootstrap identities; only private nImport Init may create missing records. */
   ensureBootstrapAll: function (request) {
     return SERVICE.DefaultMandatoryIdentityBootstrapService.ensureBootstrapAll(this, "customer", request);
   },
+  /** Use the existing membership and sensitive-request checks for self-service, with optimistic name updates. */
+  account: async function (request, update) {
+    const fail = () => { throw new CLASSES.NodicsError("ERR_AUTH_00003"); };
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+    if (update === "recovery") {
+      const identity=await this.currentIdentity(request,accountInput);
+      return SERVICE.DefaultCustomerRecoveryService.enrollment(request,identity);
+    }
+    if (update === "onboardingReview") {
+      const identity = await this.currentIdentity(request,accountInput);
+      return SERVICE.DefaultCustomerEligibilityDecisionGovernanceService.reviewConsent(request,identity);
+    }
+    if (update === "addresses" || update === "changeAddress") return this.addressBook(request, update === "changeAddress");
+    const input = structuredClone(request.httpRequest?.body ?? request.body ?? {});
+    if (!input || Object.getPrototypeOf(input) !== Object.prototype ||
+        Object.keys(input).sort().join(",") !== (update ? "expectedVersion,firstName,lastName" : "") ||
+        [request.body, request.payload].some(body => body && Object.keys(body).length && !isDeepStrictEqual(input, body))) fail();
+    const { tenant, authData } = request;
+    const actor = structuredClone(authData);
+    const read = async () => {
+      const identity = await this.currentIdentity(request, accountInput);
+      const row = await this.findByLoginId({ tenant, loginId: actor.loginId, options: { recursive: false, skipItemCache: true } });
+      if (tenant !== request.tenant || !isDeepStrictEqual(request.authData, actor) ||
+          !isDeepStrictEqual(input, request.httpRequest?.body ?? request.body ?? {}) ||
+          row?.code !== identity.customer.code || row.active !== true || row.loginId !== actor.loginId ||
+          (row.tenant !== undefined && row.tenant !== tenant) || typeof row.name?.firstName !== "string" ||
+          (row.name.lastName != null && typeof row.name.lastName !== "string") ||
+          (row.authVersion !== undefined && row.authVersion !== actor.authVersion)) fail();
+      const profile = { firstName: row.name.firstName, lastName: row.name.lastName ?? "" };
+      const version = require("node:crypto").createHash("sha256")
+        .update(JSON.stringify([tenant, actor.entCode, row.code, profile])).digest("hex");
+      return { row, result: { ...profile, version } };
+    };
+    const { row, result } = await read();
+    if (!update) return result;
+    const { firstName, lastName } = input;
+    if (input.expectedVersion !== result.version || !firstName ||
+        ![firstName, lastName].every(name => typeof name === "string" && name.trim() === name &&
+          name.length <= 100 && !/[\x00-\x1f\x7f<>]/.test(name))) fail();
+    if (firstName === result.firstName && lastName === result.lastName) return result;
+    const changed = await this.update({ tenant, authData, options: { recursive: false, upsert: false },
+      query: { code: row.code, active: true, loginId: actor.loginId, "name.firstName": row.name.firstName,
+        "name.lastName": row.name.lastName === undefined ? { $exists: false } : row.name.lastName,
+        authVersion: row.authVersion === undefined ? { $exists: false } : row.authVersion },
+      model: { $set: { "name.firstName": firstName, "name.lastName": lastName } } });
+    if (changed?.code !== "SUC_UPD_00000" || changed.error || changed.failed || changed.result?.acknowledged !== true ||
+        changed.result.matchedCount !== 1 || changed.result.modifiedCount !== 1) fail();
+    const after = (await read()).result;
+    if (after.firstName !== firstName || after.lastName !== lastName) fail();
+    return after;
+  },
+  /**
+   * Resolve linked addresses for this signed customer. Replace a link atomically instead of rewriting past order destinations.
+   * @param {Object} request Original private Profile request.
+   * @param {boolean} change Whether the caller submitted one expected book revision.
+   * @returns {Promise<Object>} Fresh normalized addresses and their scoped revision.
+   */
+  addressBook: async function (request, change) {
+    const fail = () => { throw new CLASSES.NodicsError("ERR_AUTH_00003"); };
+    SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+    const payload = () => request.httpRequest?.body ?? request.body ?? {};
+    const input = structuredClone(payload()), actor = structuredClone(request.authData), tenant = request.tenant;
+    const shape = (row, names) => row && Object.getPrototypeOf(row) === Object.prototype &&
+      isDeepStrictEqual(Object.keys(row).sort(), [...names].sort());
+    const verify = () => {
+      if (request.tenant !== tenant || !isDeepStrictEqual(actor, request.authData) ||
+          !isDeepStrictEqual(input, payload()) || [request.body, request.payload].some(body =>
+            body && Object.keys(body).length && !isDeepStrictEqual(input, body))) fail();
+    };
+    const fields = ["addressLine1", "city", "state", "postalCode", "countryCode"];
+    const valid = value => typeof value === "string" && value.length <= 160 && value.length &&
+      value.trim() === value && !/[\x00-\x1f\x7f<>]/.test(value);
+    if (!shape(input, change ? ["expectedVersion", "action", ...(input?.action === "ADD" ? [] : ["code"]),
+        ...(input?.action === "REMOVE" ? [] : ["address"])] : []) || change &&
+        (!["ADD", "REPLACE", "REMOVE"].includes(input.action) ||
+        input.action !== "REMOVE" && (!shape(input.address, fields) || !fields.every(key => valid(input.address[key])) ||
+          !/^[A-Z]{2}$/.test(input.address.countryCode)))) fail();
+    const store = SERVICE.DefaultAddressService;
+    const base = { tenant, authData:actor, options:{ recursive:false, skipItemCache:true, upsert:false } };
+    const read = async () => {
+      const identity = await this.currentIdentity(request, accountInput);
+      const person = await this.findByLoginId({ ...base, loginId:actor.loginId });
+      verify();
+      const codes = person?.addresses === undefined ? [] : person.addresses;
+      if (person?.active !== true || person.code !== identity.customer.code || person.loginId !== actor.loginId ||
+          (person.authVersion !== undefined && person.authVersion !== actor.authVersion) ||
+          (person.tenant !== undefined && person.tenant !== tenant) || !Array.isArray(codes) ||
+          new Set(codes).size !== codes.length || !codes.every(valid)) fail();
+      const owner = { ownerId:actor.loginId, ownerType:"customer", active:true };
+      const records = [];
+      for (const code of codes) {
+        const page = await store.get({ ...base, skipcache:true, query:{ code, ...owner }, searchOptions:{ pageNumber:1, pageSize:2 } });
+        const address = page?.result?.[0];
+        if (!isCompleteGeneratedFind(page, 1) || address?.code !== code ||
+            (address.tenant !== undefined && address.tenant !== tenant) ||
+            Object.keys(owner).some(key => address[key] !== owner[key]) ||
+            !fields.every(key => typeof address[key] === "string")) fail();
+        records.push({ code, ...Object.fromEntries(fields.map(key => [key, address[key]])) });
+      }
+      verify();
+      const version = require("node:crypto").createHash("sha256")
+        .update(JSON.stringify([tenant, actor.entCode, person.code, records])).digest("hex");
+      return { person, owner, result:{ version, addresses:records } };
+    };
+    const { person, owner, result } = await read();
+    if (!change) return result;
+    const previous = result.addresses.findIndex(address => address.code === input.code);
+    if (result.version !== input.expectedVersion || input.action !== "ADD" && previous < 0) fail();
+    const next = [...result.addresses];
+    const replacement = input.address && { code:"address-" + require("node:crypto").randomUUID(), ...input.address };
+    if (input.action === "ADD") next.push(replacement);
+    else next.splice(previous, 1, ...(replacement ? [replacement] : []));
+    const binding = { tenant, moduleName:"profile" };
+    const transaction = SERVICE.DefaultDatabaseTransactionService;
+    const support = transaction?.capabilities?.(binding);
+    if (!support?.multiRecordAtomic || !support.contextPropagation) fail();
+    await transaction.execute(binding, async transactionContext => {
+      verify();
+      if (!transactionContext) fail();
+      if (replacement) {
+        const model = { ...replacement, ...owner, type:"home", isPrimery:false };
+        const inserted = confirmedGeneratedInsertRow(await store.save({ ...base, transactionContext, model }));
+        if (!inserted || Object.keys(model).some(key => inserted[key] !== model[key])) fail();
+      }
+      verify();
+      const query = { code:person.code, active:true, loginId:actor.loginId,
+        addresses:person.addresses === undefined ? { $exists:false } : { $eq:result.addresses.map(row => row.code) },
+        authVersion:person.authVersion === undefined ? { $exists:false } : person.authVersion };
+      if (!isConfirmedGeneratedRevisionUpdate(await this.update({ ...base, transactionContext, query,
+          model:{ $set:{ addresses:next.map(row => row.code) } } }))) fail();
+      verify();
+    });
+    const after = (await read()).result;
+    if (!isDeepStrictEqual(after.addresses, next)) fail();
+    return after;
+  },
   /** Projects only the signed customer's current business identity; callers cannot select another account. */
-  currentIdentity: async function (request) {
+  currentIdentity: async function (request, admission) {
     const fail = () => {
       throw new CLASSES.NodicsError("ERR_AUTH_00003");
     };
@@ -45,10 +186,8 @@ module.exports = {
       !auth.entCode ||
       [
         request.query,
-        request.body,
-        request.payload,
         request.httpRequest?.query,
-        request.httpRequest?.body,
+        ...(admission === accountInput ? [] : [request.body, request.payload, request.httpRequest?.body]),
       ].some((value) => !empty(value))
     )
       fail();

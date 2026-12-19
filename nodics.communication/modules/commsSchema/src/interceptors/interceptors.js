@@ -39,3 +39,23 @@ for (const item of ['commsTemplate', 'commsTemplateVersion']) {
         handler: 'DefaultCommunicationTemplateImportScopeService.guardSave',
     };
 }
+
+for (const [trigger, guard] of [
+    ['preGet', 'guardRead'], ['preSave', 'guardSave'], ['preUpdate', 'guardUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['commsSchemaDelegationControl' + trigger] = {
+        type: 'schema', item: 'commsSchemaDelegationControl', trigger, active: 'true', index: -80,
+        handler: 'DefaultRuntimeReceiverApprovalService.' + guard,
+    };
+}
+
+for (const [trigger, guard] of [
+    ['preGet', 'DefaultCommunicationRuntimeService.guardSettingRead'],
+    ['preSave', 'DefaultRuntimeReceiverApprovalService.guardSave'],
+    ['preUpdate', 'DefaultRuntimeReceiverApprovalService.guardUpdate'],
+    ['preRemove', 'DefaultRuntimeReceiverApprovalService.fail'],
+]) {
+    module.exports['commsSchemaOperationControl' + trigger] = {
+        type: 'schema', item: 'commsSchemaOperationControl', trigger, active: 'true', index: -80, handler: guard,
+    };
+}

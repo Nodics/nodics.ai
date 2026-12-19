@@ -129,18 +129,33 @@ module.exports = {
 
     /** Refreshes internal service tokens for all active tenant token slots. */
     refreshInternalAuthTokens: async function () {
-        let tenants = Object.keys(NODICS.getInternalAuthTokens() || {});
+        const originalTokens = { ...NODICS.getInternalAuthTokens() };
+        let tenants = Object.keys(originalTokens);
         if (tenants.length === 0) tenants = [CONFIG.get('defaultTenant') || 'default'];
         const selected = CONFIG.get('authSecurity')?.internalToken?.renewalConcurrency;
         const limit = typeof selected === 'string' && selected.trim() ? Number(selected) : selected;
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > 32) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Invalid runtime renewal concurrency');
+        const authority = CONFIG.get('defaultTenant') || 'default';
+        const dedicated = tenants.filter(tenant => tenant !== authority);
         const results = [], failures = [];
+        if (dedicated.length && CONFIG.get('profile')?.tenantProvisioning?.enabled === true) {
+            try {
+                const retired = await SERVICE.DefaultEnterpriseHandlerService.reconcileRetirements(dedicated);
+                tenants = tenants.filter(tenant => !retired.has(tenant));
+            } catch (error) {
+                // Inventory failure proves no retirement. Preserve independently authorized credential renewal.
+                failures.push(error);
+            }
+        }
         let cursor = 0;
         await Promise.all(Array.from({ length: Math.min(limit, tenants.length) }, async () => {
             while (cursor < tenants.length) {
                 const tenant = tenants[cursor++];
                 try {
+                    const previous = originalTokens[tenant];
+                    if (NODICS.getInternalAuthTokens()?.[tenant] !== previous) continue;
                     const result = await this.fetchInternalAuthToken(tenant);
+                    if (NODICS.getInternalAuthTokens()?.[tenant] !== previous) continue;
                     if (typeof result?.authToken !== 'string' || !result.authToken.trim()) throw new CLASSES.NodicsError('ERR_AUTH_00001', 'Rotated internal credential is unavailable');
                     NODICS.addInternalAuthToken(tenant, result.authToken);
                     results.push(tenant);

@@ -60,3 +60,7 @@ leaves first use disabled until a reviewed adoption. Explicit false still
 denies. An explicitly enabled existing deployment can proceed only after
 acknowledged absence until it adopts its exact decisions. Retained records
 and purpose-bound privacy operations preserve their existing ownership.
+
+## Complaint ownership
+
+Assign the current signed human only. Enforce assigned ownership on start and resolution. Use the owner clock and expected revision.

@@ -50,6 +50,8 @@ module.exports = {
 
   /** Lists governed process definitions. */
   listDefinitions: function (request, callback) {
+    if (request.httpRequest?.query?.view === "designerActions")
+      request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("listDefinitions", request, callback);
   },
   /** Reads one governed process definition. */

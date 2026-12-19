@@ -10,42 +10,32 @@ Approval and activation remain separate owner checks; see the
 
 ## Governed Library
 
-The unreleased approval contribution is `media:mediaPublicationWorkflow` at
-`0.0.1` in `init-v001`. Explicit installation uses the init catalogue's observed
+The [manifest](data/manifest.json) declares `media:mediaPublicationWorkflow`
+in `init-v001`. Explicit installation uses the init catalogue's observed
 version and existing nImport drift checks. Process graph version numbers are
 separate; repair guidance must not pin historical data release versions.
 
-Axis Media Library and All Media use the existing backend-operations workspace,
-not generated schema CRUD. Media supplies scoped, permission-checked metadata
-reads, current exact versions where CURRENT versioned storage is installed, and
-an explicit version/reference form for requesting existing nPublish approval.
-No paths, provider locators or bytes enter library DTOs. Unversioned metadata
-remains readable but does not acquire an invented publication version.
-Publication defaults remain off; the library does not grant approval or Online
-activation. See [the library contract](llm/contracts/media-library-publication.md)
-for APIs, permissions, customization and installed acceptance requirements.
-An authorized requester may approve its own publication in Axis. Approval is
-permission-based, not dependent on a different login; native actor provenance,
-tenant/enterprise scope and retained-version activation remain mandatory.
+Use Axis Media Library and All Media through backend operations. Authorized
+readers see scoped metadata and actual CURRENT versions where installed.
+Keep unversioned records readable without inventing versions. Exclude paths, locators and bytes.
+Request nPublish approval with exact versions and references. Publication
+defaults off. Authorized requesters may self-approve with actor provenance
+and tenant/Enterprise checks. Activate retained versions separately.
+See the [library contract](llm/contracts/media-library-publication.md).
 
 ## Canonical Staged Media Preparation
 
 Run `nodics project:run acceptance:media-seed --manifest-modules=<module,...> --execute`
-from the selected customer project/environment. Without `--execute`, mutation is
-rejected; `--help` performs no configuration discovery or network operations.
-The module list is an allowlist intersected with effective Platform application
-profiles. Inactive selections are ignored; no matching assets is an error.
-Existing `MEDIA_ASSET_MANIFEST` descriptors supply paths and business purpose.
-Customer assets stay customer-owned; reusable accelerator assets stay with their
-accelerator. No copied upload suite or parallel manifest registry is needed.
+in the chosen project environment. Mutation requires `--execute`. Help
+(`--help`) skips discovery and networking. Intersect the allowlist with active
+Platform profiles. Fail on no matches. Reuse `MEDIA_ASSET_MANIFEST` paths
+and purpose. Customer and accelerator assets retain their respective owners.
 
-The command validates all paths and duplicate codes before network access, then
-uses employee-authorized Media uploads on the selected `WCMS_STAGED` runtime.
-Each response must prove the media code and SHA-256 checksum. Denials, malformed
-responses and duplicate errors fail, rather than becoming a false success.
-Repeat preparation uses the same Media save API; partial failures are not rolled
-back automatically. Reconcile the cause before retrying. Online publication,
-service credentials and approval decisions are not part of this command.
+Validate paths and duplicate codes before uploading as an employee to
+`WCMS_STAGED`. Require matching codes and SHA-256 checksums. Reject denials,
+duplicates and malformed replies. Reconcile partial writes before retrying
+the same Media save API. No automatic rollback, service credentials, approval
+or Online publication.
 
 ## Responsibility
 
@@ -147,3 +137,18 @@ Media reference approval records the checksum and algorithm of the stored asset.
 ### Import an editorial image set
 
 In Axis, open **Imports and exports → Sample data** on WCMS Staged. Select the image set for the signed Enterprise and validate its current assets before installation. In **Media → Media sets**, select the set to inspect its entries. The set references the original Media codes. Asset ownership, access, versions and publication continue through Media.
+
+Online delivery checks the active placement before and after reading retained
+bytes. A missing or changed placement returns the Media delivery error. Inspect
+the original publication before considering any new review.
+
+## Reading Media readiness
+
+Bound object and reference scans. Compare original size and checksum.
+Distinguish missing bytes, incomplete pins and unverifiable content. Inspect
+the referenced version and source. Storage readiness determines publication
+dependencies. A scan alone cannot authorize publication or deletion.
+
+- [Asset intake and repair review](llm/contracts/README.md#asset-intake-and-repair-review). Keep intake rights checks separate from publication.
+
+- [Staged image inspection and repair](llm/contracts/README.md#staged-image-inspection-and-repair). Keep intake scoped to the exact human, owner, asset, use and current version.

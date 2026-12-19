@@ -89,6 +89,27 @@ module.exports = {
   _agents: null,
   _circuits: null,
   _diagnostics: null,
+  /** Last authenticated transport outcome for each resolved receiver. No request, token, URL or body is retained. */
+  recordPeerOutcome: function (request, outcome) {
+    const target = request?.nodicsContext;
+    if (![target?.instanceId, target?.moduleName].every(value => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(value)) ||
+        !request.uri?.startsWith("https://") ||
+        request.rejectUnauthorized === false || !["runtime-registry", "remote-module"].includes(target.layer)) return;
+    const key = JSON.stringify([target.instanceId, target.moduleName]);
+    this._peerOutcomes ||= new Map();
+    this._peerOutcomes.delete(key);
+    this._peerOutcomes.set(key, { instanceId: target.instanceId, moduleName: target.moduleName, outcome, checkedAt: Date.now() });
+    const maximum = CONFIG.get("backofficeRegistration")?.maxModulesPerRegistration;
+    if (!Number.isSafeInteger(maximum) || maximum < 1) return this._peerOutcomes.clear();
+    while (this._peerOutcomes.size > maximum) this._peerOutcomes.delete(this._peerOutcomes.keys().next().value);
+  },
+
+  /** Renew only recent target evidence, never a process lifetime success counter. */
+  recentPeerOutcomes: function (ttl) {
+    const now = Date.now();
+    return Array.from(this._peerOutcomes?.values() || []).filter(item =>
+      now >= item.checkedAt && now - item.checkedAt < ttl).map(item => ({ ...item }));
+  },
   /**
    * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
    * defined it that with Promise way
@@ -721,9 +742,35 @@ module.exports = {
           );
         }
         this.recordInvocationResolution(staticOptions, { ...peer, source: "staticFallback" });
-        return this.buildRequest(staticOptions, peer);
+        const request = this.buildRequest(staticOptions, peer);
+        if (peer && request.nodicsContext) {
+          try {
+            const targets = topology.runtimeTopology?.().filter(item =>
+              item.projectCode === peer.projectCode && item.environmentCode === peer.environment &&
+              item.serverCode === peer.server && (item.nodeCode || null) === (peer.node || null));
+            if (targets?.length === 1) request.nodicsContext.instanceId = targets[0].instanceCode;
+          } catch (_) { /* Without a unique identity no peer observation is possible. */ }
+        }
+        return request;
       })
-      .then((requestUrl) => this.fetch(requestUrl))
+      .then(async requestUrl => {
+        // Only an internally selected credential can supply runtime-to-runtime transport evidence.
+        const observe = outcome => {
+          if (!options.authToken && !Object.keys(options.header || {}).some(key =>
+              ["authorization", "authtoken"].includes(key.toLowerCase())) && (header.Authorization || header.authorization)) {
+            try { this.recordPeerOutcome(requestUrl, outcome); } catch (_) { /* Diagnostics cannot repeat or break delivery. */ }
+          }
+        };
+        try {
+          const response = await this.fetch(requestUrl);
+          observe("RESPONDED");
+          return response;
+        } catch (error) {
+          const status = error?.metadata?.remoteHttpFailure?.httpStatus || error?.status;
+          observe([401, 403].includes(status) ? "DENIED" : "FAILED");
+          throw error;
+        }
+      })
       .catch((error) => {
         if (
           error &&

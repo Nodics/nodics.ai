@@ -25,3 +25,13 @@ module.exports = { store: { salesChannels: {
         cache: { enabled: false }, key: '/internal/stores/placement', method: 'POST',
         controller: 'DefaultStorePlacementController', operation: 'placement' }
 } } };
+
+/** Signed owner administration. No generic model access or service credentials. */
+module.exports.store.ownerAccess = {
+    inspectOwnerAccess: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.store.read', apiExposure: 'commerceManagement', cache: { enabled: false },
+        key: '/store-access/:purpose/:storeCode', method: 'GET', controller: 'DefaultStorePlacementAccessController', operation: 'inspect' },
+    changeOwnerAccess: { active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'commerce.store.read', apiExposure: 'commerceManagement', cache: { enabled: false },
+        key: '/store-access/:purpose/:storeCode', method: 'POST', controller: 'DefaultStorePlacementAccessController', operation: 'change' },
+};

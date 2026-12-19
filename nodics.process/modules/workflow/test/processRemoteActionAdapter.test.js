@@ -21,6 +21,17 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const _ = require("lodash");
 const registry = require("../src/service/operation/defaultProcessActionAdapterRegistryService");
+/** Exposes fixture owner declarations through the same selected-publication reader as nConfig. */
+function fixtureGraph(owners) {
+  return {
+    selectedModuleMetadata: (key, publication) => publication === "STAGED"
+      ? Object.keys(owners).map(moduleName => ({ moduleName, value: "capability" })) : [],
+    readSelectedModuleProperty: (owner, path) => {
+      assert.deepEqual(path, ["process", "actionAdapters", "definitions"]);
+      return owners[owner]();
+    },
+  };
+}
 test("short configured no-op owner preserves its canonical action identity and replay", async t => {
   const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
   t.after(() => Object.assign(global, previous));
@@ -59,11 +70,47 @@ test("short configured no-op owner preserves its canonical action identity and r
   assert.throws(() => registry.allowedActions(), /definition is unavailable/);
 });
 
-test("explicit remote actions consume inactive owner declarations without activation or copied defaults", () => {
+test("the CMS bridge requires the selected Staged CMS declaration even with a retained Process target", t => {
+  const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE };
+  t.after(() => Object.assign(global, previous));
+  const key = "cms.applyPublicationDecision";
+  const cms = require("../../../../nodics.wcms/modules/cms/config/properties");
+  const workflow = require("../config/properties").process;
+  assert.equal(Object.hasOwn(workflow.actionAdapters.definitions, key), false);
+  assert.equal(workflow.publicationDecisionCallback, undefined);
+  const declaration = cms.process.actionAdapters.definitions[key];
+  let selected = true, action = declaration;
+  global.NODICS = { getActiveModules: () => [], resolveConfigurationModuleName: name => name === "process" ? "nodics.process" : name };
+  global.CONFIG = { get: () => ({ ...workflow, publicationDecisionCallback: { target: { connectionName: "alternativeStaged" } } }) };
+  global.SERVICE = {
+    DefaultDeploymentModuleOwnershipService: {
+      selectedModuleMetadata: (_, publication) => selected && publication === "STAGED" ? [{ moduleName: "cms", value: "capability" }] : [],
+      readSelectedModuleProperty: () => ({ [key]: action }),
+      staticModuleReceiver: (_, authority, binding) => authority.publication === "STAGED" && binding.connectionName === "alternativeStaged"
+        ? { server: "selectedStaged" } : undefined,
+    },
+    DefaultProcessPublicationDecisionCallbackService: { applyPublicationDecision() {} },
+  };
+  const discover = () => registry.availableDeployedActions().find(entry => registry.actionKey(entry) === key);
+  assert.deepEqual(discover(), declaration);
+  assert.equal(registry.cmsDecisionTarget().connectionName, "alternativeStaged");
+  selected = false;
+  assert.equal(discover(), undefined);
+  assert.equal(registry.cmsDecisionTarget(), undefined);
+  selected = true;
+  for (const change of [{ service: "DefaultOtherService" }, { requiresCompletedTask: false },
+    { callbackTarget: { targetAuthority: { publication: "ONLINE" } } }]) {
+    action = { ...declaration, ...change };
+    assert.equal(discover(), undefined);
+    assert.equal(registry.cmsDecisionTarget(), undefined);
+  }
+});
+
+test("explicit remote actions consume selected peer declarations without local activation or copied defaults", () => {
   const saved = {
     CONFIG: global.CONFIG,
     NODICS: global.NODICS,
-    CLASSES: global.CLASSES,
+    CLASSES: global.CLASSES, SERVICE: global.SERVICE,
   };
   const names = [
     "product",
@@ -88,22 +135,13 @@ test("explicit remote actions consume inactive owner declarations without activa
         }
       },
     };
-    global.NODICS = {
-      getRawModule: (name) => {
+    global.NODICS = {};
+    global.SERVICE = { DefaultDeploymentModuleOwnershipService: fixtureGraph(Object.fromEntries(names.map(name =>
+      [name, () => {
         lookedUp.push(name);
-        return names.includes(name)
-          ? {
-              path: require("node:path").resolve(
-                __dirname,
-                "../../../../",
-                name === "media"
-                  ? "nodics.wcms/modules/media"
-                  : "nodics.commerce/modules/baseCommerce/modules/" + name,
-              ),
-            }
-          : undefined;
-      },
-    };
+        const folder = name === "media" ? "nodics.wcms/modules/media" : "nodics.commerce/modules/baseCommerce/modules/" + name;
+        return require("../../../../" + folder + "/config/properties").process.actionAdapters.definitions;
+      }]))) };
     const actions = registry.allowedActions();
     assert.deepEqual(
       actions.map((action) => action.moduleName),
@@ -146,8 +184,104 @@ test("explicit remote actions consume inactive owner declarations without activa
     }
   }
 });
+test("a signed-scope reviewer and client task evidence cannot dispatch an unrecorded Media publication decision", async t => {
+  const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+  t.after(() => Object.assign(global, previous));
+  const processDefaults = require("../config/properties").process;
+  const media = require("../../../../nodics.wcms/modules/media/config/properties");
+  const runtime = require("../src/service/operation/defaultProcessRuntimeLifecycleService");
+  const declaration = media.process.actionAdapters.definitions["media.applyPublicationDecision"];
+  const action = { moduleName: declaration.moduleName, operation: declaration.operation };
+  global.CONFIG = { get: key => key === "process" ? processDefaults : {} };
+  global.NODICS = {
+    getActiveModules: () => ["workflow"],
+    resolveConfigurationModuleName: name => name === "process" ? "nodics.process" : name,
+  };
+  global.CLASSES = { NodicsError: class extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  } };
+  let dispatched = false;
+  global.SERVICE = {
+    DefaultDeploymentModuleOwnershipService: {
+      ...fixtureGraph({ media: () => media.process.actionAdapters.definitions }),
+      readSelectedModuleProperty: (_, path) => path[0] === "process"
+        ? media.process.actionAdapters.definitions : media.publish.approvalWorkflow.domains,
+      staticModuleReceiver: () => ({ server: "wcmsStagedServer", environment: "kickoffLocal" }),
+    },
+    DefaultRuntimeReceiverApprovalService: { open: async () => ({ entries: [] }), assertCurrent: async () => true },
+    DefaultProcessRuntimeLifecycleService: runtime,
+    DefaultProcessInstanceService: { get: async () => ({ result: [], total: 0 }) },
+    DefaultProcessRemoteActionAdapterService: { execute: async () => { dispatched = true; } },
+  };
+  assert.ok(registry.availableDeployedActions().some(item => registry.actionKey(item) === registry.actionKey(action)));
+  const request = { tenant: "default", authData: {
+    tenant: "default", entCode: "default", tokenType: "access", principalType: "human", loginId: "reviewer",
+    permissions: ["process.task.complete", "publish.lifecycle.approve"],
+  } };
+  const execution = {
+    instance: { code: "unrecordedPublication" }, node: { code: "applyDecision", action },
+    version: { definitionCode: "mediaPublicationApproval", version: 1 },
+    completedTask: { code: "suppliedTask", completedBy: "reviewer" }, decision: { approved: true },
+  };
+  await assert.rejects(registry.execute(request, execution), { code: "ERR_PROCESS_00019" });
+  assert.equal(dispatched, false);
+});
+
+test("inert action discovery requires selected owner metadata and a unique receiver", t => {
+  const saved = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+  t.after(() => Object.assign(global, saved));
+  global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
+  const policy = { enabled: true, definitions: {}, allowedActions: [] };
+  global.CONFIG = { get: () => ({ actionAdapters: policy }) };
+  global.NODICS = {};
+  const declaration = publication => ({
+    moduleName: "product", operation: "applyPublicationDecision", remote: {
+      target: "product", moduleName: "product", targetAuthority: { publication }, apiName: "/workflow/actions/applyPublicationDecision",
+    },
+  });
+  let definition = declaration("STAGED"), selected = true, unique = true;
+  global.SERVICE = { DefaultDeploymentModuleOwnershipService: {
+    selectedModuleMetadata: (_, publication) => selected && publication === "STAGED" ? [{ moduleName: "product", value: "capability" }] : [],
+    readSelectedModuleProperty: () => ({ "product.applyPublicationDecision": definition }),
+    staticModuleReceiver: () => unique ? { server: "staged", environment: "test" } : undefined,
+  } };
+  assert.deepEqual(registry.availableDeployedActions(), [definition]);
+  assert.equal(registry.findAllowedAction(definition), undefined);
+  unique = false;
+  assert.deepEqual(registry.availableDeployedActions(), []);
+  unique = true;
+  definition = declaration("ONLINE");
+  assert.deepEqual(registry.availableDeployedActions(), []);
+  definition = declaration("STAGED");
+  definition.remote.governedOnly = true;
+  assert.deepEqual(registry.availableDeployedActions(), []);
+  selected = false;
+  assert.equal(registry.declaredOwnerAction("product.applyPublicationDecision"), undefined);
+  assert.deepEqual(registry.availableDeployedActions(), []);
+
+  const graph = SERVICE.DefaultDeploymentModuleOwnershipService;
+  definition = declaration("STAGED");
+  graph.selectedModuleMetadata = () => [{ moduleName: "product", value: "capability" }];
+  assert.deepEqual(registry.availableDeployedActions(), [definition]);
+  graph.readSelectedModuleProperty = (_, __, publication) => ({
+    "product.applyPublicationDecision": declaration(publication),
+  });
+  assert.throws(() => registry.availableDeployedActions(), /Ambiguous Process action/);
+  assert.throws(() => registry.declaredOwnerAction("product.applyPublicationDecision"), /Ambiguous Process action/);
+  graph.selectedModuleMetadata = () => [];
+  const local = { moduleName: "customOwner", operation: "review", service: "CustomReviewService", method: "review" };
+  policy.definitions["customOwner.review"] = local;
+  policy.allowedActions = ["customOwner.review"];
+  global.NODICS.getActiveModules = () => ["customOwner", "workflow"];
+  SERVICE.CustomReviewService = { review() {} };
+  assert.deepEqual(registry.availableDeployedActions(), [local]);
+  assert.deepEqual(registry.findDeployedAction(local, { entries: ["customOwner.review"] }), local);
+  global.NODICS.getActiveModules = () => ["workflow"];
+  assert.deepEqual(registry.availableDeployedActions(), []);
+});
+
 test("Process discovers the two remote Editorial operations while co-resident Editorial keeps local adapters", t => {
-  const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS };
+  const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, SERVICE: global.SERVICE };
   t.after(() => {
     for (const [name, value] of Object.entries(previous)) {
       if (value === undefined) delete global[name]; else global[name] = value;
@@ -159,9 +293,10 @@ test("Process discovers the two remote Editorial operations while co-resident Ed
   let policy = { ...defaults.actionAdapters, allowedActions: keys };
   global.CONFIG = { get: () => ({ actionAdapters: policy }) };
   global.NODICS = {
-    getRawModule: name => name === "editorial" ? { path } : undefined,
+
     resolveConfigurationModuleName: name => name === "process" ? "nodics.process" : name,
   };
+  global.SERVICE = { DefaultDeploymentModuleOwnershipService: fixtureGraph({ editorial: () => editorial.definitions }) };
   assert.ok(keys.every(key => !Object.hasOwn(defaults.actionAdapters.definitions, key)));
   assert.deepEqual(registry.allowedActions(), keys.map(key => editorial.definitions[key]));
   assert.equal(registry.allowedActions()[0].remote.requiresCompletedTask, true);
@@ -422,6 +557,7 @@ function fixture() {
     },
     DefaultServiceTokenService: tokenService,
     DefaultRuntimeReceiverApprovalService: {
+      operationControl: async () => state.control ?? { revision: 0 },
       open: async (request, owner, scope, options) => {
         assert.equal(owner, "workflow");
         if (scope === "remoteActionEnterprises") {
@@ -505,6 +641,7 @@ function fixture() {
             ? controller.applyDecision(callbackRequest)
             : controller.publishApproved(callbackRequest));
           if (state.failAfterMutation) throw Error("response lost");
+          if (state.callbackReply) return state.callbackReply;
           return result;
         }
         assert.equal(options.moduleName, "workflow");
@@ -554,6 +691,214 @@ function completedTask(f) {
     decision: f.request.runtimeOperation.decision,
   });
 }
+
+/** Loads the shipped owner definition and route metadata, leaving all receiver approval records absent. */
+function publicationReviewFixture(owner) {
+  const f = fixture();
+  const cms = require("../src/service/operation/defaultProcessPublicationApprovalService");
+  const content = owner === "cms" || owner === "media";
+  const directory = content ? "../../../../nodics.wcms/modules/" + owner
+    : "../../../../nodics.commerce/modules/baseCommerce/modules/" + owner;
+  const settings = require(directory + "/config/properties");
+  const member = owner === "cms" ? "cmsPublicationApprovalDefinitionData" : owner === "media"
+    ? "mediaPublicationWorkflowDefinitionData" : owner + "EmployeePublicationWorkflowDefinitionData";
+  const receiver = content ? "wcmsStagedServer" : "commerceStagedServer";
+  const definition = require(directory + "/data/init-v001/records/process/" + member).definitions[0];
+  const task = definition.graph.nodes.find(node => node.type === "TASK");
+  const context = {
+    publicationCode: "publication-1", publicationRevision: 3, requestedBy: "author",
+    tenantCode: f.request.tenant, enterpriseCode: f.request.authData.entCode,
+  };
+  const publisher = require("../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationApprovalWorkflowService");
+  Object.assign(context, { rootType: "image", rootCode: "mainImage", sourceVersion: "1", correlationId: "reviewScope" });
+  const instanceCode = owner === "cms" ? cms.instanceCode(context.publicationCode, context.publicationRevision)
+    : publisher.referenceForPolicy({ ...context, code: context.publicationCode, revision: context.publicationRevision, domain: owner },
+      publisher.nativeReviewPolicy(settings.publish.approvalWorkflow.domains[owner]));
+  if (owner !== "cms") Object.assign(context, { domain: owner, ownerModule: owner, definitionCode: definition.code,
+    actionKey: owner + ".applyPublicationDecision", workflowVersion: 1, workflowRef: instanceCode });
+  Object.assign(f.instance, { code: instanceCode, definitionCode: definition.code, currentNode: task.code, context });
+  Object.assign(f.version, { definitionCode: definition.code, graph: definition.graph, policy: definition.policy,
+    contributionOwner: owner, contributionChecksum: "b".repeat(64) });
+  Object.assign(f.task, { instanceCode, nodeCode: task.code, status: "COMPLETED", completedAt: new Date(),
+    completedBy: f.request.authData.loginId, decision: { approved: true } });
+  Object.assign(f.request.authData, { tokenType: "access", principalType: "human" });
+  f.permissions = [definition.policy.actorPolicy.permission, "process.task.complete"];
+  Object.assign(SERVICE, {
+    DefaultProcessPublicationApprovalService: cms,
+    DefaultPublicationApprovalWorkflowService: publisher,
+    DefaultSecuredRequestPipelineService: {
+      getGrantedPermissions: () => f.permissions, getRouteActionAuthorizationConfig: () => ({}),
+      isPermissionGranted: (key, permissions) => permissions.includes(key),
+    },
+    DefaultDeploymentModuleOwnershipService: {
+      selectedModuleMetadata: (_, publication) => publication === "STAGED" ? [{ moduleName: owner, value: "capability" }] : [],
+      readSelectedModuleProperty: (_, path) => path[0] === "process" ? settings.process.actionAdapters.definitions
+        : settings.publish?.approvalWorkflow?.domains,
+      staticModuleReceiver: () => ({ server: receiver, environment: "test", connectionName: "staged" }),
+    },
+    DefaultProcessPublicationDecisionCallbackService: { applyPublicationDecision: async (_, review) => {
+      f.callbacks.push(review); return { status: "COMPLETED" };
+    } },
+  });
+  NODICS.resolveConfigurationModuleName = name => name === "process" ? "nodics.process" : name;
+  f.settings.actionAdapters = structuredClone(defaults.actionAdapters);
+  f.settings.remoteActions.targets = {};
+  SERVICE.DefaultModuleService.invokeModule = async input => {
+    assert.equal(input.moduleName, owner);
+    assert.deepEqual(Object.keys(input.requestBody).sort(), ["executionCode", "instanceCode"]);
+    const authData = principal(owner, receiver);
+    const claim = { tenant: f.request.tenant, authData, instanceCode: input.requestBody.instanceCode, runtimeOperation: {
+      executionCode: input.requestBody.executionCode, actionKey: owner + ".applyPublicationDecision", sourceRuntimeInstanceId: "process-1",
+    } };
+    const other = structuredClone(claim);
+    other.authData.runtimeScope.serverCode = "otherStagedServer";
+    await assert.rejects(transport.claim(other), { code: "ERR_PROCESS_00019" });
+    if (f.beforeReviewerClaim) await f.beforeReviewerClaim();
+    f.claims.push(await transport.claim(claim));
+    await assert.rejects(transport.claim(claim), { code: "ERR_PROCESS_00019" });
+    return { status: "COMPLETED" };
+  };
+  return f;
+}
+
+test("CMS and Media retain the completed predecessor and its native reviewer authority before dispatch", async () => {
+  for (const owner of ["cms", "media"]) {
+    const f = publicationReviewFixture(owner);
+    const review = await lifecycle.completedDecisionExecution(f.request, execution(f, "applyDecision"));
+    const taskNode = lifecycle.findNode(review.version.graph, review.completedTask.nodeCode);
+    const policy = lifecycle.policyOf(review.version, taskNode);
+    assert.equal(review.completedTask.completedBy, f.request.authData.loginId);
+    assert.deepEqual(review.decision, { approved: true });
+    assert.equal(review.version.contributionOwner, owner);
+    lifecycle.assertTaskActor(f.request, review.instance, policy);
+    f.permissions = [];
+    assert.throws(() => lifecycle.assertTaskActor(f.request, review.instance, policy), { code: "ERR_PROCESS_00029" });
+  }
+});
+
+for (const owner of ["cms", "media", "product", "pricing", "tax", "promotion", "inventory"]) {
+  test("an exact persisted " + owner + " reviewer decision reaches its declared owner without an action Sample", async () => {
+    const f = publicationReviewFixture(owner);
+    const result = await registry.execute(f.request, execution(f, "applyDecision"));
+    assert.equal(result.status, "COMPLETED");
+    if (owner === "cms") {
+      assert.equal(f.callbacks.length, 1);
+      assert.deepEqual(f.callbacks[0].decision, { approved: true });
+      assert.equal(f.callbacks[0].completedTask.code, f.task.code);
+    } else {
+      assert.equal(f.claims.length, 1);
+      assert.equal(f.claims[0].data.taskCode, f.task.code);
+      assert.equal(f.claims[0].data.actor, "reviewer");
+    }
+  });
+}
+
+test("receiver revocation after Media dispatch prevents both a claim and duplicate delivery", async () => {
+  const f = publicationReviewFixture("media");
+  f.beforeReviewerClaim = async () => { f.deployedRevoked = true; };
+  await assert.rejects(registry.execute(f.request, execution(f, "applyDecision")), { code: "ERR_AUTH_00003" });
+  assert.equal(f.claims.length, 0);
+  assert.equal(f.instance.activeRemoteAction.status, "FAILED");
+});
+
+test("reviewer continuation requires the same tenant, employee, Enterprise, current permission and owner scope", async () => {
+  for (const mutate of [f => { f.request.authData.entCode = "other"; }, f => { f.request.authData.tenant = "other"; },
+    f => { f.task.completedBy = "other"; }, f => { f.permissions = []; }, f => { f.deployedRevoked = true; },
+    f => { f.deployedActions = ["nodics.process.noop"]; }, f => { f.request.authData.tokenType = "service"; },
+    f => { f.version.contributionOwner = "other"; }, f => { f.instance.context.rootCode = "otherImage"; },
+    f => { f.settings.actionAdapters.allowedActions = []; }]) {
+    const f = publicationReviewFixture("media");
+    mutate(f);
+    await assert.rejects(registry.execute(f.request, execution(f, "applyDecision")));
+    assert.equal(f.instance.activeRemoteAction, undefined);
+    assert.equal(f.claims.length, 0);
+  }
+});
+
+/** Exercises the original Process task, owner-manifest version and one-shot receiver claim with the three shipping business owners. */
+function businessReviewFixture(owner) {
+  const f = publicationReviewFixture("media");
+  const directory = { profile: "nodics.platform", editorial: "nodics.wcms", rulesApi: "nodics.rulesEngine" }[owner];
+  const root = "../../../../" + directory + "/modules/" + owner;
+  const sectionCode = { profile: "employeeApplicationReview", editorial: "employeeArticleReview", rulesApi: "rulesPolicyApproval" }[owner];
+  const section = require(root + "/data/manifest.json").sections[sectionCode];
+  const [[file, digest]] = Object.entries(section.files);
+  const definition = require(root + "/data/" + file).definitions[0];
+  const action = definition.graph.nodes.find(node => node.type === "ACTION");
+  const task = definition.graph.nodes.find(node => node.type === "TASK");
+  const key = registry.actionKey(action.action), receiver = owner + "Receiver";
+  const defs = require(root + "/config/properties").process.actionAdapters.definitions;
+  const release = { selectionPolicy: "DEFAULT", ...section, moduleName: owner, sectionCode, checksum: digest, releaseCode: owner + ":" + sectionCode };
+  Object.assign(f.version, { status: "PUBLISHED", checksum: "a".repeat(64), contributionOwner: owner, contributionCode: release.releaseCode,
+    contributionVersion: release.version, contributionChecksum: digest, definitionCode: definition.code, graph: structuredClone(definition.graph), policy: structuredClone(definition.policy) });
+  Object.assign(f.instance, { definitionCode: definition.code, currentNode: task.code });
+  Object.assign(f.task, { nodeCode: task.code });
+  f.request.authData.jti = "signed-review-session";
+  f.request.authData.exp = Math.floor(Date.now() / 1000) + 60;
+  f.request.authToken = "owner-review";
+  f.request.httpRequest = { headers: { authorization: "Bearer owner-review" } };
+  f.permissions = [definition.policy.actorPolicy.permission, "process.task.complete"];
+  const signed = structuredClone(f.request.authData);
+  const runtimeAuth = SERVICE.DefaultAuthorizationProviderService;
+  Object.assign(SERVICE, {
+    DefaultDataReleaseService: { discoverManifestRelease: (ref, type) => {
+      assert.deepEqual(ref, { moduleName: owner, sectionCode }); assert.equal(type, "init"); return release;
+    } },
+    DefaultProcessDefinitionContributionService: {
+      ...require("../src/service/definition/defaultProcessDefinitionContributionService"),
+      contributionDefinitions: source => { assert.equal(source, release); return [definition]; },
+    },
+    DefaultDeploymentModuleOwnershipService: {
+      selectedModuleMetadata: (_, publication) => publication === defs[key].remote.targetAuthority.publication
+        ? [{ moduleName: owner, value: "capability" }] : [],
+      readSelectedModuleProperty: () => defs, staticModuleReceiver: () => ({ server: receiver, environment: "test", connectionName: "peer" }),
+    },
+    DefaultRequestHandlerPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService"),
+    DefaultAuthorizationProviderService: { authorizeToken: async ({ authToken }) => {
+      if (authToken !== "owner-review") return runtimeAuth.authorizeToken({ authToken });
+      return { code: "SUC_SYS_00000", result: signed };
+    } },
+    DefaultPrincipalSecurityStampService: { validate: async session => session.loginId === signed.loginId && !f.stampRevoked },
+    DefaultAuthenticationProviderService: { isTokenRevoked: async jti => jti !== signed.jti || f.tokenRevoked === true },
+  });
+  f.processAuth.modules.push(owner);
+  SERVICE.DefaultModuleService.invokeModule = async input => {
+    assert.equal(input.moduleName, owner);
+    assert.deepEqual(Object.keys(input.requestBody).sort(), ["executionCode", "instanceCode"]);
+    const req = { tenant: f.request.tenant, authData: principal(owner, receiver), instanceCode: input.requestBody.instanceCode,
+      runtimeOperation: { executionCode: input.requestBody.executionCode, actionKey: key, sourceRuntimeInstanceId: "process-1" } };
+    const other = structuredClone(req); other.authData.runtimeScope.serverCode = "wrongReceiver";
+    await assert.rejects(transport.claim(other));
+    if (f.beforeReviewerClaim) await f.beforeReviewerClaim();
+    f.claims.push(await transport.claim(req));
+    await assert.rejects(transport.claim(req));
+    return { status: "COMPLETED" };
+  };
+  return { f, action };
+}
+for (const owner of ["profile", "rulesApi", "editorial"]) {
+  test(owner + " uses one original employee task and one exact receiver claim without an action Sample", async () => {
+    const { f, action } = businessReviewFixture(owner);
+    assert.equal((await registry.execute(f.request, execution(f, action.code))).status, "COMPLETED");
+    const claim = f.claims[0].data;
+    assert.equal(claim.reviewedSubject.taskCode, f.task.code);
+    assert.equal(claim.reviewedSubject.actor, f.task.completedBy);
+    assert.equal(claim.reviewedSubject.enterpriseCode, f.instance.context.enterpriseCode);
+    assert.equal(claim.reviewerSession, undefined);
+  });
+}
+test("business review refuses forged requests, substituted sources, replay and in-flight revocation", async () => {
+  for (const change of [f => { f.request.authData.extraClaim = true; }, f => { f.request.authToken = "other"; },
+    f => { f.permissions = []; }, f => { f.task.completedBy = "another"; },
+    f => { f.version.contributionChecksum = "c".repeat(64); }, f => { f.version.graph.nodes[0].name = "edited"; },
+    f => { f.beforeReviewerClaim = () => { f.tokenRevoked = true; }; }, f => { f.beforeReviewerClaim = () => { f.stampRevoked = true; }; },
+    f => { f.beforeReviewerClaim = () => { f.deployedRevoked = true; }; }]) {
+    const { f, action } = businessReviewFixture("profile");
+    change(f);
+    await assert.rejects(registry.execute(f.request, execution(f, action.code)));
+    assert.equal(f.claims.length, 0);
+  }
+});
 
 test("pending Editorial decisions finish against their immutable version after contribution forward migration", async () => {
   const contributions = require("../src/service/definition/defaultProcessDefinitionContributionService");
@@ -1075,9 +1420,9 @@ test("approved action targets one discovered receiver without modifying startup 
   const actionKey = "pricing.applyPublicationDecision";
   const targetAuthority = { publication: "STAGED", server: "pricing-staged", environment: "test" };
   f.approvedActions = [{ actionKey, targetAuthority }];
-  global.NODICS.getRawModule = name => name === "pricing" ? {
-    path: require("node:path").resolve(__dirname, "../../../../nodics.commerce/modules/baseCommerce/modules/pricing"),
-  } : undefined;
+  const pricingGraph = fixtureGraph({ pricing: () =>
+    require("../../../../nodics.commerce/modules/baseCommerce/modules/pricing/config/properties").process.actionAdapters.definitions });
+  Object.assign(SERVICE.DefaultDeploymentModuleOwnershipService, pricingGraph);
   const governedRegistry = {
     ...registry,
     declaredOwnerAction: key => {
@@ -1095,6 +1440,7 @@ test("approved action targets one discovered receiver without modifying startup 
   assert.throws(() => governedRegistry.allowedActions(), /requires a governed receiver approval/);
   f.settings.actionAdapters.allowedActions = [];
   global.SERVICE.DefaultDeploymentModuleOwnershipService = {
+    ...pricingGraph,
     staticModuleReceiver: (moduleName, authority) => {
       assert.equal(moduleName, "pricing");
       assert.deepEqual(authority, targetAuthority);
@@ -1117,10 +1463,13 @@ test("approved action targets one discovered receiver without modifying startup 
     f.revoked = true;
     await assert.rejects(transport.claim(claim), { code: "ERR_AUTH_00003" });
     f.revoked = false;
-    return transport.claim(claim);
+    const claimed = await transport.claim(claim);
+    assert.equal(claimed.code, "SUC_PROCESS_00000");
+    assert.equal(claimed.data.instance.code, input.requestBody.instanceCode);
+    return { status: "COMPLETED", output: { publicationCode: "pricing-review", state: "REJECTED" } };
   };
   const result = await governedRegistry.execute(f.request, execution(f));
-  assert.equal(result.code, "SUC_PROCESS_00000");
+  assert.equal(result.output.publicationCode, "pricing-review");
   assert.equal(f.instance.activeRemoteAction.status, "COMPLETED");
   assert.deepEqual(f.instance.activeRemoteAction.governedTargetAuthority, targetAuthority);
   assert.deepEqual(governedRegistry.allowedActions(), []);
@@ -1322,5 +1671,163 @@ test("Editorial callbacks reject refused generated article evidence before recor
     await assert.rejects(registry.execute(f.request, execution(f, action)), { code: "ERR_EDT_00001" });
     assert.equal(f.articleWrites, 0);
     assert.equal(f.publications, 0);
+  }
+});
+
+
+for (const [owner, operation, role] of [
+  ['editorial', 'publishApproved', 'STAGED'], ['digitalCore', 'couponExpirySweep', 'OPERATIONAL']
+]) test(owner + ' scheduled dispatch rechecks its original approval and exact one-use receiver on claim', async () => {
+  for (const revoke of [false, true]) {
+    const f = fixture();
+    const scheduled = require('../src/service/operation/defaultProcessScheduledActionService');
+    const declaration = (owner === 'editorial' ? require(editorialRoot + 'config/properties') :
+      require('../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/config/properties'))
+      .process.actionAdapters.definitions[owner + '.' + operation];
+    const receiver = { publication: role, environment: 'test', server: 'action-receiver' };
+    const key = owner + '.' + operation;
+    const node = f.version.graph.nodes.find(n => n.code === 'publish');
+    node.action = { moduleName: owner, operation };
+    f.instance.context.enterpriseCode = 'enterpriseA';
+    const business = { owner, key, node: node.code, definition: f.instance.definitionCode, version: f.instance.version,
+      receiver, schedule: {} };
+    f.instance.scheduledFiring = { instanceCode: f.instance.code, triggerCode: 'trigger', cronJobCode: 'job',
+      tenant: 'tenantA', enterprise: 'enterpriseA', actor: 'operator', action: business,
+      activationDigest: 'a'.repeat(64), activationRevision: 3, context: _.cloneDeep(f.instance.context) };
+    let cancelled = false;
+    Object.assign(f.settings.actionAdapters, { definitions: { [key]: declaration }, allowedActions: defaults.actionAdapters.allowedActions });
+    f.settings.remoteActions.targets = {};
+    Object.assign(SERVICE.DefaultDeploymentModuleOwnershipService, {
+      selectedModuleMetadata: (_, roleName) => roleName === role ? [{ moduleName: owner, value: 'capability' }] : [],
+      readSelectedModuleProperty: () => ({ [key]: declaration }),
+      staticModuleReceiver: () => ({ server: receiver.server, environment: receiver.environment, connectionName: 'selectedReceiver' }),
+    });
+    NODICS.resolveConfigurationModuleName = name => name === 'process' ? 'nodics.process' : name;
+    SERVICE.DefaultProcessScheduledActionService = scheduled;
+    SERVICE.DefaultProcessRuntimeLifecycleService = { ...lifecycle, inspectScheduleTrigger: async () => ({
+      triggerCode: 'trigger', cronJobCode: 'job', scheduledAction: business,
+    }) };
+    SERVICE.DefaultCronJobScheduleLifecycleService = { currentScheduledAction: async () => {
+      if (cancelled) throw new Error('Cancelled activation');
+      return { digest: f.instance.scheduledFiring.activationDigest, revision: 3, actor: 'operator' };
+    } };
+    const reached = [];
+    SERVICE.DefaultModuleService.invokeModule = async input => {
+      const authData = principal(owner, receiver.server);
+      const claim = { tenant: 'tenantA', authData, instanceCode: f.instance.code, runtimeOperation: {
+        actionKey: key, executionCode: input.requestBody.executionCode, sourceRuntimeInstanceId: 'process-1',
+      } };
+      assert.deepEqual(input.targetAuthority, receiver);
+      const foreign = _.cloneDeep(claim);
+      foreign.authData.runtimeScope.serverCode = 'other';
+      await assert.rejects(transport.claim(foreign), { code: 'ERR_PROCESS_00019' });
+      cancelled = revoke;
+      reached.push((await transport.claim(claim)).data);
+      await assert.rejects(transport.claim(claim), { code: 'ERR_PROCESS_00019' });
+      return { status: 'COMPLETED' };
+    };
+    if (revoke) {
+      await assert.rejects(registry.execute(f.request, execution(f, 'publish')), /Cancelled activation/);
+      assert.equal(reached.length, 0);
+      cancelled = false;
+      await assert.rejects(registry.execute(f.request, execution(f, 'publish')), /requires owner reconciliation/);
+    } else {
+      assert.equal((await registry.execute(f.request, execution(f, 'publish'))).status, 'COMPLETED');
+      assert.equal(reached.length, 1);
+      assert.equal(reached[0].scheduled, true);
+      assert.equal(reached[0].actor, 'operator');
+    }
+  }
+});
+
+test("fresh Enterprise delegation verifies Profile placement and refuses withdrawal before dispatch or claim", async () => {
+  const f = fixture();
+  f.request.authData.entCode = "enterpriseB";
+  f.instance.context.enterpriseCode = "enterpriseB";
+  f.settings.remoteActions.runtimeEnterpriseScope = { enterpriseCodes: [] };
+  let tenant = "tenantA";
+  NODICS.getActiveEnterprises = () => ["enterpriseB", "external"];
+  NODICS.getTenantForEnterprise = code => code === "enterpriseB" ? tenant : "other";
+  SERVICE.DefaultRuntimeReceiverApprovalService.operator = () => ({ loginId: "administrator" });
+  assert.deepEqual((await lifecycle.workflowDelegationOptions(f.request)).data.enterprises, ["enterpriseB"]);
+  await assert.rejects(transport.runtimeAuthorization(f.request, execution(f)));
+  f.control = { enabled: true, revision: 1, code: "operation-b" };
+  const auth = await transport.runtimeAuthorization(f.request, execution(f));
+  tenant = "other";
+  await assert.rejects(auth.delegation.verify());
+  tenant = "tenantA";
+  f.control = { enabled: false, revision: 2, code: "operation-b" };
+  await assert.rejects(auth.delegation.verify());
+  await assert.rejects(transport.runtimeAuthorization(f.request, execution(f)));
+  f.control = { enabled: true, revision: 3, code: "operation-b" };
+  f.approvedEnterprises = ["enterpriseC"];
+  await assert.rejects(transport.runtimeAuthorization(f.request, execution(f)));
+  delete f.approvedEnterprises;
+  completedTask(f);
+  f.beforeClaim = async () => {
+    assert.equal(f.instance.activeRemoteAction.enterpriseDelegation.revision, 3);
+    f.control = { enabled: true, revision: 5, code: "operation-b" };
+  };
+  await assert.rejects(registry.execute(f.request, execution(f)));
+  assert.equal(f.claims.length, 1);
+  assert.equal(f.control.revision, 5);
+  assert.equal(f.articleWrites, 0);
+});
+
+test("a handle cannot advance the recorded attempt for another action", async () => {
+  const f = fixture();
+  completedTask(f);
+  f.settings.actionAdapters.definitions["editorial.applyDecision"].remote.recordAttempts = true;
+  await registry.execute(f.request, execution(f));
+  const handle = f.instance.activeRemoteAction;
+  const saved = f.attempts.get(handle.code);
+  saved.status = "READY";
+  await assert.rejects(SERVICE.DefaultProcessActionAttemptService.advance(
+    f.request, { ...handle, actionKey: "editorial.publishApproved" }, ["READY"], "CLAIMED"));
+  assert.equal(saved.status, "READY");
+});
+
+test("a claimed callback with a refused or ambiguous reply cannot complete or repeat the owner mutation", async () => {
+  const applied = { status: "COMPLETED" };
+  for (const callbackReply of [
+    { code: "ERR_OWNER", result: applied },
+    { data: applied, result: applied },
+    { result: { ...applied, acknowledged: false } },
+    { result: null },
+  ]) {
+    const f = fixture();
+    completedTask(f);
+    f.callbackReply = callbackReply;
+    await assert.rejects(registry.execute(f.request, execution(f)), { code: "ERR_PROCESS_00019" });
+    assert.equal(f.instance.activeRemoteAction.status, "FAILED");
+    assert.equal(f.articleWrites, 1);
+    delete f.callbackReply;
+    await registry.execute(f.request, execution(f));
+    assert.equal(f.articleWrites, 1);
+  }
+});
+
+test("refused, incomplete or foreign review evidence cannot create a remote execution", async () => {
+  for (const change of [
+    receipt => { receipt.failed = true; },
+    receipt => { receipt.total = 2; },
+    receipt => { receipt.result[0].tenant = "foreign"; },
+    receipt => { receipt.result[0].instanceCode = "other"; },
+  ]) {
+    const f = fixture();
+    completedTask(f);
+    const tasks = SERVICE.DefaultProcessTaskService;
+    const read = tasks.get;
+    tasks.get = async input => {
+      const receipt = await read.call(tasks, input);
+      change(receipt);
+      return receipt;
+    };
+    const actionKey = "editorial.applyDecision";
+    const declaration = { ...f.settings.actionAdapters.definitions[actionKey].remote, actionKey };
+    await assert.rejects(transport.begin(f.request, execution(f), declaration, f.processAuth),
+      { code: "ERR_PROCESS_00028" });
+    assert.equal(f.instance.activeRemoteAction, undefined);
+    assert.equal(f.callbacks.length, 0);
   }
 });

@@ -10,7 +10,7 @@
  */
 
 "use strict";
-const { getModuleClientTarget } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const { getModuleClientTarget, confirmedModuleResponsePayload } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 /** @module wasteCore/service/defaultWasteOperationalAccessService @description Enforces granular staff permissions and Profile-owned operational scopes before Waste records or evidence are exposed or mutated. @layer service @owner wasteCore @override Configure the owning Profile transport and scope policy without accepting caller-supplied grants. */
 const { isDeepStrictEqual } = require("node:util");
 const contexts = new WeakMap();
@@ -108,7 +108,23 @@ module.exports = {
   },
   /** Reads only this authenticated employee's scopes from Profile and keeps them request-local. */
   context: async function (request) {
-    if (contexts.has(request)) return contexts.get(request);
+    const { tenant, entCode, loginId, principalType } = request.authData || {};
+    const authorization = request.authorization;
+    // Bind both the awaited response and a reused request to the original Profile actor.
+    const currentActor = () => principalType === "human" && typeof entCode === "string" && entCode.trim() &&
+      typeof tenant === "string" && tenant.trim() && typeof loginId === "string" && loginId.trim() &&
+      [request.entCode, request.enterpriseCode, request.authData?.enterpriseCode].every(code =>
+        code === undefined || code === entCode) &&
+      request.tenant === tenant && request.authData?.tenant === tenant &&
+      request.authData.entCode === entCode && request.authData.loginId === loginId &&
+      request.authData.principalType === principalType && request.authorization === authorization;
+    const cached = contexts.get(request);
+    if (cached) {
+      const scopes = await cached.promise;
+      if (!cached.currentActor()) return this.deny(request, "PROFILE_SCOPE_RESPONSE_INVALID");
+      return scopes;
+    }
+    if (!currentActor()) return this.deny(request, "PROFILE_SCOPE_RESPONSE_INVALID");
     const promise = (async () => {
       if (!request.authorization || !/^Bearer /i.test(request.authorization))
         await this.deny(request, "PROFILE_SCOPE_TOKEN_REQUIRED");
@@ -146,27 +162,27 @@ module.exports = {
             timeoutMs: 10000,
             maxAttempts: 1,
           });
-      let value = response;
-      for (let n = 0; n < 6 && value && !Array.isArray(value); n++) {
-        if (value.data !== undefined) value = value.data;
-        else if (value.result !== undefined) value = value.result;
-        else break;
-      }
+      const value = confirmedModuleResponsePayload(response, 6);
       if (
-        !value ||
-        value.principalCode !== request.authData.loginId ||
+        !value || !currentActor() || value.enterprise?.code !== entCode ||
+        [value.tenant, value.tenantCode, value.enterprise?.tenant, value.enterprise?.tenantCode]
+          .some(code => code !== undefined && code !== tenant) ||
+        value.principalCode !== loginId ||
         !Array.isArray(value.scopes) ||
         !Array.isArray(value.deniedScopes)
       )
         await this.deny(request, "PROFILE_SCOPE_RESPONSE_INVALID");
       return value;
     })();
-    contexts.set(request, promise);
+    contexts.set(request, { promise, currentActor });
     return promise;
   },
   /** Matches one scope's capability and permission without expanding a business-unit grant. */
   matchesOperation: function (scope, permission, request) {
     if (scope.tenantCode && scope.tenantCode !== request.tenant) return false;
+    // A direct point grant belongs to the issuing employee context. Keep all applicable denials.
+    if (scope.effect === "ALLOW" && scope.enterpriseCode != null &&
+        scope.enterpriseCode !== request.authData.entCode) return false;
     if (
       scope.capabilityCode &&
       !["waste", "wasteCore"].includes(scope.capabilityCode)
@@ -183,8 +199,23 @@ module.exports = {
       return false;
     return true;
   },
+  /** Validate both authored and resolved Enterprise references before applying Profile grants. */
+  pointOwnership: function (point) {
+    const reference = point?.operatorEnterpriseRef;
+    return point == null || (!!reference && typeof reference.code === "string" && !!reference.code.trim() &&
+      [reference.module, reference.moduleName].every(name => name === undefined || name === "profile") &&
+      [reference.schema, reference.schemaName].every(name => name === undefined || name === "enterprise"));
+  },
+  /** Require a complete authored or resolved Profile relationship before Enterprise-scoped inventory use. */
+  operatedBy: function (point, enterprise) {
+    const ref = point?.operatorEnterpriseRef;
+    return !!ref && this.pointOwnership(point) && ref.code === enterprise &&
+      ((ref.module === "profile" && ref.schema === "enterprise") ||
+        (ref.moduleName === "profile" && ref.schemaName === "enterprise"));
+  },
   /** Maps canonical scope kinds to the collection-point ownership reference. */
   matchesPoint: function (scope, point, request) {
+    if (!this.pointOwnership(point)) return false;
     if (scope.scopeType === "GLOBAL" && scope.scopeCode === "*") return true;
     if (scope.scopeType === "TENANT") return scope.scopeCode === request.tenant;
     if (!point) return false;
@@ -224,6 +255,8 @@ module.exports = {
           500,
         )
       : [];
+    await this.authorize(request, permission);
+    await this.context(request);
     const byCode = new Map(points.map((point) => [point.code, point]));
     const applicable = (values) =>
       values.filter((scope) =>
@@ -235,7 +268,8 @@ module.exports = {
       const point = byCode.get(this.pointCode(record));
       return (
         allow.some((scope) => this.matchesPoint(scope, point, request)) &&
-        !deny.some((scope) => this.matchesPoint(scope, point, request))
+        !deny.some((scope) => this.matchesPoint(scope, point, request) ||
+          (scope.scopeType === "BUSINESS_UNIT" && scope.scopeCode === this.pointCode(record)))
       );
     });
   },
@@ -262,6 +296,37 @@ module.exports = {
         ],
       })),
     };
+  },
+  /** Read one complete, stable and ordered point selection before applying either grants or denials. */
+  pointInventory: async function (request, permission, query) {
+    const maximum = this.settings(request.authData?.tenant).maximumScopePoints;
+    if (!Number.isSafeInteger(maximum) || maximum < 1) return this.deny(request, "SCOPE_LIMIT_UNCONFIGURED");
+    const limit = Math.min(500, maximum), points = [];
+    const selection = structuredClone(query);
+    const original = structuredClone(await this.context(request));
+    let total;
+    for (let page = 1; ; page++) {
+      const result = await SERVICE.DefaultWastePersistenceService.page(
+        "wasteCollectionPoint", request, query, page, limit, { code: 1 },
+      );
+      await this.authorize(request, permission);
+      if (!isDeepStrictEqual(original, await this.context(request)) || !isDeepStrictEqual(query, selection))
+        return this.deny(request, "PROFILE_SCOPE_RESPONSE_INVALID");
+      if (result.total > maximum) return this.deny(request, "SCOPE_RESOLUTION_LIMIT");
+      total ??= result.total;
+      if (!Number.isSafeInteger(total) || total < 0 || total !== result.total ||
+          !Array.isArray(result.items) || result.items.length !== Math.min(limit, total - points.length))
+        return this.deny(request, "SCOPE_RESOLUTION_INCOMPLETE");
+      for (const point of result.items) {
+        if (typeof point?.code !== "string" || !point.code.trim() ||
+            [point.tenant, point.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
+            !this.pointOwnership(point) ||
+            (points.length && points.at(-1).code >= point.code))
+          return this.deny(request, "SCOPE_RESOLUTION_INCOMPLETE");
+        points.push(structuredClone(point));
+      }
+      if (points.length === total) return points;
+    }
   },
   /** Compiles Profile scopes to a generated-service query before record paging/counting. Enterprise scopes resolve their owned points in bounded pages; no submissions are scanned in memory. */
   scopeQuery: async function (request, permission) {
@@ -290,32 +355,14 @@ module.exports = {
           .map((scope) => scope.scopeCode),
       ),
     ];
-    const points = [];
-    if (enterpriseCodes.length || directCodes.length) {
-      const maximum = this.settings(request.authData?.tenant).maximumScopePoints;
-      if (!Number.isSafeInteger(maximum) || maximum < 1)
-        await this.deny(request, "SCOPE_LIMIT_UNCONFIGURED");
-      for (let page = 1; ; page++) {
-        const result = await SERVICE.DefaultWastePersistenceService.page(
-          "wasteCollectionPoint",
-          request,
-          {
-            $or: [
-              { "operatorEnterpriseRef.code": { $in: enterpriseCodes } },
-              { code: { $in: directCodes } },
-            ],
-          },
-          page,
-          Math.min(500, maximum),
-        );
-        if (result.total > maximum)
-          await this.deny(request, "SCOPE_RESOLUTION_LIMIT");
-        points.push(...result.items);
-        if (points.length >= result.total) break;
-        if (!result.items.length)
-          await this.deny(request, "SCOPE_RESOLUTION_INCOMPLETE");
-      }
-    }
+    const points = enterpriseCodes.length || directCodes.length
+      ? await this.pointInventory(request, permission, {
+          $or: [
+            { "operatorEnterpriseRef.code": { $in: enterpriseCodes } },
+            { code: { $in: directCodes } },
+          ],
+        })
+      : [];
     const codes = (scopes) => [
       ...new Set([
         ...points
@@ -326,7 +373,9 @@ module.exports = {
       ]),
     ];
     const allowQuery = broad(allow) ? {} : this.pointQuery(codes(allow));
-    const deniedCodes = codes(deny);
+    // A direct denial survives a missing/archived directory row under a broader allow.
+    const deniedCodes = [...new Set([...codes(deny),
+      ...deny.filter(scope => scope.scopeType === "BUSINESS_UNIT").map(scope => scope.scopeCode)])];
     return deniedCodes.length
       ? { $and: [allowQuery, { $nor: [this.pointQuery(deniedCodes)] }] }
       : allowQuery;
@@ -337,18 +386,11 @@ module.exports = {
     const context = await this.context(request);
     const applicable = values => (values || []).filter(scope => this.matchesOperation(scope, permission, request));
     const allow = applicable(context.scopes), deny = applicable(context.deniedScopes);
-    const maximum = this.settings(request.authData?.tenant).maximumScopePoints;
-    if (!Number.isSafeInteger(maximum) || maximum < 1) return this.deny(request, 'SCOPE_LIMIT_UNCONFIGURED');
-    const records = [];
-    for (let page = 1; ; page++) {
-      const result = await SERVICE.DefaultWastePersistenceService.page('wasteCollectionPoint', request, {}, page, Math.min(500, maximum));
-      if (result.total > maximum) return this.deny(request, 'SCOPE_RESOLUTION_LIMIT');
-      records.push(...result.items.filter(point => allow.some(scope => this.matchesPoint(scope, point, request)) &&
-        !deny.some(scope => this.matchesPoint(scope, point, request))));
-      if (page * Math.min(500, maximum) >= result.total) break;
-      if (!result.items.length) return this.deny(request, 'SCOPE_RESOLUTION_INCOMPLETE');
-    }
-    return records;
+    const original = structuredClone(context);
+    const records = await this.pointInventory(request, permission, {});
+    if (!isDeepStrictEqual(original, await this.context(request))) return this.deny(request, "PROFILE_SCOPE_RESPONSE_INVALID");
+    return records.filter(point => allow.some(scope => this.matchesPoint(scope, point, request)) &&
+      !deny.some(scope => this.matchesPoint(scope, point, request)));
   },
   /** Rejects individual record access before any business mutation or Media call. */
   assertRecord: async function (request, permission, record) {

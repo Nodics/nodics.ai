@@ -151,8 +151,25 @@ export function commerceProductPublicationFixtures(catalog) {
   return receipts;
 }
 
+/** Compare ordered shopper-visible references. Only the owner manifest can supply delivery paths and hashes. */
+function shopperMedia(product, selected) {
+  const media = product.media;
+  const code = item => {
+    requireValue(selected.has(item?.mediaCode), 'Product media is outside the governed fixture manifest');
+    const path = '/nodics/media/v0/content/' + encodeURIComponent(item.mediaCode);
+    requireValue(item.deliveryUrl === path && (item.publicUrl === undefined || item.publicUrl === path) &&
+      (item.url === undefined || item.url === path) && (item.code === undefined || item.code === item.mediaCode),
+    'Product media delivery must use the canonical Media reference');
+    return item.mediaCode;
+  };
+  requireValue(media?.primary?.mediaCode && media.primary.deliveryUrl, 'Product is missing renderable media');
+  requireValue(media.gallery === undefined || Array.isArray(media.gallery), 'Product media gallery is invalid');
+  return { primary: code(media.primary), secondary: media.secondary === undefined ? undefined : code(media.secondary),
+    gallery: (media.gallery || []).map(code) };
+}
+
 /** Reads every bounded public discovery page and rejects repeats, changing totals and incomplete pagination. */
-export async function readCommercePublicationCatalogue(catalog, request, headers) {
+export async function readCommercePublicationCatalogue(catalog, request) {
   const policy = catalog.discoveryPagination || {};
   const pageSize = policy.pageSize ?? 24, maximum = policy.maximumProducts ?? 1000;
   requireValue(Number.isSafeInteger(pageSize) && pageSize >= 1 && pageSize <= 100 &&
@@ -163,7 +180,7 @@ export async function readCommercePublicationCatalogue(catalog, request, headers
   for (let page = 1; page <= Math.ceil(maximum / effectivePageSize) + 1; page += 1) {
     const query = new URLSearchParams({ storeCode: catalog.storeCode, locale: catalog.locale,
       pageSize: String(pageSize), page: String(page), sortCode: 'name-asc' });
-    const listing = await request('COMMERCE', '/nodics/product/v0/products/discovery?' + query, { headers });
+    const listing = await request('COMMERCE', '/nodics/product/v0/products/discovery?' + query, { credentials: 'omit' });
     requireValue(Array.isArray(listing?.products), 'Online discovery returned invalid Product cards');
     requireValue(listing.discovery?.source === 'SEARCH_INDEX', 'Online discovery must be search-index backed');
     if (listing.page !== undefined) requireValue(listing.page === page, 'Online discovery returned an unexpected page');
@@ -233,7 +250,11 @@ export async function runCommercePublicationAcceptance(options = {}) {
     }
     requireValue(Array.isArray(catalog.media) && catalog.media.length > 0 && catalog.media.length <= 1000,
       'Each catalog requires governed media fixtures');
-    for (const asset of catalog.media) requireValue(asset.mediaCode && /^[a-f0-9]{64}$/.test(asset.checksum || ''), 'Media requires mediaCode and SHA-256 checksum');
+    requireValue(new Set(catalog.media.map(item => item?.mediaCode)).size === catalog.media.length,
+      'Media requires unique fixture codes');
+    for (const asset of catalog.media) requireValue(typeof asset?.mediaCode === 'string' && asset.mediaCode.trim() &&
+      asset.mediaCode !== '.' && asset.mediaCode !== '..' && typeof asset.checksum === 'string' &&
+      /^[a-f0-9]{64}$/.test(asset.checksum), 'Media requires mediaCode and SHA-256 checksum');
   }
   const { request, raw } = context;
   const headers = await context.authenticate();
@@ -284,23 +305,21 @@ export async function runCommercePublicationAcceptance(options = {}) {
     'Staged publication produced no Product projections or handoff snapshots');
     }
     const query = new URLSearchParams({ storeCode: catalog.storeCode, locale: catalog.locale });
-    const products = await readCommercePublicationCatalogue(catalog, request, headers);
+    const products = await readCommercePublicationCatalogue(catalog, request);
     const missing = catalog.productCodes.filter(code => !products.some(product => product.productCode === code));
     requireValue(missing.length === 0, 'Expected Online product is missing: ' + missing.join(', '));
-    for (const card of products) {
-      requireValue(card.media?.primary?.mediaCode && card.media.primary.deliveryUrl, 'Product card is missing renderable media');
-      const media = catalog.media.find(asset => asset.mediaCode === card.media.primary.mediaCode);
-      requireValue(media, 'Product media is outside the governed fixture manifest');
-      const canonical = '/nodics/media/v0/content/' + encodeURIComponent(media.mediaCode);
-      requireValue(card.media.primary.deliveryUrl === canonical, 'Product media delivery must use the canonical Media reference');
-    }
+    const selected = new Set(catalog.media.map(asset => asset.mediaCode));
+    const cards = new Map(products.map(card => [card.productCode, shopperMedia(card, selected)]));
     for (const productCode of catalog.productCodes) {
-      const detail = await request('COMMERCE', '/nodics/product/v0/products/' + encodeURIComponent(productCode) + '?' + query, { headers });
+      const detail = await request('COMMERCE', '/nodics/product/v0/products/' + encodeURIComponent(productCode) + '?' + query, { credentials: 'omit' });
       requireSafeProduct(detail?.product, 'Product PDP');
       requireValue(detail.product.productCode === productCode, 'Product PDP resolved an unexpected identity');
+      requireValue(isDeepStrictEqual(shopperMedia(detail.product, selected), cards.get(productCode)),
+        'Product PDP media does not match the discovery card: ' + productCode);
     }
     for (const asset of catalog.media) {
-      const response = await raw('WCMS_ONLINE', '/nodics/media/v0/content/' + encodeURIComponent(asset.mediaCode), { headers, redirect: 'error' });
+      const response = await raw('WCMS_ONLINE', '/nodics/media/v0/content/' + encodeURIComponent(asset.mediaCode),
+        { credentials: 'omit', secureTransport: { required: true }, redirect: 'error' });
       requireValue(response.ok, 'Governed Online Media delivery is unavailable: ' + asset.mediaCode);
       const checksum = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
       requireValue(checksum === asset.checksum, 'Online Media checksum mismatch: ' + asset.mediaCode);

@@ -23,14 +23,40 @@ const managePermission = 'copilot.knowledge.source.manage';
  */
 const { confirmedModuleResponsePayload } = require('../../../../../nodics.foundation/modules/nService/src/utils/utils');
 
+const refreshDefinition = 'knowledgeSourceRefresh';
 module.exports = {
     /** Raises a safe failure without returning provider or claim payloads. @returns {never} Throws. */
     fail: function () {
         throw new CLASSES.NodicsError('ERR_CPK_00017');
     },
+    /** Bind source consent to the administrator's Enterprise and one explicit workflow version. */
+    reviewSourceRefresh: async function (request, scope, sourceCode, version) {
+        if (scope !== approvalScope || !Number.isSafeInteger(version) || version < 1) this.fail();
+        const definitions = SERVICE.DefaultCopilotKnowledgeDefinitionService;
+        const { enterpriseCode } = await definitions.scope(request, managePermission);
+        const configuration = await definitions.migratedConfiguration(request, CONFIG.get('copilot', request.tenant));
+        const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
+        const context = runtime.securityContext(request, configuration);
+        const matches = runtime.registry(configuration).sources.filter(item => item.enabled && item.code === sourceCode);
+        if (matches.length !== 1 || context.enterprise !== enterpriseCode || context.tenant !== request.tenant) this.fail();
+        const definitionCode = refreshDefinition;
+        const target = this.processTarget(configuration.knowledge?.workflowRefresh?.actionAuthority, ownerModule);
+        const placement = SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology().filter(item =>
+            item.projectCode === NODICS.getEnvironmentName() && item.environmentCode === NODICS.getSelectedEnvironmentName() &&
+            item.serverCode === target.authority?.server && item.runtimeRole?.publication === target.publication &&
+            item.modules.includes('workflow') && !item.remoteModules.includes('workflow'));
+        if (placement.length !== 1) this.fail();
+        const { serverCode, instanceCode } = placement[0];
+        const entry = { enterpriseCode, serverCode, instanceCode, definitionCode, version, sourceCode };
+        this.ownedAssignments({ entries: [entry] }, { runtimeScope: placement[0] }, context);
+        const expectedPolicyDigest = matches[0].sourcePolicyDigest;
+        this.source({ instance: { definitionCode, version, context: { sourceCode, expectedPolicyDigest } } },
+            context, configuration, ownerModule, [entry]);
+        return { entry, evidence: expectedPolicyDigest };
+    },
     /** Keeps historical API definitions on their original attempt key. */
     actionModule: function (definitionCode) {
-        return definitionCode === 'knowledgeSourceRefresh' ? 'copilotKnowledge' : 'copilotApi';
+        return definitionCode === refreshDefinition ? 'copilotKnowledge' : 'copilotApi';
     },
     /** Resolves the Process owner for a Knowledge-owned action using standard deployment metadata. */
     processTarget: function (target, moduleName) {

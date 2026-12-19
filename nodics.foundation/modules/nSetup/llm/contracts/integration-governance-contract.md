@@ -183,6 +183,27 @@ Audit records should identify what Nodics asked the provider to do, who or what
 requested it, which tenant and module owned it, and whether the operation was
 previewed, approved, applied, failed, retried, rolled back, or skipped.
 
+## Regulated verification
+
+Apply this design only to a product that requires regulated checks. The
+verification owner manages policies, cases, evidence references and decisions.
+Profile supplies identity, Media retains private files and holds, Workflow
+manages reviews, pipelines run deterministic steps and adapters translate
+provider protocols. Use scoped commands and support independent review where
+required. Keep each consuming domain responsible for its own lifecycle.
+Never expose raw documents, paths, OCR, biometrics or provider payloads to
+callers. Retain append-only consent, check, decision and audit evidence.
+
+Authenticate callbacks and verify timestamp, tenant and provider mapping.
+Enforce replay protection, rate limits, redaction and idempotent continuation.
+Expose only approved operational metadata and safe errors. Demonstrate a
+later-layer extension and cover success, rejection, boundary and recovery.
+
+A deterministic credential-free mock may demonstrate this contract in
+development. Keep it visibly non-production and replaceable. Live qualification
+requires the selected provider's account and secret bindings, timeouts,
+retry behavior, callbacks, monitoring, reconciliation and recovery.
+
 ## Test Expectations
 
 Integration work is incomplete without tests proportionate to risk:

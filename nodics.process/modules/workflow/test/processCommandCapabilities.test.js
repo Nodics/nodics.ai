@@ -150,3 +150,32 @@ test("metadata endpoint is private, read-only and never cached", () => {
   assert.deepEqual(route.authTokenTypes, ["access"]);
   assert.deepEqual(route.cache, { enabled: false });
 });
+
+test("the designer view projects only deployed references for an authorized draft author", async t => {
+  const { request, effective } = fixture(t);
+  const facade = require("../src/facade/defaultProcessDefinitionFacade");
+  const controller = require("../src/controller/defaultProcessDefinitionController");
+  const previous = global.FACADE;
+  t.after(() => { global.FACADE = previous; });
+  global.FACADE = { DefaultProcessDefinitionFacade: facade };
+  SERVICE.DefaultProcessCommandCapabilityService = capabilities;
+  let discovered = 0;
+  SERVICE.DefaultProcessActionAdapterRegistryService = { availableDeployedActions: () => {
+    discovered++;
+    return [{ moduleName: "pricing", operation: "applyPublicationDecision", remote: { apiName: "/internal" } },
+      { moduleName: "nodics.process", operation: "noop", service: "internal" }];
+  }};
+  let cache;
+  request.httpRequest = { query: { view: "designerActions" } };
+  request.httpResponse = { setHeader: (name, value) => { if (name === "Cache-Control") cache = value; } };
+  await assert.rejects(controller.listDefinitions(request), /ERR_AUTH_00003/);
+  assert.equal(discovered, 0);
+  request.authData.permissions.push("process.definition.update");
+  const result = await controller.listDefinitions(request);
+  assert.equal(cache, "no-store");
+  assert.deepEqual(result.data.actions, [{ moduleName: "nodics.process", operation: "noop" },
+    { moduleName: "pricing", operation: "applyPublicationDecision" }]);
+  effective.workflow.processDefinitions.updateDraft.active = false;
+  await assert.rejects(controller.listDefinitions(request), /ERR_AUTH_00003/);
+  assert.equal(discovered, 1);
+});

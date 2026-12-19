@@ -19,6 +19,36 @@ const _ = require("lodash");
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
+  /** Protect customer recovery enrollment using the original signed account. */
+  recovery: function (request,callback) {
+    return this.accountResponse(request,callback,"recovery");
+  },
+  /** Disclose and record voluntary consent to an onboarding evidence review. */
+  onboardingReview: function (request,callback) {
+    return this.accountResponse(request,callback,"onboardingReview");
+  },
+  /** Read only linked, self-owned delivery addresses. */
+  addresses: function (request, callback) {
+    return this.accountResponse(request, callback, "addresses");
+  },
+  /** Replace or unlink one delivery address under the original customer session. */
+  changeAddress: function (request, callback) {
+    return this.accountResponse(request, callback, "changeAddress");
+  },
+  /** Read the current shopper only. */
+  readAccount: function (request, callback) {
+    return this.accountResponse(request, callback, false);
+  },
+  /** Change only the signed shopper's display name. */
+  updateAccountName: function (request, callback) {
+    return this.accountResponse(request, callback, true);
+  },
+  /** Keep account details out of shared caches and support both controller conventions. */
+  accountResponse: function (request, callback, update) {
+    request.httpResponse?.setHeader?.("Cache-Control", "no-store");
+    const promise = FACADE.DefaultCustomerFacade.account(request, update).then(data => ({ code: "SUC_PRFL_00000", data }));
+    return callback ? promise.then(value => callback(null, value), callback) : promise;
+  },
   /** Projects current identity through the existing facade, without browser selectors or cacheable responses. */
   currentIdentity: function (request, callback) {
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");

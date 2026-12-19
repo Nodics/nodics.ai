@@ -294,3 +294,10 @@ module.exports = {
         }
     }
 };
+
+/** Private revisioned decision scoped to the signed receiver. Never exposed through generic CRUD. */
+module.exports.wasteReward.wasteRewardOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    selectionScope: ['mockEvidenceProvider', 'syntheticEvidence'],
+    definition: { selection: { type: 'string', required: true, description: 'Owner-verified simulation qualification code.' } },
+};

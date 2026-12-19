@@ -1,5 +1,12 @@
 # Original Purchase Forward Recovery
 
+| Stage | Source of truth |
+| --- | --- |
+| Purchase | Submit the reviewed basket once. Keep Order, Payment and Digital identifiers bound to that purchase. |
+| Support | Read the original states. A displayed total or status cannot settle an Order or authorize another charge. |
+| Interrupted completion | Inspect Payment first. Resume only the missing owner step under the original key. Do not repeat capture, transfer or issue while its outcome is unknown. |
+| Separate reversal | Reconcile the original authorization, refund, shipment and stock movements independently. A refund cannot prove stock returned. |
+
 Checkout owns the public recovery driver, not a second purchase engine. Digital
 owns bundle transfer/proceeds and coupon acquisition/disposition. Payment remains
 the original captured consideration owner. Scope admission reuses fresh Profile

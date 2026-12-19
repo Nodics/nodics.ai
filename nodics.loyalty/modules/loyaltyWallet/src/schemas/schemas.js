@@ -682,3 +682,44 @@ module.exports.loyaltyWallet.loyaltyWalletRuntimeReceiverApproval = {
         enterpriseTestProvisioning: null,
     },
 };
+
+/** Private revisioned decision scoped to the signed receiver. Never exposed through generic CRUD. */
+module.exports.loyaltyWallet.loyaltyWalletOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+};
+
+/** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
+module.exports.loyaltyWallet.loyaltyWalletDelegationControl = {
+    super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    delegationWorkspace: { label: 'Loyalty', permission: 'loyalty.wallet.testCredit', category: 'loyaltyParticipation', order: 1858 },
+    delegationActions: {
+        "readEvidence": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Waste reward evidence",
+                    "callerModule": "eWaste",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true
+                },
+                {
+                    "label": "Commerce reward evidence",
+                    "callerModule": "digitalCore",
+                    "publication": "OPERATIONAL",
+                    "enterprise": true
+                }
+            ]
+        },
+        "reservationDecisions": {
+            "receiver": "OPERATIONAL",
+            "choices": [
+                {
+                    "label": "Resolve payment reservations",
+                    "callerModule": "order",
+                    "publication": "OPERATIONAL",
+                    "principalField": "entCode"
+                }
+            ]
+        }
+    },
+};

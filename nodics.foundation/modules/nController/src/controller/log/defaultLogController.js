@@ -49,6 +49,9 @@ module.exports = {
         if (request.httpRequest.body) {
             request.logLevel = request.httpRequest.body.logLevel;
             request.entityName = request.httpRequest.body.entityName;
+            request.durationMs = request.httpRequest.body.durationMs;
+            request.requestReason = request.httpRequest.body.requestReason;
+            request.approvalReference = request.httpRequest.body.approvalReference;
         }
         if (callback) {
             return FACADE.DefaultLogFacade.changeLogLevel(request).then(success => callback(null, success), callback);

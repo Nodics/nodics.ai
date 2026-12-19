@@ -91,7 +91,7 @@ const capability = {
             ],
             "featureState": "ACTIVE",
             "requiredPermissions": [
-                "engagement.testimonial.edit"
+                "engagement.testimonial.read", "engagement.testimonial.edit"
             ],
             "workbenchTarget": {
                 "moduleName": "testimonial",
@@ -109,13 +109,28 @@ const capability = {
                 "hiddenFields": [
                     "editorialText",
                     "sanitizedText",
-                    "mediaCodes"
+                    "mediaCodes",
+                    "proposal"
                 ]
             },
             "help": {
                 "summary": "Check which wording the participant confirmed and which version a reviewer approved. Keep the submission private while either is outstanding."
             },
             "parentModuleName": "engagementCore"
+        },
+        {
+            "id": "testimonial-approval",
+            "parentId": "testimonials-advocacy",
+            "parentModuleName": "engagementCore",
+            "label": "Review confirmed quotes",
+            "route": "/engagement/testimonial-approval",
+            "icon": "verified_user",
+            "order": 545,
+            "perspectives": ["operations"],
+            "contexts": ["enterprise"],
+            "featureState": "ACTIVE",
+            "requiredPermissions": ["engagement.testimonial.read", "engagement.testimonial.approve"],
+            "help": { "summary": "Review confirmed wording independently and prepare a preview. Publication is a separate decision." }
         },
         {
             "id": "testimonial-consents",
@@ -209,7 +224,7 @@ const capability = {
                     "intent": "REJECT",
                     "permission": "engagement.testimonial.act",
                     "ownerModule": "engagementApi",
-                    "operationRoute": "/operator/testimonials/:code/actions/EMERGENCY_HIDE",
+                    "operationRoute": "/operator/testimonials/:candidateCode/actions/EMERGENCY_HIDE",
                     "targetStatuses": [
                         "PREVIEW",
                         "SCHEDULED",
@@ -223,7 +238,7 @@ const capability = {
                     "intent": "UPDATE",
                     "permission": "engagement.testimonial.act",
                     "ownerModule": "engagementApi",
-                    "operationRoute": "/operator/testimonials/:code/actions/RECONCILE",
+                    "operationRoute": "/operator/testimonials/:candidateCode/actions/RECONCILE",
                     "targetStatuses": [
                         "PREVIEW",
                         "SCHEDULED",

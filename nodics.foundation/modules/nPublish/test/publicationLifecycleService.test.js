@@ -105,6 +105,10 @@ const request = (revision, extra) => Object.assign({ tenant: 'tenant-a', publica
     assert.strictEqual(validated.auditTrail.length, 3, 'state and authoritative audit journal must advance together');
 
     let pending = await service.requestApproval(request(2));
+    for (const expected of [undefined, pending.revision - 1, pending.revision + 1]) {
+        await assert.rejects(service.requestApproval(request(expected)), { code: 'ERR_PUB_00004' });
+    }
+    assert.strictEqual(approvalRequests, 1, 'a stale replay must not reach Workflow');
     assert.strictEqual((await service.requestApproval(request(pending.revision))).state, 'PENDING_APPROVAL');
     assert.strictEqual(approvalRequests, 2, 'approval retries must redeliver through an idempotent workflow provider');
     let approved = await service.approve(request(pending.revision, { workflowEvidence: {

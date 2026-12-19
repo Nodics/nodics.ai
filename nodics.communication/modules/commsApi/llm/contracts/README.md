@@ -253,3 +253,9 @@ configured connections and the fixed API, tenant/Enterprise scope, source digest
 permissions and recipient preferences. Private notification proof/dispatch uses
 runtime authentication; employee inbox identity forwards the original validated
 employee bearer. Neither path may substitute the other's credential authority.
+
+## Employee Media reminder
+
+POST /employee/communications/media-rights accepts exactly referenceCode and the digest read by the named employee from Media. Use the existing private employee inbox permission and Profile identity. Forward the employee to the unique Staged Media owner over HTTPS when remote. Reject a missing or ambiguous receiver. Media independently verifies current reference lifecycle permission and the due notice. No caller selects a recipient or sender.
+
+Use the returned intent code, attempt and revision to investigate a deferred delivery. Only an authorized delivery operator may retry the original intent under the existing retry rules. Require DELIVERED and exactly one matching tenant, recipient, intent and inbox code before reporting delivery. Acknowledgement remains a separate Media operation.

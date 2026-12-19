@@ -157,6 +157,45 @@ test('governed root capture saves through versioned owner then requests normal a
     assert.equal((await governed.create(f.request, input)).sourceVersion, '1');
     assert.equal(publication.tenantCode, f.request.tenant);
     assert.equal(publication.enterpriseCode, 'enterprise-a');
+
+    // Interrupted validation rejoins the stored submission. Use the real nPublish pending retry.
+    const lifecycle = require('../../../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationLifecycleService');
+    const owner = SERVICE.DefaultPublicationLifecycleService;
+    const starts = [];
+    publication = { ...publication, state: 'VALIDATING', revision: 1 };
+    owner.validate = async command => {
+        assert.equal(command.expectedRevision, 1);
+        return publication = { ...publication, state: 'VALIDATED', revision: 2 };
+    };
+    owner.requestApproval = async () => {
+        publication = { ...publication, state: 'PENDING_APPROVAL', workflowRef: 'review-p', revision: 3 };
+        throw new Error('lost Process acknowledgement');
+    };
+    await assert.rejects(governed.create(f.request, input), /lost Process/);
+    owner.requestApproval = lifecycle.requestApproval;
+    owner.requireExpectedRevision = lifecycle.requireExpectedRevision;
+    owner.getWorkflowProvider = () => ({ requestApproval: async (row, command) => {
+        assert.equal(command.expectedRevision, 3);
+        starts.push(row.workflowRef);
+    } });
+    const retained = structuredClone(publication);
+    const resume = owner.requestApproval;
+    owner.requestApproval = async () => ({ ...retained, enterpriseCode: 'other' });
+    await assert.rejects(governed.create(f.request, input), /identity conflict/);
+    owner.requestApproval = resume;
+    for (const conflict of [{ code: 'other' }, { tenantCode: 'foreign' }, { enterpriseCode: 'other' },
+        { sourceVersion: '2' }, { acknowledged: false }]) {
+        publication = { ...retained, ...conflict };
+        await assert.rejects(governed.create(f.request, input));
+    }
+    publication = retained;
+    await assert.rejects(governed.create(f.request, { ...input, storeCode: 'other' }));
+    assert.deepEqual(starts, []);
+    assert.deepEqual(await governed.create(f.request, input), retained);
+    assert.deepEqual(starts, ['review-p']);
+    publication = { ...retained, state: 'REJECTED' };
+    assert.equal((await governed.create(f.request, input)).state, 'REJECTED');
+    assert.deepEqual(starts, ['review-p']);
     assert.equal(writes, 1);
 });
 
@@ -274,7 +313,7 @@ test('governed source routes require receiver admission and providers follow exp
         const human = ['createGoverned', 'createHumanListing'].includes(key);
         assert.deepEqual(route.authTokenTypes, [human ? 'access' : 'service']);
         assert.deepEqual(route.accessGroups, [human ? 'employeeUserGroup' : 'serviceAccountUserGroup']);
-        assert.equal(route.permission, ['listingStoreContext', 'listingSourceEvidence'].includes(key)
+        assert.equal(route.permission, ['listingStoreContext', 'listingSourceEvidence', 'bundleListinginspect'].includes(key)
             ? 'commerce.product.read' : 'commerce.product.publish');
     }
     for (const key of ['targetDeploy', 'targetStatus', 'targetRollback', 'targetWithdraw']) {
@@ -971,4 +1010,96 @@ test('signed catalogue display enters successor root identity while old projecti
     assert.equal(old[0].payload.catalogueDisplay, undefined);
     assert.equal(successor[0].payload.catalogueDisplay.apparel.options[0].sizeCode, 'S');
     assert.deepEqual(graph.projections(make(before), f.request).map(row => row.sourceHash), old.map(row => row.sourceHash));
+});
+
+test('managed Product images are deduplicated and rechecked against the exact authorized Media receiver', async () => {
+    const f = fixture();
+    const root = f.rows.product[0];
+    root.enterpriseCode = 'brand';
+    f.request.authData = { principalType: 'human', tokenType: 'access', entCode: 'brand', tenant: f.request.tenant };
+    f.request.httpRequest = { headers: { authorization: 'Bearer fixture' } };
+    root.media = { primaryImage: { mediaCode: 'hero' }, gallery: ['hero', 'alternate', '/direct.png'] };
+    const records = { productLocalization: [{ media: { primary: 'hero', secondaryImage: 'other' } }] };
+    let revision = 7;
+    const proof = input => ({ ...input, tenant: f.request.tenant, enterpriseCode: 'brand', versionId: revision,
+        checksum: 'a'.repeat(64), activeVersion: 'b'.repeat(64) });
+    SERVICE.DefaultModuleService = { isLocalModuleActive: () => true, isCurrentRuntimeAuthority: () => true };
+    SERVICE.DefaultMediaLibraryService = { inspect: async input => proof(input) };
+    const images = await graph.readPublicationImages(root, records, f.request);
+    assert.deepEqual(images.map(item => item.mediaCode), ['alternate', 'hero', 'other']);
+    SERVICE.DefaultMediaLibraryService.inspect = async input => {
+        input.ownerCode = 'foreign';
+        return proof(input);
+    };
+    await assert.rejects(graph.readPublicationImages(root, records, f.request), /image approval/);
+    SERVICE.DefaultMediaLibraryService.inspect = async input => {
+        SERVICE.DefaultModuleService.isCurrentRuntimeAuthority = () => false;
+        return proof(input);
+    };
+    await assert.rejects(graph.readPublicationImages(root, records, f.request), /original employee/);
+    SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, target) => {
+        assert.equal(name, 'media'); assert.deepEqual(target, { publication: 'STAGED' }); return { connectionName: 'owner' };
+    } };
+    SERVICE.DefaultModuleService = { isLocalModuleActive: () => false, invokeModule: async options => {
+        assert.equal(options.secureTransport.required, true);
+        assert.equal(options.followRedirects, false);
+        assert.equal(options.connectionName, 'owner');
+        assert.equal(options.header.Authorization, 'Bearer fixture');
+        const [path, query] = options.apiName.split('?');
+        return options.responseSelector({ code: 'SUC_MED_00032', data: proof({ ...Object.fromEntries(new URLSearchParams(query)),
+            mediaCode: path.split('/').pop() }) });
+    } };
+    assert.deepEqual(await graph.readPublicationImages(root, records, f.request), images);
+    const remote = SERVICE.DefaultModuleService.invokeModule;
+    const placement = SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver;
+    for (const change of [
+        () => { f.request.authData.loginId = 'different'; },
+        () => { f.request.httpRequest.headers.authorization = 'Bearer changed'; },
+        () => { SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = () => ({ connectionName: 'other' }); },
+        () => { root.code = 'other'; },
+    ]) {
+        const originalCode = root.code;
+        let calls = 0;
+        SERVICE.DefaultModuleService.invokeModule = async options => {
+            calls++;
+            const result = await remote(options);
+            change();
+            return result;
+        };
+        await assert.rejects(graph.readPublicationImages(root, records, f.request), /original employee/);
+        assert.equal(calls, 1);
+        root.code = originalCode;
+        delete f.request.authData.loginId;
+        f.request.httpRequest.headers.authorization = 'Bearer fixture';
+        SERVICE.DefaultDeploymentModuleOwnershipService.staticModuleReceiver = placement;
+    }
+    SERVICE.DefaultModuleService.invokeModule = remote;
+    root.publicationReferences = { images };
+    const manifest = { root, records, references: [], version: 'manifest' };
+    const publication = { ...f.publication, validation: { manifestVersion: manifest.version }, dependencies: [],
+        activationOperation: { key: 'operation', previousOnlineVersion: null } };
+    SERVICE.DefaultProductPublicationGraphService = { ...graph, projections: () => [] };
+    const owner = { ...provider, getVersion: async () => manifest, transport: () => assert.fail('changed image must hold deployment') };
+    revision++;
+    await assert.rejects(owner.activate(publication, f.request), /image approval changed/);
+    f.request.authData.entCode = 'other';
+    await assert.rejects(graph.readPublicationImages(root, records, f.request));
+    assert.deepEqual(await graph.readPublicationImages({}, {}, f.request), []);
+});
+
+test('related Products pin original scoped versions and reject changed evidence or a different Store', async () => {
+    const f = fixture(), root = f.rows.product[0];
+    f.configuration.product.businessAuthoring = require('../config/properties').product.businessAuthoring;
+    root.enterpriseCode = 'org';
+    const component = { ...root, code: 'component', publicationReferences: { storeCode: 'store-a' } };
+    f.rows.product.push(component);
+    root.productRelations = [{ kind: 'PACKAGING', code: component.code, versionId: 0, quantity: 1 }];
+    const frozen = await captured(f);
+    assert.equal(frozen.root.publicationReferences.relations[0].versionId, 0);
+    f.rows.product.push({ ...component, name: 'successor', versionId: 1 });
+    assert.deepEqual(await graph.resolve(f.publication, f.request), frozen);
+    component.name = 'edited';
+    await assert.rejects(graph.resolve(f.publication, f.request), /changed/);
+    f.rows.product.pop();
+    await assert.rejects(graph.captureReferences(f.request, root.code, 'elsewhere'), /catalogue/);
 });

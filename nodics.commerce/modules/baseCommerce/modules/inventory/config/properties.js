@@ -37,7 +37,8 @@ module.exports = {
           processDefinitions: {
             "$config": "replace",
             "value": [
-              "inventoryPublicationWorkflow"
+              "inventoryPublicationWorkflow",
+              "inventoryEmployeePublicationWorkflow"
             ]
           },
         },
@@ -104,7 +105,12 @@ module.exports = {
           "definitionCode": "inventoryPublicationApproval",
           "ownerModule": "inventory",
           "actionKey": "inventory.applyPublicationDecision",
-          "sourcePublication": "STAGED"
+          "sourcePublication": "STAGED",
+          "employeeReview": {
+            "definitionCode": "inventoryEmployeePublicationApproval",
+            "reviewNodeCode": "policyReview",
+            "reviewPermission": "publish.lifecycle.approve"
+          }
         }
       }
     }

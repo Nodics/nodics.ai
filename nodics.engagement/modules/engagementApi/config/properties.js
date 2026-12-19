@@ -35,6 +35,7 @@ module.exports = {
     projections: {
       publicForm: [
         "code",
+        "definitionCode",
         "submissionType",
         "version",
         "structure",
@@ -108,6 +109,12 @@ module.exports = {
         "publishedAt",
         "expiresAt",
       ],
+      testimonialSelection: ["candidateCode", "capturedAt"],
+      testimonialEdition: [
+        "candidateCode", "enterpriseCode", "originalText", "materialRelationship", "version", "versionCode",
+        "editorialText", "locale", "attribution", "channel", "region", "expiresAt", "policyVersion",
+        "mediaAllowed", "likenessAllowed", "digest", "status", "decision", "consentCode", "projectionCode",
+      ],
       testimonialAcknowledgement: [
         "referenceCode",
         "status",
@@ -133,7 +140,7 @@ module.exports = {
         "hiddenCount",
         "examined",
         "repaired",
-        "projections",
+        "consentCode",
         "withdrawnAt",
       ],
       customerReview: [

@@ -14,12 +14,14 @@
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 
+const { isCompleteGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const installer = "LOYALTY_SAMPLE_CREDIT_APPROVALS";
 const creditInstaller = "LOYALTY_SAMPLE_CREDITS";
 const participant = ["loyaltyWallet", "loyaltySampleCreditApprovalRecord"];
 const identity = ["environmentCode", "tenantCode", "enterpriseCode", "releaseCode", "installer", "instructionCode"];
 const fields = [...identity, "version", "checksum", "approvalReference"];
 const reads = new WeakSet(), writes = new WeakSet();
+const inspectPredecessor = Symbol('inspect exact historical credit approval');
 
 /**
  * @module loyaltyWallet/service/DefaultLoyaltySampleCreditApprovalService
@@ -28,7 +30,78 @@ const reads = new WeakSet(), writes = new WeakSet();
  * @owner loyaltyWallet
  * @override Preserve no-cache private access, original scoped authority, immutable proof and the shared revision fence.
  */
+const review = require('../../../../../nodics.foundation/modules/nAuth/src/utils/reviewedCommand');
+
 module.exports = {
+
+  /** Review a single discovered instruction. This command never posts, reverses or recreates a credit. */
+  reviewCredit: async function (request) {
+    const { environmentCode, actorCode } = this.reviewOperator(request);
+    const input = review.input(request, ['instructionCode', 'enterpriseCode']);
+    const owner = SERVICE.DefaultDataReleaseService;
+    const credit = SERVICE.DefaultLoyaltySampleCreditContributionService;
+    const { enterpriseCode } = input;
+    const placement = () => SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(enterpriseCode);
+    if (CONFIG.get('environment')?.class !== 'LOCAL' || !this.isIdentifier(input.instructionCode) ||
+        !this.isIdentifier(enterpriseCode) || await placement() !== request.tenant) this.deny();
+    const candidates = [];
+    for (const source of owner.discoverReleases('sample')) {
+      if (source.installer !== creditInstaller || source.selectionPolicy !== 'EXPLICIT' ||
+          source.destinationRole !== 'LOYALTY' || source.lifecycle !== 'OPERATIONAL_VERSIONED') continue;
+      const payload = await owner.readContributionPayload(source, creditInstaller, 'loyaltyCredits.json');
+      if (payload?.contractVersion !== 1 || !Array.isArray(payload.credits)) this.deny();
+      for (const item of payload.credits) {
+        if (item.code === input.instructionCode) candidates.push({ source, instruction: credit.instruction(item) });
+      }
+    }
+    if (candidates.length !== 1) this.deny();
+    const [{ source, instruction }] = candidates;
+    const scoped = { ...request, contribution: source };
+    this.manage(scoped);
+    const selected = this.binding({ environmentCode, tenantCode: request.tenant, enterpriseCode,
+      installer: creditInstaller, releaseCode: source.releaseCode, version: source.version, checksum: source.checksum,
+      instructionCode: instruction.code, approvalReference: instruction.approvalReference });
+    await credit.persistence(scoped, [participant]);
+    const retained = await this.read(scoped, selected, inspectPredecessor);
+    const binding = retained ? this.binding(retained) : selected;
+    const historical = !isDeepStrictEqual(binding, selected);
+    const { APPROVED, REVOKED } = ENUMS.LoyaltySampleCreditApprovalStatus;
+    const enable = input.action === 'enable';
+    if (enable && !retained) {
+      await this.requireTarget(binding);
+      await credit.scale(request, instruction);
+      const wallet = await credit.read(request, 'DefaultLoyaltyWalletService',
+        { code: instruction.walletCode, ownerType: 'CUSTOMER', ownerCode: instruction.customerCode });
+      if (!wallet || wallet.status !== ENUMS.LoyaltyWalletStatus.OPEN.key || wallet.metadata?.sample !== true ||
+          wallet.enterpriseCode !== undefined && wallet.enterpriseCode !== enterpriseCode) this.deny();
+    }
+    const view = review.check(request, 'sampleCredits', input, { binding, retained, instruction },
+      { Enterprise: enterpriseCode, Instruction: instruction.code, Program: instruction.programCode,
+        Release: binding.releaseCode + ' ' + binding.version,
+        ...(historical ? { Previous: binding.approvalReference, Checksum: binding.checksum } :
+          { Wallet: instruction.walletCode, Credit: instruction.amount + ' ' + instruction.rewardTypeCode }),
+        Status: retained?.status || 'No decision' }, enable ? !retained : retained?.status === APPROVED.key);
+    if (view) return view;
+    if (await placement() !== request.tenant) this.deny();
+    const expected = enable ? APPROVED.key : REVOKED.key;
+    await SERVICE.DefaultLoyaltyTransactionService.runRequired(scoped, async () => {
+      const check = this.manage(scoped);
+      if (check.actorCode !== actorCode || check.environmentCode !== environmentCode ||
+          scoped.tenant !== binding.tenantCode ||
+          !isDeepStrictEqual(retained, await this.read(scoped, binding))) this.deny();
+      if (enable) {
+        await this.requireTarget(binding);
+        await this.write(scoped, binding, { ...binding, active: true, createdBy: actorCode, revision: 0, status: expected });
+      } else {
+        if (retained.revision >= Number.MAX_SAFE_INTEGER) this.deny();
+        await this.write(scoped, binding,
+          { revision: retained.revision + 1, status: expected, revokedBy: actorCode }, retained);
+      }
+    });
+    if ((await this.read(request, binding))?.status !== expected) this.deny();
+    return { saved: true };
+  },
+
   /**
    * Checks the bounded identifiers accepted by the approval contract.
    * @param {*} value Candidate stored or signed identifier.
@@ -37,18 +110,6 @@ module.exports = {
    */
   isIdentifier: function (value) {
     return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,191}$/.test(value);
-  },
-
-  /**
-   * Checks the generated storage owner's success envelope.
-   * @param {Object} response Generated read or write result.
-   * @returns {boolean} Whether storage acknowledged success.
-   * @override Preserve refusal for every explicit error or failed acknowledgement.
-   */
-  isAcknowledged: function (response) {
-    return /^SUC_/.test(response?.code || "") && !response.error &&
-      response.success !== false && response.acknowledged !== false &&
-      response.result?.acknowledged !== false && !response.errors?.length;
   },
 
   /** Refuses missing, inconsistent or unauthorized approval without disclosing record contents. */
@@ -89,7 +150,7 @@ module.exports = {
   },
 
   /** Reads one exact persisted decision through the generated owner, including revoked rows. */
-  read: async function (request, input) {
+  read: async function (request, input, mode) {
     const binding = this.binding(input);
     if (binding.tenantCode !== request.tenant) this.deny();
     const code = this.codeFor(binding);
@@ -102,13 +163,14 @@ module.exports = {
     reads.add(lookup);
     try {
       const response = await service.get(lookup);
-      if (!this.isAcknowledged(response) || !Array.isArray(response.result) || response.result.length > 1) this.deny();
+      if (!isCompleteGeneratedFind(response, 1)) this.deny();
       const [row] = response.result;
       if (!row) return undefined;
       const { APPROVED, REVOKED } = ENUMS.LoyaltySampleCreditApprovalStatus;
       if (row.code !== code || row.active !== true ||
           row.tenant !== undefined && row.tenant !== request.tenant ||
-          !isDeepStrictEqual(this.binding(row), binding) ||
+          (mode === inspectPredecessor ? identity.some(key => this.binding(row)[key] !== binding[key]) :
+            !isDeepStrictEqual(this.binding(row), binding)) ||
           ![APPROVED.key, REVOKED.key].includes(row.status) ||
           !Number.isSafeInteger(row.revision) || row.revision < 0 ||
           !this.isIdentifier(row.createdBy) ||
@@ -145,7 +207,7 @@ module.exports = {
     writes.add(write);
     try {
       const response = await service[operation](write);
-      if (!this.isAcknowledged(response) || expected && response.result?.matchedCount !== 1) this.deny();
+      if (expected ? !isConfirmedGeneratedRevisionUpdate(response) : confirmedGeneratedInsertRow(response)?.code !== code) this.deny();
     } finally { writes.delete(write); }
     const saved = await this.read(request, binding);
     if (!saved || Object.entries(model).some(([field, value]) => !isDeepStrictEqual(saved[field], value))) this.deny();
@@ -161,15 +223,21 @@ module.exports = {
 
   /** Requires separately authorized Sample administration in the receiving deployment and exact tenant. */
   manage: function (request) {
+    const scope = this.reviewOperator(request);
+    if (SERVICE.DefaultLoyaltySampleCreditContributionService.environmentAllowed(request, scope.environmentCode) !== true)
+      this.deny();
+    return scope;
+  },
+
+  /** Authenticate the Platform administrator before discovering any credit source. */
+  reviewOperator: function (request) {
     const auth = request.authData || {};
     const security = SERVICE.DefaultSecuredRequestPipelineService;
     const actorCode = auth.loginId || auth.principalId || auth.code;
     const environmentCode = NODICS.getSelectedEnvironmentName();
     const enterprise = auth.entCode;
-    const credit = SERVICE.DefaultLoyaltySampleCreditContributionService;
     if (SERVICE.DefaultModuleService?.isLocalModuleActive?.("loyaltyWallet") !== true ||
         CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
-        credit?.environmentAllowed?.(request, environmentCode) !== true ||
         auth.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope ||
         !this.isIdentifier(request.tenant) || auth.tenant !== request.tenant || !this.isIdentifier(enterprise) ||
         !this.isIdentifier(actorCode) ||

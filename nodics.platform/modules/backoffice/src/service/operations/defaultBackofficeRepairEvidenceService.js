@@ -52,6 +52,14 @@ module.exports = {
     const intent = { ownerModule: repair.ownerModule, operation: repair.operation, action: repair.action,
       targetIdentifiers: repair.targetIdentifiers, context: repair.context, highImpact: repair.highImpact,
       operatorNote: repair.operatorNote, reason: repair.reason, correlationId: repair.correlationId };
+    const enterprise = auth.entCode ?? auth.enterpriseCode;
+    if ((enterprise !== undefined && (typeof enterprise !== "string" || !enterprise || enterprise.trim() !== enterprise)) ||
+        [auth.enterpriseCode, auth.entCode, request.entCode, request.enterpriseCode,
+          typeof request.enterprise === "string" ? request.enterprise : request.enterprise?.code]
+          .some(code => code !== undefined && code !== enterprise)) throw this.fail("ERR_AUTH_00003");
+    // Preserve the existing key and lock. Changed incident scope conflicts instead of starting another repair.
+    if (enterprise !== undefined) intent.enterpriseCode = enterprise;
+    if (repair.blockerCode !== undefined) intent.blockerCode = repair.blockerCode;
     const policy = ((CONFIG.get("backofficeRegistry") || {}).operations || {}).repair;
     if (!Number.isSafeInteger(policy?.maximumIntentBytes) || policy.maximumIntentBytes < 1024 ||
         policy.maximumIntentBytes > 65536 || Buffer.byteLength(JSON.stringify(intent)) > policy.maximumIntentBytes)
@@ -113,6 +121,10 @@ module.exports = {
         (row.tenant !== undefined && row.tenant !== scope.tenant) ||
         (kind === "lock" ? row.executionCode !== scope.code : row.requestHash !== scope.requestHash)) throw this.fail();
   },
+  /** A prior receipt must reach the authoritative claim check even after the source has changed. */
+  hasReceipt: async function (request, repair) {
+    return Boolean(await this.read(this.scope(request, repair), "receipt"));
+  },
   /** Create-only intent and target lock commit together. Claims never expire into replay. */
   claim: async function (request, repair) {
     const scope = this.scope(request, repair);
@@ -146,14 +158,51 @@ module.exports = {
     }
   },
   /** The only dispatch admission is an exact READY-to-RUNNING conditional write. */
-  dispatch: async function (claim) {
+  dispatch: async function (claim, receiver) {
     const { scope, row } = claim;
     if (row.status !== "READY") throw this.fail("ERR_BOF_00102");
+    const ticket = receiver ? crypto.randomBytes(32).toString("hex") : undefined;
     const running = await this.transaction(scope, async tx => {
       if ((await this.read(scope, "lock", tx))?.executionCode !== scope.code) throw this.fail();
-      return this.update(scope, "receipt", row, { status: "RUNNING" }, tx);
+      const patch = { status: "RUNNING" };
+      if (ticket) patch.result = { receiver, challenge: this.hash(ticket), accepted: false };
+      return this.update(scope, "receipt", row, patch, tx);
     });
-    return { ...claim, row: running };
+    return { ...claim, row: running, ticket };
+  },
+  /** Consume the private dispatch challenge once. Only the receiving service sees the acknowledgement challenge. */
+  acceptHandoff: async function (request) {
+    const { repair, ticket, phase, proof } = request.httpRequest.body;
+    const peer = SERVICE.DefaultBackofficeRepairPeerService;
+    const receiver = peer.receiver(repair);
+    const scope = this.scope(request, repair);
+    if (!receiver || repair.dryRun !== false || !request.authData.entCode ||
+        typeof ticket !== "string" || !/^[a-f0-9]{64}$/.test(ticket)) throw this.fail();
+    return this.transaction(scope, async tx => {
+      const row = await this.read(scope, "receipt", tx);
+      const result = row?.result;
+      // A late acknowledgement may resolve uncertainty. A late first dispatch must never initiate an effect.
+      if (!(row?.status === "RUNNING" || (phase === "confirm" && row?.status === "UNCERTAIN")) ||
+          result?.receiver !== receiver || result.challenge !== this.hash(ticket) ||
+          (await this.read(scope, "lock", tx))?.executionCode !== scope.code) throw this.fail();
+      if (phase === "accept" && result.accepted === false) {
+        const token = crypto.randomBytes(32).toString("hex");
+        await this.update(scope, "receipt", row, { result: { ...result, accepted:true, proofHash:this.hash(token) } }, tx);
+        return { accepted:true, token };
+      }
+      if (phase !== "confirm" || result.accepted !== true || result.confirmed || typeof proof !== "string" ||
+          result.proofHash !== this.hash(proof)) throw this.fail();
+      await this.update(scope, "receipt", row, { result: { ...result, confirmed:true } }, tx);
+      return { confirmed:true };
+    });
+  },
+  /** A lost reply may be closed from the same verified owner callback, never by sending a second mutation. */
+  handoffResult: async function (request, repair) {
+    const scope = this.scope(request, repair);
+    const row = await this.read(scope, "receipt");
+    if (!["RUNNING","UNCERTAIN"].includes(row?.status) || !row.result?.confirmed ||
+        row.result.receiver !== SERVICE.DefaultBackofficeRepairPeerService.receiver(repair)) return undefined;
+    return { completionVerified:true, state:"COMPLETED", evidenceReference:repair.context.reviewDigest, changedCount:1 };
   },
   /** Publish a verified receipt atomically with release of the exact target claim. */
   finish: async function (claim, result) {
@@ -170,22 +219,35 @@ module.exports = {
         principal: row.requestedBy, checkedAt: result.checkedAt };
       const completed = await this.update(scope, "receipt", row,
         { status: "COMPLETED", result: JSON.parse(JSON.stringify({ ...result, receipt })) }, tx);
+      this.verifiedResult(completed);
       await this.update(scope, "lock", lock, { executionCode: "" }, tx);
       return completed;
     });
-    return JSON.parse(JSON.stringify(saved.result));
+    return this.verifiedResult(saved);
   },
   /** Unknown effects retain the target fence; only owner evidence can close it. */
   uncertain: async function (claim) {
     const { scope } = claim;
     const row = await this.read(scope, "receipt");
-    if (row.status === "COMPLETED") return row.result;
+    if (row.status === "COMPLETED") return this.replay(row);
     if (row.status === "RUNNING") await this.update(scope, "receipt", row, { status: "UNCERTAIN" });
     return undefined;
   },
-  /** Returns only an already completed durable receipt without repeating the repair. */
+  /** Validate the durable result for normal delivery, concurrent completion and later replay. */
+  verifiedResult: function (row) {
+    const result = row.result, receipt = result?.receipt;
+    if (row.status !== "COMPLETED" || receipt?.durable !== true ||
+        receipt.receiptCode !== row.code || receipt.principal !== row.requestedBy ||
+        receipt.receiptType !== "OPERATIONAL_READINESS_REPAIR" ||
+        !["COMPLETED", "PARTIAL_SUCCESS"].includes(result.state) || result.state !== receipt.state ||
+        typeof receipt.evidenceReference !== "string" || !receipt.evidenceReference.trim() ||
+        receipt.evidenceReference !== result.evidenceReference || receipt.correlationId !== result.correlationId ||
+        ["idempotencyKey", "operation", "action", "ownerModule", "targetIdentifiers"].some(key =>
+          !isDeepStrictEqual(receipt[key], row[key]) || !isDeepStrictEqual(result[key], row[key]))) throw this.fail();
+    return JSON.parse(JSON.stringify(result));
+  },
+  /** A restart or ambiguous response can return a verified result without repeating the repair. */
   replay: function (row) {
-    if (row.status !== "COMPLETED" || !row.result?.receipt?.durable) throw this.fail();
-    return { ...JSON.parse(JSON.stringify(row.result)), idempotentReplay: true };
+    return { ...this.verifiedResult(row), idempotentReplay: true };
   }
 };

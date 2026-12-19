@@ -114,6 +114,39 @@ module.exports = {
         key: "/participants/resolve", method: "POST", controller: "DefaultProfileParticipantDirectoryController", operation: "resolve",
       },
     },
+    customerAccount: {
+      profile: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
+        apiExposure: "profileManagement", requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/customer/account", method: "GET", controller: "DefaultCustomerController", operation: "readAccount",
+      },
+      customerRecoveryEnrollment: {
+        secured:true, authTokenTypes:["access"], accessGroups:["customerUserGroup"],
+        apiExposure:"profileManagement", requestPrivacy:{sensitive:true}, cache:{enabled:false},
+        key:"/customer/account/recovery",method:"POST",controller:"DefaultCustomerController",operation:"recovery",
+      },
+      onboardingReview: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
+        apiExposure: "profileManagement", requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/customer/account/onboarding-review", method: "POST", controller: "DefaultCustomerController", operation: "onboardingReview",
+      },
+      addresses: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
+        apiExposure: "profileManagement", requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/customer/account/addresses", method: "GET", controller: "DefaultCustomerController", operation: "addresses",
+      },
+      changeAddress: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
+        apiExposure: "profileManagement", requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/customer/account/addresses", method: "POST", controller: "DefaultCustomerController", operation: "changeAddress",
+      },
+
+      updateName: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["customerUserGroup"],
+        apiExposure: "profileManagement", requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/customer/account/name", method: "POST", controller: "DefaultCustomerController", operation: "updateAccountName",
+      },
+    },
     customerIdentity: {
       current: {
         secured: true,
@@ -122,6 +155,7 @@ module.exports = {
         apiExposure: "profileManagement",
         requestPrivacy: { sensitive: true },
         cache: { enabled: false },
+        restrictedPurpose: "PHYSICAL_PURCHASE",
         key: "/customer/identity",
         method: "GET",
         controller: "DefaultCustomerController",
@@ -1334,6 +1368,18 @@ module.exports = {
             "Resolve a verified source recipient for the authenticated customer",
         },
       },
+      guestCheckout: {
+        apiExposure:{category:"profileCustomerBrowserSession",requireAdmission:true},
+        secured:false,accessGroups:["userGroup"],requestPrivacy:{sensitive:true},cache:{enabled:false},
+        key:"/customer/browser/guest",method:"POST",handler:"DefaultCustomerBrowserSessionController",operation:"guest",
+        help:{requestType:"pre-authentication",message:"Create an individual physical checkout proof on an admitted site"},
+      },
+      recoverCustomerBrowser: {
+        apiExposure:{category:"profileCustomerBrowserSession",requireAdmission:true},
+        secured:false,accessGroups:["userGroup"],requestPrivacy:{sensitive:true},cache:{enabled:false},
+        key:"/customer/browser/recover",method:"POST",handler:"DefaultCustomerBrowserSessionController",operation:"recover",
+        help:{requestType:"pre-authentication",message:"Consume an approved customer recovery code"},
+      },
       authenticateCustomerBrowser: {
         apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
         secured: false,
@@ -1346,6 +1392,21 @@ module.exports = {
         help: {
           requestType: "pre-authentication",
           message: "Profile-owned customer browser identity operation",
+        },
+      },
+      inspectCustomerBrowserRegistration: {
+        apiExposure: { category: "profileCustomerBrowserSession", requireAdmission: true },
+        secured: false,
+        accessGroups: ["userGroup"],
+        requestPrivacy: { sensitive: true },
+        cache: { enabled: false },
+        key: "/customer/browser/registration-availability",
+        method: "POST",
+        handler: "DefaultCustomerBrowserSessionController",
+        operation: "registrationAvailability",
+        help: {
+          requestType: "pre-authentication",
+          message: "Check signup availability for this browser origin",
         },
       },
       registerCustomerBrowser: {
@@ -3005,4 +3066,17 @@ module.exports.profile.loadDefaults.resumeEnterpriseSetup = {
       },
     },
   },
+};
+
+module.exports.profile.reviewSettings = {
+    lookup: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'profile.enterpriseAccess.assign', apiExposure: 'profileManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/lookup', method: 'POST', controller: 'DefaultProfileReviewSettingsController', operation: 'lookup',
+    },
+    evidence: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'profile.enterpriseAccess.assign', apiExposure: 'profileManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/evidence', method: 'POST', controller: 'DefaultProfileReviewSettingsController', operation: 'evidence',
+    },
 };

@@ -12,6 +12,7 @@
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const exceptionPhases = new WeakMap();
+const completedCommand = Symbol("original completed Order refund");
 /** @module order/service/defaultOrderRefundRecoveryService @description Connects moderator-approved full refunds to the existing Order lifecycle processor, original Payment capture and configured owner reversal ports with persistent recovery checkpoints. @layer service @owner order @override Deployments enable bounded policies and register owner ports through CONFIG; clients cannot choose providers, identities, amounts or ledger references. */
 const { affirmative } = require("../utils/utils");
 const { isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
@@ -110,8 +111,25 @@ module.exports = {
       throw new Error("Scoped refund approval evidence requires manual reconciliation");
     return rows[0];
   },
+  /** Finds only the fully settled original command by its signed reviewer, case, amount and capture. */
+  completedCommandReceipt: async function (request, order, caseRow) {
+    if (request.authData.principalType !== "human" || order.status !== "REFUNDED" || !request.authData.loginId ||
+        order.tenant !== request.tenant || caseRow.tenant !== request.tenant || request.payload?.confirmed !== true ||
+        typeof request.payload.reason !== "string" || !request.idempotencyKey) return;
+    const scope = { ...request, orderCode: order.code, ownerId: order.ownerId };
+    scope.refundCode = this.refundCode(scope);
+    if (order.evidence?.refundCode !== scope.refundCode) return;
+    const row = await this.record(scope);
+    const evidence = row?.evidence, approval = evidence?.approval, plan = evidence?.plan;
+    if (row?.active !== true || row.status !== "COMPLETED" || evidence?.caseCode !== caseRow.code ||
+        approval?.by !== request.authData.loginId || approval.by === order.ownerId ||
+        approval.commandKey !== request.idempotencyKey || approval.reason !== request.payload.reason.trim() ||
+        !plan?.originalCapture || plan.amount !== order.totalAmount || plan.currency !== order.currency ||
+        !["PREPARE", "SETTLE", "PAYMENT", "COMPLETE"].every(phase => this.checkpointReady(phase, evidence.steps?.[phase]))) return;
+    return row;
+  },
   /** Loads the customer case and original enterprise-owned order before policy evaluation. */
-  load: async function (input) {
+  load: async function (input, replay) {
     const request = await this.context(input),
       caseRow = (
         await SERVICE.DefaultOrderDisputeService.records(request, {
@@ -143,8 +161,14 @@ module.exports = {
       order.enterpriseCode !== request.enterpriseCode || (order.tenant && order.tenant !== request.tenant)
     )
       throw new Error("This order is outside the refund policy");
-    const { storeCode, storeAllowed, ownerPort, physicalAllowed, adopted } = await SERVICE.DefaultOrderDisputeService.resolvePolicyAdmission(
-      request, order, this.policy(request.tenant), "REFUND");
+    const originalCompleted = replay === completedCommand ? await this.completedCommandReceipt(request, order, caseRow) : undefined;
+    const dispute = SERVICE.DefaultOrderDisputeService;
+    let admission;
+    if (originalCompleted) {
+      await dispute.replayAdmission(request, order, "REFUND");
+      admission = { storeAllowed: false, physicalAllowed: false, ownerPort: null, adopted: true };
+    } else admission = await dispute.resolvePolicyAdmission(request, order, this.policy(request.tenant), "REFUND");
+    const { storeCode, storeAllowed, ownerPort, physicalAllowed, adopted } = admission;
     const r = {
       ...request,
       orderCode: order.code,
@@ -158,6 +182,7 @@ module.exports = {
       ownerPort,
       physicalAllowed,
       adoptedReviewAdmission: adopted,
+      originalCompleted,
     };
     r.refundCode = this.refundCode(r);
     r.entries = await SERVICE.DefaultOrderOperationService.entries(
@@ -167,8 +192,8 @@ module.exports = {
     return r;
   },
   /** Revalidates signed staff scope and persisted approval before Payment can use Order authority. No caller amount, capture or approval flags are trusted. */
-  paymentAuthority: async function (input, execution = false) {
-    const r = await this.load(input);
+  paymentAuthority: async function (input, execution = false, replay) {
+    const r = await this.load(input, replay);
     const authority = {
       tenant: r.tenant, enterpriseCode: r.enterpriseCode, ownerId: r.ownerId,
       orderCode: r.orderCode, totalAmount: r.totalAmount, currency: r.currency,
@@ -179,7 +204,7 @@ module.exports = {
     if (!router.isPermissionGranted("commerce.refund.execute", router.getGrantedPermissions(r), {}))
       throw new Error("Refund execution permission is required");
     const row = await this.record(r), evidence = row?.evidence;
-    if (!row || row.code !== r.refundCode || row.ownerId !== r.ownerId || row.orderCode !== r.orderCode ||
+    if (!row || r.originalCompleted && !isDeepStrictEqual(row, r.originalCompleted) || row.code !== r.refundCode || row.ownerId !== r.ownerId || row.orderCode !== r.orderCode ||
       row.enterpriseCode !== r.enterpriseCode || row.tenant !== r.tenant ||
       !["APPROVED", "EXECUTING", "RECONCILIATION_REQUIRED", "COMPLETED"].includes(row.status) ||
       evidence?.caseCode !== r.caseRow.code || !evidence.approval?.by ||
@@ -333,6 +358,9 @@ module.exports = {
       captureCode: capture.captureCode,
       originalCapture: capture,
       domain,
+      ...(r.order.evidence?.promotionAllocation ? {
+        promotionReversal: SERVICE.DefaultPromotionAllocationService.refund(r.order,r.entries),
+      } : {}),
       orderRevision: r.order.revision,
     };
     return {
@@ -375,7 +403,7 @@ module.exports = {
   },
   /** Approves one reviewed refund, locks the order, and resumes the existing lifecycle processor through idempotent owner ports. */
   execute: async function (input) {
-    const r = await this.load(input),
+    const r = await this.load(input, completedCommand),
       p = input.payload || {},
       router = SERVICE.DefaultSecuredRequestPipelineService;
     if (
@@ -400,6 +428,8 @@ module.exports = {
     if (r.caseRow.evidence?.refundPolicyException)
       await SERVICE.DefaultOrderRefundExceptionService.validate(r, "execute");
     let row = await this.record(r);
+    if (r.originalCompleted && !isDeepStrictEqual(row, r.originalCompleted))
+      throw new CLASSES.NodicsError("ERR_ORDER_REFUND_REPLAY_STATE");
     if (row) {
       if (
         row.evidence.caseCode !== r.caseRow.code ||
@@ -459,7 +489,7 @@ module.exports = {
         throw new Error("Another moderator already approved this refund");
     }
     if (row.status === "COMPLETED") {
-      try { await this.paymentAuthority(input, true); }
+      try { await this.paymentAuthority(input, true, completedCommand); }
       catch (_) { throw new CLASSES.NodicsError("ERR_ORDER_REFUND_REPLAY_AUTHORITY"); }
       if (r.order.status !== "REFUNDED" || !this.checkpointReady("PAYMENT", row.evidence.steps.PAYMENT) ||
         !this.checkpointReady("COMPLETE", row.evidence.steps.COMPLETE))

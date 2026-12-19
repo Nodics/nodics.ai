@@ -168,3 +168,7 @@ and publication metadata. A deployment that needs a specific peer can set
 tenant and Online publication scope remain fixed. A missing receiver fails closed.
 
 Legacy source refresh must await the existing Discovery/nSearch visibility acknowledgement before reporting PROJECTED. A rejected, missing or failed-shard refresh remains unconfirmed; never retry writes automatically. Governed Discovery projections default to uncached reads so a cached empty or prior result cannot override refreshed source or generation evidence. Source policy and published Online digest checks still run before and after retrieval.
+
+## Checking a restored source
+
+An authorized readiness window reports the current generation, physical count and unresolved work. An empty generation needs inspection. Retrieval is checked separately. After restoring an approved definition, query as the intended reader and compare the citations with the restored fields. A source decision, generation or content digest that no longer matches cannot supply evidence for an answer.

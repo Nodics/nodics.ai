@@ -497,3 +497,87 @@ test("startup rejects failed, ambiguous or contradictory Profile inventory and n
   SERVICE.DefaultModuleService.invokeModule = async () => ({ code: "SUC_FIND_00000", result: [{ ...entry, code: "foreign" }] });
   await assert.rejects(f.owner.fetchEnterprise(), { code: "ERR_TNT_PROVISIONING_HELD" });
 });
+
+test("an identity-only event cannot retire a default, active, shared or reassigned tenant", async () => {
+  const f = fixture(), calls = [];
+  f.state.active.push("tenant-a");
+  NODICS.removeInternalAuthToken = () => calls.push("token");
+  SERVICE.DefaultTenantHandlerService = { removeTenants: () => calls.push("tenant") };
+  const owner = { ...listener };
+  const notice = { data: { enterprise: { code: "one", tenant: { code: "tenant-a" }, active: false } } };
+  function deliver(event) {
+    const results = [];
+    owner.handleRemoveEnterprise(event, (error, ok) => results.push(error || ok));
+    assert.equal(results.length, 1);
+    return results[0];
+  }
+  for (const event of [undefined, {}, notice, {data:{enterprise:{code:"default",tenant:{code:"default"}}}}])
+    assert.equal(deliver(event).code, "ERR_EVNT_00000");
+  f.state.active.length = 0;
+  f.state.enterprises.one = "tenant-a";
+  assert.equal(deliver(notice).success, false);
+  f.state.enterprises.one = "another";
+  assert.equal(deliver(notice).success, true);
+  assert.equal(f.state.enterprises.one,"another");
+  assert.deepEqual(calls, []);
+});
+test("delayed activation cannot overwrite an assignment changed during preparation", async () => {
+  const f = fixture();
+  f.state.active.push("tenant-a");
+  f.state.enterprises.one = "new";
+  let reads=0;
+  SERVICE.DefaultEnterpriseHandlerService = { ...handler, fetchEnterprise: async () => [{
+    code:"one", active:true, tenant:{ code:++reads === 1 ? "tenant-a":"new", active:true }
+  }] };
+  const event={ data: { enterprise:{code:"one", active:true, tenant:{code:"tenant-a", active:true}} }};
+  const replies=[];
+  await listener.handleAddEnterprise(event, (err, value) => replies.push(err || value));
+  assert.equal(reads,2);
+  assert.equal(replies.length,1);
+  assert.equal(replies[0].code, "ERR_EVNT_00000");
+  assert.equal(f.state.enterprises.one, "new");
+});
+
+test("renewal retires only a twice-confirmed dedicated mapping and never reopens its providers", async () => {
+  const f = fixture(), tenant = "tenant-a", code = "one";
+  const issuer = require("../src/service/authentication/defaultInternalAuthenticationProviderService");
+  const get = CONFIG.get;
+  CONFIG.get = key => key === "authSecurity" ? { internalToken: { renewalConcurrency: 2 } } : get(key);
+  f.state.active.push("default", tenant);
+  Object.assign(f.state.tokens, { default: "authority", [tenant]: "previous" });
+  f.state.enterprises[code] = tenant;
+  NODICS.getActiveEnterprises = () => Object.keys(f.state.enterprises);
+  NODICS.removeActiveEnterprise = name => delete f.state.enterprises[name];
+  NODICS.removeInternalAuthToken = name => delete f.state.tokens[name];
+  const authority = { code: "platform", active: true, tenant: { code: "default", active: true } };
+  const item = { code, active: false, tenant: { code: tenant, active: true } };
+  let responses = [];
+  SERVICE.DefaultModuleService.invokeModule = async () => ({ code: "SUC_PRFL_00000", result: [authority, ...responses.shift()] });
+  SERVICE.DefaultEnterpriseHandlerService = f.owner;
+  responses = [[item]];
+  assert.deepEqual(await f.owner.fetchEnterprise(), [authority]);
+  responses = [[item], [{ ...item, active: true }]];
+  assert.equal((await f.owner.reconcileRetirements([tenant])).size, 0);
+  f.state.enterprises.shared = tenant;
+  responses = [[item], [item]];
+  assert.equal((await f.owner.reconcileRetirements([tenant])).size, 0);
+  delete f.state.enterprises.shared;
+  assert.equal(f.state.tokens[tenant], "previous");
+  responses = [[item], [item]];
+  const renewed = await issuer.refreshInternalAuthTokens.call(SERVICE.DefaultInternalAuthenticationProviderService);
+  assert.deepEqual(renewed, ["default"]);
+  assert.equal(f.state.tokens[tenant], undefined);
+  assert.equal(f.state.enterprises[code], undefined);
+  assert.deepEqual(f.state.active, ["default", tenant]);
+  responses = [[item]];
+  await assert.rejects(f.owner.buildEnterprise([{ ...item, active: true }]), { code: "ERR_TNT_PROVISIONING_HELD" });
+  responses = [[{ ...item, active: true }], [item]];
+  await assert.rejects(f.owner.buildEnterprise([{ ...item, active: true }]), { code: "ERR_TNT_PROVISIONING_HELD" });
+  assert.equal(f.state.tokens[tenant], undefined);
+  assert.equal(f.state.enterprises[code], undefined);
+  responses = [[{ ...item, active: true }], [{ ...item, active: true }]];
+  await f.owner.buildEnterprise([{ ...item, active: true }]);
+  assert.equal(f.state.enterprises[code], tenant);
+  assert.equal(f.state.tokens[tenant], "retained-proof");
+  assert.equal(f.state.opened, 0);
+});

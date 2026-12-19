@@ -10,6 +10,7 @@
  */
 
 const crypto = require('crypto');
+const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 const mediaPolicy = require('../../utils/utils');
 
 /**
@@ -114,28 +115,40 @@ module.exports = {
     },
     /** Returns whether active media references still protect this media record from cleanup. */
     hasActiveReferences: async function (media, request) {
-        if (typeof SERVICE.DefaultMediaReferenceService?.get !== 'function') {
-            throw new CLASSES.NodicsError('ERR_MED_00019', 'Media references could not be verified');
+        for (const owner of [SERVICE.DefaultMediaReferenceService, SERVICE.DefaultMediaSetEntryService]) {
+            if (!media?.code || typeof owner?.get !== 'function') {
+                throw new CLASSES.NodicsError('ERR_MED_00019', 'Media references could not be verified');
+            }
+            const response = await owner.get({ tenant: request.tenant, authData: request.authData,
+                skipcache: true, options: { skipItemCache: true, recursive: false },
+                query: { active: true, mediaCode: media.code, status: 'ACTIVE' }, searchOptions: { pageSize: 1, pageNumber: 1 } });
+            const rows = response?.result;
+            if (!mediaPolicy.mediaPageConfirmed(response, rows, 1, rows?.length === 0) ||
+                (response.totalCount !== undefined && (!Number.isSafeInteger(response.totalCount) ||
+                    response.totalCount < rows.length || (!rows.length && response.totalCount !== 0)))) {
+                throw new CLASSES.NodicsError('ERR_MED_00019', 'Media references could not be verified');
+            }
+            if (rows.length) return true;
         }
-        let response = await SERVICE.DefaultMediaReferenceService.get({ tenant: request.tenant, authData: request.authData,
-            skipcache: true, query: { active: true, mediaCode: media.code, status: 'ACTIVE' }, searchOptions: { pageSize: 1, pageNumber: 1 } });
-        if (!Array.isArray(response?.result) || response.error || response.success === false || response.acknowledged === false) {
-            throw new CLASSES.NodicsError('ERR_MED_00019', 'Media references could not be verified');
-        }
-        return response.result.length > 0;
+        return false;
     },
     /** Projects one safe cleanup candidate record. */
     candidateFor: function (media, request, now) {
         let reason = this.reasonFor(media, now);
         let policy = this.policy(request.tenant);
+        const ownerModule = mediaPolicy.mediaNoticeOwner(media);
         let detectedAt = now.toISOString();
         let purgeEligibleAt = new Date(now.getTime() + policy.passiveRetentionDays * 86400000).toISOString();
         return { code: this.recordCode([media.code, media.checksum, reason.code]), active: true, mediaCode: media.code, mediaChecksum: media.checksum,
-            folderCode: media.folderCode, providerCode: media.providerCode, ownerModule: media.ownerModule, ownerType: media.ownerType,
+            folderCode: media.folderCode, providerCode: media.providerCode, ownerModule, ownerType: media.ownerType,
             ownerReference: media.ownerReference, artifactClass: this.artifactClass(media), reasonCode: reason.code, reasonMessage: reason.message,
             detectedAt: detectedAt, purgeEligibleAt: purgeEligibleAt, legalHold: media.legalHold === true,
             status: media.legalHold === true ? 'LEGAL_HOLD_BLOCKED' : (request.previewOnly ? 'CLEANUP_PREVIEWED' : 'CLEANUP_CANDIDATE'),
-            evidence: { source: request.source || 'media-cleanup-scan', mediaStatus: media.status, retentionUntil: media.retentionUntil, scannedAt: detectedAt } };
+            evidence: { source: request.source || 'media-cleanup-scan', mediaStatus: media.status,
+                retentionUntil: media.retentionUntil, scannedAt: detectedAt,
+                notice: { ownerModule, ownerReference: media.ownerReference,
+                    reviewFrom: detectedAt, earliestRemoval: purgeEligibleAt,
+                    reviewRequired: policy.cleanupApprovalRequired, action: 'REVIEW_REPLACEMENT_OR_RETENTION' } } };
     },
     /** Scans and optionally persists cleanup candidates after reference and legal-hold checks. */
     scanCandidates: async function (request) {
@@ -155,11 +168,20 @@ module.exports = {
             if (await this.hasActiveReferences(media, request)) { result.skippedReferenced += 1; continue; }
             let candidate = this.candidateFor(media, request, now);
             result.candidates += 1;
-            if (request.previewOnly !== true && SERVICE.DefaultMediaCleanupCandidateService && typeof SERVICE.DefaultMediaCleanupCandidateService.save === 'function') {
-                let response = await SERVICE.DefaultMediaCleanupCandidateService.save({ tenant: request.tenant, authData: request.authData,
-                    transactionContext: request.transactionContext, query: { code: candidate.code }, model: candidate });
-                candidate = this.items(response)[0] || candidate;
-                result.saved += 1;
+            if (request.previewOnly !== true) {
+                const owner = SERVICE.DefaultMediaCleanupCandidateService;
+                const scope = { tenant: request.tenant, authData: request.authData, transactionContext: request.transactionContext };
+                const page = await owner.get({ ...scope, skipcache: true, options: { skipItemCache: true, recursive: false },
+                    query: { code: candidate.code }, searchOptions: { pageNumber: 1, pageSize: 2 } });
+                if (!mediaPolicy.mediaPageConfirmed(page, page?.result, 1, true))
+                    throw new CLASSES.NodicsError('ERR_MED_00027', 'Cleanup candidate could not be verified');
+                const saved = page.result[0] ?? confirmedGeneratedInsertRow(await owner.save({ ...scope,
+                    options: { insertOnly: true, recursive: false }, model: candidate }));
+                if (!saved || (saved.tenant !== undefined && saved.tenant !== request.tenant) ||
+                    ['code', 'mediaCode', 'mediaChecksum', 'reasonCode'].some(field => saved[field] !== candidate[field]))
+                    throw new CLASSES.NodicsError('ERR_MED_00027', 'The scanned cleanup candidate was not confirmed');
+                if (!page.result.length) result.saved += 1;
+                candidate = saved;
             }
             result.records.push({ ...candidate, evidence: this.cleanupEvidence(candidate) });
         }
@@ -170,41 +192,51 @@ module.exports = {
     /** Marks one cleanup candidate passive while preserving physical media until approval-gated cleanup. */
     markPassive: async function (request) {
         if (!SERVICE.DefaultMediaCleanupCandidateService || typeof SERVICE.DefaultMediaCleanupCandidateService.get !== 'function') throw new CLASSES.NodicsError('ERR_MED_00026', 'Media cleanup candidate service is unavailable');
-        let code = request.candidateCode || request.code;
-        let candidates = this.items(await SERVICE.DefaultMediaCleanupCandidateService.get({ tenant: request.tenant, authData: request.authData,
-            query: { code: code, active: true }, searchOptions: { pageSize: 2, pageNumber: 1 } }));
-        if (candidates.length !== 1) throw new CLASSES.NodicsError('ERR_MED_00027', 'Media cleanup candidate is unavailable or ambiguous');
-        let candidate = candidates[0];
-        if (candidate.legalHold === true || candidate.status === 'LEGAL_HOLD_BLOCKED') throw new CLASSES.NodicsError('ERR_MED_00028', 'Media cleanup candidate is blocked by legal hold');
-        let now = request.now ? new Date(request.now) : new Date();
-        let model = Object.assign({}, candidate, { passiveMarkedAt: now, status: 'PASSIVE', evidence: Object.assign(this.cleanupEvidence(candidate), {
-            passiveMarkedAt: now.toISOString(), passiveMarkedBy: request.authData && (request.authData.email || request.authData.uid || request.authData.userName) || request.source || 'system', passiveReason: request.reason || candidate.reasonCode }) });
+        const code = request.candidateCode || request.code;
+        if (typeof code !== 'string' || !code.trim()) throw new CLASSES.NodicsError('ERR_MED_00027', 'Cleanup candidate code is required');
+        const page = await SERVICE.DefaultMediaCleanupCandidateService.get({ tenant: request.tenant, authData: request.authData,
+            skipcache: true, options: { skipItemCache: true, recursive: false },
+            query: { code, active: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+        const candidate = page?.result?.[0];
+        if (!mediaPolicy.mediaPageConfirmed(page, page?.result, 1, true) || candidate?.code !== code || candidate.active !== true ||
+            (candidate.tenant !== undefined && candidate.tenant !== request.tenant))
+            throw new CLASSES.NodicsError('ERR_MED_00027', 'Media cleanup candidate is unavailable or ambiguous');
+        if (candidate.legalHold === true || candidate.status === 'LEGAL_HOLD_BLOCKED')
+            throw new CLASSES.NodicsError('ERR_MED_00028', 'Media cleanup candidate is blocked by legal hold');
+        const now = new Date(request.now === undefined ? Date.now() : mediaPolicy.mediaTimestamp(request.now));
+        if (!Number.isFinite(now.getTime()) || !['CLEANUP_CANDIDATE', 'CLEANUP_PREVIEWED', 'PASSIVE_PENDING_APPROVAL', 'PASSIVE'].includes(candidate.status))
+            throw new CLASSES.NodicsError('ERR_MED_00027', 'Cleanup candidate is unavailable for retirement');
         const lifecycle = SERVICE.DefaultMediaLifecycleCoordinationService;
-        const versioned = lifecycle && lifecycle.isVersioned(request);
-        if (versioned && candidate.mediaCode) {
-            const current = await lifecycle.load({ ...request, mediaCode: candidate.mediaCode });
-            if (current.legalHold === true) throw new CLASSES.NodicsError('ERR_MED_00028', 'Current Media legal hold blocks retirement');
-            if (current.status !== 'RETIRED') await lifecycle.updateMetadata(request, current, { status: 'RETIRED' });
+        const current = await lifecycle.load({ ...request, mediaCode: candidate.mediaCode });
+        if (current.legalHold === true) throw new CLASSES.NodicsError('ERR_MED_00028', 'Current Media legal hold blocks retirement');
+        if (!candidate.mediaChecksum || current.checksum !== candidate.mediaChecksum || current.status === 'DELETED' ||
+            current.active === false || await this.hasActiveReferences(current, request))
+            throw new CLASSES.NodicsError('ERR_MED_00019', 'Media retirement needs the same unreferenced asset');
+        if (current.status !== 'RETIRED') {
+            const changes = { status: 'RETIRED' };
+            if (!lifecycle.isVersioned(request)) changes.version = Number(current.version || 0) + 1;
+            await lifecycle.updateMetadata(request, current, changes);
         }
-        let response = await SERVICE.DefaultMediaCleanupCandidateService.save({ tenant: request.tenant, authData: request.authData,
-            transactionContext: request.transactionContext, query: { code: code }, model: model });
-        if (!versioned && SERVICE.DefaultMediaService && typeof SERVICE.DefaultMediaService.save === 'function' && candidate.mediaCode) {
-            await SERVICE.DefaultMediaService.save({ tenant: request.tenant, authData: request.authData,
-                transactionContext: request.transactionContext, query: { code: candidate.mediaCode }, model: { code: candidate.mediaCode, status: 'RETIRED' } });
-        }
-        const saved = this.items(response)[0] || model;
-        return { ...saved, evidence: this.cleanupEvidence(saved) };
+        if (candidate.status === 'PASSIVE') return { ...candidate, evidence: this.cleanupEvidence(candidate) };
+        const evidence = { ...this.cleanupEvidence(candidate), passiveMarkedAt: now.toISOString(),
+            passiveMarkedBy: request.authData && (request.authData.email || request.authData.uid || request.authData.userName) || request.source || 'system',
+            passiveReason: request.reason || candidate.reasonCode };
+        return this.transitionCleanup(request, candidate, 'PASSIVE', evidence, now);
     },
     /** Rechecks live eligibility and resolves exact physical locations before a purge. */
-    cleanupLocations: async function (candidate, request) {
-        const scope = { tenant: request.tenant, authData: request.authData, skipcache: true };
+    cleanupLocations: async function (candidate, request, expectedStatus = 'RETIRED') {
+        const scope = { tenant: request.tenant, authData: request.authData, skipcache: true,
+            options: { skipItemCache: true, recursive: false } };
         const mediaResponse = await SERVICE.DefaultMediaService.get({
             ...scope, query: { code: candidate.mediaCode, active: true }, searchOptions: { pageSize: 2, pageNumber: 1 }
         });
         const current = this.items(mediaResponse);
         const media = current[0];
-        if (current.length !== 1 || !candidate.mediaChecksum || media.checksum !== candidate.mediaChecksum ||
-            media.status !== 'RETIRED' || media.legalHold === true) {
+        if (!mediaPolicy.mediaPageConfirmed(mediaResponse, mediaResponse?.result, 1, true) ||
+            current.length !== 1 || media?.code !== candidate.mediaCode || media.active === false ||
+            (media.tenant !== undefined && media.tenant !== request.tenant) ||
+            !candidate.mediaChecksum || media.checksum !== candidate.mediaChecksum ||
+            media.status !== expectedStatus || media.legalHold === true) {
             throw new CLASSES.NodicsError('ERR_MED_00019', 'Cleanup requires the same retired, unheld Media revision');
         }
         if (await this.hasActiveReferences(media, request)) {
@@ -214,7 +246,9 @@ module.exports = {
             ...scope, query: { active: true, mediaCode: media.code, mediaChecksum: media.checksum },
             searchOptions: { pageSize: 101, pageNumber: 1 }
         });
-        if (!Array.isArray(placements?.result) || placements.result.length > 100) {
+        if (!mediaPolicy.mediaPageConfirmed(placements, placements?.result, 100, true) ||
+            placements.result.some(row => row?.active !== true || row.mediaCode !== media.code ||
+                row.mediaChecksum !== media.checksum || (row.tenant !== undefined && row.tenant !== request.tenant))) {
             throw new CLASSES.NodicsError('ERR_MED_00019', 'Media placements are unverified or exceed the cleanup limit');
         }
         const locations = media.providerCode && media.storageKey ? [media, ...placements.result] : placements.result;
@@ -223,6 +257,60 @@ module.exports = {
         }
         return [...new Map(locations.map(({ providerCode, storageKey }) =>
             [JSON.stringify([providerCode, storageKey]), { providerCode, storageKey }])).values()];
+    },
+    /** Transition one current cleanup candidate. A stale worker cannot overwrite a hold or another worker's result. */
+    transitionCleanup: async function (request, candidate, status, evidence, passiveMarkedAt) {
+        const query = { code: candidate.code, active: true, legalHold: { $ne: true }, status: candidate.status,
+            mediaCode: candidate.mediaCode, mediaChecksum: candidate.mediaChecksum, purgeEligibleAt: candidate.purgeEligibleAt ?? { $exists: false } };
+        for (const key of ['approvedAt', 'approvedBy', 'approvalCode']) {
+            query[key] = candidate[key] === undefined ? { $exists: false } : { $eq: candidate[key] };
+        }
+        if (status === candidate.status || candidate.status === 'CLEANUP_FAILED' || candidate.evidence?.placementReceipts) query.evidence = { $eq: candidate.evidence };
+        const model = passiveMarkedAt ? { status, evidence, passiveMarkedAt } : { status, evidence };
+        const receipt = await SERVICE.DefaultMediaCleanupCandidateService.update({ tenant: request.tenant, authData: request.authData,
+            transactionContext: request.transactionContext, query, model });
+        if (!isConfirmedGeneratedRevisionUpdate(receipt))
+            throw new CLASSES.NodicsError('ERR_MED_00019', 'Cleanup candidate transition was not confirmed');
+        return { ...candidate, ...model };
+    },
+    /**
+     * Resolves a lost metadata acknowledgement only after every removal was confirmed.
+     * @param {Object} request Original authorized cleanup.
+     * @param {Object} candidate Claimed identity and checksum.
+     * @returns {Promise<boolean>} Whether this exact retired revision now reads as deleted.
+     */
+    confirmDeleted: async function (request, candidate) {
+        const response = await SERVICE.DefaultMediaService.get({ tenant: request.tenant, authData: request.authData,
+            transactionContext: request.transactionContext, skipcache: true, options: { skipItemCache: true, recursive: false },
+            query: { code: candidate.mediaCode, active: true }, searchOptions: { pageSize: 2, pageNumber: 1 } });
+        const row = response?.result?.[0];
+        return mediaPolicy.mediaPageConfirmed(response, response?.result, 1, true) && row?.code === candidate.mediaCode &&
+            (row.tenant === undefined || row.tenant === request.tenant) && row.active === true &&
+            row.checksum === candidate.mediaChecksum && row.status === 'DELETED' && row.legalHold !== true;
+    },
+
+    /** Bind a receipt to the exact owner revision and placement without exposing the physical key. */
+    removalDigest: function (request,candidate,location) {
+        return this.recordCode([JSON.stringify([request.tenant,candidate.code,candidate.mediaCode,candidate.mediaChecksum,
+            location.providerCode,location.storageKey])]);
+    },
+    /** Reconcile only a complete owner deletion. Never reissue storage or metadata effects on this path. */
+    reconcileDeleted: async function (request,candidate,now) {
+        const evidence = this.cleanupEvidence(candidate);
+        const receipts = evidence.placementReceipts;
+        if (!request.candidateCode || request.candidateCode !== candidate.code || candidate.status !== 'CLEANUP_FAILED' ||
+            !['METADATA_UNCONFIRMED','FINALIZATION_UNCONFIRMED'].includes(evidence.removalPhase) ||
+            !Array.isArray(receipts) || !receipts.length || receipts.some(item => !item ||
+                typeof item.removed !== 'boolean' || !Number.isFinite(Date.parse(item.confirmedAt))) ||
+            evidence.removedPlacements !== receipts.filter(item => item.removed).length ||
+            evidence.absentPlacements !== receipts.length - evidence.removedPlacements ||
+            !await this.confirmDeleted(request,candidate)) return;
+        const locations = await this.cleanupLocations(candidate,request,'DELETED');
+        const hashes = new Set(receipts.map(item => item.locationDigest));
+        if (hashes.size !== receipts.length || hashes.size !== locations.length ||
+            locations.some(location => !hashes.has(this.removalDigest(request,candidate,location)))) return;
+        return this.transitionCleanup(request,candidate,'CLEANED',{...evidence,previousPhase:evidence.removalPhase,
+            removalPhase:'CONFIRMED',cleanedAt:now.toISOString(),cleanupSource:'media-retention-reconciliation'});
     },
     /** Runs approval-gated passive retention cleanup through provider APIs. */
     runRetentionCleanup: async function (request) {
@@ -233,9 +321,13 @@ module.exports = {
         await lifecycle.assertPhysicalCleanup(request);
         if (!SERVICE.DefaultMediaCleanupCandidateService || typeof SERVICE.DefaultMediaCleanupCandidateService.get !== 'function') throw new CLASSES.NodicsError('ERR_MED_00026', 'Media cleanup candidate service is unavailable');
         let policy = this.policy(request.tenant);
-        const now = new Date(request.now === undefined ? Date.now() : mediaPolicy.mediaTimestamp(request.now));
+        const now = new Date(mediaPolicy.mediaRetentionClock(request.now));
         if (!Number.isFinite(now.getTime())) throw new CLASSES.NodicsError('ERR_MED_00019', 'Media retention cleanup requires a valid clock');
-        let statuses = request.statuses || ['PASSIVE', 'CLEANUP_APPROVED'];
+        const statuses = request.statuses ?? ['PASSIVE', 'CLEANUP_APPROVED'];
+        if (!Array.isArray(statuses) || !statuses.length || statuses.some(status =>
+            !['PASSIVE', 'CLEANUP_APPROVED', 'CLEANUP_FAILED'].includes(status))) {
+            throw new CLASSES.NodicsError('ERR_MED_00019', 'Cleanup requires a passive, approved or failed candidate');
+        }
         const pageSize = this.cleanupBatchSize(request.batchSize, policy);
         let response = await SERVICE.DefaultMediaCleanupCandidateService.get({ tenant: request.tenant, authData: request.authData,
             query: { ...this.exactCleanupScope(request.candidateCode), active: true, status: { $in: statuses },
@@ -243,44 +335,76 @@ module.exports = {
         if (!mediaPolicy.mediaPageConfirmed(response, response?.result, pageSize)) throw new CLASSES.NodicsError('ERR_MED_00020', 'Media retention candidates could not be confirmed');
         const candidates = response.result;
         const eligible = candidate => candidate?.active === true && candidate.legalHold !== true &&
+            [candidate.code, candidate.mediaCode, candidate.mediaChecksum].every(value => typeof value === 'string' && value.trim()) &&
+            (candidate.tenant === undefined || candidate.tenant === request.tenant) &&
             (!request.candidateCode || candidate.code === request.candidateCode) && statuses.includes(candidate.status) &&
             mediaPolicy.mediaTimestamp(candidate.purgeEligibleAt) <= now.getTime();
         if (!candidates.every(eligible)) throw new CLASSES.NodicsError('ERR_MED_00019', 'Media cleanup eligibility could not be confirmed');
         let result = { scanned: candidates.length, cleaned: 0, skippedApproval: 0, failed: 0, status: 'MEDIA_RETENTION_CLEANUP_COMPLETE', records: [] };
         for (let candidate of candidates) {
-            if (policy.cleanupApprovalRequired && !candidate.approvedAt && candidate.status !== 'CLEANUP_APPROVED') { result.skippedApproval += 1; continue; }
+            if (policy.cleanupApprovalRequired && candidate.status !== 'CLEANUP_APPROVED' &&
+                !(mediaPolicy.mediaTimestamp(candidate.approvedAt) <= now.getTime())) {
+                result.skippedApproval += 1;
+                continue;
+            }
+            // A failed attempt is re-dispatchable only with positive proof that storage was never called.
+            if ((candidate.status === 'CLEANUP_FAILED' && candidate.evidence?.removalPhase !== 'NOT_STARTED') ||
+                ['STORAGE_UNCONFIRMED', 'METADATA_UNCONFIRMED', 'FINALIZATION_UNCONFIRMED'].includes(candidate.evidence?.removalPhase)) {
+                const confirmed = await this.reconcileDeleted(request,candidate,now).catch(() => undefined);
+                if (confirmed) {
+                    result.cleaned += 1;
+                    result.records.push(confirmed);
+                    continue;
+                }
+                result.failed += 1;
+                result.records.push({ code: candidate.code, status: 'OWNER_RECONCILIATION_REQUIRED' });
+                continue;
+            }
+            let claimed, removalPhase = 'NOT_STARTED', removedPlacements = 0, absentPlacements = 0;
+            const placementReceipts = [];
             try {
-                const locations = await this.cleanupLocations(candidate, request);
-                await SERVICE.DefaultMediaCleanupCandidateService.save({ tenant: request.tenant, authData: request.authData,
-                    transactionContext: request.transactionContext, query: { code: candidate.code }, model: Object.assign({}, candidate, { status: 'CLEANUP_IN_PROGRESS', evidence: this.cleanupEvidence(candidate) }) });
-                let removedPlacements = 0;
-                let absentPlacements = 0;
+                if (typeof SERVICE.DefaultMediaService?.update !== 'function')
+                    throw new CLASSES.NodicsError('ERR_MED_00019', 'Media cleanup writer is unavailable');
+                claimed = await this.transitionCleanup(request, candidate, 'CLEANUP_IN_PROGRESS', this.cleanupEvidence(candidate));
+                const locations = await this.cleanupLocations(claimed, request);
                 for (const location of locations) {
-                    const result = await SERVICE.DefaultMediaStorageProviderRegistryService.remove({ ...location, tenant: request.tenant });
-                    if (result?.removed === true) removedPlacements += 1;
-                    else if (result?.removed === false) absentPlacements += 1;
-                    else throw new CLASSES.NodicsError('ERR_MED_00006', 'Media removal was not acknowledged');
+                    removalPhase = 'STORAGE_UNCONFIRMED';
+                    const locationDigest = this.removalDigest(request,candidate,location);
+                    const receipt = await SERVICE.DefaultMediaStorageProviderRegistryService.remove({ ...location, tenant: request.tenant });
+                    if (!mediaPolicy.mediaRemovalConfirmed(receipt, location)) {
+                        throw new CLASSES.NodicsError('ERR_MED_00006', 'Media removal was not acknowledged');
+                    }
+                    if (receipt.removed) removedPlacements += 1;
+                    else absentPlacements += 1;
+                    placementReceipts.push({ locationDigest, removed:receipt.removed === true, confirmedAt:new Date().toISOString() });
+                    // Checkpoint each confirmed provider result before attempting another physical effect.
+                    claimed = await this.transitionCleanup(request,claimed,'CLEANUP_IN_PROGRESS',{
+                        ...this.cleanupEvidence(claimed),placementReceipts:structuredClone(placementReceipts),
+                        removalPhase:placementReceipts.length === locations.length ? 'METADATA_UNCONFIRMED' : 'STORAGE_UNCONFIRMED'
+                    });
                 }
-                let cleaned = Object.assign({}, candidate, { status: 'CLEANED', evidence: Object.assign(this.cleanupEvidence(candidate), {
-                    cleanedAt: now.toISOString(), removedPlacements, absentPlacements,
-                    cleanupSource: request.source || 'media-retention-cleanup' }) });
-                let saved = await SERVICE.DefaultMediaCleanupCandidateService.save({ tenant: request.tenant, authData: request.authData,
-                    transactionContext: request.transactionContext, query: { code: candidate.code }, model: cleaned });
-                if (SERVICE.DefaultMediaService && typeof SERVICE.DefaultMediaService.save === 'function') {
-                    await SERVICE.DefaultMediaService.save({ tenant: request.tenant, authData: request.authData,
-                        transactionContext: request.transactionContext, query: { code: candidate.mediaCode }, model: { code: candidate.mediaCode, status: 'DELETED' } });
+                removalPhase = 'METADATA_UNCONFIRMED';
+                let receipt;
+                try {
+                    receipt = await SERVICE.DefaultMediaService.update({ tenant: request.tenant, authData: request.authData,
+                        transactionContext: request.transactionContext, query: { code: candidate.mediaCode, active: true, status: 'RETIRED',
+                            checksum: candidate.mediaChecksum, legalHold: { $ne: true } }, model: { status: 'DELETED' } });
+                } catch {
+                    // A timeout can occur after commit. Re-read the same owner and never repeat physical removal.
                 }
+                if ((!receipt || !isConfirmedGeneratedRevisionUpdate(receipt)) && !await this.confirmDeleted(request, candidate))
+                    throw new CLASSES.NodicsError('ERR_MED_00019', 'Media deletion was not confirmed');
+                removalPhase = 'FINALIZATION_UNCONFIRMED';
+                const cleaned = await this.transitionCleanup(request, claimed, 'CLEANED', {
+                    ...this.cleanupEvidence(candidate), placementReceipts, cleanedAt: now.toISOString(), removedPlacements, absentPlacements,
+                    cleanupSource: request.source || 'media-retention-cleanup' });
                 result.cleaned += 1;
-                const row = this.items(saved)[0] || cleaned;
-                result.records.push({ ...row, evidence: this.cleanupEvidence(row) });
+                result.records.push(cleaned);
             } catch (error) {
                 result.failed += 1;
-                let failed = Object.assign({}, candidate, { status: 'CLEANUP_FAILED', evidence: Object.assign(this.cleanupEvidence(candidate), {
-                    failureCode: this.errorCode(error), failureMessage: this.errorMessage(error), failedAt: now.toISOString() }) });
-                if (SERVICE.DefaultMediaCleanupCandidateService && typeof SERVICE.DefaultMediaCleanupCandidateService.save === 'function') {
-                    await SERVICE.DefaultMediaCleanupCandidateService.save({ tenant: request.tenant, authData: request.authData,
-                        transactionContext: request.transactionContext, query: { code: candidate.code }, model: failed });
-                }
+                if (claimed) await this.transitionCleanup(request, claimed, 'CLEANUP_FAILED', {
+                    ...this.cleanupEvidence(candidate), placementReceipts, removalPhase, removedPlacements, absentPlacements, failureCode: this.errorCode(error),
+                    failureMessage: this.errorMessage(error), failedAt: now.toISOString() });
             }
         }
         if (result.failed) result.status = 'MEDIA_RETENTION_CLEANUP_FAILED';

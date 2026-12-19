@@ -136,6 +136,16 @@ module.exports = {
             buffer: file.buffer
         };
         const registry = SERVICE.DefaultMediaStorageProviderRegistryService;
+        storageRequest.buffer = Buffer.from(file.buffer);
+        const raster = file.mimeType === 'image/png' ? require('../../utils/pngRaster').inspect(storageRequest.buffer,
+            CONFIG.get('media', request.tenant)?.upload?.maximumFileSizeBytes) : undefined;
+        if (previous && previous.checksum === checksum && previous.checksumAlgorithm === checksumAlgorithm &&
+            previous.active === true && previous.status === 'READY' && previous.enterpriseCode === request.enterpriseCode &&
+            previous.folderCode === storageRequest.folderCode && previous.formatCode === storageRequest.formatCode &&
+            previous.mimeType === file.mimeType && previous.sizeBytes === file.buffer.length) {
+            throw new CLASSES.NodicsError('ERR_MED_00014', 'This version already contains the uploaded content');
+        }
+        await registry.inspectBeforeStore(storageRequest, checksum, checksumAlgorithm);
         let storage = await (versioned ? registry.storeRetained(storageRequest) : registry.store(storageRequest));
         if (versioned) {
             storage = Object.assign({}, registry.resolveLocation({ ...storageRequest, providerCode: storage.providerCode,
@@ -159,6 +169,7 @@ module.exports = {
             mimeType: storage.mimeType,
             extension: storage.extension,
             sizeBytes: storage.sizeBytes,
+            ...(raster ? { width: raster.width, height: raster.height } : {}),
             checksum: checksum,
             checksumAlgorithm: checksumAlgorithm,
             access: storage.access,

@@ -100,9 +100,13 @@ See [Strict installed migration evidence](import-release-contracts.md#strict-ins
 
 ## Retained source roots
 
-See [Retained source roots](import-release-contracts.md#retained-source-roots).
+For fresh setup use [active manifest selection](import-release-contracts.md#from-an-owner-manifest-to-execution).
+Only an existing recovery case needs the [historical source procedure](import-release-contracts.md#historical-source-verification).
 
 ## Explicit release selection
+
+A direct request and a selected guided step share the same release checks.
+See [selection and execution](import-release-contracts.md#from-an-owner-manifest-to-execution).
 
 See [Explicit release selection](import-release-contracts.md#explicit-release-selection).
 
@@ -371,3 +375,15 @@ The [receiver default contract](import-release-contracts.md#receiver-contributio
 separates inert source-owned bounded section lists from receiver admission. Reuse
 existing nConfig refs, keyed contributions and nImport validation; never infer
 selection of every installed/active release or promote EXPLICIT/Sample data.
+
+## Read-only record estimates
+
+Use the active schema operation’s own preview method and the signed groups in the same tenant. Recheck the exact method before and after estimation and across the final plan. Omit unconfirmed counts while preserving the release summary. No estimate permits execution.
+
+## Record preview integrity
+
+Accept counts only from declared owner previews that cover all inputs without changing the submitted models. Preserve release preview when precise counts are unavailable.
+
+## Keyed record preview
+
+Count keyed saves only through the target schema preview declaration and authorized signed manifest selection. Preserve unknown counts on incomplete, cross-partition or ambiguous reads.

@@ -60,3 +60,12 @@ Object.assign(module.exports, Object.fromEntries([
   index: -40,
   handler: "DefaultOrderChannelEvidenceService." + method,
 }])));
+
+for (const [trigger, guard] of [
+    ['preGet', 'selectionRead'], ['preSave', 'selectionSave'], ['preUpdate', 'selectionUpdate'], ['preRemove', 'fail'],
+]) {
+    module.exports['orderReviewSelection' + trigger] = {
+        type: 'schema', item: 'orderReviewSelection', trigger, active: 'true', index: -80,
+        handler: 'DefaultOrderReviewPolicyService.' + guard,
+    };
+}

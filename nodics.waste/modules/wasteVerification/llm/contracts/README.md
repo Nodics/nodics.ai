@@ -36,3 +36,15 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Assignment evidence
+
+Use Waste Core to resolve review access across all assignment pages. Preserve direct restrictions.
+
+## Point authorization coverage
+
+Exercise the core point scope checks with canonical and conflicting owner references.
+
+## Point ownership before review
+
+Use Waste Core ownership checks for every scoped point. An unowned row cannot satisfy a broad grant. Keep an empty query selector distinct from an actual directory record.

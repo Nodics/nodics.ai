@@ -41,11 +41,34 @@ module.exports = {
 
     /** Builds the Location Map capability from module-owned data. */
     buildCapability: function (data) {
-        return this.capabilityDataService().capability(data);
+        // The retained Core release supplies presentation. Use the secured owner route for the live grant.
+        const route = require('../router/routers').locationMap.internal.getMapConfiguration;
+        if (route.secured !== true || route.publicAccess === true || route.operation !== 'getConfiguration' ||
+            typeof route.permission !== 'string' || !route.permission.startsWith('location.map.') || route.permission.includes('*'))
+            throw new Error('Map configuration read authority is unavailable');
+        const permissions = new Set(data.capability.requiredPermissions);
+        permissions.delete('system.schema.view');
+        permissions.add(route.permission);
+        const permission = data.defaults.permission === 'system.schema.view' ? route.permission : data.defaults.permission;
+        return this.capabilityDataService().capability({
+            ...data, capability: { ...data.capability, requiredPermissions: [...permissions] },
+            defaults: { ...data.defaults, permission }
+        });
     },
 
     /** Returns the Location Map BackOffice capability contract. */
     getCapability: function () {
-        return this.buildCapability(this.capabilityData());
+        const capability = this.buildCapability(this.capabilityData());
+        capability.navigation.push(...this.reviewSettings());
+        return capability;
     }
+};
+
+/** Show only the choices owned on this active receiver. */
+module.exports.reviewSettings = function () {
+    if (typeof SERVICE === 'undefined' || !SERVICE.DefaultBackofficeCapabilityDefinitionService?.reviewWorkspaces) return [];
+    const routes = require('../router/routers').locationMap.reviewSettings;
+    return SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces('locationMap', routes, [
+        ['surface', 'Public maps', ['OPERATIONAL']],
+    ], 1870);
 };

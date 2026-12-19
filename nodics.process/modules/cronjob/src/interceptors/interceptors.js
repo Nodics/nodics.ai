@@ -49,3 +49,15 @@ for (const [trigger, handler] of [
         handler: 'DefaultCronJobScheduleTargetService.' + handler,
     };
 }
+
+for (const trigger of ['preSave', 'preUpdate']) {
+    module.exports['cronJobScheduledAction_' + trigger] = {
+        type: 'schema', item: 'cronJob', trigger, active: 'true', index: -40,
+        handler: 'DefaultCronJobScheduleLifecycleService.protectScheduledAction',
+    };
+}
+
+module.exports.cronJobScheduledAction_preRemove = {
+    type: 'schema', item: 'cronJob', trigger: 'preRemove', active: 'true', index: -40,
+    handler: 'DefaultCronJobScheduleLifecycleService.protectScheduledRemoval',
+};

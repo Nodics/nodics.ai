@@ -11,6 +11,8 @@
 /** @module contactSubmission/src/schemas/schemas @description Defines internal contact request, correspondence, attempt, resolution, and handoff records. @layer schema @owner contactSubmission @override Later modules may add governed fields while preserving tenant, ownership, audit, and provider boundaries. */
 module.exports = { contactSubmission: {
     contactRequest: Object.assign({ super: 'base', model: true, schemaPolicies: ['customerOwned'], service: { enabled: true }, router: { enabled: false }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false } }, { definition: {
+        formDefinitionCode: { type: 'string', required: false, description: 'Imported Contact form selected for this request, absent on inline submissions.' },
+        formVersion: { type: 'int', required: false, description: 'Exact form version admitted at first submission.' },
         anonymizedAt: { type: 'date', required: false, description: 'Records the original confirmed contactRequest anonymization.' },
         legalHold: { type: 'boolean', required: false, description: 'Prevents anonymization of this contactRequest while its hold is active.' },
         tenant: { type: 'string', required: true , description: 'Identifies the runtime tenant partition that scopes this record.'}, engagementSubmissionCode: { type: 'string', required: true , description: 'Stores the engagement submission code used to classify, link, or resolve this record.'}, ownerId: { type: 'string', required: true , description: 'Identifies the principal or business owner responsible for this record.'},

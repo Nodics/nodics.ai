@@ -34,7 +34,9 @@ test('an original failed member installation can advance only with exact live pr
     publicReferenceReleases:()=>[],preparePlan:async()=>plan,configuration:()=>({installers:{OWNED:'Provider'}}),
     assertPrerequisiteReceipts:async()=>{if(!assetsCurrent)throw Error('prerequisite changed');},
     installationCode:(_,release)=>release.releaseCode,operationReleases:async()=>[],
-    getInstallations:async()=>[structuredClone(receipt)],
+    getInstallations:async()=>[structuredClone(receipt), ...(assetsCurrent ? [
+      { ...prerequisite, code: prerequisite.releaseCode, status: 'CURRENT', tenant: plan.tenant, active: true }
+    ] : [])],
     executePreparedPlan:async(_,selected)=>{
       dispatches++;assert.equal(service.executionIdentity(selected),row.code);
       const recovery=service.recoveryPreimage(selected);assert.equal(recovery.command.releaseCode,target.releaseCode);

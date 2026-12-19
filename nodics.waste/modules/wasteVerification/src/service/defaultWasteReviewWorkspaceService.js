@@ -185,7 +185,9 @@ module.exports = {
       ...(typeof message === "string" && message.trim() && message.length <= 500 &&
         !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(message) ? { message } : {}),
       retryAllowed: recordedCommand && (delivery
-        ? ["PENDING", "ACCEPTED", "RETRY_PENDING", "DELIVERING"].includes(delivery.status)
+        ? (delivery.intentCode !== undefined || (delivery.status === "PENDING" &&
+            record.metadata?.outcomeDelivery?.intentCode === undefined)) &&
+          ["PENDING", "ACCEPTED", "RETRY_PENDING", "DELIVERING"].includes(delivery.status)
         : record.metadata?.outcomeDelivery === undefined),
     };
   },

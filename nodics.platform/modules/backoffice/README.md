@@ -18,61 +18,47 @@ it is not a module-registration attempt or permission to start setup.
 
 Business APIs remain with their capability owners. Registry observations do not activate runtimes or grant authority; repairs retain explicit permission, revision, publication and data-completion gates.
 
-Detailed material is preserved in the adjacent [implementation and operations guide](llm/contracts/backoffice-operations-guide.md). This README is the discovery index, not a replacement authority or evidence that runtime qualification passed.
+See the [implementation and operations guide](llm/contracts/backoffice-operations-guide.md)
+for verification commands, customization and qualification limits.
 
-Documentation install-only handoff uses the selected CMS Staged baseline's
-content-pack preparation command with the original human identity. Status remains
-a read-only System content-pack query. CMS verifies the fixed BackOffice caller,
-pins the configured pack/release and delegates execution to nImport; installation
-does not submit approval or publish Online.
+For documentation installation, CMS Staged verifies the fixed BackOffice caller,
+preserves the human identity, pins the configured pack and delegates to nImport.
+System reports status. Approval and Online publication remain separate.
 
-The documentation section selects `0.0.0` with current operator admission and
-frozen reviewer guidance. Earlier release payloads remain in test fixtures;
-each historical assertion selects its exact version rather than following the
-moving predecessor. The shipping manifest selects one version of every
-canonical record. Its exact `docs-backoffice` baseline still requires normal
-installation, review and Online publication. Source validation grants none of
-those runtime states.
+The `docs-backoffice` baseline keeps current operator admission and frozen reviewer guidance. It selects one `0.0.0` version per canonical record.
+Tests pin earlier payloads and reviewer guidance. Source validation grants
+no installation, review or publication.
 
-Read [owner guidance](AGENTS.md) before changing behavior. Customize through the established later-loaded configuration, services, providers, schemas and runtime layers described in the guide; do not copy framework owners or bypass their invariants. Verification commands and their limits are retained in the guide. This documentation-only reorganization runs no behavioral tests or operations.
+Read [owner guidance](AGENTS.md). Extend configuration, services, providers,
+schemas and runtime layers through the guide’s extension points. Preserve owner checks.
 
 ## Responsibilities
 
-Preparation steps can select `batchBoundaryBefore: true` when an import depends
-on earlier imports on the same runtime. The Framework default is false; execution
-retains original authority and separate replay keys. See [batch boundaries](llm/contracts/governed-application-setup.md#preparation-import-batch-boundaries)
-for selection, validation and failure behavior.
+For dependent imports on one runtime, select `batchBoundaryBefore: true`
+(default false). Preserve original authority and separate replay keys.
+See [batch boundaries](llm/contracts/governed-application-setup.md#preparation-import-batch-boundaries).
 
-Shared BEFORE preparation observes independent owner stages using validated
-`backofficeApplicationInitialization.readinessWorkers` (owner default 4, range
-1–16), retaining ordered findings and fresh authority checks. See
-[governed setup](llm/contracts/governed-application-setup.md) for the boundary
-between read concurrency and separately admitted setup writes.
+[BEFORE observation](llm/contracts/governed-application-setup.md) uses
+`backofficeApplicationInitialization.readinessWorkers` (default 4, range 1–16)
+for independent reads. Preserve order, fresh authorization and separate write admission.
 
 Aggregate Media readiness failures remain visible without fabricated asset
 dependencies or repair actions. Exact asset evidence retains owner handoffs;
 see [Media readiness projection](llm/contracts/backoffice-governance-contracts.md#stored-preparation-and-separate-media-approval).
 
-Operational Media inventory stays unavailable when its owning aggregate or
-subprovider cannot supply a valid count. Missing evidence is never zero; measured
-zero remains valid. Application manifests do not replace owner inventory. See the
-[operational aggregate contract](llm/contracts/backoffice-governance-contracts.md#operational-readiness-aggregate)
-for partial-provider semantics, safe customization and focused regression checks.
+[Operational inventory](llm/contracts/backoffice-governance-contracts.md#operational-readiness-aggregate)
+requires valid counts from every relevant Media provider. A measured zero is
+valid. Missing evidence stays unavailable, even with an application manifest.
 
-Routine bootstrap readiness reuses profile results only within its authenticated
-request and reads bounded Media-owned CURRENT metadata rather than inspecting
-every asset over HTTP. See [bounded readiness composition](llm/contracts/capability-registry-contract.md#bounded-readiness-composition)
-for evidence limits, customization and focused regression tests.
-Profile reads, including documentation reads, share that budget per composition.
-Nested BEFORE observations remain serial under composition; direct profile reads
-use the configured stage budget. Results stay ordered and admission unchanged.
-Separate HTTP requests do not share this queue; it promises no live latency.
+[Bootstrap readiness](llm/contracts/capability-registry-contract.md#bounded-readiness-composition)
+reuses profile results within one authenticated request and reads bounded Media
+CURRENT metadata. Profiles and documentation share the composition budget.
+Nested BEFORE checks run serially. Direct reads use the stage budget.
+Each request retains independent queues, result order and admission.
 
-Import readiness reads only data-release preparation through the existing
-verified application deployment binding and current nService publication
-selector. Media/publication preparation stays with its owner; unavailable or
-ambiguous bindings stay held. See the same bounded-readiness contract for the
-customization seam and focused regression.
+Import readiness requires a verified deployment binding and current nService
+publication selector. Hold unresolved or ambiguous targets. Media and publication
+owners handle their own preparation.
 
 See [Responsibilities](llm/contracts/backoffice-operations-guide.md#responsibilities).
 
@@ -94,12 +80,9 @@ tenant-consistent principal before it can consume its configured allowance. Setu
 Media preparation and readiness forward credentials only over verified HTTPS
 and refuse redirects. Media uploads use the secure endpoint of the selected lease.
 
-Registration batches consolidate resolver snapshot work while preserving
-per-item authority checks and partial-failure coherence. See the
-[batch snapshot contract](llm/contracts/backoffice-governance-contracts.md#batched-lease-snapshot-work).
-The same secured diagnostics provide fixed, numeric bootstrap/readiness phase
-timings for latency diagnosis, with no request or authority cache; see that
-contract for privacy, customization and evidence limits.
+[Batched lease snapshots](llm/contracts/backoffice-governance-contracts.md#batched-lease-snapshot-work)
+retain per-item authority and partial failure handling. Secured diagnostics
+report numeric bootstrap and readiness timings without caching authority or requests.
 
 See [Runtime Interaction](llm/contracts/backoffice-operations-guide.md#runtime-interaction).
 
@@ -127,18 +110,18 @@ See [Customization](llm/contracts/backoffice-operations-guide.md#customization).
 
 See [Application Bootstrap Acceptance](llm/contracts/backoffice-operations-guide.md#application-bootstrap-acceptance).
 
-Registration admission shares installed-source discovery within one bounded
-operation, including a complete batch and atomic retries. Subsequent operations
-read fresh metadata; signed scope and ownership checks still apply per lease.
+Registration shares source discovery only within one operation and its atomic
+retries. Check signed scope and ownership per lease.
 
-Structural-group reconciliation reads one fresh, completely paged tenant/project catalogue snapshot per runtime batch rather than querying every absent group separately. It preserves canonical/legacy identity order, serial revision-guarded group marks, and fresh functional-module observation reads. A failed page prevents group writes. The snapshot is local to this pass, carries no activation proof and is never reused across actors, projects, batches or heartbeats.
+Group reconciliation pages the complete tenant/project catalogue once per runtime
+batch. Stop before writing on page failure. Preserve canonical/legacy order,
+serial revision checks and fresh functional observations. Never reuse snapshots
+across operations or infer activation.
 
-Unchanged functional observations write only `lastObservedAt`, retaining the same
-decision-revision predicate and fresh canonical/legacy reads. This avoids copying
-large unchanged metadata and prevents an old heartbeat from replacing another
-runtime's newer membership. Actual metadata changes retain normal reconciliation.
-See `test/functionalModuleHeartbeatWrite.test.js`; heartbeat completion is not
-proof of business activation, installed data or an administrator decision.
+Unchanged heartbeats write only `lastObservedAt` against the current decision
+revision after fresh canonical/legacy reads. Reconcile changed metadata normally.
+Heartbeat success proves neither activation nor installation or approval.
+See `test/functionalModuleHeartbeatWrite.test.js`.
 
 Backend operation forms may declare bounded receipt fields and a local next-step link. Axis shows only acknowledged scalar values and destinations in the current authorized navigation. Presentation metadata grants no operation or destination access; domain owners retain validation and approval authority.
 
@@ -160,11 +143,9 @@ validators or widen production authority to repair a mock. Evidence, contributio
 Profile-registration and Media-retry tests protect these boundaries (Media retry
 and status-fanout suites require their declared Mocha runner).
 
-Navigation hierarchy tests distinguish module-contributed documentation source
-metadata from static primary navigation. Media governance tests protect empty
-workspace defaults while allowing the separately bounded review presentation
-policy; review metadata must not become another workspace registry. These are
-source assurance checks, not new live qualification or permission grants.
+Navigation tests separate documentation metadata from primary navigation.
+Media review presentation preserves empty workspace defaults and cannot register
+workspaces or grant access.
 
 
 Navigation candidate validation retains exact inherited route shortcuts from the
@@ -202,3 +183,27 @@ The existing projectRuntimeAcceptance API supplies them only when the owner
 command is invoked and preserves explicit environment bindings. Reuse metadata
 for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+## Readiness receipt checks
+
+Opening the Axis readiness inspector checks the current owner state. A saved receipt matches one observation. Missing proof leaves an actionable failure. Review a specific warning by code and property path. See the [readiness contract](llm/contracts/backoffice-governance-contracts.md#durable-readiness-observations-and-startup-review).
+
+## Follow an interrupted setup
+
+Review the ordered import steps in Axis. A release can be current while an earlier acknowledgement is missing. Review that preparation with the original account. Continue checks the outstanding result first and keeps later groups waiting. If the owner cannot confirm it, use the original import history. Refresh never restarts the group. Site publication requires its own readiness checks and authorized action.
+
+A blocked Online publication keeps setup unavailable. Review the CMS diagnostic before continuing. An approval repair is confirmed only when the same publication, revision and Workflow return an actionable review task.
+
+## Reading operational status
+
+Use the recovery action for the affected section. Documentation navigation requires a matching Online profile and a positive or unnecessary Media decision. If delivery is unclear, inspect the original publication and reader access before scheduling another operation. Knowledge source counts describe indexing. Verify an answer with the intended reader and check the citations separately.
+
+A repair that loses its reply holds its original target. Repeat the exact authorized request to reconcile the recorded result. A different key, a restart or elapsed time cannot release that claim. Use the owner workspace for any remaining work after partial success. Batch plans do not dispatch repairs.
+
+## Per-node configuration and communication
+
+Technical Overview shows configuration observations by enrolled instance. Compare replicas of the same logical server. A missing, expired or inconsistent observation needs investigation. Check the source and receiver separately when a call fails.
+
+- [Incident repair binding](llm/contracts/README.md#incident-repair-binding). Bind the incident blocker and signed Enterprise to the existing durable repair intent.
+
+- [Owner proposal checks](llm/contracts/README.md#owner-proposal-checks). Pass a single reviewed Media target and digest through the existing readiness contract.

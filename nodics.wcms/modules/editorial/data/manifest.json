@@ -75,6 +75,33 @@
         "init-v001/headers/content/defaultEditorialContentTypeDataHeader.js": "707ca7d528ce78809df02753f9a6722e4aa7543ba28e8341674d8d4485f002b1"
       },
       "sourceRoot": "init-v001"
+    },
+    "employeeArticleReview": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.0",
+      "description": "Employee review of the original Enterprise article revision and its websites.",
+      "owningDomain": "editorial",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "files": {
+        "init-v001/records/process/editorialEmployeeReviewDefinitionData.js": "ee081b57ddd0d0a10f18e9d1e94caa0ca41bcc73021770625fbc27dddb133b18"
+      },
+      "sourceRoot": "init-v001",
+      "capability": {
+        "code": "editorial",
+        "displayName": "Editorial"
+      }
     }
   }
 }

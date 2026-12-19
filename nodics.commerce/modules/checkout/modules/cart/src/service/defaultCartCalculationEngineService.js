@@ -118,6 +118,7 @@ module.exports = {
       cartCode: cart.code,
       subtotal,
       currency: cart.currency,
+      pricedEntries: structuredClone(entries),
       productCodes: entries.map((entry) => entry.productCode),
       customerGroup: cart.customerGroup,
       couponCode: cart.couponCode,
@@ -125,6 +126,9 @@ module.exports = {
     });
     const quotedDiscount = this.ownerAmount(cart, discount, 'discountAmount');
     const discountAmount = ports.exact.normalize(quotedDiscount === 0 ? '0' : quotedDiscount);
+    if (discount.mode === "SIMULATION" || discount.allocation?.mode === "SIMULATION" ||
+        discountAmount.startsWith("-") || ports.exact.compare(discountAmount,subtotal) > 0)
+      throw new Error("Cart requires a bounded issued Promotion discount");
     const taxable = ports.exact.add(subtotal, "-" + discountAmount);
     const tax = await ports.tax({
       tenant: cart.tenant,

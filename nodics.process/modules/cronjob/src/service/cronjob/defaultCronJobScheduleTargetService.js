@@ -163,6 +163,16 @@ module.exports = {
     return { row, target };
   },
 
+  /** Advertise approval only on the manager's own node. Never accept client placement. */
+  approvalScope: function (request) {
+    if (CONFIG.get("cronjob")?.scheduleDrafts?.enabled !== true) return;
+    for (const operation of ["approve", "inspect"])
+      this.drafts().assertManagementRoute(request, "scheduleTargetAdmin", operation);
+    const scope = this.manager(request);
+    const binding = this.binding(request);
+    return { node: binding.runOnNode, digest: this.drafts().digest({ scope, binding }) };
+  },
+
   /** Records one explicit immutable approval. It does not create or activate a job. */
   approve: async function (request) {
     const scope = this.manager(request);
@@ -173,11 +183,14 @@ module.exports = {
       !body || typeof body !== "object" || Array.isArray(body) ||
       body.confirmed !== true ||
       Object.keys(body).some((key) =>
-        !["confirmed", "code", "label", "triggerCode", "expressions", "context", "sourceBinding"].includes(key),
+        !["confirmed", "expectedScopeDigest", "code", "label", "triggerCode", "expressions", "context", "sourceBinding"].includes(key),
       )
     )
       owner.fail();
     const binding = this.binding(request);
+    if (Object.hasOwn(body, "expectedScopeDigest") &&
+        (typeof body.expectedScopeDigest !== "string" || body.expectedScopeDigest !== this.approvalScope(request)?.digest))
+      owner.fail();
     const { code: targetCode, label, triggerCode, expressions, context, sourceBinding } = body;
     const target = owner.normalizeTarget({
       code: targetCode, runOnNode: binding.runOnNode, label, triggerCode, expressions, context, sourceBinding,

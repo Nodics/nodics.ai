@@ -29,7 +29,7 @@ module.exports = {
                 required: true,
                 keyFields: ['tenant', 'orderCode', 'rmaCode', 'carrierCode', 'trackingNumber', 'idempotencyKey']
             },
-            returnMethods: ['PICKUP', 'DROP_OFF', 'STORE_RETURN'],
+            returnMethods: require('./defaultFulfillmentMethodReviewService').returns().map(item => item.code),
             carrierEvents: ['LABEL_CREATED', 'PICKUP_BOOKED', 'IN_TRANSIT', 'DELIVERED', 'EXCEPTION'],
             warehouseEvents: ['RETURN_RECEIVED', 'INSPECTION_PASSED', 'INSPECTION_FAILED', 'DISPOSITION_RECORDED'],
             disposition: {

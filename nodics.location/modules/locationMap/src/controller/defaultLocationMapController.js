@@ -34,9 +34,26 @@ module.exports = {
         };
     },
 
+    /** The editor can offer Save only to a scoped employee with both owner permissions. */
+    canSave: function (request) {
+        const auth = request.authData, security = SERVICE.DefaultSecuredRequestPipelineService;
+        const routes = require('../router/routers').locationMap.internal;
+        if (!auth?.tenant || request.tenant !== auth.tenant || auth.principalType !== 'human' ||
+            auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope || !security) return false;
+        const grants = security.getGrantedPermissions(request);
+        return [routes.getMapConfiguration, routes.saveMapConfiguration].every(route =>
+            route.secured === true && route.active !== false && route.publicAccess !== true &&
+            security.isPermissionGranted(route.permission, grants));
+    },
+
     /** Invokes the owning facade and maps its promise into the supported callback or response envelope. */
     invoke: function (operation, request, callback) {
-        let promise = FACADE.DefaultLocationMapFacade[operation](this.request(request)).then(data => ({ data: data }));
+        const editable = operation === 'getConfiguration' || operation === 'saveConfiguration';
+        const promise = Promise.resolve().then(() => {
+            if (operation === 'saveConfiguration' && !this.canSave(request))
+                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Map configuration change is unavailable');
+            return FACADE.DefaultLocationMapFacade[operation](this.request(request));
+        }).then(data => ({ data: editable ? { ...data, canSave: this.canSave(request) } : data }));
         if (!callback) return promise;
         return promise.then(value => callback(null, value), callback);
     },

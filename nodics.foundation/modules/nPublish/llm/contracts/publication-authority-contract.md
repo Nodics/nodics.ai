@@ -288,22 +288,31 @@ A provider may admit retry of a failed legacy rollback only through canRetryReje
 
 ## Store delivery policy
 
-An implementing domain declares its Store authority and whether it needs exact
-root codes. nPublish keeps one `publicationDeliveryPolicy` snapshot for that
-owner in each tenant. Approval of a publication pointer remains independent of
-approval to deliver its root into a Store. Each approved Store entry identifies
-its Enterprise and retains ordered roots. Product uses the admitted Store and
-still obtains actual versions from Product's active pointers.
+Publication selects a retained version. A rollout limits which Store can
+receive a domain's published roots. The signed publication decision cannot
+select the audience. A rollout cannot authorize publishing a new version.
 
-The optional draft Sample installer only creates an absent draft from a
-qualified nImport contribution. It cannot approve or replace a record. A
-native same-tenant Platform administrator with the existing publication
-withdrawal permission reviews and explicitly confirms the current recorded
-revision with the draft's exact Store membership and ordered roots.
-Generated save, update, and remove routes cannot manufacture this
-privilege. The confirmed revision and exact scope digest are retained on the
-record. Subsequent changes preserve an explicit terminal entry for every
-revoked Store.
+1. Axis discovers active delivery owners on registered receivers through
+   the signed BackOffice catalogue, runtime role, publication and admitted
+   API. An ambiguous logical server cannot host the workspace. Distinct
+   delivery roles keep separate entries.
+2. A same-tenant Platform administrator with publication withdrawal permission
+   can start in Axis Publishing without importing a Sample. nPublish verifies
+   the current Store and Enterprise with the declared Store owner. Select
+   the exact ordered roots required by the domain. Product reads its own
+   active versions independently.
+3. nPublish owns one `publicationDeliveryPolicy` snapshot per tenant and
+   domain, including its code, state and revision. Saving a draft grants
+   no delivery. Confirm its exact Store membership, ordered roots and
+   reviewed revision. Keep the confirmed revision and scope digest.
+4. Use the current revision for corrections, approved changes and withdrawal.
+   Preserve each revoked Store with its original roots and composition as a
+   terminal REVOKED entry. A pointer rollback cannot revive a withdrawn Store.
+5. After an uncertain response read the owner snapshot. An identical create
+   against the same draft returns it. Stale revisions and generic mutation
+   routes cannot override the decision. The optional nImport installer can
+   initialize an absent draft only. It preserves prior drafts, approvals
+   and revocations.
 
 A confirmed snapshot owns the whole tenant and domain scope. Pricing, Tax,
 Inventory and Promotion use it directly for delivery. An absent or draft
@@ -321,3 +330,232 @@ checks the Store's current Enterprise, reviewed revision and composition.
 Optional deployment composition uses the existing nConfig binding resolver.
 Publication role, owner qualification, original authorization, version and
 receipt checks retain their existing meaning.
+
+## Pending approval replay
+
+Enforce the existing expected revision on the retained pending lifecycle before calling its provider. A matching replay uses the same published workflow without appending another transition. A missing or stale revision fails before dispatch. The provider remains responsible for the original task and any completed decision.
+
+## Current delivery on a single request
+
+After the existing scoped operator check, inspection may ask the registered version provider for read-only delivery evidence on an Online request. The result is ephemeral. Ignore any stored projection. An unavailable or contradictory observation keeps history readable and withholds restoration. Only the original command validators can authorize a write. List reads, approval, recovery and provider selection retain their existing boundaries.
+
+## Read-only publication support evidence
+
+Lifecycle inspection may return a version 1 support projection for an Online publication. Require all of `publish.lifecycle.view`, `publish.operations.view` and `export.run` with the signed human, tenant and Enterprise. Recheck the domain operator's scope, the entire revision chain from the initial state, a consistent delivery receipt and exact routes, and reread the source. Omit the projection on missing or conflicting proof. A stored projection never qualifies.
+
+The current provider is the CMS page route. Export only the projected digests, revision, transition, route and dependency counts, workflow presence and delivery status. A digest is a correlation aid. It grants no authority to approve, replay or repair. No payload, actors, URLs, token, raw reason, receipt identifier or target API is part of the download.
+
+## Commerce policy publication
+
+Inventory, Pricing, Promotion and Tax use the same transport and conditional
+pointer protocol. Read the applicable owner contract for the graph, source
+schemas, exact root, decision rules and qualification tests. In the paths
+below, replace `<domain>` with that owner's registered name. Product retains
+its own graph, dependency and activation checks.
+
+### Policy publisher access
+
+Online activated reads use a separate read-only admission, never the Staged
+source-versioning guard. Signed human/customer tenant and enterprise aliases
+must agree. A human with `commerce.product.publish` and the effective
+`publish.setup.permissions.<domain>` may read only this owner's generated
+release, pointer and receipt services through canonical local persistence
+authority. This does not require a separate lifecycle-create permission unless
+it is the selected domain permission. It does not authorize mutable operational
+rows, generic CRUD, capture, retention writes or target activation. Ordinary
+consumers keep their original schema authorization; service claims are never
+rewritten or elevated. The original caller stays unchanged.
+
+Activated reads pin scope and root before asynchronous persistence calls and
+preserve exact current-pointer, receipt, root and immutable-release checks.
+Missing or corrupt evidence fails without mutable fallback or read-side repair.
+The shared `nodics.commerce/test/helpers/policyActivatedReadAdmission.js`
+contract covers actual owner reads, real permission/identity/schema access
+owners, scope and permission denials, ordinary consumers and zero writes.
+Promotion additionally exercises its actual human budget context/policy path.
+Persistence ports remain isolated; native installed acceptance is separate.
+
+An authenticated human with `publish.lifecycle.create`, `commerce.product.publish`
+and the effective `publish.setup.permissions.<domain>` may use the owner's
+existing Staged capture/retention path without generic schema CRUD grants.
+Before requesting canonical local persistence authority, require an access
+identity, original actor, matching signed tenant/enterprise aliases and qualified
+Staged source selection. Generated reads remain exact-version and scoped;
+capturePolicy independently rejects foreign responses before any retained write.
+Only policy retention receives this authority, never operational balances,
+coupon stock or consumption. nPublish receives the original authenticated claims
+and retains approval/lifecycle authority. Detached source input and authentication
+prevent await-boundary replacement. Missing permission keeps ordinary schema
+authorization; it never triggers an owner-authority fallback.
+The publisher tests in `test/<domain>PolicyProvider.test.js` use real permission,
+access and identity owners with isolated persistence doubles. They do not qualify
+installed identity, persistence or native publication by themselves.
+
+### Policy source and review
+
+Ordinary Staged source saves and updates also run owner schema pre-interceptors
+that resolve the effective tenant model and require versioned CURRENT storage.
+This check precedes the existing generated versioned writer, does not rely on
+sourceVersioningQualified alone, and adds no schema fields or migration inputs.
+Disabled/default and operational target behavior remain unchanged. Source tests
+exercise the guards and existing versioned writer contracts; installed HTTP
+authoring and immutable-history verification remain live qualification gates.
+
+Existing unversioned source rows require the reviewed owner migration before
+versioned writes can be used. Exact historical reads, write routing and target
+CAS and recovery remain independently verified. Retained releases preserve only
+the exact past source versions they captured.
+A replica-set transaction can protect a multi-record boundary but cannot invent
+source history or separate policy authority from operational writers.
+
+The existing `restoreOperational` transport now rejects with `ERR_PUB_00006`
+before any read/write. Its earlier mutable save behavior was not hidden
+preparation and could bypass publication approval. No provider registration,
+versioning opt-in, migration execution or runtime mutation is enabled here.
+Legacy acceptance callers must stop using this transport as publication evidence.
+
+Body: `{publicationCode, rootType, rootCode, references:[{schema,code,versionId}]}`.
+Use the returned publication code/revision with existing nPublish
+`POST /publications/:publicationCode/validate`, then
+`POST /publications/:publicationCode/request-approval`, each with the latest
+`expectedRevision`. Complete the resulting Process task through the normal
+claim/complete APIs with an APPROVE decision. The fixed callback performs
+approval and activation. Publish a second approved version before testing
+`POST /publications/:publicationCode/rollback`; the first version has no
+previous retained target. Do not call internal target mutation routes manually.
+
+### Policy transport and private persistence
+
+Deployment identity and publication business scope are distinct. Keep the original
+signed runtime claims and all supplied request enterprise aliases consistent;
+derive business scope from `publication.enterpriseCode`, or `enterpriseCode` on
+the source authorization command. Require the actual service-token owner for this
+module. Cross-business scope additionally requires nPublish's shared
+`openRuntimeEnterprise`, which checks the approved Enterprise in the tenant’s
+governed `publish / runtimeEnterprises` scope and rechecks its decision before
+continuing. A deployment can explicitly deny cross-Enterprise use. The prior
+compatibility list is eligible only after confirmed absence with legacy enablement.
+
+The source independently checks its qualified Staged role and exact stored
+nPublish intent: domain, tenant, business enterprise, root, source version,
+operation key, state and pointer preconditions. The target requires that exact
+authorization fingerprint before private persistence. Canonical local system
+authority is bounded to those owner reads/writes; it never rewrites signed
+deployment identity or grants ordinary schema CRUD.
+
+Transport uses the selected named runtime connection, internal runtime token and
+tenant header only. Business identity remains in the bounded payload, never a
+forwarded human enterprise header or access token. The owner suite's shared
+`nodics.commerce/test/helpers/policyRuntimeEnterprise.js` covers the actual
+service-token, workflow, source/target and transport owners with group-free
+deployment claims and isolated persistence/HTTP ports. It proves source
+regressions, not JWT verification, native topology or installed qualification.
+
+The owner module transport uses DefaultModuleService and the runtime internal
+token. The owner resolves the target connection from module ownership and
+publication context, with support for an explicit deployment connection.
+The internal-service routes under `/publication/policy` expose prepare, status,
+activate and reconcile. Target controllers preserve authenticated tenant/enterprise
+context and do not take identity from the body. Deployment must qualify that
+scope propagation and service grants; missing enterprise context rejects.
+There is no source fallback and no new authentication/provider registry.
+
+The fixed target controller takes one structured clone of the operation payload
+before validation. Validation, reverse authorization and execution use that same
+detached snapshot; execution must never re-read caller body aliases after an
+await. Local persistence captures authenticated values after principal validation
+and before awaiting transport. Transport retains its original caller context;
+neither snapshotting nor local authority may mutate incoming authentication.
+Regression tests must mutate nested release/publication identities, activation
+targets and pointer preconditions during authorization, not only before dispatch.
+
+Private publication persistence uses the existing Identity Governance system
+context only after secured route authorization, fixed runtime/module identity,
+tenant/enterprise scope, exact operation and target role/root validation.
+Target effects additionally require independent Staged authorization. A new local
+context must not be requested for preparation until the actual release code,
+payload digest, root and tenant/enterprise scope match the publication source
+version and authorized command. An optional targetVersion must agree with the
+release; preparation derives its command version from that verified release.
+A new local
+context merges `DefaultIdentityGovernanceService.getSystemAuthData()`; incoming
+requests and reverse transport retain the original authenticated context.
+The reverse authorization endpoint applies the same runtime/scope and operation
+checks before its private nPublish intent read, then validates the stored domain,
+scope, root and pinned operation before granting authority. This never changes
+ACLs, JWTs, operational records, or general-purpose model access. Negative
+principal/scope/operation checks must fail before requesting local system authority.
+
+Private pointer and receipt storage omits unset optional string fields. Never
+persist null for initial pointer version/receiptCode or first-release
+previousOnlineVersion. Status, replay checks and nPublish receipt responses
+normalize absence to explicit null without modifying stored records. Original
+lineage remains stable through retry, reconciliation and rollback. Regression
+coverage compiles the owner's Mongo validator and checks its required/string
+constraints at persistence boundaries; live database qualification is separate.
+
+### Policy pointer and replay
+
+`prepareTarget` retains policy without writing a pointer. `switchTarget`
+persists an operation receipt before CAS; the pointer records the receipt and
+target version in the same update. It finalizes the previous pointer's receipt
+before another operation can supersede that evidence. Lost responses recover
+from durable records, not recomputed previous versions. Conflicts reject;
+reconcile completes evidence only, never repairs a pointer to a guessed version.
+Rollback selects a retained release and never writes operational stores.
+An initial release with no previous version has no retained rollback target and
+is rejected for rollback; withdrawal is not implemented here.
+
+The shared `v1` receipt returns operationKey, publicationCode, sourceVersion,
+targetVersion, previousOnlineVersion and applied evidence. nPublish must persist
+`activationOperation.previousOnlineRevision` from `getOnlineVersion().revision`
+alongside its existing key and previousOnlineVersion. This prevents ABA changes
+from being accepted merely because the root returns to the same version.
+First execution requires that revision before changing the target pointer.
+
+Applied receipt replay is successful only while the current root pointer matches
+the receipt's pointer identity, receipt code, target version and committed revision.
+Later activation or rollback supersedes that success, including an ABA return to
+the same version; activation replay and reconciliation must report a conflict.
+Historical applied evidence must never be presented as current Online success.
+
+### Activated policy delivery
+
+`readActivated` loads only the retained version selected by the root pointer.
+Domain readers are `selectActivated` (Pricing), `decideActivated` (Tax),
+`sourceActivated` (Inventory), and `simulateActivated`/
+`readActivatedWithConsumption` (Promotion), on their respective services.
+Inventory combines warehouse policy with current balances. Promotion combines
+retained rule/budget-limit policy with current spent from the existing Promotion
+record; missing consumption rejects instead of assuming zero. Publication and rollback preserve those live records. Each ordinary consumer
+checks its Store’s approved nPublish rollout before selecting retained policy.
+
+Cart's calculation ports now adopt activated domain readers when enabled,
+without mutable Pricing/Tax pre-reads; Inventory retains live stock/coupon
+checks and Tax's configured Promise is awaited. See Cart's activated policy
+calculation contract and cartActivatedPolicyPorts.test.js. Generate source-derived
+artifacts only after all owners are stable. Runtime registration, installed
+migration, real database CAS and authenticated Process acceptance remain
+unqualified by unit tests.
+
+
+### Policy deployment checks
+
+Before using the Staged provider in a deployment, verify the installed
+schemas, managed revision and unique indexes, retained pointer revision,
+cross-runtime admission and migration evidence.
+
+Later layers may extend policy fields or replace configured transport/persistence
+through the existing service composition; preserve exact identities, scope,
+counter exclusions, receipt atomicity, root CAS and nPublish authority. Operators
+must qualify the actual receiver and retained source before activation. Partner developers,
+maintainers and AI tools must qualify the effective overrides; business users
+continue to receive publication authority through the existing Process journey.
+
+### Conditional policy recovery
+
+Use ordinary receipt reconciliation first. Only an independently authorized
+pre-fix first activation with the exact revision-zero evidence is eligible
+for [conditional pointer recovery](../examples/policy-pointer-recovery.md).
+A conflicting predecessor, new revision or uncertain identity cannot be
+repaired by selecting a later version or replaying a completed task.

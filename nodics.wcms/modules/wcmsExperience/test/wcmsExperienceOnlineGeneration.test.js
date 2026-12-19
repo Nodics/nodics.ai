@@ -33,14 +33,14 @@ const clone=value=>structuredClone(value);
 function setup(){
  const journals=new Map(),documents=new Map();let failure=false;
  const placements=[{code:'chosen',active:true,site:'site',pageType:'PRODUCT_LISTING',slot:'hero',targetType:'COLLECTION',targetCode:'summer',component:'hero',rendererKey:'hero',contractVersion:1,locale:'en',channel:'web',revision:0,priority:10,deliveryStatus:'ACTIVE'}];
- const pointers=[{site:'site',path:'/',locale:'en',channel:'web',accessMode:'PUBLIC',active:true,manifestCode:'v1'}];
+ const pointers=[{code:'public-home',site:'site',path:'/',locale:'en',channel:'web',accessMode:'PUBLIC',active:true,manifestCode:'v1'}];
  const model=heading=>({site:'site',path:'/',locale:'en',channel:'web',accessMode:'PUBLIC',page:{components:[{code:'hero',renderer:'hero',rendererContractVersion:1,properties:{heading},components:[{code:'nested',renderer:'text',slot:'body',properties:{text:'Nested approved text'},components:[]}]}]}});
  const manifests={v1:{code:'v1',publicationCode:'p1',active:true,contentHash:'1',snapshot:model('first'),cmsExperiencePlacements:clone(placements)},v2:{code:'v2',publicationCode:'p2',active:true,contentHash:'2',snapshot:model('second'),cmsExperiencePlacements:clone(placements)}};
  global.CONFIG={get:key=>key==='wcmsExperience'?props:key==='runtimeRole'?{publication:'ONLINE'}:{}};
  global.SERVICE={DefaultWcmsExperienceResolverService:resolver,DefaultWcmsExperiencePublicationIndexingService:indexing,DefaultWcmsExperiencePublicationSourceService:frozen,
  DefaultDiscoveryGenerationPublicationService:generation,DefaultDiscoveryProjectionTransportService:transport,DefaultDiscoveryRuntimeService:runtime,
  DefaultCmsExperiencePlacementService:{get:async r=>{assert.equal(r.options.skipItemCache,true);return {code:'SUC_FIND_00000',count:placements.length,result:clone(placements)};}},
- DefaultCmsOnlinePublicationPointerService:{get:async request=>{assert.equal(request.query.accessMode,'PUBLIC');return{result:clone(pointers)};}},
+ DefaultCmsOnlinePublicationPointerService:{get:async request=>{assert.equal(request.query.accessMode,'PUBLIC');return{code:'SUC_FIND_00000',count:pointers.length,result:clone(pointers)};}},
  DefaultCmsPublicationManifestOrchestrationService:{getManifest:async code=>clone(manifests[code])},
  DefaultDiscoveryGenerationTransportService:{get:async r=>({code:'SUC_FIND_00000',result:journals.has(r.query.code)?[clone(journals.get(r.query.code))]:[]}),
  save:async r=>{if(journals.has(r.model.code))throw new Error('duplicate');journals.set(r.model.code,clone(r.model));return{code:'SUC_SAVE_00000',result:r.model};},
@@ -150,4 +150,44 @@ test('the documented Online record and storefront response come from the same pu
         (error, value) => error ? reject(error) : resolve(value)));
     assert.deepEqual(document, example);
     assert.deepEqual(response, { code: 'SUC_WCMS_EXPERIENCE_00000', result: expected });
+});
+
+test('equal document counts cannot switch the reader to different placement content', async () => {
+ const f = setup(), context = { site: 'site', ...f.request };
+ const first = await online.publish('site', f.request);
+ const projection = SERVICE.DefaultDiscoveryDocumentProjectionService, save = projection.doSave;
+ projection.doSave = input => {
+   input.model.payload.properties.heading = 'altered';
+   return save(input);
+ };
+ f.pointers[0].manifestCode = 'v2';
+ await assert.rejects(online.publish('site', f.request));
+ assert.equal((await online.inspect('site', f.request)).generation, first.generation);
+ assert.equal((await online.read(context))[0].properties.heading, 'first');
+});
+
+test('an in-flight query cannot serve the previous generation after a switch', async () => {
+ const f = setup(), context = { site: 'site', ...f.request };
+ await online.publish('site', f.request);
+ const projection = SERVICE.DefaultDiscoveryDocumentProjectionService, search = projection.doSearch;
+ projection.doSearch = async input => {
+   const result = await search(input);
+   projection.doSearch = search;
+   f.pointers[0].manifestCode = 'v2';
+   await online.publish('site', f.request);
+   return result;
+ };
+ await assert.rejects(online.read(context));
+ assert.equal((await online.read(context))[0].properties.heading, 'second');
+});
+
+test('a failed or truncated public pointer read cannot masquerade as a withdrawal', async () => {
+ const f = setup();
+ await online.publish('site', f.request);
+ for (const change of [{ failed: true }, { count: 1 }]) {
+   SERVICE.DefaultCmsOnlinePublicationPointerService.get = async () =>
+     ({ code: 'SUC_FIND_00000', result: [], ...change });
+   await assert.rejects(online.publish('site', f.request));
+   assert.equal((await online.read({ site: 'site', ...f.request }))[0].properties.heading, 'first');
+ }
 });

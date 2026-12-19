@@ -84,5 +84,35 @@ const contribution = version => ({ moduleName: 'cms', releaseCode: 'cms:cmsPubli
     record.contributionVersion = '1.1.0';
     record.contributionChecksum = 'c'.repeat(64);
     await assert.rejects(service.installContribution({ contribution: contribution('1.1.0') }), /changed without a version change/);
+    const workflows = require('../src/router/routers').workflow.processDefinitions;
+    const routes = new Map(Object.entries(workflows).map(([key, route]) => [
+        ('workflow_processDefinitions_' + key).toLowerCase(), { ...route, active: true, moduleName: 'workflow', method: route.method.toLowerCase() }
+    ]));
+    NODICS.getRouter = (name, module) => module === 'workflow' && routes.get(name);
+    SERVICE.DefaultSecuredRequestPipelineService = {
+        hasAcceptedTokenType: req => req.router.authTokenTypes.includes(req.authData.tokenType),
+        hasAccessGroup: req => req.router.accessGroups.includes(req.authData.userGroups[0]),
+        hasRoutePermission: req => req.authData.permissions.includes(req.router.permission),
+    };
+    SERVICE.DefaultRequestHandlerPipelineService = { getApiExposureCategory: route => route.apiExposure,
+        isApiExposureEnabled: category => category === 'processManagement' };
+    const employee = { router: { operation: 'executeInit' }, authData: { userGroups: ['runtimeConfigAdminUserGroup'],
+        tokenType: 'access', permissions: ['process.definition.create'] } };
+    records.clear();
+    const writes = published;
+    await assert.rejects(service.installContribution({ ...employee, contribution: source }), { code: 'ERR_AUTH_00003' });
+    assert.equal(records.size, 0);
+    employee.authData.permissions.push('process.definition.publish');
+    await service.installContribution({ ...employee, contribution: source });
+    assert.equal(published, writes + 1);
+    employee.authData.permissions = [];
+    await service.installContribution({ ...employee, contribution: source });
+    assert.equal(published, writes + 1);
+    employee.authData.permissions = ['process.definition.publish'];
+    await assert.rejects(service.installContribution({ ...employee, contribution: contribution('1.1.0') }), { code: 'ERR_AUTH_00003' });
+    assert.equal(records.get('cmsPublicationApproval').status, 'PUBLISHED');
+    employee.authData.permissions.push('process.definition.update');
+    await service.installContribution({ ...employee, contribution: contribution('1.1.0') });
+    assert.equal(published, writes + 2);
     console.log('Process definition contribution installation validated');
 })().finally(() => fs.rmSync(root, { recursive: true, force: true })).catch(error => { console.error(error); process.exit(1); });

@@ -106,7 +106,19 @@ module.exports = {
           ),
       }),
     );
-    const ownerRole = CONFIG.get("runtimeRole");
+    capability.navigation.push(...(SERVICE.DefaultRuntimeDelegationService?.navigation?.('digitalCore') || []));
+    const accessRole = CONFIG.get("runtimeRole");
+    if (accessRole?.code && accessRole.publication === 'OPERATIONAL' &&
+            CONFIG.get('apiExposure')?.categories?.commerceManagement?.enabled === true &&
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('digitalCore') === true) capability.navigation.push(d.nativeWorkspace({
+                id: 'redemption-enrollment', label: 'Merchant redemption access', route: '/commerce/redemption-enrollment', order: 1341,
+                group: { id: 'commerce-access', label: 'Commerce settings', order: 1350 },
+                moduleName: 'digitalCore', permission: 'commerce.digital.bundle.configure', summary: 'Choose whether this Enterprise accepts coupons and requires a Store.',
+                backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                    workspaceCode: 'digitalCore.ownerAccess', viewCode: 'administration', title: 'Merchant redemption access',
+                    ownerSelector: { runtimeRoleCode: accessRole.code, publicationRole: accessRole.publication } },
+            }));
+    const ownerRole = accessRole;
     if (ownerRole?.code !== "COMMERCE" || ownerRole.publication !== "OPERATIONAL" ||
         SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true) return capability;
     const participation = SERVICE.DefaultDigitalParticipationService.settings().presentation;

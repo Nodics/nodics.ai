@@ -196,7 +196,7 @@ test('hidden target preparation, receipt replay, replacement and retained rollba
     f.online();
     const input = { manifest: firstPackage, operationKey: 'pub:activate:1', publicationCode: 'pub', expectedVersion: null };
     await target.deploy({ ...input, prepareOnly: true }, f.context);
-    await assert.rejects(target.resolveDelivery('hero', f.context));
+    await assert.rejects(target.resolveDelivery('hero', f.context), { code: 'ERR_MED_00012' });
     assert.equal(await target.getStatus({ mediaCode: 'hero' }, f.context), null);
     const activation = await target.deploy(input, f.context);
     assert.equal(activation.receipt.previousOnlineVersion, null);
@@ -364,21 +364,26 @@ test('retained readiness uses the exact Media receiver and refuses mutable deliv
     f.online();
     f.policy.versionProviderEnabled = null;
     f.context.authData.tenant = 'one';
+    const originalConfig = CONFIG.get;
+    const receiver = { publication: 'ONLINE' };
+    CONFIG.get = key => key === 'runtimeRole' ? receiver : originalConfig(key);
     NODICS.getModule = (name) => name === 'media' && {};
     const operations = [];
     let approval;
     SERVICE.DefaultRuntimeReceiverApprovalService = {
-        scope: (tenant, moduleName, operation) => ({ code: [tenant, moduleName, operation].join(':') }),
-        read: async (scope) => { operations.push(scope.code); return approval; },
-        requiresOwnOnlineDecision: async () => false
+        scope: (tenant, moduleName, operation) => ({ receiver: { publication: 'ONLINE' }, code: [tenant, moduleName, operation].join(':') }),
+        read: async (scope) => { operations.push(scope.code); return approval; }
     };
 
-    assert.equal(await manifests.isEnabled(f.context), false);
+    assert.equal(await manifests.isEnabled(f.context), true);
     approval = { status: 'APPROVED', entries: ['RETAINED'] };
     assert.equal(await manifests.isEnabled(f.context), true);
     assert.deepEqual(operations, ['one:media:retainedPublication', 'one:media:retainedPublication']);
     await assert.rejects(manifests.isEnabled({ ...f.context, tenant: 'foreign' }), /tenant/);
     assert.equal(operations.length, 2);
+    receiver.publication = 'STAGED';
+    await assert.rejects(manifests.isEnabled(f.context), /unavailable/);
+    receiver.publication = 'ONLINE';
 
     f.policy.versionProviderEnabled = true;
     approval = { status: 'REVOKED', entries: ['RETAINED'] };
@@ -405,4 +410,40 @@ test('an active receiver with a missing selector refuses mutable reads, transfer
     delete SERVICE.DefaultMediaRetainedPublicationService;
     NODICS.getModule = () => undefined;
     await lifecycle.assertPhysicalCleanup(f.context);
+});
+
+test('delivery requires the same current placement on both sides of a retained read', async () => {
+    const f = fixture();
+    const first = await manifests.capture({ code: 'hero', versionId: 0 }, f.context);
+    const manifest = await manifests.exportPackage(first, f.context);
+    f.online();
+    await target.deploy({ manifest, operationKey: 'pub:activate:1', publicationCode: 'pub', expectedVersion: null }, f.context);
+    let entry = f.tables().onepointer[target.pointerCode('hero')];
+    const original = structuredClone(entry);
+    for (const patch of [{ active: false }, { status: 'INACTIVE' }, { targetRole: 'STAGED' },
+        { mediaCode: 'different' }, { revision: 0 }, { evidence: {} }, { manifestCode: '' }]) {
+        Object.assign(entry, patch);
+        await assert.rejects(target.getStatus({ mediaCodes: ['hero'] }, f.context), { code: 'ERR_MED_00012' });
+        await assert.rejects(target.resolveDelivery('hero', f.context), { code: 'ERR_MED_00012' });
+        await assert.rejects(target.deploy({ manifest, operationKey: 'pub:activate:1', publicationCode: 'pub',
+            expectedVersion: null }, f.context), { code: 'ERR_MED_00012' });
+        // A rejected activation restores a cloned transaction snapshot.
+        entry = f.tables().onepointer[target.pointerCode('hero')];
+        Object.assign(entry, original);
+    }
+    entry.mediaChecksum = '0'.repeat(64);
+    await assert.rejects(target.resolveDelivery('hero', f.context), { code: 'ERR_MED_00012' });
+    Object.assign(entry, original);
+    const storage = SERVICE.DefaultMediaStorageProviderRegistryService;
+    const read = storage.read;
+    storage.read = async input => {
+        const bytes = await read(input);
+        entry.revision++;
+        return bytes;
+    };
+    await assert.rejects(delivery.deliver({ ...f.context, mediaCode: 'hero' }), { code: 'ERR_MED_00012' });
+    storage.read = read;
+    Object.assign(entry, original);
+    const delivered = await delivery.deliver({ ...f.context, mediaCode: 'hero' });
+    assert.deepEqual(delivered.buffer, f.bytes);
 });

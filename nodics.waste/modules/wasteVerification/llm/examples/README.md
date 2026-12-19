@@ -16,3 +16,15 @@ Existing ordinary approval/rejection tests continue requiring prior verification
 Changes requested remains unsupported. Generic lifecycle enum values are not
 authority to update persisted submissions. See the
 [review contract](../contracts/review-workspace.md#evidence-only-rejection).
+
+## Assignment evidence
+
+A mismatch on a later assignment page must prevent reviewer access.
+
+## Point authorization coverage
+
+A valid employee role alone cannot repair a mismatched point owner.
+
+## Point ownership before review
+
+Verify both forms of the operator reference and denial for a conflicting module in wasteReviewWorkspace.

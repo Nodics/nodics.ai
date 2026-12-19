@@ -11,19 +11,20 @@ receipt prerequisite. It is not a successful delivery implementation.
 
 ## Customer fulfillment methods
 
-The public Fulfillment method endpoints resolve one `customerMethods` record
-through the generated Fulfillment owner in the authenticated or routed tenant.
-The record preserves shipping and return order, amounts, currency, promises,
-and address requirements. The service exposes only the existing customer
-fields. An inactive record or explicit empty lists offer no methods. Duplicate,
-malformed or foreign records and persistence failures refuse the request.
+The storefront supplies the Store code to both public method reads. Checkout
+uses its verified Cart and Order uses the original purchase Store. Fulfillment
+resolves the merchant and currency against Store in the routed tenant. A scoped
+record takes precedence over a historical tenant catalogue. Only confirmed
+absence permits the prior fallback. A withdrawn record offers no methods.
+Never use a failed read, conflicting merchant or changed currency as absence.
 
-Partners adopt their own terms through an explicit governed nImport release.
-Kickoff's reference method release is separate from Circa setup. Existing
-explicit `customerShipping` policies are read only when the tenant has no
-adopted record. Compare the exact response against the installed record before
-removing a deployment's legacy arrays. Shipment, Order and return-command
-authorization remain independent of this public catalogue.
+The explicit insert-only Sample follows the Store master. nImport carries
+the original signed Enterprise for the exact selected source and receiver.
+The owner derives placement, free standard shipping and selected return
+definitions. Paid delivery is unavailable. An administrator can inspect,
+replace or withdraw Store terms in Axis. Changes use the current revision
+and a signed actor-bound preview. Prior delivery references remain frozen.
+Authorization for shipment, inspection and payment remains independent.
 
 ## Receiver contribution defaults
 

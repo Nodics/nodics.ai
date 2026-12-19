@@ -324,6 +324,11 @@ module.exports = {
                 'ERR_SYS_00002',
                 'Property revision history is inconsistent',
             );
+        if (applied?.revision === record.revision) {
+            if (applied.sequence !== record.governedProperties.sequence)
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Property revision history is inconsistent');
+            return { tenant: scope.tenant, revision: record.revision, applied: false };
+        }
         const effective = _.cloneDeep(CONFIG.getProperties(scope.tenant) || {});
         const retiredPaths = [
             ...SERVICE.DefaultConfigurationBindingService.getRetiredPropertyPaths().keys(),
@@ -348,9 +353,10 @@ module.exports = {
         };
     },
     /** Refreshes from authoritative storage; events never carry executable configuration. @param {Object} request Trusted request. @returns {Promise<Object|null>} Committed record. */
-    refresh: async function (request) {
+    refresh: async function (request, confirmAdmission) {
         if (!this.policy().enabled) return null;
         const record = await this.read(request);
+        if (record && confirmAdmission) await confirmAdmission();
         if (record) this.apply(request, record);
         else if (this.appliedRevisions.has(this.scope(request).tenant))
             throw new CLASSES.NodicsError(
@@ -635,6 +641,7 @@ module.exports = {
                 revision,
                 durable: true,
                 propagation,
+                clusterAcknowledged: false,
                 changedPaths: fresh.changedPaths,
             },
         };

@@ -28,6 +28,8 @@ function fixture() {
   global.CLASSES = { NodicsError: class extends Error {} };
   const item = {
     code: "assignment",
+    enterpriseCode: "business",
+    tenantCode: "businessTenant",
     revision: 3,
     active: true,
     status: "PENDING",
@@ -71,6 +73,8 @@ function fixture() {
       assertSensitiveRequest: (request) => assert(privateEntries.has(request)),
     },
     DefaultEnterpriseMembershipService: {
+      base: () => ({ input: value => value }),
+      administrator: async (_, code) => assert.equal(code, "business"),
       policy: () => true,
       digest,
       authority: () => "authority",
@@ -108,7 +112,7 @@ test("uncertain intent creation retries the frozen recipient/message/key and rec
     f.item.lifecycleNotifications.INVITATION.message,
   );
   assert.equal(
-    (await f.owner.request("assignment", "INVITATION")).status,
+    (await f.owner.retry({ body: { assignmentCode: f.item.code, revision: f.item.revision, kind: "INVITATION" } })).status,
     "QUEUED",
   );
   assert.equal(f.calls[0].moduleName, "commsApi");
@@ -153,4 +157,39 @@ test("withdrawn, claimed or expired invitations and incomplete ready events cann
     "UNCONFIRMED",
   );
   assert.equal(f.calls.length, 0);
+});
+
+test("administrator retry stays on the authorized assignment and revision", async () => {
+  for (const patch of [{ revision: 4 }, { enterpriseCode: "other" }, { tenantCode: "other" },
+    { normalizedEmail: "other@example.test" }, { roleCode: "ADMIN" }]) {
+    const f = fixture();
+    const m = SERVICE.DefaultEnterpriseMembershipService;
+    const original = m.assignment;
+    let reads = 0;
+    m.assignment = async () => {
+      if (++reads === 2) Object.assign(f.item, patch);
+      return original();
+    };
+    const result = await f.owner.retry({ body: { assignmentCode: "assignment", revision: 3, kind: "INVITATION" } });
+    assert.equal(result.status, "UNCONFIRMED");
+    assert.equal(f.item.lifecycleNotifications, undefined);
+    assert.equal(f.calls.length, 0);
+  }
+});
+test("a withdrawn invitation at freeze cannot send or confirm delivery", async () => {
+  const f = fixture();
+  const m = SERVICE.DefaultEnterpriseMembershipService;
+  const write = m.write;
+  m.write = async (...args) => Object.assign(await write(...args), { invitationWithdrawal: {} });
+  assert.equal((await f.owner.request("assignment", "INVITATION")).status, "UNCONFIRMED");
+  assert.equal(f.calls.length, 0);
+});
+test("a reply cannot attach to a changed recipient", async () => {
+  const f = fixture();
+  SERVICE.DefaultModuleService.invokeModule = async command => {
+    f.item.normalizedEmail = "other@example.test";
+    return { intentCode: communicationIntentCode(command.tenant, command.requestBody.idempotencyKey), status: "QUEUED" };
+  };
+  assert.equal((await f.owner.request("assignment", "INVITATION")).status, "UNCONFIRMED");
+  assert.equal(f.item.lifecycleNotifications.INVITATION.intentCode, undefined);
 });

@@ -98,6 +98,30 @@
         "init-v001/records/identity/pricingPermissionData.js": "2b0f36e6d05a013b1a31df8805b1cccf2b90895420e7b3a1e3067509a3d2875e"
       }
     },
+    "pricingEmployeePublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Pricing Publication Employee Review",
+      "description": "Employee review of the exact Staged publication for this Enterprise.",
+      "owningDomain": "pricing",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/pricingEmployeePublicationWorkflowDefinitionData.js": "a91f58ca7c0d27ebf5cd7ee04c4d343f968c8a829000ddef3189d4f310945144"
+      }
+    },
     "pricingPublicationWorkflow": {
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",

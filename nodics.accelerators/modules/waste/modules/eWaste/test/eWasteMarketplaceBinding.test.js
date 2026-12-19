@@ -207,16 +207,18 @@ test('coupon validity uses only structured owner expiry across detail and list, 
 });
 
 test("history joins on exact retained Store and signed Order evidence across pages", async t => {
-  const request = { tenant: "t", authorization: "Bearer original-buyer" };
+  const request = { tenant: "t", authorization: "Bearer original-buyer",
+    authData: { tenant: "t", principalType: "customer", code: "buyer", loginId: "user", enterpriseCode: "shopper" } };
   const settings = { ...selected(), storeCode: "selectedStore" };
   const service = fixture(settings);
   const experience = require("../src/service/defaultEWasteExperienceService");
   service.experience = () => ({ settings: () => ({ targetAuthorities: { commerce: { publication: "OPERATIONAL" } } }),
     targetAuthority: experience.targetAuthority, unwrap: experience.unwrap,
-    store: () => ({ customer: value => assert.equal(value, request) }) });
+    store: () => ({ customer: value => { assert.equal(value, request); return { module: "profile", schema: "customer", code: value.authData.code }; } }) });
   const owner = { tenant: request.tenant, enterpriseCode: "merchant", ownerId: "buyer" };
   const createOrder = (code, storeCode) => ({ code, ...owner, evidence: { storeCode } });
   const current = createOrder("current", settings.storeCode);
+  current.evidence.ownerRef = { module: "profile", schema: "customer", code: owner.ownerId };
   const outside = createOrder("older:purchase", settings.storeCode);
   const foreignOutside = createOrder("older:otherStore", "differentStore");
   const orders = [current, createOrder("CIRCA_ORDER_foreign", "differentStore"), createOrder("CIRCA_ORDER_unbound")];
@@ -225,7 +227,9 @@ test("history joins on exact retained Store and signed Order evidence across pag
     entitlement(outside.code), entitlement(outside.code), entitlement(foreignOutside.code),
     entitlement("missing"), entitlement("missing"), entitlement("../invalid"),
     { ...entitlement(outside.code), enterpriseCode: "otherMerchant" },
-    { ...entitlement(current.code), ownerId: "otherBuyer" }];
+    { ...entitlement(current.code), ownerId: "otherBuyer" },
+    { ...entitlement("foreign"), tenant: "foreign" },
+    { ...entitlement("wrongCustomer"), ownerRef: { type: "CUSTOMER", code: "foreign" } }];
   const calls = [];
   const denial = Object.assign(new Error("Order unavailable"), {
     metadata: { remoteHttpFailure: { httpStatus: 403, code: "ERR_AUTH_00003" } },
@@ -256,6 +260,17 @@ test("history joins on exact retained Store and signed Order evidence across pag
   });
   assert.deepEqual(calls, ["/orders", "/entitlements", "/orders/older%3Apurchase",
     "/orders/older%3AotherStore", "/orders/missing"]);
+  for (const change of [{ ownerId: "otherBuyer" }, { evidence: { storeCode: settings.storeCode, ownerRef: { code: "wrong" } } }, { enterpriseCode: undefined }, { ownerId: undefined }]) {
+    orders[0] = { ...current, ...change };
+    await assert.rejects(service.purchases(request), /Marketplace purchase history is unavailable/);
+    orders[0] = current;
+    detail = { ...outside, ...change };
+    await assert.rejects(service.purchases(request), /Marketplace purchase history is unavailable/);
+  }
+  let reads = 0;
+  service.readBinding = async () => ++reads === 1 ? settings : { storeCode: "elsewhere" };
+  await assert.rejects(service.purchases(request), /Marketplace purchase history is unavailable/);
+  service.readBinding = async () => settings;
   detail = { ...outside, tenant: "foreign" };
   await assert.rejects(service.purchases(request), /Marketplace purchase history is unavailable/);
   detail = { ...outside, code: "incorrect" };
@@ -265,6 +280,10 @@ test("history joins on exact retained Store and signed Order evidence across pag
     metadata: { remoteHttpFailure: { httpStatus: 403, code: "ERR_RTR_00005" } },
   });
   await assert.rejects(service.purchases(request), error => error === missingError);
+  service.customerRemote = async () => { request.authData.code = "replacement"; return []; };
+  await assert.rejects(service.purchases(request), /Marketplace purchase history is unavailable/);
+  request.authData.code = "buyer";
+  service.customerRemote = marketplace.customerRemote;
   orders.push(current);
   await assert.rejects(service.purchases(request), /Marketplace purchase history is unavailable/);
 });

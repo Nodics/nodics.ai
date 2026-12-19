@@ -79,3 +79,11 @@ module.exports = {
     },
   },
 };
+
+module.exports.copilotKnowledge.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'copilot.knowledge.source.manage', apiExposure: 'runtimeConfiguration', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultCopilotKnowledgeDelegationController', operation: 'review',
+    },
+};

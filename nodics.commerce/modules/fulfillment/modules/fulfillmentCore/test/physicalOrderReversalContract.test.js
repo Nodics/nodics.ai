@@ -177,7 +177,7 @@ test('Store policies read original retained Cart Store, reject cross-Store drift
     f.data.cart.cart[0].storeCode='electronics-store';await assert.rejects(recovery.preview(f.request),/Store/);
     f.data.cart.cart[0].storeCode='apparel-store';f.policies.order.refunds.storeCodes={'electronics-store':true};
     await assert.rejects(recovery.preview(f.request),/policy/);
-    f.policies.order.refunds={enabled:true,orderCodePrefixes:['order'],storeCodes:{},ownerPorts:{selected:{moduleName:'selectedOwner',apiPrefix:'/reverse'}},defaultOwnerPort:'selected'};
+    f.policies.order.refunds={enabled:true,storeCodes:{'apparel-store':true},ownerByStore:{'apparel-store':'selected'},ownerPorts:{selected:{moduleName:'selectedOwner',apiPrefix:'/reverse'}},defaultOwnerPort:'selected'};
     SERVICE.DefaultModuleService.invokeModule=async r=>r.moduleName==='profile'?{data:{principalCode:'reviewer',scopes:[{scopeType:'ENTERPRISE',scopeCode:'e'}],deniedScopes:[]}}:{result:{eligible:true,kind:'EXTERNAL'}};
     f.data.order.orderLifecycleRequest[0].evidence.requestedResolution='REFUND';
     assert.equal((await recovery.plan(await recovery.load(f.request))).provider,'selected');
@@ -370,4 +370,21 @@ test('physical review, dispatch and refund read only the admitted tenant policie
     await assert.rejects(recovery.context(foreign));
     assert.throws(() => dispute.context(foreign));
     assert.equal(reads.size, 0);
+});
+
+test('a contradictory consignment receipt rolls back before stock moves and permits the original retry', async () => {
+    const f = await fixture();
+    const service = SERVICE.DefaultConsignmentService;
+    const update = service.update;
+    service.update = async input => {
+        const response = await update.call(service, input);
+        response.result.modifiedCount = 0;
+        return response;
+    };
+    await assert.rejects(f.dispatch(), /consignment command/);
+    assert.equal(f.data.fulfillmentCore.shipment.length, 0);
+    assert.equal(f.balance().onHand, '3');
+    service.update = update;
+    assert.equal((await f.dispatch()).status, 'SHIPPED');
+    assert.equal(f.balance().onHand, '1');
 });

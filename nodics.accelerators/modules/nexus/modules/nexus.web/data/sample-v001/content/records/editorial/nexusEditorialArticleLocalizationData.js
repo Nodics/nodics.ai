@@ -17,20 +17,13 @@
  * @owner nexus.web
  * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
  */
-module.exports = {
+const articles = new Map(Object.values(require('./nexusEditorialArticleData')).map(article => [article.code, article]));
+
+// English shares the article summary and slug. Translated editions own their localized text.
+const english = {
   "record0": {
-    "code": "nexus-news-public-experience-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "The latest Nodics framework article explains why AI-built applications still need architecture, ownership, resilience, and governance when success arrives.",
     "articleCode": "nexus-news-public-experience",
-    "localeCode": "en",
     "title": "Nodics publishes new article on architecture behind AI-built applications.",
-    "summary": "The latest Nodics framework article explains why AI-built applications still need architecture, ownership, resilience, and governance when success arrives.",
     "body": {
       "blocks": [
         {
@@ -67,28 +60,11 @@ module.exports = {
       "AI can accelerate implementation, but it does not remove architecture.",
       "Successful products need ownership, resilience, tenancy, and auditability.",
       "Nodics gives fast applications a path toward enterprise foundations."
-    ],
-    "seo": {
-      "title": "Nodics publishes new article on architecture behind AI-built applications.",
-      "description": "The latest Nodics framework article explains why AI-built applications still need architecture, ownership, resilience, and governance when success arrives."
-    },
-    "slug": "ai-built-application-who-built-architecture",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record1": {
-    "code": "nexus-news-axis-business-journey-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "A new Nodics article argues that scalable software must grow across roles, permissions, business complexity, integrations, teams, security, and time.",
     "articleCode": "nexus-news-axis-business-journey",
-    "localeCode": "en",
     "title": "Scalability article reframes growth as users, domains, teams, and time.",
-    "summary": "A new Nodics article argues that scalable software must grow across roles, permissions, business complexity, integrations, teams, security, and time.",
     "body": {
       "blocks": [
         {
@@ -125,28 +101,11 @@ module.exports = {
       "Scalability is broader than infrastructure capacity.",
       "Roles, domains, integrations, and teams need explicit architecture.",
       "Nodics treats long-term change as part of the scale problem."
-    ],
-    "seo": {
-      "title": "Scalability article reframes growth as users, domains, teams, and time.",
-      "description": "A new Nodics article argues that scalable software must grow across roles, permissions, business complexity, integrations, teams, security, and time."
-    },
-    "slug": "scalability-beyond-servers-users-domains-teams-time",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record2": {
-    "code": "nexus-news-engagement-public-api-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "The first article in the series asks how AI-generated applications can graduate from fast prototypes into serious businesses.",
     "articleCode": "nexus-news-engagement-public-api",
-    "localeCode": "en",
     "title": "Nodics thinking connects AI-assisted software with enterprise foundations.",
-    "summary": "The first article in the series asks how AI-generated applications can graduate from fast prototypes into serious businesses.",
     "body": {
       "blocks": [
         {
@@ -183,28 +142,11 @@ module.exports = {
       "AI can hide much of the coding, but complexity still moves somewhere.",
       "Enterprise foundations keep fast delivery from becoming fragile delivery.",
       "Nodics connects AI-assisted speed with governed application engineering."
-    ],
-    "seo": {
-      "title": "Nodics thinking connects AI-assisted software with enterprise foundations.",
-      "description": "The first article in the series asks how AI-generated applications can graduate from fast prototypes into serious businesses."
-    },
-    "slug": "ai-assisted-software-needs-enterprise-foundations",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record3": {
-    "code": "nexus-news-editorial-release-flow-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "Sample editorial placeholders are being replaced with governed Nexus content based on public Nodics framework articles and production-ready themes.",
     "articleCode": "nexus-news-editorial-release-flow",
-    "localeCode": "en",
     "title": "Nexus News and Blogs now carry Nodics framework thought leadership.",
-    "summary": "Sample editorial placeholders are being replaced with governed Nexus content based on public Nodics framework articles and production-ready themes.",
     "body": {
       "blocks": [
         {
@@ -241,28 +183,11 @@ module.exports = {
       "News and Blogs now explain real Nodics framework themes.",
       "Editorial source, CMS routes, and Online projections remain aligned.",
       "Nexus continues to render governed content instead of owning article truth."
-    ],
-    "seo": {
-      "title": "Nexus News and Blogs now carry Nodics framework thought leadership.",
-      "description": "Sample editorial placeholders are being replaced with governed Nexus content based on public Nodics framework articles and production-ready themes."
-    },
-    "slug": "nexus-news-blogs-carry-nodics-framework-thinking",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record4": {
-    "code": "nexus-blog-engagement-framework-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "AI-assisted development is making application creation faster, but successful software still needs security, tenancy, auditability, resilience, and integration foundations.",
     "articleCode": "nexus-blog-engagement-framework",
-    "localeCode": "en",
     "title": "Vibe coding on top of enterprise engineering.",
-    "summary": "AI-assisted development is making application creation faster, but successful software still needs security, tenancy, auditability, resilience, and integration foundations.",
     "body": {
       "blocks": [
         {
@@ -299,28 +224,11 @@ module.exports = {
       "AI-assisted delivery accelerates the first working application.",
       "Enterprise foundations prevent speed from turning into fragility.",
       "Nodics connects fast generation with durable application engineering."
-    ],
-    "seo": {
-      "title": "Vibe coding on top of enterprise engineering.",
-      "description": "AI-assisted development is making application creation faster, but successful software still needs security, tenancy, auditability, resilience, and integration foundations."
-    },
-    "slug": "vibe-coding-on-top-of-enterprise-engineering",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record5": {
-    "code": "nexus-blog-editorial-publication-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "Infrastructure is only one dimension of scale; enterprise applications also need to scale across people, domains, integrations, governance, and change.",
     "articleCode": "nexus-blog-editorial-publication",
-    "localeCode": "en",
     "title": "Scalability is not only about servers.",
-    "summary": "Infrastructure is only one dimension of scale; enterprise applications also need to scale across people, domains, integrations, governance, and change.",
     "body": {
       "blocks": [
         {
@@ -357,28 +265,11 @@ module.exports = {
       "Server capacity is only one part of scalability.",
       "Business growth increases roles, domains, integrations, and governance needs.",
       "Architecture keeps the system changeable as scale arrives."
-    ],
-    "seo": {
-      "title": "Scalability is not only about servers.",
-      "description": "Infrastructure is only one dimension of scale; enterprise applications also need to scale across people, domains, integrations, governance, and change."
-    },
-    "slug": "scalability-is-not-only-about-servers",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record6": {
-    "code": "nexus-blog-runtime-discovery-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "AI can accelerate implementation, but architecture decides whether a growing product can stay available, governable, observable, and changeable.",
     "articleCode": "nexus-blog-runtime-discovery",
-    "localeCode": "en",
     "title": "Who builds the architecture after AI builds the application?.",
-    "summary": "AI can accelerate implementation, but architecture decides whether a growing product can stay available, governable, observable, and changeable.",
     "body": {
       "blocks": [
         {
@@ -415,28 +306,11 @@ module.exports = {
       "AI-generated applications may reach complexity faster than before.",
       "Architecture turns product success into durable system behavior.",
       "Nodics provides a path from fast MVP to governed scale."
-    ],
-    "seo": {
-      "title": "Who builds the architecture after AI builds the application?.",
-      "description": "AI can accelerate implementation, but architecture decides whether a growing product can stay available, governable, observable, and changeable."
-    },
-    "slug": "who-builds-architecture-after-ai-builds-application",
-    "status": "READY",
-    "revision": 1
+    ]
   },
   "record7": {
-    "code": "nexus-blog-axis-business-operations-en",
-    "accessGroups": [
-      "userGroup"
-    ],
-    "active": true,
-    "created": new Date("2026-08-18T00:00:00.000Z"),
-    "updated": new Date("2026-08-29T00:00:00.000Z"),
-    "description": "Nodics connects fast application delivery with reusable module boundaries, publication control, runtime evidence, and operational governance.",
     "articleCode": "nexus-blog-axis-business-operations",
-    "localeCode": "en",
     "title": "From prototype speed to governed scale in Nodics.",
-    "summary": "Nodics connects fast application delivery with reusable module boundaries, publication control, runtime evidence, and operational governance.",
     "body": {
       "blocks": [
         {
@@ -473,13 +347,18 @@ module.exports = {
       "Nodics connects AI-era speed with enterprise delivery discipline.",
       "Module ownership keeps the framework and project layers understandable.",
       "Governed publication and validation turn public content into release evidence."
-    ],
-    "seo": {
-      "title": "From prototype speed to governed scale in Nodics.",
-      "description": "Nodics connects fast application delivery with reusable module boundaries, publication control, runtime evidence, and operational governance."
-    },
-    "slug": "prototype-speed-to-governed-scale-in-nodics",
-    "status": "READY",
-    "revision": 1
+    ]
   }
 };
+
+module.exports = Object.fromEntries(Object.entries(english).map(([key, copy]) => {
+    const { articleCode, title, body, takeaways } = copy;
+    const article = articles.get(articleCode);
+    if (!article) throw new Error('Nexus English copy requires its Editorial article');
+    const { accessGroups, active, created, updated, description, slug, revision } = article;
+    return [key, {
+        code: articleCode + '-en', accessGroups: [...accessGroups], active,
+        created: new Date(created), updated: new Date(updated), description, articleCode, localeCode: 'en',
+        title, summary: description, body, takeaways, seo: { title, description }, slug, status: 'READY', revision
+    }];
+}));

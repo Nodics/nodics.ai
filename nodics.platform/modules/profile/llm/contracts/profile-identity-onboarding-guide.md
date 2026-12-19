@@ -260,6 +260,25 @@ Process decision integration and installed-runtime acceptance must be completed
 before enabling the business journey. No registration or access follows from
 these intake states alone.
 
+## Private first sign-in for imported Sample personas
+
+A signed operator can select an EXPLICIT Sample containing Employee or Customer records whose Profile header uses `ensurePrivateSampleActors`. The record describes the business identity, including its code, login and assigned roles. Keep passwords, password hashes and verification claims out of the record.
+
+From the project home, prepare both Circa sections together before starting Platform:
+
+```sh
+nodics profile:prepare-sample-actors kickoffLocal platformServer default /absolute/private/first-use --generate circa.ewaste:profile circa.ewaste:operations
+node --env-file=/absolute/private/first-use/launch.env node_modules/.bin/nodics project:run start:platform
+```
+
+The parent directory must already be private, user-owned and outside every source checkout. The command exclusively creates the output directory. It discovers login IDs from the two selected manifests and writes an individual random password per actor to the private `handoff.json` for the operator’s normal individual delivery process. To use a private password manager, replace `--generate` with `--stdin` and supply a JSON object mapping the selected login IDs to distinct private passwords. This mode creates only `launch.env`. Retain and reuse the same private launch file on retries. Preparing credentials does not adopt the Sample, send mail, enroll a user or issue a session.
+
+For other deployments, supply an independently salted bcrypt verifier for each new persona through the deployment's private launch environment or secret manager. Generate it privately at the configured `encryptSaltLength`. Deliver the individual’s password through the operator’s private credential channel. Compute the environment key with `DefaultProfileSampleActorService.credentialSlot({ project, environment, server }, tenant, schema, actor)` using the selected receiver, exact source actor and schema `employee` or `customer`. Keep launch inputs out of source, logs and effective properties. An absent verifier holds new-account creation. Import the Sample through Axis.
+
+Employee and Customer schemas declare the permitted Sample operation and its Profile readiness method. nImport verifies the immutable source and receiver before invoking that method. Axis preflight verifies the whole selected Sample's private input, matching identities and live uniqueness indexes before the first header or installation receipt is written. If it is held, use the private preparation command, launch the receiver with the prepared environment, then run preflight again. Existing accounts with a valid owned credential require no first-use input. A current receipt with a missing or damaged principal requires owner reconciliation.
+
+The signed release and its original rows bind the owner operation. A retry can reuse a partially inserted credential only after checking its receiver-bound code, exact verifier and unused login. Existing identities retain their roles, passwords and disabled state. Import returns business codes only. Normal Profile authentication, channel eligibility, invitations and Enterprise access continue to apply.
+
 ## Application review recovery
 
 Profile can reconcile a saved application's Process start and request its recorded

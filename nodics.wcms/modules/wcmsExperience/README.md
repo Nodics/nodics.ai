@@ -94,8 +94,9 @@ Guided Experience Studio inspection uses GET authoring/placements for an exact s
 
 Standard workflow copy belongs to this module in `src/service/localization/workflowMessages.json`. Its contribution exposes stable public-safe UI labels only, never records, permissions or internal errors. English definitions and Arabic reference values use the Localization contribution, draft, review, approval and release APIs; loading the module does not approve or publish translations. Later project layers may supply intentional scoped translations through the same owner workflow. Preserve exact message parameters, authorization and uncertainty guidance.
 
-The preview access group and role definitions advance to release `0.0.2` so
-retained `0.0.1` receipts are not replayed against changed source bytes. The role
+Select `previewAccessGroups` and `previewAccessRoles` through the
+[owner manifest](data/manifest.json). Use the observed versions and checksums.
+Do not replay retained receipts against changed source bytes. The role
 pins the exact new group release. Both headers retain `ensureReferenceAll`:
 installation creates missing definitions and preserves existing Profile-managed
 authority; it never resets employee credentials or reassigns employees. Install
@@ -118,3 +119,11 @@ The private preview captions come from this module's localization source. The
 same English text supplies the layered `stagedPreview.presentation` defaults
 and registered localization messages. Existing caption overrides apply to the
 preview response. Localization approval and release still control translations.
+
+## Confirming an Online projection
+
+Read the whole bounded set of active pointers and verify the selected generation through the query provider. Check every projected value against the intended payload before activation, including when the generation appears unchanged. An incomplete pointer response cannot establish withdrawal. A changed alias during readback requires another inspection.
+
+Experience Studio shows the saved target specificity ahead of priority.
+Guided saves check unrestricted languages and channels for conflicting
+priorities. See [placement ordering](llm/contracts/developer-implementation-contract.md#guided-placement-ordering).

@@ -878,6 +878,8 @@ test("successful continuation uses actual Team fences and exact monotonic CAS", 
   assert.equal(result.setup.state, "COMPLETE");
   assert.equal(f.effects.activation, 1);
   assert.equal(f.effects.invitation, 1);
+  assert.equal(result.setup.runtimeReady, true);
+  assert.equal(result.setup.nominationReady, true);
   assert.equal(f.row.setupContinuation.revision, 4);
   assert.equal(f.row.teamOperation.phase, "COMPLETE");
   assert.equal(f.team.ownsEnterpriseWrite(f.mutations[0]), false);
@@ -2541,4 +2543,36 @@ test("actual controller/facade/management inspection retains old-record HELD and
   assert.equal(response.data.setup.revision, null);
   assert.equal(response.data.setupContinuation, undefined);
   assert.equal(f.effects.writes, 0);
+});
+
+test("inspection distinguishes activation and nomination uncertainty without retrying effects", async () => {
+  for (const activate of [true, false]) {
+    const f = await fixture();
+    f.runtime = !activate;
+    f.management[activate ? "activateEnterpriseRuntime" : "prepareDefaultAdministrator"] = async () => {
+      throw new Error("lost owner response");
+    };
+    await assert.rejects(f.resume());
+    const { setup } = await f.owner.inspect(f.request());
+    assert.equal(setup.uncertainStep, activate ? "ACTIVATION" : "NOMINATION");
+    assert.equal(setup.nominationReady, false);
+    assert.equal(setup.canResume, false);
+  }
+});
+
+test("missing finish evidence and lost readiness cannot complete or repeat a nomination", async () => {
+  const f = await fixture();
+  const finish = f.team.finish;
+  f.team.finish = async (_, result) => result;
+  await assert.rejects(f.resume());
+  const pending = await f.owner.inspect(f.request());
+  assert.equal(pending.setup.nominationReady, true);
+  assert.equal(pending.setup.canResume, true);
+  f.runtime = false;
+  assert.equal((await f.owner.inspect(f.request())).setup.state, "HELD");
+  await assert.rejects(f.resume());
+  f.runtime = true;
+  f.team.finish = finish;
+  assert.equal((await f.resume()).setup.state, "COMPLETE");
+  assert.equal(f.effects.invitation, 1);
 });

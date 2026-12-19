@@ -74,6 +74,7 @@ test('approval and pending replay use the same owning workflow without another t
     const request = { publicationCode: 'release-a', expectedRevision: 2 };
     const pending = await f.service.requestApproval(request);
     assert.equal(pending.workflowRef, 'review-release-a');
-    await f.service.requestApproval(request);
+    await assert.rejects(f.service.requestApproval(request), { code: 'ERR_PUB_00004' });
+    await f.service.requestApproval({ ...request, expectedRevision: pending.revision });
     assert.deepEqual(f.calls, ['transition', 'owner:release-a', 'owner:release-a']);
 });

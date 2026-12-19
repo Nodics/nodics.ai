@@ -29,32 +29,40 @@ module.exports = {
         internal: {
             getEffectiveMapConfiguration: {
                 secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'adminGroup', 'employeeUserGroup'],
-                permission: 'system.schema.view', apiExposure: 'locationInternal',
+                permission: 'location.map.effective.read', apiExposure: 'locationInternal',
                 key: '/location/maps/configurations/effective', method: 'GET',
                 controller: 'DefaultLocationMapController', operation: 'getEffectiveConfiguration',
                 help: { requestType: 'secured', message: 'Returns the frontend-safe effective map provider configuration for one surface and usage.' }
             },
             getMapConfiguration: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'adminGroup', 'employeeUserGroup'],
-                permission: 'system.schema.view', apiExposure: 'locationInternal',
+                secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'employeeUserGroup'],
+                permission: 'location.map.configuration.read', apiExposure: 'locationInternal',
                 key: '/location/maps/configurations', method: 'GET',
                 controller: 'DefaultLocationMapController', operation: 'getConfiguration',
                 help: { requestType: 'secured', message: 'Returns the editable map provider configuration for one surface and usage.' }
             },
             saveMapConfiguration: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'adminGroup', 'employeeUserGroup'],
-                permission: 'system.schema.manage', apiExposure: 'locationInternal',
+                secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'employeeUserGroup'],
+                permission: 'location.map.configuration.update', apiExposure: 'locationInternal',
                 key: '/location/maps/configurations', method: 'PUT',
                 controller: 'DefaultLocationMapController', operation: 'saveConfiguration',
                 help: { requestType: 'secured', message: 'Creates or updates a frontend-safe map provider configuration for one surface and usage.' }
             },
             reverseGeocode: {
                 secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'adminGroup', 'employeeUserGroup'],
-                permission: 'system.schema.view', apiExposure: 'locationInternal',
+                permission: 'location.map.reverseGeocode', apiExposure: 'locationInternal',
                 key: '/location/maps/reverse-geocode', method: 'GET',
                 controller: 'DefaultLocationMapController', operation: 'reverseGeocode',
                 help: { requestType: 'secured', message: 'Returns a customer-safe address label for one latitude and longitude using the effective map provider with OSM fallback.' }
             }
         }
     }
+};
+
+module.exports.locationMap.reviewSettings = {
+    surface: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'location.map.surface.review', apiExposure: 'locationInternal', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/review/surface', method: 'POST', controller: 'DefaultLocationMapReviewSettingsController', operation: 'surface',
+    },
 };

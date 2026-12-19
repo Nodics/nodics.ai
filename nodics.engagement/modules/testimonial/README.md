@@ -39,3 +39,16 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Testimonial actions
+
+The calendar targets the candidate behind a displayed publication. Emergency
+hide and reconciliation keep the original reviewer and return a summary.
+A participant may withdraw only their own consent. A successful action never
+creates approval. See the [owner contract](llm/contracts/README.md).
+
+## Private text review
+
+Use [signed quotation review](llm/contracts/README.md#signed-quotation-review) for a new participant submission. Testimonial Candidates, Editorial Versions, Consent & Rights and Review confirmed quotes use Engagement commands in Axis. Guest submissions remain private. A confirmed quotation still needs independent employee approval and publication through nPublish.
+
+See [Quotation actor continuity](llm/contracts/README.md#quotation-actor-continuity) for the owner checks on public content.

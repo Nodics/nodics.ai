@@ -157,7 +157,8 @@ Input:
 }
 ```
 
-Output:
+Illustrative output from an earlier release. Resolve the live identity from
+the selected owner's catalogue. Never copy this version into setup.
 
 ```json
 {
@@ -276,3 +277,14 @@ When adding a new page type or target type:
 6. Add a contract test proving the placement resolves.
 7. Add renderer contract/version support in the storefront.
 8. Validate Axis preview and public delivery separately.
+
+### Guided placement ordering
+
+The Staged inspector returns the saved finite specificity when authored. It is read-only.
+Resolution keeps exact targets ahead of fallback within each slot, then orders the
+eligible placements by descending specificity and priority. Missing specificity
+has rank zero. Keep the existing deterministic order for historical ties.
+During guided editing an omitted locale or channel can match any value in that
+dimension. Require distinct priorities for overlapping placements in the same
+page type, target and slot. The original scoped version and revision must match.
+Use the existing slot and component budgets, including descendants.

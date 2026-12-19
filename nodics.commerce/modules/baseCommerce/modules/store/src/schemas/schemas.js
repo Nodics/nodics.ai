@@ -67,6 +67,13 @@ Object.values(module.exports.store).forEach(schema => {
     schema.definition.revision.description = 'Framework-managed concurrency counter; callers retain the read value but never calculate the next value.';
 });
 
+/** Private owner decision. No schema CRUD, generic administration or customer property. */
+module.exports.store.storeOperationControl = {
+    super: 'runtimeOperationControl', model: true, service: { enabled: true }, router: { enabled: false },
+    selectionScope: 'placementRead',
+    definition: { selection: { type: 'string', required: true, description: 'Pinned Enterprise of the selected Store for one exact deployment caller.' } },
+};
+
 module.exports.store.storeRuntimeReceiverApproval = {
     super: 'runtimeReceiverApprovalRecord',
     model: true,

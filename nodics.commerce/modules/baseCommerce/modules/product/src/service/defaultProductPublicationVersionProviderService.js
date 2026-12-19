@@ -98,6 +98,9 @@ module.exports = {
         const input = { manifest: manifest, projections: service.projections(manifest, request),
             operationKey: operation.key, expectedVersion: operation.previousOnlineVersion,
             publicationCode: publication.code, sourceVersion: publication.sourceVersion };
+        const images = await service.readPublicationImages(manifest.root, manifest.records, request);
+        if (service.hash(images) !== service.hash(manifest.root.publicationReferences?.images ?? []))
+            throw new Error('Product image approval changed after submission');
         const result = await this.transport(request.tenant).deploy(input, request);
         if (!product.productPublicationResponseConfirmed(result) || result.activeVersion !== manifest.version ||
             !product.productPublicationResponseConfirmed(result.receipt) || result.receipt.committed !== true ||

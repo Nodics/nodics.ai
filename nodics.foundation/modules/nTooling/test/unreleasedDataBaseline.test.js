@@ -125,3 +125,44 @@ test('current framework shipping manifests use the unreleased owner baseline', (
     assert.ok(result.sections.length > 0);
     for (const section of result.sections) assert.equal(section.version, '0.0.0', section.module + ':' + section.section);
 });
+
+test('authored releases require a manifest even when other owners have a valid baseline', t => {
+    const f = fixture(t);
+    const mod = path.join(f.root, 'modules', 'catalogue');
+    const records = path.join(mod, 'data', 'sample-v001', 'records');
+    fs.mkdirSync(records, { recursive: true });
+    fs.writeFileSync(path.join(mod, 'package.json'), JSON.stringify({ name: 'example.catalogue', nodics: { kind: 'module' } }));
+    assert.equal(f.check().sections.length, 1);
+    fs.writeFileSync(path.join(records, 'sample.js'), 'throw new Error("must never execute");');
+    assert.throws(f.check, /Missing data\/manifest.json for example.catalogue\/sample-v001/);
+});
+
+test('non-executable contributions require confined, checksum-matched source bytes', t => {
+    const f = fixture(t);
+    const sourceRoot = 'example.custom/backoffice', file = sourceRoot + '/view.js';
+    const source = 'throw new Error("do not execute contribution");';
+    fs.mkdirSync(path.join(f.root, 'data', sourceRoot), { recursive: true });
+    const target = path.join(f.root, 'data', file);
+    fs.writeFileSync(target, source);
+    const pin = require('node:crypto').createHash('sha256').update(source).digest('hex');
+    const contribution = f.manifest.sections.view = {
+        kind: 'SOURCE_CONTRIBUTION', sourceRoot, version: '0.0.0', files: { [file]: pin },
+    };
+    f.write();
+    assert.equal(f.check().sections.length, 2);
+    fs.appendFileSync(target, ' ');
+    assert.throws(f.check, /contribution checksum drift/);
+    fs.unlinkSync(target);
+    assert.throws(f.check);
+    const outside = path.join(f.root, 'view.js');
+    fs.writeFileSync(outside, source);
+    fs.symlinkSync(outside, target);
+    assert.throws(f.check);
+    contribution.sourceRoot = '..';
+    contribution.files = { '../view.js': pin };
+    f.write();
+    assert.throws(f.check, /Invalid source contribution/);
+    contribution.kind = 'OTHER';
+    f.write();
+    assert.throws(f.check, /Unsupported baseline section/);
+});

@@ -132,6 +132,8 @@ module.exports = {
             draftRevision: draftRevision,
             processDefinitionCode: runtimeOperation.definitionCode,
             processInstanceCode: actualInstanceCode,
+            enterpriseCode: runtimeOperation.context.enterpriseCode,
+            processVersion: instance.version,
             requestedBy: this.actor(request),
             requestedAt: new Date(),
             correlationId: runtimeOperation.context.correlationId
@@ -169,6 +171,20 @@ module.exports = {
         let approval = ruleSet.approval || {};
         if (approval.processInstanceCode !== instance.code || Number(approval.draftRevision) !== Number(context.draftRevision)) {
             throw new Error('Rules approval revision correlation failed');
+        }
+        if (execution.reviewedSubject) {
+            const subject = execution.reviewedSubject;
+            if (!context.enterpriseCode || approval.enterpriseCode !== context.enterpriseCode ||
+                subject.enterpriseCode !== approval.enterpriseCode || subject.tenant !== request.tenant ||
+                subject.actor !== execution.actor || subject.taskCode !== execution.taskCode ||
+                !subject.actor || !subject.taskCode || approval.requestedBy !== context.requestedBy ||
+                approval.correlationId !== context.correlationId ||
+                !Number.isSafeInteger(approval.processVersion) || approval.processVersion !== instance.version ||
+                approval.processDefinitionCode !== instance.definitionCode ||
+                this.instanceCode(ruleSet.code, approval.draftRevision) !== instance.code ||
+                ruleSet.code !== context.ruleSetCode || ruleSet.draftRevision !== context.draftRevision ||
+                ['consumerModule', 'policyType', 'scopeType', 'scopeCode'].some(key => ruleSet[key] !== context[key]))
+                throw new Error('Rules decision differs from the original reviewed policy revision');
         }
         let approved = decision.approved === true || decision.action === 'APPROVE';
         let rejected = decision.approved === false || decision.action === 'REJECT';

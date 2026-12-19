@@ -385,6 +385,10 @@ test("outgoing listing and all sale/refund phases retain default runtime authori
   const local = moduleService.isLocalModuleActive;
   moduleService.isLocalModuleActive = name => name === "eWaste" || local.call(moduleService, name);
   const rows = new Map(), approvalReads = [];
+  SERVICE.DefaultEWasteDelegationControlService = { get: async request => {
+    approvals.guardRead(request);
+    return { code: "SUC_FIND_00000", count: 0, result: [] };
+  } };
   SERVICE.DefaultEWasteRuntimeReceiverApprovalService = { get: async command => {
     assert.equal(approvals.guardRead(command), true);
     const row = rows.get(command.query.code);

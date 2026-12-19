@@ -1,5 +1,8 @@
 # Enterprise Setup Continuation
 
+For a new Enterprise, start with [first administrator and invited employee sign-in](enterprise-membership.md#first-enterprise-and-employee-sign-in).
+Use the original setup evidence for an interruption. Account linking requires its own proof.
+
 ## Ownership And Availability
 
 The fresh authenticated management workspace advertises setup controls only to
@@ -407,3 +410,21 @@ customize selected services and policy through normal later layers, preserving
 default-off qualification and no inferred intent. Existing failed historical
 records require separately approved owner recovery; this contract grants no
 data repair, relocation, reset or runtime operation authority.
+
+## Existing business email contact
+
+The Platform creation workspace accepts either an explicit administrator
+email or the reference of one existing business email contact. Axis sends the
+latter as a single code in the native `contacts` relation. The ordinary service
+also accepts a bounded list. Read only those references with the original
+actor on the assignment authority. Require exactly one distinct normalized
+email from explicitly active EMAIL rows. Missing, incomplete or ambiguous
+evidence holds setup before provisioning. An invalid explicit address cannot
+fall back. The original invitation, receipt, namespace and continuation checks
+still apply. Changing the contact later never transfers access.
+
+## Progress and recovery acknowledgement
+
+Inspection returns runtimeReady, nominationReady and, only for a held uncertain effect, uncertainStep. Nomination readiness means that the original assignment matches. It does not establish registration or sign-in. A recorded activation with missing runtime evidence is held before another invitation. An unfinished Team operation with a completed setup checkpoint may finalize only with current evidence. After finish, reread the same intent, operation and completion revision and reassess both owners. Keep all qualification switches and original-actor fences.
+
+Axis checks the Enterprise, placement, nominated email, completion state and monotonic revision, then requires a separate inspection of the acknowledged revision. An ambiguous result leaves only explicit inspection. Never retry the write automatically.

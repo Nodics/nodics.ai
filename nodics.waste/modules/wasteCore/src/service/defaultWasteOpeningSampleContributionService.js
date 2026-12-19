@@ -110,7 +110,60 @@ module.exports = {
     return matches.length === 1 ? matches[0] : undefined;
   },
 
-  /** Pins the adopted opening-release scope. Only acknowledged absence may use the legacy selection. */
+  /** Checks the employee on every write, including recovery of a partial opening. */
+  authorizeOpening: function (request) {
+    const auth = request.authData;
+    if (auth?.principalType !== "human" || auth.tokenType !== "access" || !auth.loginId || auth.isSystem ||
+        auth.runtimeScope || !request.tenant || auth.tenant !== request.tenant)
+      this.rejectSample("Opening sample requires an authenticated employee");
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const permissions = security.getGrantedPermissions(request);
+    for (const grant of ["import.sample.run", "waste.review.approve"]) {
+      if (!security.isPermissionGranted(grant, permissions, {})) this.rejectSample("Opening sample requires " + grant);
+    }
+  },
+
+  /** Only the deployment's bootstrap Enterprise owns unassigned reference illustrations. Profile supplies placement. */
+  openingDestination: function (request, review) {
+    const enterprise = review?.enterprise ?? CONFIG.get("defaultEnterprise");
+    const tenant = NODICS.getTenantForEnterprise(enterprise);
+    const auth = request.authData;
+    if (!enterprise || !tenant || tenant !== request.tenant || (review ? review.tenant !== tenant :
+        tenant !== CONFIG.get("defaultTenant") || CONFIG.get("defaultAuthDetail", tenant)?.entCode !== enterprise) ||
+        (auth.entCode || auth.enterpriseCode) !== enterprise ||
+        [auth.enterpriseCode, request.entCode, request.enterpriseCode, request.enterprise?.code]
+          .some(value => value !== undefined && value !== enterprise) ||
+        [auth.tenantCode, request.tenantCode, request.enterprise?.tenant?.code].some(value => value !== undefined && value !== tenant))
+      this.rejectSample("Select the reviewed Local opening sample with the authorized tenant and enterprise");
+    return enterprise;
+  },
+
+  /** Allows an administrator to inspect or suspend only this Enterprise's selected Local opening release. */
+  openingControl: async function (request, change = false) {
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const { releaseCode, checksum } = request.payload;
+    const validate = () => {
+      this.authorizeOpening(request);
+      owner.operator(request);
+      const matches = SERVICE.DefaultDataReleaseService.discoverReleases("sample").filter(item => item.releaseCode === releaseCode);
+      const [item] = matches;
+      if (matches.length !== 1 || item.invalidManifest || item.checksum !== checksum ||
+          !["WASTE_OPENING_ASSETS", "WASTE_OPENING_IMPACT"].includes(item.installer) ||
+          item.selectionPolicy !== "EXPLICIT" || item.lifecycle !== "REFERENCE" ||
+          !isDeepStrictEqual(item.environmentScope, ["LOCAL"]) || CONFIG.get("environment")?.class !== "LOCAL" ||
+          CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
+        this.rejectSample("Select one Local opening release");
+      return this.openingDestination(request);
+    };
+    const target = { enterprise: validate(), releaseCode };
+    const args = [request, "wasteCore", "openingSamples", target];
+    const state = change ? await owner.changeOperationControl(...args, request.payload, () => {
+      if (validate() !== target.enterprise) this.rejectSample("Opening destination changed");
+    }) : await owner.operationControl(...args);
+    return { ...target, checksum, suspended: state.enabled === false, revision: state.revision };
+  },
+
+  /** Existing receiver decisions stay decisive. Fresh reference imports use the verified employee selection. */
   reviewApproval: async function (request) {
     const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
     const contribution = structuredClone(request.contribution);
@@ -127,16 +180,25 @@ module.exports = {
     const selected = matches[0];
     if (selected && (legacy && !["checksum", "tenant", "enterprise"].every(key => legacy[key] === selected[key])))
       this.rejectSample("Opening sample approval conflicts with the previous review");
-    const review = selected ? { ...selected, files: legacy?.files } : legacy;
+    const previous = selected ? { ...selected, files: legacy?.files } : legacy;
+    const enterprise = this.openingDestination(request, previous);
+    const review = previous ?? { enterprise, tenant: request.tenant, checksum: contribution.checksum };
+    const target = { enterprise, releaseCode };
+    const control = await owner.operationControl(request, "wasteCore", "openingSamples", target);
+    if (control.enabled === false) this.rejectSample("Opening sample is suspended");
     return {
       review,
       assertCurrent: async () => {
         try {
+          const current = await owner.operationControl(request, "wasteCore", "openingSamples", target);
+          if (!isDeepStrictEqual(control, current)) this.rejectSample("Opening sample suspension changed");
           await owner.assertCurrent(proof, request, "wasteCore", "openingSamples");
         } catch {
           this.rejectSample("Opening sample approval changed");
         }
-        if (!isDeepStrictEqual(contribution, request.contribution) ||
+        this.authorizeOpening(request);
+        if (enterprise !== this.openingDestination(request, previous) ||
+            !isDeepStrictEqual(contribution, request.contribution) ||
             !isDeepStrictEqual(legacy, CONFIG.get("wasteOpeningSamples", request.authData.tenant)?.reviewed?.[releaseCode]))
           this.rejectSample("Opening sample approval changed");
       },
@@ -160,11 +222,7 @@ module.exports = {
         auth?.tenant !== request.tenant || auth?.principalType !== "human" ||
         !auth.loginId || auth.tokenType !== "access" || auth.isSystem)
       this.rejectSample("Select the reviewed Local opening sample with the authorized tenant and enterprise");
-    const security = SERVICE.DefaultSecuredRequestPipelineService;
-    const permissions = security.getGrantedPermissions(request);
-    for (const grant of ["import.sample.run", "waste.review.approve"]) {
-      if (!security.isPermissionGranted(grant, permissions, {})) this.rejectSample("Opening sample requires " + grant);
-    }
+    this.authorizeOpening(request);
     const { review, assertCurrent } = await this.reviewApproval(request);
     if (!review || review.checksum !== contribution.checksum || review.tenant !== request.tenant ||
         (auth.entCode || auth.enterpriseCode) !== review.enterprise ||
@@ -222,7 +280,9 @@ module.exports = {
       const { schema, row } = item;
       if (schema === "wasteAssetOwnershipEvent") continue;
       const submission = await this.readRecord(request, "wasteSubmission", row.sourceSubmissionCode || row.sourceRef?.code, "wasteSubmission");
-      if (submission?.submissionStatus !== "APPROVED" || submission.metadata?.sample !== true ||
+      if ([submission, row].some(source => source?.enterpriseCode !== undefined &&
+          source.enterpriseCode !== (request.authData.entCode || request.authData.enterpriseCode)) ||
+          submission?.submissionStatus !== "APPROVED" || submission.metadata?.sample !== true ||
           submission.impactRef?.code !== (schema === "wasteImpactResult" ? row.code : row.impactRef?.code))
         this.rejectSample("Install the matching approved opening submission before " + row.code);
       if (schema === "wasteAsset") {
@@ -260,7 +320,13 @@ module.exports = {
    * @sideEffects Writes only missing illustrative rows through their generated owners.
    */
   install: async function (request, policy) {
-    const { items, assertCurrent } = await this.plan(request, policy);
+    const { items, assertCurrent: verifyScope } = await this.plan(request, policy);
+    const assertCurrent = async () => {
+      await verifyScope();
+      if (!SERVICE.DefaultDataReleaseService.confirmedContribution(request, policy.installer))
+        this.rejectSample("Confirm the exact opening sample contents through import");
+    };
+    await assertCurrent();
     const ordered = await this.verifySources(request, items);
     for (const { schema, row, existing, expected, managed } of ordered) {
       await assertCurrent();

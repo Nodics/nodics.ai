@@ -286,3 +286,20 @@ test('actual business groups retain draft-only editing without legacy manage, ap
         }
     }
 });
+
+for (const schema of ['promotionRedemption', 'promotionBudgetLedger', 'coupon']) {
+    test(schema + ' rejects missing codes, duplicate records and incomplete totals', async t => {
+        const f = fixture(t);
+        for (const change of [
+            page => { delete page.result[0].code; },
+            page => { page.result.push({ ...page.result[0] }); page.count = 2; },
+            page => { page.total = page.count = 2; },
+            page => { page.totalCount = 2; },
+        ]) {
+            f.state.afterGet = page => {
+                if (f.state.reads.at(-1).schema === schema) change(page);
+            };
+            await assert.rejects(controller.analytics(nativeRequest()), unconfirmed);
+        }
+    });
+}

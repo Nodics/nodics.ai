@@ -112,8 +112,10 @@ or test funding. Settings display owner-effective defaults; credit recovery
 retains complete original intent and key. See [Axis participation](llm/contracts/axis-participation.md).
 
 Reviewed sample credits use Wallet-owned persisted approvals for the exact
-environment, tenant, Enterprise and immutable instruction. The inherited path
-requires an approval release scoped to the selected nonproduction class. Treat
+environment, tenant, Enterprise and immutable instruction. Local Axis review uses the actual
+Sample credit instruction and verified Profile placement. Keep the approving
+administrator separate from the target Enterprise. Preserve the original
+release path for reviewed nonproduction deployments and historical sources. Treat
 an existing allowlist or explicit denial as an additional deployment control.
 Keep the credit-application permission independent of governed approval and
 revocation. Keep revoked decisions and fence first
@@ -204,3 +206,11 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+### Local access in Axis
+
+Use **Enterprise test credit access** for first use and withdrawal on the operational receiver.
+Keep signed administrator checks, exact tenant and receiver binding, the two
+independent decisions and revision readback. Preserve historical revocations
+and exact replay. Never restore a Kickoff approval Sample or use the presence
+of imported business data as authorization.

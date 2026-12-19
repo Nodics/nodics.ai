@@ -98,11 +98,12 @@ function fixture(t) {
                 reads++;
                 if (policy.versionProviderEnabled)
                     assert.equal(request.skipcache, true);
-                return { result: [{ ...row }] };
+                return { code: 'SUC_FIND_00000', count: 1, result: [{ ...row }] };
             }
         },
         DefaultMediaStorageProviderRegistryService: {
-            read: async () => {
+            read: async ({ tenant }) => {
+                assert.equal(tenant, 'one');
                 byteReads++;
                 return bytes;
             }
@@ -178,7 +179,7 @@ test('concurrent version, full metadata or provider locator changes reject exact
     ]) {
         let reads = 0;
         SERVICE.DefaultMediaService.get = async () => ({
-            result: [{ ...f.row, ...(++reads === 2 ? { [key]: value } : {}) }]
+            code: 'SUC_FIND_00000', count: 1, result: [{ ...f.row, ...(++reads === 2 ? { [key]: value } : {}) }]
         });
         await assert.rejects(
             transfer.exportReferenced(['hero'], f.request),
@@ -190,7 +191,7 @@ test('concurrent version, full metadata or provider locator changes reject exact
 test('ambiguous records, oversized export and unqualified atomic storage reject', async (t) => {
     const f = fixture(t);
     const get = SERVICE.DefaultMediaService.get;
-    SERVICE.DefaultMediaService.get = async () => ({ result: [f.row, f.row] });
+    SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', result: [f.row, f.row] });
     await assert.rejects(transfer.exportReferenced(['hero'], f.request));
     SERVICE.DefaultMediaService.get = get;
     f.policy.maximumTotalBytes = 1;
@@ -211,4 +212,23 @@ test('disabled qualification preserves legacy unversioned export without invente
     assert.equal(asset.contentBase64, f.bytes.toString('base64'));
     assert.equal(asset.reusable, false);
     assert.equal(f.reads(), 1);
+});
+
+test('Media exports reject mismatched partitions, failed reads and changed scope before storage', async t => {
+    const f = fixture(t);
+    for (const enabled of [false, true]) {
+        f.policy.versionProviderEnabled = enabled;
+        for (const change of [{ count: 2 }, { acknowledged: false }, { code: 'ERR_FIND' },
+            { result: [{ ...f.row, tenant: 'other' }] }, { result: [{ ...f.row, code: 'different' }] }]) {
+            SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', result: [f.row], ...change });
+            await assert.rejects(transfer.exportReferenced(['hero'], f.request));
+        }
+        const request = { ...f.request };
+        SERVICE.DefaultMediaService.get = async () => {
+            request.manifestCode = 'changed';
+            return { code: 'SUC_FIND_00000', result: [f.row] };
+        };
+        await assert.rejects(transfer.exportReferenced(['hero'], request));
+    }
+    assert.equal(f.byteReads(), 0);
 });

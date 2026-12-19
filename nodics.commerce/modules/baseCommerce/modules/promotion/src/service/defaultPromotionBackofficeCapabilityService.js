@@ -56,6 +56,7 @@ module.exports = {
             category: 'commerce',
             icon: 'commerce',
             navigation: [
+                ...(SERVICE.DefaultRuntimeDelegationService?.navigation?.('promotion') || []),
                 d.nativeWorkspace({ id: 'coupon-offer-authoring', label: 'Coupon Offers', moduleName: 'promotion',
                     group: { id: 'promotions-discounts', label: 'Promotions and Discounts', order: 1300 },
                     route: '/commerce/coupon-offers', order: 1315, permission: 'commerce.promotion.read', featureState: 'ACTIVE',
@@ -76,7 +77,7 @@ module.exports = {
                     schemaName: 'promotion',
                     order: 1300,
                     permission: 'commerce.promotion.read',
-                    summary: 'Review promotion campaigns, discount rules, coupons, eligibility, stacking, schedules, budgets, evaluation, governance, and insights.',
+                    summary: 'Review campaign status, priority, effective dates and revision. Open the available actions for your role.',
                     group: { id: 'promotions-discounts', label: 'Promotions and Discounts', order: 1300 },
                     presentation: {
                         schemaDiscovery: { path: '/business/promotions/schemas', apiVersion: 'v0' },
@@ -92,7 +93,7 @@ module.exports = {
                     schemaName: 'promotion',
                     order: 1310,
                     permission: 'commerce.promotion.read',
-                    summary: 'Compose, approve, schedule, coupon-budget and audit automatic, code-based, product, cart, order, shipping, and customer promotions.',
+                    summary: 'Review promotion status, priority and dates. Use the available actions to submit, review or schedule a promotion.',
                     group: { id: 'promotions-discounts', label: 'Promotions and Discounts', order: 1300 },
                     presentation: {
                         schemaDiscovery: { path: '/business/promotions/schemas', apiVersion: 'v0' },
@@ -100,8 +101,8 @@ module.exports = {
                         hiddenFields: ['conditions', 'actions', 'budget', 'approval', 'analytics']
                     },
                     lifecycleActions: [
-                        { id: 'promotion-submit', label: 'Submit promotion', intent: 'SUBMIT', permission: 'commerce.promotion.manage', ownerModule: 'promotion', handlerAction: 'submitPromotion', operationRoute: '/promotions/:promotionCode/submit', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'conflictCheck', label: 'Conflict check', type: 'SELECT', required: true, options: ['PASSED', 'NOT_RUN', 'FAILED'], defaultValue: 'PASSED', maximumLength: 32 }], targetStatuses: ['DRAFT'], featureState: 'ACTIVE', order: 20 },
-                        { id: 'promotion-approve', label: 'Approve promotion', intent: 'APPROVE', permission: 'commerce.promotion.approve', ownerModule: 'promotion', handlerAction: 'approvePromotion', operationRoute: '/promotions/:promotionCode/approve', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'checklist', label: 'Approval checklist JSON', type: 'JSON', required: false, defaultValue: '["eligibility reviewed","budget reviewed","coupon policy reviewed"]', maximumLength: 1000 }], targetStatuses: ['SUBMITTED'], featureState: 'ACTIVE', order: 30 },
+                        { id: 'promotion-submit', label: 'Submit promotion', intent: 'SUBMIT', permission: 'commerce.promotion.manage', ownerModule: 'promotion', handlerAction: 'submitPromotion', operationRoute: '/promotions/:promotionCode/submit', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'conflictCheck', label: 'Conflict check', type: 'SELECT', required: true, options: ['NOT_RUN', 'PASSED', 'FAILED'], defaultValue: 'NOT_RUN', maximumLength: 32 }], targetStatuses: ['DRAFT'], featureState: 'ACTIVE', order: 20 },
+                        { id: 'promotion-approve', label: 'Approve promotion', intent: 'APPROVE', permission: 'commerce.promotion.approve', ownerModule: 'promotion', handlerAction: 'approvePromotion', operationRoute: '/promotions/:promotionCode/approve', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'checklist', label: 'Approval checklist JSON', type: 'JSON', required: false, maximumLength: 1000 }], targetStatuses: ['SUBMITTED'], featureState: 'ACTIVE', order: 30 },
                         { id: 'promotion-schedule', label: 'Schedule promotion', intent: 'ACTIVATE', permission: 'commerce.promotion.manage', ownerModule: 'promotion', handlerAction: 'schedulePromotion', operationRoute: '/promotions/:promotionCode/schedule', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'validFrom', label: 'Valid from', type: 'TEXT', required: true, valueFromRecord: 'validFrom', maximumLength: 40 }, { name: 'validTo', label: 'Valid to', type: 'TEXT', required: true, valueFromRecord: 'validTo', maximumLength: 40 }], targetStatuses: ['APPROVED'], featureState: 'ACTIVE', order: 40 },
                         { id: 'promotion-suspend', label: 'Suspend promotion', intent: 'CANCEL', permission: 'commerce.promotion.manage', ownerModule: 'promotion', handlerAction: 'suspendPromotion', operationRoute: '/promotions/:promotionCode/suspend', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'reasonCode', label: 'Reason', type: 'MULTILINE', required: false, maximumLength: 512 }], targetStatuses: ['SCHEDULED', 'ACTIVE'], featureState: 'ACTIVE', order: 50 },
                         { id: 'promotion-archive', label: 'Archive promotion', intent: 'OTHER', permission: 'commerce.promotion.manage', ownerModule: 'promotion', handlerAction: 'archivePromotion', operationRoute: '/promotions/:promotionCode/archive', httpMethod: 'POST', inputFields: [promotionCodeInput, { name: 'reasonCode', label: 'Reason', type: 'MULTILINE', required: false, maximumLength: 512 }], targetStatuses: ['DRAFT', 'SUSPENDED'], featureState: 'ACTIVE', order: 60 },

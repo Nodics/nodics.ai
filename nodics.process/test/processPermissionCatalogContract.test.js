@@ -13,7 +13,7 @@
 
 /**
  * @module nodics.process/test/processPermissionCatalogContract
- * @description Ensures every secured Process route permission is defined by Workflow's Profile-managed permission pack.
+ * @description Ensures secured Process routes use the permission pack of the implementing owner.
  * @layer test
  * @owner nodics.process
  * @override Later Process routes must extend owner permission data; group and principal grants remain separate governed decisions.
@@ -52,13 +52,30 @@ assert.strictEqual(permissionHeader.profile.workflowPermission.options.operation
 assert(profileInit.prerequisites.some(ref => ref.moduleName === 'workflow' &&
     ref.sectionCode === 'permissionCatalogue' && ref.partition === 'DEFAULT'));
 const routeGroups = [routers.workflow.processDefinitions, routers.workflow.processOperations];
+const profilePermission = 'profile.enterpriseAccess.assign';
+const profileDelegations = new Set(['getWorkflowDelegationOptions', 'inspectWorkflowDelegation', 'changeWorkflowDelegation']);
+const profilePack = require('../../nodics.platform/modules/profile/data/manifest.json').sections.permissionCatalogue;
+assert(Object.hasOwn(profilePack.files, 'init-v001/records/identity/profilePermissionData.js'));
+const profileRecords = Object.values(require('../../nodics.platform/modules/profile/data/init-v001/records/identity/profilePermissionData'));
+const assignments = profileRecords.filter(record => record.code === profilePermission);
+assert.strictEqual(assignments.length, 1);
+assert.strictEqual(assignments[0].ownerModule, 'profile');
+assert.strictEqual(assignments[0].active, true);
+for (const operation of profileDelegations) {
+    const route = routers.workflow.processOperations[operation];
+    assert.strictEqual(route.permission, profilePermission);
+    assert.deepStrictEqual(route.authTokenTypes, ['access']);
+    assert.deepStrictEqual(route.accessGroups, ['runtimeConfigAdminUserGroup']);
+    assert.strictEqual(route.apiExposure, 'processManagement');
+}
 const missing = [];
 
 routeGroups.forEach(group => {
     Object.entries(group).forEach(([routeName, route]) => {
         assert.strictEqual(route.secured, true, `${routeName} must stay secured`);
         assert(route.permission || route.permissionConfig, `${routeName} must declare a specific permission or governed permission configuration`);
-        if (route.permission && !permissionCatalog.has(route.permission)) missing.push(`${routeName}:${route.permission}`);
+        if (route.permission && !permissionCatalog.has(route.permission) &&
+            !(group === routers.workflow.processOperations && profileDelegations.has(routeName) && route.permission === profilePermission)) missing.push(`${routeName}:${route.permission}`);
         if (route.permissionConfig) {
             assert.deepStrictEqual(route.authTokenTypes, ['service'], `${routeName} may use configured internal permission only for service tokens`);
             assert.strictEqual(route.permissionConfig, 'authSecurity.internalToken.routePermission',

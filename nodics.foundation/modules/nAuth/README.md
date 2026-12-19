@@ -50,6 +50,16 @@ See [Identity governance](llm/contracts/authentication-security-guide.md#identit
 
 See [Distributed authentication threat and acceptance contract](llm/contracts/authentication-security-guide.md#distributed-authentication-threat-and-acceptance-contract).
 
+## Receiver approval Samples
+
+Start with the [owner decision paths](llm/contracts/README.md#private-receiver-approval-sources).
+Use the following format only when adopting an explicit snapshot. Supported
+Axis owner controls can manage first use without a project Sample.
+
+A version 4 receiver approval Sample supplies one `callerRole` per ADOPT entry and retains the digest of the complete reviewed entries. nAuth resolves that role against the receiving project's environment, requires one placement with an instance, and formats its assignment through the service-token owner. Mixed literal coordinates, ambiguous roles and digest drift fail before adoption. The persisted decision contains the original full claims. Revocation uses its stored digest and entries. Versions 1 through 3 keep their original interpretation. nImport previews return the immutable payload and the separately resolved policies. A changed placement requires a newly reviewed decision.
+
+Author the business selection and use the release manifest to select its destination role. The Framework verifies the receiver from the deployment graph before a signed operator adopts the Sample. See [preparing a receiver approval](llm/contracts/authentication-security-guide.md#preparing-an-enterprise-scoped-receiver-approval).
+
 ## Deployment and migration order
 
 See [Deployment and migration order](llm/contracts/authentication-security-guide.md#deployment-and-migration-order).

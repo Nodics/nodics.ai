@@ -475,5 +475,22 @@ module.exports = {
     /** Completes provider lifecycle initialization. */
     postInit: function () { return Promise.resolve(true); },
     /** Returns this module owned BackOffice capability contract. */
-    getCapability: function () { return JSON.parse(JSON.stringify(capability)); }
+    getCapability: function () {
+        const result = JSON.parse(JSON.stringify(capability));
+        const navigation = result.navigation;
+        if (typeof CONFIG === 'undefined' || typeof SERVICE === 'undefined') return result;
+        const role = CONFIG.get('runtimeRole');
+        if (role?.code && role.publication === 'OPERATIONAL' && CONFIG.get('apiExposure')?.categories?.engagementManagement?.enabled === true &&
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('engagementApi') === true) {
+            navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+                id: 'reviews-participation', label: 'Review participation', route: '/administration/reviews-participation',
+                moduleName: 'customerReview', order: 1868, permission: 'engagement.review.moderate', summary: 'Manage review participation for this receiver.',
+                group: { id: 'runtime-delegations', label: 'Service access', order: 1850 },
+                backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                    workspaceCode: 'customerReview.localAccess', viewCode: 'reviews', title: 'Review participation',
+                    ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+            }));
+        }
+        return result;
+    }
 };

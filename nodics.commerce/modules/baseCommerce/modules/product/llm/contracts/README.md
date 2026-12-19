@@ -1,5 +1,9 @@
 # Product contracts
 
+For selective delivery use the [nPublish Store rollout](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#store-delivery-policy).
+Product resolves the exact active version only for an admitted Store. An image placement alone cannot authorize publication of the asset.
+Apply the [Media use checks](../../../../../../../nodics.wcms/modules/media/llm/contracts/media-library-publication.md#staged-publication-use-inspection).
+
 ## Ordinary Product Roots
 
 Read [ordinary Product authoring](ordinary-product-authoring.md) for signed
@@ -134,3 +138,19 @@ Product accepts a complete publications.product receipt array through the existi
 API. Require one approved tuple for every independent expected root; one tuple
 cannot stand in for a multi-product catalogue. Source metadata cannot manufacture
 receipt versions, approval or Online readiness.
+
+## Managed image dependencies
+
+For a new standalone publication, collect the managed primary, secondary and
+gallery codes on the Product and its selected localizations. Resolve each
+distinct code through Staged Media with the signed employee and Enterprise.
+Use the local service on that owner or the deployment graph and HTTPS for
+a remote receiver. Never follow a supplied image URL to establish readiness.
+
+Capture the Media version ID, checksum and active Online version in the sealed
+Product selection. Recheck the same set before deployment. An unavailable
+owner, unapproved use, missing bytes, changed selection or missing employee
+proof holds publication. A Media operator must complete any outstanding rights
+and publication steps. Product cannot submit or approve them implicitly.
+Image-free Products retain their original path. Existing Online receipts are
+left intact. An older unpinned image selection cannot authorize a new activation.

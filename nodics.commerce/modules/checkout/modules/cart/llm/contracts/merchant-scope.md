@@ -2,6 +2,8 @@
 
 ## Ownership
 
+Apply the signed purchase restriction at Store resolution for new and retained carts. Use the same buyer Enterprise, tenant and verified Store for placement and command recovery. A merchant Enterprise or a request header cannot replace the buyer in this check.
+
 Fixed-price purchases separate merchant selling scope from the signed buyer's
 participant namespace. Profile owns Customer/Enterprise identity and employee
 authorization. Store owns the merchant association. Cart retains selling context;

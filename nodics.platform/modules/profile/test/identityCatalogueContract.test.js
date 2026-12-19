@@ -605,3 +605,38 @@ test("dedicated grant release admission requires the private dispatched request,
     assert.equal(f.writes.length, 0);
   }
 });
+
+test("catalogue preview preserves disabled records, counts owner conflicts and rechecks authority without seeding", async () => {
+  const { catalogue, rows, reads, writes, state, request } = fixture();
+  rows.permission[0].active = false;
+  const models = [{ code: "profile.read", ownerModule: "profile" }, { code: "profile.new", ownerModule: "profile" }];
+  const preview = () => catalogue.previewReferences({ ...request, models }, "permission");
+  assert.deepEqual(await preview(), { create: 1, skip: 1, error: 0, update: 0 });
+  assert.equal(reads[0].options.skipItemCache, true);
+  assert.equal(rows.permission[0].active, false);
+  models[0].ownerModule = "another";
+  assert.deepEqual(await preview(), { create: 1, skip: 0, error: 1, update: 0 });
+  for (const [name, code] of [["enterpriseRole", "VIEWER"], ["userGroup", "viewer"]]) {
+    assert.deepEqual(await catalogue.previewReferences({ ...request, models: [{ code }] }, name),
+      { create: 0, skip: 1, error: 0, update: 0 });
+  }
+  await assert.rejects(catalogue.previewReferences({ ...request, models }, "employee"));
+  await assert.rejects(catalogue.previewReferences({ ...request, models, tenant: "business" }, "permission"));
+  state.fresh = false;
+  await assert.rejects(preview(), /stale actor/);
+  assert.deepEqual(writes, []);
+});
+
+test("preview refuses partial, ambiguous or unrelated catalogue reads", async () => {
+  const { catalogue, request, writes } = fixture();
+  const models = Array.from({length: 101}, (_, i) => ({code: "P" + i}));
+  const preview = () => catalogue.previewReferences({ ...request, models }, "permission");
+  assert.equal((await preview()).create, 101);
+  const row = { code: "P0", _id: "id" };
+  for (const response of [{result: [], count: 1}, {result: [row, row], count: 2},
+    {result: [row], count: 1, acknowledged: false}, {result: [{...row, code:"foreign"}], count: 1}]) {
+    SERVICE.DefaultPermissionService.get = async () => ({ code: "SUC_FIND_00000", ...response });
+    await assert.rejects(preview());
+  }
+  assert.deepEqual(writes, []);
+});

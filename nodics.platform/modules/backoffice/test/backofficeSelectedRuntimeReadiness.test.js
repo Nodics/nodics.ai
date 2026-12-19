@@ -61,3 +61,52 @@ test('unavailable deployment graph cannot certify observed runtimes',()=>{
   assert.equal(result.businessStatus,'NOT_READY');
   assert(result.blockers.some(item=>item.code==='RUNTIME_TOPOLOGY_UNAVAILABLE'));
 });
+
+test('all selected nodes must independently acknowledge the same logical-server revisions', () => {
+  const now = Date.now(), digest = 'a'.repeat(64);
+  const targets = ['one', 'two', 'other'].map((instanceCode, index) => ({
+    projectCode: 'project', environmentCode: 'env', serverCode: index < 2 ? 'shared' : 'receiver',
+    nodeCode: instanceCode, instanceCode, modules: ['system', 'catalogue'], remoteModules: index < 2 ? ['catalogue'] : [],
+  }));
+  const leases = targets.map(item => ({ moduleName: 'system', state: 'UP', instanceId: item.instanceCode,
+    projectCode: item.projectCode, environment: item.environmentCode, server: item.serverCode, node: item.nodeCode,
+    registeredAt: new Date(now - 5000).toISOString(), lastSeenAt: new Date(now).toISOString(), expiresAt: now + 30000,
+    configurationObservation: { state: 'CURRENT', applied: digest, expected: digest, checkedAt: now - 100 } }));
+  const other = 'c'.repeat(64);
+  Object.assign(leases[2].configurationObservation, { expected: other, applied: other });
+  let revoked;
+  global.SERVICE = {
+    DefaultBackofficeContractService: require('../src/service/contract/defaultBackofficeContractService'),
+    DefaultBackofficeAvailabilityService: { getInstanceAvailability: id => ({
+      state: id === revoked ? 'UNAVAILABLE' : 'UP', freshness: 'FRESH' }) },
+    DefaultDeploymentModuleOwnershipService: { runtimeTopology: () => targets },
+  };
+  const report = (items = leases) => service.configurationPropagation(items);
+  assert.equal(report().state, 'CURRENT');
+  assert.equal(report().acknowledgedCount, 3);
+  assert.equal(report(leases.slice(1)).state, 'PARTIAL');
+  assert.equal(report().connections.length, 2);
+  assert.equal(report().connections[0].state, 'UNOBSERVED');
+  const edge = { instanceId: 'other', moduleName: 'catalogue', outcome: 'DENIED', checkedAt: now - 200 };
+  leases[0].peerObservations = [edge];
+  assert.equal(report().connections[0].state, 'DENIED');
+  edge.outcome = 'RESPONDED';
+  assert.equal(report().connections[0].state, 'RESPONDED');
+  edge.checkedAt = now - 6000;
+  assert.equal(report().connections[0].state, 'UNOBSERVED');
+  revoked = 'two';
+  assert.equal(report().state, 'PARTIAL');
+  assert.equal(report().clusterAcknowledged, false);
+  revoked = undefined;
+  const receipt = leases[1].configurationObservation;
+  for (const change of [{ checkedAt: now - 45000 }, { state: 'RESTART_REQUIRED' }, { applied: other },
+      { state: 'CURRENT', applied: other, expected: other }]) {
+    leases[1].configurationObservation = { ...receipt, ...change };
+    assert.equal(report().clusterAcknowledged, false);
+  }
+  leases[1].configurationObservation = receipt;
+  assert.equal(report().clusterAcknowledged, true);
+  assert.equal(JSON.stringify(report()).includes(digest), false);
+  for (const change of [{ projectCode: 'foreign' }, { node: 'one' }, { expiresAt: now - 1 }])
+    assert.equal(report([leases[0], { ...leases[1], ...change }, leases[2]]).state, 'PARTIAL');
+});

@@ -32,7 +32,7 @@ async function inspect(provider, report = {}) {
     let foreignReads = 0;
     try {
         global.SERVICE = {
-            ...(provider === undefined ? {} : { DefaultMediaReadinessService: { readiness: provider } }),
+            ...(provider === undefined ? {} : { DefaultMediaOperationalReadinessService: { readiness: provider } }),
             DefaultModuleService: { invoke: () => { foreignReads++; throw new Error('No aggregate authority'); } },
         };
         const result = await service.mediaSection(report, {});
@@ -83,11 +83,12 @@ for (const value of [0, 92]) {
         for (const key of counters) assert.equal(result.summary[key], value, key);
     });
 }
-test('counts the current owner READY and NOT_REQUIRED states as well as the retained combined state', async () => {
+test('counts only confirmed READY and NOT_REQUIRED states while retaining ambiguous history', async () => {
     const states = ['READY', 'NOT_REQUIRED', 'READY_OR_NOT_REQUIRED', 'NEEDS_REPAIR', 'UNKNOWN'];
     const result = await inspect(undefined, { statuses: states.map(media => ({ capability: { publicationSummary: { media } } })) });
     assert.equal(result.summary.profileCount, 5);
-    assert.equal(result.summary.readyOrNotRequiredCount, 3);
+    assert.equal(result.summary.readyOrNotRequiredCount, 2);
+    assert.equal(result.businessStatus, "NEEDS_ATTENTION");
     assert.equal(result.summary.needsRepairCount, 1);
     assert.deepEqual(result.summary.mediaStateCounts, Object.fromEntries(states.map(state => [state, 1])));
     expectUnavailable(result);

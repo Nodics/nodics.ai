@@ -175,3 +175,45 @@ test('completed Process replay requires the exact original retained publication,
     assert.equal((await service.applyProcessPublication(request(), execution)).output.state, 'WITHDRAWN');
     assert.equal(calls.length, 0);
 });
+
+
+test('an unattended publication retains the original article review and requires the same Enterprise at delivery', async () => {
+    article.siteCodes = ['news'];
+    const site = { code: 'news', active: true, enterpriseCode: 'other' };
+    Object.assign(SERVICE, {
+        DefaultEditorialDraftCommandService: require('../src/service/defaultEditorialDraftCommandService'),
+        DefaultEditorialArticleAuthoringService: require('../src/service/defaultEditorialArticleAuthoringService'),
+        DefaultCmsSiteService: { get: async () => ({ code: 'SUC_FIND_00000', result: [site] }) },
+    });
+    const execution = { instance: { code: 'scheduled-firing', context: { articleCode: article.code, articleRevision: 2,
+        reviewInstanceCode: article.workflowInstanceCode, enterpriseCode: 'business' } }, actor: 'operator', scheduled: true };
+    await assert.rejects(service.applyProcessPublication(request(), execution), { code: 'ERR_AUTH_00003' });
+    assert.equal(calls.length, 0);
+    site.enterpriseCode = 'business';
+    await assert.rejects(service.applyProcessPublication(request(), { ...execution, scheduled: false }), { code: 'ERR_EDT_00001' });
+    const result = await service.applyProcessPublication(request(), execution);
+    assert.equal(result.output.state, 'ONLINE');
+    const delivered = calls.find(([operation]) => operation === 'publish')[1].publication;
+    assert.equal(delivered.workflowRef, 'editorial-article-r2');
+    assert.equal(delivered.sourceVersion, '2');
+});
+
+test('contradictory nPublish scope or Process identity leaves the original publication intent for reconciliation', async () => {
+    for (const change of [{ tenantCode: 'other' }, { enterpriseCode: 'other' }, { workflowRef: 'other' }]) {
+        output = { domain: 'editorial', rootType: 'article', rootCode: article.code, code: 'editorial-article-r2',
+            sourceVersion: '2', state: 'ONLINE', ...change };
+        await assert.rejects(service.publishApproved(request()));
+        assert.equal(article.status, 'APPROVED');
+        assert.equal(article.publicationIntent.code, output.code);
+    }
+    output = undefined;
+    assert.equal((await service.publishApproved(request())).article.status, 'PUBLISHED');
+});
+
+test('a changed actor after nPublish cannot finish the original source or take its publication', async () => {
+    const command = request();
+    publishHook = async () => { command.authData.loginId = 'other'; };
+    await assert.rejects(service.publishApproved(command), { code: 'ERR_EDT_00008' });
+    assert.equal(article.status, 'APPROVED');
+    assert.equal(article.publicationIntent.code, 'editorial-article-r2');
+});

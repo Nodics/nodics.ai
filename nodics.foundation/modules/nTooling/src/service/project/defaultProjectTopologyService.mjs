@@ -20,6 +20,7 @@
 
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { probeAcceptancePort } from './defaultProjectAcceptanceService.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -32,6 +33,7 @@ import { resolveTemplate } from './defaultProjectContainerConfigurationService.m
 
 const require = createRequire(import.meta.url);
 const localRuntimeCredentials = require('./defaultProjectLocalRuntimeCredentialService');
+const artifacts = require('../../../../nConfig/src/utils/utils');
 const runtimeStart = require('./defaultProjectRuntimeStartService');
 
 const invokedAsCli = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -205,24 +207,82 @@ function selectedServerBuild(runtime, topology) {
   };
 }
 
-function buildSelectedRuntime(runtime, topology) {
+/** Read the selected server's generated input identity without asserting runtime validation. */
+function manifestDigest(runtime, topology) {
+  const file = path.join(projectRoot, 'envs', topology.environment, runtime.server,
+    ...artifacts.getGeneratedArtifactLocations().buildManifest);
+  try {
+    if (!artifacts.isUnlinkedOwnedPath(projectRoot, file) || fs.existsSync(file + '.lock')) return null;
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return manifest.contractVersion === 1 && /^[a-f0-9]{64}$/.test(manifest.inputDigest) ? manifest.inputDigest : null;
+  } catch { return null; }
+}
+
+/** Retain the last two attempts by target, with log offsets instead of private command output. */
+function recordBuild(runtime, topology, attempt) {
+  const file = path.join(topology.stateDirectory, runtime.code + '.build.json');
+  const previous = selectedBuildStatus(runtime, topology).history.filter(row => row.id !== attempt.id);
+  const temporary = file + '.' + process.pid + '.tmp';
+  fs.writeFileSync(temporary, JSON.stringify({ project: topology.manifest.projectCode, environment: topology.environment,
+    server: runtime.server, runtime: runtime.code, history: [attempt, ...previous.slice(0, 1)] }), { mode: 0o600, flag: 'wx' });
+  fs.renameSync(temporary, file);
+}
+
+/** Project only known fields from the same target. A process probe cannot attest an earlier build. */
+export function selectedBuildStatus(runtime, topology, child) {
+  if (!selectedServerBuild(runtime, topology)) return { state: 'SKIPPED', history: [] };
+  const log = runtime.code + '.build.log';
+  const file = path.join(topology.stateDirectory, runtime.code + '.build.json');
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (data.project !== topology.manifest.projectCode || data.environment !== topology.environment ||
+        data.server !== runtime.server || data.runtime !== runtime.code || !Array.isArray(data.history) ||
+        !data.history.length || data.history.length > 2) throw new Error('Build scope unavailable');
+    const history = data.history.map(({ id, startedAt, endedAt, state, inputDigest, from, to }) => {
+      if (!/^[a-f0-9-]{36}$/.test(id) || !['STARTED', 'FAILED', 'BUILT'].includes(state) ||
+          !Number.isFinite(Date.parse(startedAt)) || !Number.isSafeInteger(from) || from < 0 ||
+          (state !== 'STARTED' && (!Number.isSafeInteger(to) || to < from || !Number.isFinite(Date.parse(endedAt)))) ||
+          (inputDigest !== null && !/^[a-f0-9]{64}$/.test(inputDigest))) throw new Error('Invalid build receipt');
+      return { id, startedAt: new Date(startedAt).toISOString(), state, inputDigest, from,
+        ...(state === 'STARTED' ? {} : { endedAt: new Date(endedAt).toISOString(), to }) };
+    });
+    const latest = history[0];
+    const state = latest.state === 'BUILT' && (!latest.inputDigest || manifestDigest(runtime, topology) !== latest.inputDigest ||
+      (child && child.buildId !== latest.id)) ? 'STALE' : latest.state;
+    const logAvailable = fs.statSync(path.join(topology.stateDirectory, log), { throwIfNoEntry: false })?.size >= (latest.to ?? latest.from);
+    return { state, log, logAvailable, history, nextAction: state === 'BUILT' ? 'Check runtime readiness.' :
+      state === 'STALE' ? 'Verify the selected server build and running revision.' : 'Inspect the selected build log before retrying.' };
+  } catch {
+    return { state: 'UNKNOWN', log, history: [], nextAction: 'Inspect the selected server build evidence.' };
+  }
+}
+
+/** Persist start before dispatch so an interrupted attempt cannot inherit an earlier success. */
+export function buildSelectedRuntime(runtime, topology, run = spawnSync, environment = runtimeEnvironment) {
   const build = selectedServerBuild(runtime, topology);
   if (!build) return;
-  const logPath = path.join(topology.stateDirectory, `${runtime.code}.build.log`);
+  const logPath = path.join(topology.stateDirectory, runtime.code + '.build.log');
   fs.mkdirSync(topology.stateDirectory, { recursive: true });
-  const log = fs.openSync(logPath, 'a');
-  fs.writeSync(log, `\n[topology] BUILD ${runtime.label} ${new Date().toISOString()}\n`);
-  const result = spawnSync(build.command, build.args, {
-    cwd: build.cwd,
-    env: runtimeEnvironment(runtime),
-    stdio: ['ignore', log, log],
-    encoding: 'utf8'
-  });
-  fs.closeSync(log);
-  if (result.status !== 0) {
-    throw new Error(`${runtime.label} selected-server build failed; log: ${logPath}`);
+  const log = fs.openSync(logPath, 'a', 0o600);
+  const attempt = { id: crypto.randomUUID(), startedAt: new Date().toISOString(),
+    state: 'STARTED', inputDigest: null, from: fs.fstatSync(log).size };
+  try {
+    recordBuild(runtime, topology, attempt);
+    fs.writeSync(log, '\n[topology] BUILD ' + runtime.label + ' ' + attempt.startedAt + '\n');
+    const result = run(build.command, build.args, {
+      cwd: build.cwd, env: environment(runtime), stdio: ['ignore', log, log], encoding: 'utf8',
+    });
+    if (result.status !== 0 || result.error || result.signal) throw new Error(runtime.label + ' selected-server build failed; log: ' + logPath);
+    attempt.state = 'BUILT';
+    attempt.inputDigest = manifestDigest(runtime, topology);
+  } finally {
+    if (attempt.state === 'STARTED') attempt.state = 'FAILED';
+    attempt.to = fs.fstatSync(log).size;
+    fs.closeSync(log);
+    recordBuild(runtime, topology, { ...attempt, endedAt: new Date().toISOString() });
   }
   process.stdout.write(`[topology] BUILT ${runtime.label}\n`);
+  return attempt.id;
 }
 
 /** Performs non-mutating Local topology checks without opening database connections directly. */
@@ -341,6 +401,7 @@ async function inspect(runtimes) {
     }
     const recorded = state?.children?.find(child => child.code === runtime.code);
     entries.push({ code: runtime.code, label: runtime.label, port: runtime.port, listening, ready,
+      build: selectedBuildStatus(runtime, topology, owned && recorded && !recorded.exited ? recorded : undefined),
       exited: Boolean(recorded && recorded.exited),
       ownership: owned && recorded && !recorded.exited ? 'THIS_SUPERVISOR' : listening ? 'EXTERNAL_OR_UNKNOWN' : 'NONE' });
   }
@@ -359,13 +420,13 @@ async function start() {
   if (busy.length) throw new Error(`Refusing to start because required ports are busy: ${busy.join(', ')}. Run topology:status and stop the owning process explicitly.`);
 
   fs.mkdirSync(topology.stateDirectory, { recursive: true });
-  for (const runtime of runtimes) buildSelectedRuntime(runtime, topology);
+  const builds = new Map(runtimes.map(runtime => [runtime.code, buildSelectedRuntime(runtime, topology)]));
   const children = [];
   let shutdown;
   let started = false;
   const persist = () => fs.writeFileSync(topology.statePath, JSON.stringify({ contractVersion: 0, environment: topology.environment, projectRoot,
     supervisorPid: process.pid, startedAt: new Date().toISOString(), children: children.map(entry => ({ code: entry.runtime.code,
-      pid: entry.child.pid, port: entry.runtime.port, exited: entry.child.exitCode !== null || entry.child.signalCode !== null })) }, null, 2) + '\n');
+      pid: entry.child.pid, buildId: builds.get(entry.runtime.code), port: entry.runtime.port, exited: entry.child.exitCode !== null || entry.child.signalCode !== null })) }, null, 2) + '\n');
 
   const stopChildren = async signal => {
     process.stdout.write(`[topology] stopping ${topology.environment} after ${signal}\n`);

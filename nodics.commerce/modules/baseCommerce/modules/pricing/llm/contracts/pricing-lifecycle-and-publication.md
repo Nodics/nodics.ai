@@ -232,70 +232,14 @@ principal validator and controller, original private identity, denial and drift.
 
 ## Scoped Publisher Persistence
 
-Online activated reads use a separate read-only admission, never the Staged
-source-versioning guard. Signed human/customer tenant and enterprise aliases
-must agree. A human with `commerce.product.publish` and the effective
-`publish.setup.permissions.pricing` may read only this owner's generated
-release, pointer and receipt services through canonical local persistence
-authority. This does not require a separate lifecycle-create permission unless
-it is the selected domain permission. It does not authorize mutable operational
-rows, generic CRUD, capture, retention writes or target activation. Ordinary
-consumers keep their original schema authorization; service claims are never
-rewritten or elevated. The original caller stays unchanged.
-
-Activated reads pin scope and root before asynchronous persistence calls and
-preserve exact current-pointer, receipt, root and immutable-release checks.
-Missing or corrupt evidence fails without mutable fallback or read-side repair.
-The shared `nodics.commerce/test/helpers/policyActivatedReadAdmission.js`
-contract covers actual owner reads, real permission/identity/schema access
-owners, scope and permission denials, ordinary consumers and zero writes.
-Promotion additionally exercises its actual human budget context/policy path.
-Persistence ports remain isolated; native installed acceptance is separate.
-
-An authenticated human with `publish.lifecycle.create`, `commerce.product.publish`
-and the effective `publish.setup.permissions.pricing` may use the owner's
-existing Staged capture/retention path without generic schema CRUD grants.
-Before requesting canonical local persistence authority, require an access
-identity, original actor, matching signed tenant/enterprise aliases and qualified
-Staged source selection. Generated reads remain exact-version and scoped;
-capturePolicy independently rejects foreign responses before any retained write.
-Only policy retention receives this authority, never operational balances,
-coupon stock or consumption. nPublish receives the original authenticated claims
-and retains approval/lifecycle authority. Detached source input and authentication
-prevent await-boundary replacement. Missing permission keeps ordinary schema
-authorization; it never triggers an owner-authority fallback.
-The publisher tests in `test/pricingPolicyProvider.test.js` use real permission,
-access and identity owners with isolated persistence doubles. They do not qualify
-installed identity, persistence or native publication by themselves.
+[Policy publisher access](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-publisher-access) governs this domain. Resolve
+`publish.setup.permissions.pricing` and verify `test/pricingPolicyProvider.test.js`.
 
 ## Cross-Enterprise Runtime Handoff
 
-Deployment identity and publication business scope are distinct. Keep the original
-signed runtime claims and all supplied request enterprise aliases consistent;
-derive business scope from `publication.enterpriseCode`, or `enterpriseCode` on
-the source authorization command. Require the actual service-token owner for this
-module. Cross-business scope additionally requires nPublish's shared
-`openRuntimeEnterprise`, which checks the approved Enterprise in the tenant’s
-governed `publish / runtimeEnterprises` scope and rechecks its decision before
-continuing. A deployment can explicitly deny cross-Enterprise use. The prior
-compatibility list is eligible only after confirmed absence with legacy enablement.
+[Policy transport and private persistence](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-transport-and-private-persistence) applies to this owner. Preserve the original signed caller across the handoff.
 
-The source independently checks its qualified Staged role and exact stored
-nPublish intent: domain, tenant, business enterprise, root, source version,
-operation key, state and pointer preconditions. The target requires that exact
-authorization fingerprint before private persistence. Canonical local system
-authority is bounded to those owner reads/writes; it never rewrites signed
-deployment identity or grants ordinary schema CRUD.
-
-Transport uses the selected named runtime connection, internal runtime token and
-tenant header only. Business identity remains in the bounded payload, never a
-forwarded human enterprise header or access token. The owner suite's shared
-`nodics.commerce/test/helpers/policyRuntimeEnterprise.js` covers the actual
-service-token, workflow, source/target and transport owners with group-free
-deployment claims and isolated persistence/HTTP ports. It proves source
-regressions, not JWT verification, native topology or installed qualification.
-
-Pricing selects only active tenant/currency books and effective product rows, chooses the highest applicable quantity tier deterministically, reports same-tier conflicts, and produces exact immutable decision evidence. Browser code and archived gComm are not pricing authorities.
+Pricing selects only active tenant/currency books and effective product rows, requires a unique highest applicable quantity tier, returns every conflicting row code without a selection on a tie, and produces exact immutable decision evidence. Browser code and archived gComm are not pricing authorities.
 
 ## Source authoring APIs
 
@@ -318,42 +262,8 @@ Source/prepared tests do not establish live authentication or persisted grants.
 
 ## Reviewed Pre-Fix CAS Recovery
 
-Recovery is disabled by default in `pricing.publication.legacyCasRecovery`.
-It is not generic pointer repair. Enable only an explicitly reviewed operation
-on both Staged and Online, using identical entries under `operations`:
-`{tenant, enterpriseCode, publicationCode, operationKey, rootType, rootCode,
-sourceVersion, reason, approvedBy, approvalReference}`. No wildcard, inferred
-latest version, replacement publication or new receipt identity is accepted.
-Remove the opt-in after qualification. Preserve the original failed evidence.
-
-Resume the original FAILED publication through the existing nPublish retry API
-with its latest expected revision, request renewed approval after validation,
-then claim and complete the normal Process approval task. Retry preserves the
-original activation operation; never impersonate a service or call activate
-directly to bypass renewed approval. Independent Staged authorization grants recovery
-only for the configured pinned first activation in ACTIVATING state with null
-predecessor and previous revision zero. The target controller never accepts a
-body/request-supplied recovery grant. Completed historical tasks are not repeated;
-the renewed approval has its own normal Process evidence on the same publication.
-
-The target requires the exact unapplied revision-zero receipt and matching
-revision-zero pointer, original operation, root, retained source digest, null
-predecessor, and no competing receipt history. Effective pointer/receipt models
-must be ordinary managed-counter models. A single generated managed CAS adds
-`legacyCasRecovery` evidence to the existing pointer, including reviewer,
-approval reference, reason, timestamp and fingerprints of the prior records.
-The shared concurrency service alone advances revision; owner code never assigns
-or increments it. Standard settleReceipt checks remain unchanged. A lost response
-must read back the identical evidence at revision one; receipt completion can
-then retry normally. Later-pointer, ABA, foreign-scope and conflicting evidence
-remain failures. No operational data or lifecycle journal is rewritten.
-
-This adds an optional object on the private pointer schema only. Coordinate
-generated artifacts and installed validator adoption before enabling recovery;
-no source authoring schema, historical data-release checksum or version migration
-is changed. Tests use the actual vService update entry point and shared managed
-concurrency against an independent atomic provider double. This is source proof,
-not permission to repair live records or a claim of database qualification.
+Keep `pricing.publication.legacyCasRecovery` disabled by default.
+Apply only the [conditional recovery rule](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#conditional-policy-recovery).
 
 ## Isolated Delivery Qualification
 
@@ -387,15 +297,7 @@ It requires an access token, runtimeConfigAdminUserGroup and
 `publish.lifecycle.create`; its facade derives tenant, enterprise and actor
 from authenticated context, never body fields.
 
-Body: `{publicationCode, rootType, rootCode, references:[{schema,code,versionId}]}`.
-Use the returned publication code/revision with existing nPublish
-`POST /publications/:publicationCode/validate`, then
-`POST /publications/:publicationCode/request-approval`, each with the latest
-`expectedRevision`. Complete the resulting Process task through the normal
-claim/complete APIs with an APPROVE decision. The fixed callback performs
-approval and activation. Publish a second approved version before testing
-`POST /publications/:publicationCode/rollback`; the first version has no
-previous retained target. Do not call internal target mutation routes manually.
+[Policy source and review](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-source-and-review) defines the request, review and version checks.
 
 Staged binds this owner's domain/version provider and shared
 `DefaultPublicationApprovalWorkflowService`, with
@@ -409,21 +311,9 @@ fixed callback action adapter. Approve Store delivery roots through nPublish
 after their pointers are active. This source wiring does not prove installed/live
 qualification or authorize schema migrations.
 
-Applied receipt replay is successful only while the current root pointer matches
-the receipt's pointer identity, receipt code, target version and committed revision.
-Later activation or rollback supersedes that success, including an ABA return to
-the same version; activation replay and reconciliation must report a conflict.
-Historical applied evidence must never be presented as current Online success.
+[Policy pointer and replay](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-pointer-and-replay) governs superseded receipts.
 
 ### Remaining Source Qualification
-
-Ordinary Staged source saves and updates also run owner schema pre-interceptors
-that resolve the effective tenant model and require versioned CURRENT storage.
-This check precedes the existing generated versioned writer, does not rely on
-sourceVersioningQualified alone, and adds no schema fields or migration inputs.
-Disabled/default and operational target behavior remain unchanged. Source tests
-exercise the guards and existing versioned writer contracts; installed HTTP
-authoring and immutable-history verification remain live qualification gates.
 
 The owner applies `schemaPolicies.pricing.publicationVersioned` only to
 its exact capture sources. The STAGED publication context selects versioned
@@ -436,13 +326,6 @@ plans/checksums before approval. No installed migration is implied.
 
 Exact source schemas are `priceBook` and `priceRow`. Qualify Staged-only version history, exact-version reads and complete selected book/row membership. Pricing decisions remain operational and unversioned.
 
-Existing unversioned source rows require the reviewed owner migration before
-versioned writes can be used. Exact historical reads, write routing and target
-CAS and recovery remain independently verified. Retained releases preserve only
-the exact past source versions they captured.
-A replica-set transaction can protect a multi-record boundary but cannot invent
-source history or separate policy authority from operational writers.
-
 `priceBook` and `priceRow` policy only. Price decisions and private checkout quotes are not release payloads. Exact row membership and the selected book version must be frozen together; a latest-book query is not a dependency capture.
 
 `DefaultPricingPublicationService.capturePolicy(schema, record, request)` is a
@@ -453,12 +336,6 @@ record with `versionId` is **not** proof of immutable storage or complete captur
 The owning version reader must resolve and verify the retained version first.
 Later domain extensions may extend `policyFields`; they must retain exclusions
 and scope checks. Unknown operational fields must not be copied wholesale.
-
-The existing `restoreOperational` transport now rejects with `ERR_PUB_00006`
-before any read/write. Its earlier mutable save behavior was not hidden
-preparation and could bypass publication approval. No provider registration,
-versioning opt-in, migration execution or runtime mutation is enabled here.
-Legacy acceptance callers must stop using this transport as publication evidence.
 
 ### Callable Provider And Target
 
@@ -478,31 +355,9 @@ insert-only revision-zero creation and revision-checked CAS. These schemas opt
 out of authoring version history and expose no generic router. They contain
 policy and target operation evidence only, not a second approval journal.
 
-`prepareTarget` retains policy without writing a pointer. `switchTarget`
-persists an operation receipt before CAS; the pointer records the receipt and
-target version in the same update. It finalizes the previous pointer's receipt
-before another operation can supersede that evidence. Lost responses recover
-from durable records, not recomputed previous versions. Conflicts reject;
-reconcile completes evidence only, never repairs a pointer to a guessed version.
-Rollback selects a retained release and never writes operational stores.
-An initial release with no previous version has no retained rollback target and
-is rejected for rollback; withdrawal is not implemented here.
+[Policy pointer and replay](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-pointer-and-replay) defines preparation, switching and rollback.
 
-The shared `v1` receipt returns operationKey, publicationCode, sourceVersion,
-targetVersion, previousOnlineVersion and applied evidence. nPublish must persist
-`activationOperation.previousOnlineRevision` from `getOnlineVersion().revision`
-alongside its existing key and previousOnlineVersion. This prevents ABA changes
-from being accepted merely because the root returns to the same version.
-Without that revision, first execution rejects; registration must remain gated.
-
-`readActivated` loads only the retained version selected by the root pointer.
-Domain readers are `selectActivated` (Pricing), `decideActivated` (Tax),
-`sourceActivated` (Inventory), and `simulateActivated`/
-`readActivatedWithConsumption` (Promotion), on their respective services.
-Inventory combines warehouse policy with current balances. Promotion combines
-retained rule/budget-limit policy with current spent from the existing Promotion
-record; missing consumption rejects instead of assuming zero. Publication and rollback preserve those live records. Each ordinary consumer
-checks its Store’s approved nPublish rollout before selecting retained policy.
+[Activated policy delivery](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#activated-policy-delivery) applies to this reader.
 
 ### Deployment And Qualification
 
@@ -516,18 +371,7 @@ Keep signed operation checks, publication approval, previously retained evidence
 and normal migration and restore procedures. The derived check creates no
 migration journal, approval or publication.
 
-The owner module transport uses DefaultModuleService and the runtime internal
-token. The owner resolves the target connection from module ownership and
-publication context, with support for an explicit deployment connection.
-The internal-service routes under `/publication/policy` expose prepare, status,
-activate and reconcile. Target controllers preserve authenticated tenant/enterprise
-context and do not take identity from the body. Deployment must qualify that
-scope propagation and service grants; missing enterprise context rejects.
-There is no source fallback and no new authentication/provider registry.
-
-Before using the Staged provider in a deployment, verify the installed
-schemas, managed revision and unique indexes, retained pointer revision,
-cross-runtime admission and migration evidence.
+[Policy transport and private persistence](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-transport-and-private-persistence) and [Policy deployment checks](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-deployment-checks) apply here.
 
 ### Validation And Extension
 
@@ -538,13 +382,6 @@ capture, retained reads after source edits, replay, lost pointer responses,
 interrupted receipt completion, ABA conflict, rollback, cross-enterprise rejection,
 operational exclusion and activated reads. It is not MongoDB, generated-pipeline
 or live Process acceptance evidence.
-
-Later layers may extend policy fields or replace configured transport/persistence
-through the existing service composition; preserve exact identities, scope,
-counter exclusions, receipt atomicity, root CAS and nPublish authority. Operators
-must qualify the actual receiver and retained source before activation. Partner developers,
-maintainers and AI tools must qualify the effective overrides; business users
-continue to receive publication authority through the existing Process journey.
 
 ## Configured Consumers And Process Callback
 
@@ -565,41 +402,9 @@ qualification are independent. The action callback delegates directly to
 `DefaultPublicationApprovalCallbackService.applyDecision` with a fixed domain
 and action key; it never accepts a body-selected domain or approval decision.
 The owner manifest declares the EXPLICIT Process definition
-`pricing:pricingPublicationWorkflow@0.0.1` under `data/init-v001`.
+`pricing:pricingPublicationWorkflow@0.0.0` under `data/init-v001`.
 
-Private pointer and receipt storage omits unset optional string fields. Never
-persist null for initial pointer version/receiptCode or first-release
-previousOnlineVersion. Status, replay checks and nPublish receipt responses
-normalize absence to explicit null without modifying stored records. Original
-lineage remains stable through retry, reconciliation and rollback. Regression
-coverage compiles the owner's Mongo validator and checks its required/string
-constraints at persistence boundaries; live database qualification is separate.
-
-The fixed target controller takes one structured clone of the operation payload
-before validation. Validation, reverse authorization and execution use that same
-detached snapshot; execution must never re-read caller body aliases after an
-await. Local persistence captures authenticated values after principal validation
-and before awaiting transport. Transport retains its original caller context;
-neither snapshotting nor local authority may mutate incoming authentication.
-Regression tests must mutate nested release/publication identities, activation
-targets and pointer preconditions during authorization, not only before dispatch.
-
-Private publication persistence uses the existing Identity Governance system
-context only after secured route authorization, fixed runtime/module identity,
-tenant/enterprise scope, exact operation and target role/root validation.
-Target effects additionally require independent Staged authorization. A new local
-context must not be requested for preparation until the actual release code,
-payload digest, root and tenant/enterprise scope match the publication source
-version and authorized command. An optional targetVersion must agree with the
-release; preparation derives its command version from that verified release.
-A new local
-context merges `DefaultIdentityGovernanceService.getSystemAuthData()`; incoming
-requests and reverse transport retain the original authenticated context.
-The reverse authorization endpoint applies the same runtime/scope and operation
-checks before its private nPublish intent read, then validates the stored domain,
-scope, root and pinned operation before granting authority. This never changes
-ACLs, JWTs, operational records, or general-purpose model access. Negative
-principal/scope/operation checks must fail before requesting local system authority.
+[Policy transport and private persistence](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#policy-transport-and-private-persistence) defines the private write and reverse authorization checks.
 
 Target mutation routes additionally require a runtime principal and independent
 Staged authorization through `publication.sourceAuthority` (Pricing, a unique
@@ -608,14 +413,6 @@ stored nPublish record and validates exact root, source, operation and pointer
 preconditions. Caller-supplied approval and internal tokens alone cannot authorize
 a mutation. The existing module transport propagates trusted tenant/enterprise
 headers; deployment still must qualify grants and scope propagation.
-
-Cart's calculation ports now adopt activated domain readers when enabled,
-without mutable Pricing/Tax pre-reads; Inventory retains live stock/coupon
-checks and Tax's configured Promise is awaited. See Cart's activated policy
-calculation contract and cartActivatedPolicyPorts.test.js. Generate source-derived
-artifacts only after all owners are stable. Runtime registration, installed
-migration, real database CAS and authenticated Process acceptance remain
-unqualified by unit tests.
 
 ## Native administrator price row authoring
 
@@ -651,9 +448,9 @@ authVersion. No bearer, internal proof or persistence metadata is returned.
 Create requires fresh Profile native-administrator evidence for
 `commerce.pricing.write`; read requires `commerce.pricing.read`. Profile's
 `profilePlatformAdministratorEvidence.allowedPermissions` must independently allow
-these permissions. Pricing contributes the definition of write in the separate
-explicit `administrativeAuthoringPermission` section within `init-v001`, not any
-user/group grant. Preserve installed `permissionCatalogue` source bytes, hashes,
+these permissions. Pricing defines the write permission in the explicit
+`pricing:administrativeAuthoringPermission@0.0.0` section under `init-v001`.
+Profile manages employee and group assignments. Preserve installed `permissionCatalogue` source bytes, hashes,
 selection and receipts. Select the new section through canonical release tooling;
 never reseal an installed catalogue to force replay or create a replacement receipt.
 An unavailable,
@@ -701,7 +498,7 @@ decimal limit and alternate Profile connection are covered by the regression.
 
 Price row authoring alone confers no publication authority. Business users use
 the independently authorized enterprise publisher or the separate native
-publication contract below. No grant, funding or approval completion is conferred
+[shared publication contract](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#commerce-policy-publication). No grant, funding or approval completion is conferred
 by authoring. `test/pricingAdministrativeAuthoring.test.js` exercises
 the real generated services, base/versioned initializers and immutable provider
 with isolated driver I/O. It proves local behavior only, not installed Profile
@@ -713,9 +510,9 @@ policy, HTTP exposure, live database/index qualification or business acceptance.
 `{ targetEnterpriseCode, command }`. Preserve the signed native human actor,
 tenant, enterprise and bearer. The same-tenant target is a business selector,
 never an authentication alias. Pricing owns the `commerce.pricing.publish`
-default; Profile must independently allow and freshly prove it. The separate
-explicit `administrativePublicationPermission` v0.0.1 release defines it without
-changing installed read/write sections, receipts or employee assignments.
+default; Profile must independently allow and freshly prove it. The explicit
+`pricing:administrativePublicationPermission@0.0.0` release defines the permission.
+Profile manages employee assignments. Installed read and write receipts retain their original scope.
 
 - Create command: `operation: "create"`, `publicationCode`, `rootType`, `rootCode`,
   `references`, and row-only `productReference`. Exact capture creates STAGED

@@ -17,10 +17,17 @@
  * @override Later modules may replace policy or transformation members while preserving preview safety and audited rollback.
  */
 const { defaults, integer } = require('../../utils/cmsRuntimeSettings');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 
 module.exports = {
+    /** Canonical digest includes source fields without persisting page bodies in the journal. */
+    digest: function (value) {
+        return createHash('sha256').update(JSON.stringify(value, (_, item) =>
+            item && typeof item === 'object' && !Array.isArray(item)
+                ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item)).digest('hex');
+    },
+
     /** Returns effective layered CMS migration policy. */
     getPolicy: function (tenant) { return CONFIG.get('cms', tenant)?.migration || {}; },
     /** Resolves the migration tenant without crossing request authorization. */
@@ -48,14 +55,14 @@ module.exports = {
         return response.result;
     },
     /** Reads stable ordered pages of each owner collection under the original tenant and configured database page size. */
-    readCollection: async function (request, service) {
+    readCollection: async function (request, service, query = {}) {
         const tenant = this.getTenant(request);
         const pageSize = CONFIG.get('defaultPageSize', tenant);
         if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw new CLASSES.NodicsError('ERR_CMS_00120');
         const rows = [], seen = new Set();
         let total;
         for (let pageNumber = 1; ; pageNumber++) {
-            const response = await service.get(this.serviceRequest(request, { query: {},
+            const response = await service.get(this.serviceRequest(request, { query,
                 options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber, pageSize, sort: { code: 1 } } }));
             const page = this.acknowledged(response, 'SUC_FIND_00000');
             if (this.getTenant(request) !== tenant || !Number.isSafeInteger(response.count) || response.count < 0 ||
@@ -140,8 +147,177 @@ module.exports = {
         let changes = [].concat(this.buildTypeChanges(state, manualActions, policy), this.buildRendererChanges(state, manualActions, policy), this.buildAssociationChanges(state), this.buildRouteChanges(state, manualActions, policy));
         return { migrationVersion: integer(policy, defaults.migration, 'version'), changes: changes, changeCount: changes.length, manualActions: manualActions, manualActionCount: manualActions.length, idempotent: changes.length === 0 };
     },
+    /** Bind each step to the selected Staged site, catalogue, employee and deployment. */
+    documentationContext: async function (request, operation) {
+        const input = request.cmsMigration, access = SERVICE.DefaultCmsDesignerAccessService;
+        const headers = request.httpRequest?.headers || {};
+        const scoped = { ...request, authorization: request.authorization || headers.authorization || headers.Authorization,
+            cmsDesigner: { siteCode: input.siteCode, catalogCode: input.catalogCode } };
+        const permission = 'cms.migration.' + operation;
+        const scope = await access.scope(scoped, permission);
+        const tenant = this.getTenant(scoped), employee = this.getActor(scoped);
+        const { projectCode, environmentCode, serverCode } = CONFIG.get('runtimeIdentity', tenant) || {};
+        if (![projectCode, environmentCode, serverCode, employee].every(v => typeof v === 'string' && v.trim()) ||
+            [headers.authorization, headers.Authorization].some(v => v !== undefined && v !== scoped.authorization))
+            throw new CLASSES.NodicsError('ERR_CMS_00120');
+        const query = { site: scope.siteCode, contentCatalog: scope.catalogCode, active: true };
+        const products = await this.readCollection(scoped, SERVICE.DefaultCmsDocumentationProductService, query);
+        if (products.length !== 1 || Object.entries(query).some(([key, v]) => products[0][key] !== v) ||
+            products[0].enterpriseCode !== undefined && products[0].enterpriseCode !== scope.enterpriseCode)
+            throw new CLASSES.NodicsError('ERR_CMS_00120');
+        const context = { ...scope, tenant, employee, projectCode, environmentCode, serverCode, product: products[0].code };
+        return { scoped, context, check: () => access.authorize(scoped, permission) };
+    },
+
+    /** Read immutable evidence from the owner. Never accept an update model or page list from Axis. */
+    documentationRows: async function (scoped, context) {
+        const rows = await this.readCollection(scoped, SERVICE.DefaultCmsDocumentationPageService, { product: context.product });
+        return rows.map(page => {
+            if (page.product !== context.product || page.enterpriseCode !== undefined && page.enterpriseCode !== context.enterpriseCode ||
+                typeof page.managedInAxis !== 'boolean') throw new CLASSES.NodicsError('ERR_CMS_00120');
+            const fields = ['code', 'product', 'documentId', 'sourcePath', 'sourceChecksum', 'sourceRepository',
+                'ownerFunctionalModule', 'targetPage', 'targetRoute', 'template', 'accessPolicy', 'accessMode',
+                'lifecycleState', 'workflowRequired', 'workflowTriggers', 'active', 'versionId', 'revision'];
+            const evidence = Object.fromEntries(fields.filter(key => page[key] !== undefined).map(key => [key, page[key]]));
+            const { managedInAxis, managementReceipt, updated, updatedBy, _id, ...source } = page;
+            return { evidence, fingerprint: this.digest(source), managed: managedInAxis, receipt: managementReceipt, updated };
+        });
+    },
+
+    /** Preview, adopt or reverse an exact set of generated metadata. The CMS audit is the only mutation journal. */
+    migrateDocumentation: async function (request, operation) {
+        const fail = () => { throw new CLASSES.NodicsError('ERR_CMS_00120'); };
+        const { scoped, context, check } = await this.documentationContext(request, operation);
+        const input = request.cmsMigration, tenant = context.tenant;
+        const auditService = SERVICE.DefaultCmsMigrationAuditService;
+        if (!['preview', 'apply', 'rollback'].includes(operation) ||
+            Object.keys(input).some(key => !['kind', 'siteCode', 'catalogCode', 'confirmed', 'checksum', 'auditCode'].includes(key))) fail();
+        const rows = await this.documentationRows(scoped, context);
+        const query = { tenant, requestedBy: context.employee, 'preview.kind': 'documentation',
+            'preview.binding': this.digest(context), status: { $in: ['APPLYING', 'APPLIED', 'ROLLING_BACK'] } };
+        const audits = await this.readCollection(scoped, auditService, query);
+        // Resume interrupted work first. A previous completed set must not hide newly generated pages.
+        const pending = audits.filter(item => item.status !== 'APPLIED');
+        if (pending.length > 1) fail();
+        const completed = audits.filter(item => item.status === 'APPLIED').sort((left, right) =>
+            String(right.created).localeCompare(String(left.created)) || left.code.localeCompare(right.code));
+        const audit = pending[0] || (operation === 'rollback' ? completed.find(item => item.code === input.auditCode) :
+            rows.some(row => !row.managed) ? undefined : completed[0]);
+        const version = integer(this.getPolicy(tenant), defaults.migration, 'version');
+        const plan = audit?.preview || { kind: 'documentation', binding: this.digest(context), version,
+            changes: rows.filter(row => !row.managed).map(row => ({ ...row.evidence, fingerprint: row.fingerprint, prior: row.receipt || null })) };
+        const checksum = this.digest(plan), auditCode = 'cmsDocs_' + checksum;
+        if (audit && (audit.code !== auditCode || audit.tenant !== tenant || audit.requestedBy !== context.employee ||
+            plan.kind !== 'documentation' || plan.binding !== this.digest(context) || plan.version !== version ||
+            !query.status.$in.includes(audit.status) || !isDeepStrictEqual(audit.snapshot?.changes, plan.changes))) fail();
+        const lookup = new Map(rows.map(row => [row.evidence.code, row]));
+        const rollback = operation === 'rollback';
+        const steps = plan.changes.map(({ prior, fingerprint, ...evidence }) => {
+            const row = lookup.get(evidence.code);
+            if (!row || fingerprint !== row.fingerprint || !isDeepStrictEqual(row.evidence, evidence) || evidence.active !== true ||
+                evidence.lifecycleState !== 'STAGED' || evidence.workflowRequired !== true ||
+                !['CONTENT_CHANGE', 'SOURCE_EVIDENCE_CHANGE', 'ACCESS_POLICY_CHANGE'].every(t => Array.isArray(evidence.workflowTriggers) &&
+                    evidence.workflowTriggers.includes(t)) || !/^[a-f0-9]{64}$/.test(evidence.sourceChecksum) ||
+                !['documentId', 'sourcePath', 'ownerFunctionalModule', 'targetRoute', 'targetPage'].every(k =>
+                    typeof evidence[k] === 'string' && evidence[k].trim()) ||
+                prior !== null && !/^reversed:[a-f0-9]{64}$/.test(prior)) fail();
+            const status = audit && row.managed && row.receipt === checksum ? 'APPLIED' :
+                audit?.status === 'ROLLING_BACK' && !row.managed && row.receipt === 'reversed:' + checksum ? 'REVERSED' :
+                !row.managed && (row.receipt ?? null) === prior ? 'PENDING' : fail();
+            if (audit?.status === 'APPLIED' && status !== 'APPLIED' ||
+                audit?.status === 'ROLLING_BACK' && status === 'PENDING') fail();
+            return { evidence, status, prior, updated: row.updated };
+        });
+        check();
+        const result = status => ({ code: 'SUC_SYS_00000', data: { status, checksum, auditCode,
+            product: context.product, items: steps.map(({ evidence, status: state }) => ({
+                code: evidence.code, sourceChecksum: evidence.sourceChecksum, documentId: evidence.documentId, status: state })) } });
+        if (operation === 'preview') return result(audit?.status || (steps.length ? 'PREVIEW' : 'NO_CHANGES'));
+        if (input.confirmed !== true || input.checksum !== checksum || input.auditCode !== auditCode || !steps.length) fail();
+        if (rollback ? !['APPLIED', 'ROLLING_BACK'].includes(audit?.status) : audit && audit.status !== 'APPLYING') fail();
+        const transition = async (from, status) => {
+            check();
+            this.changed(await auditService.update(this.serviceRequest(scoped, { query: { code: auditCode, tenant,
+                requestedBy: context.employee, status: from, 'preview.binding': plan.binding },
+                options: { recursive: false, upsert: false }, model: { $set: { status, result: result(status).data } } })));
+        };
+        if (!audit) {
+            const saved = await auditService.save(this.serviceRequest(scoped, { options: { recursive: false, insertOnly: true },
+                model: { code: auditCode, tenant, active: true, requestedBy: context.employee, migrationVersion: version,
+                    status: 'APPLYING', preview: plan, snapshot: { changes: plan.changes } } }));
+            if (this.acknowledged(saved, 'SUC_SAVE_00000')?.code !== auditCode) fail();
+        } else if (rollback && audit.status === 'APPLIED') await transition('APPLIED', 'ROLLING_BACK');
+        for (const step of steps) {
+            if (step.status !== (rollback ? 'APPLIED' : 'PENDING')) continue;
+            check();
+            await this.applyChange(scoped, { schema: 'cmsDocumentationPage', operation: 'UPDATE', code: step.evidence.code,
+                from: { ...step.evidence, updated: step.updated, managedInAxis: rollback, managementReceipt: rollback ? checksum : step.prior ?? undefined },
+                to: { managedInAxis: !rollback, managementReceipt: rollback ? 'reversed:' + checksum : checksum } });
+            step.status = rollback ? 'REVERSED' : 'APPLIED';
+        }
+        const status = rollback ? 'ROLLED_BACK' : 'APPLIED';
+        await transition(rollback ? 'ROLLING_BACK' : 'APPLYING', status);
+        return result(status);
+    },
+
+    /** Export route references only. The receiving Staged owner resolves pages and rebuilds its own scope. */
+    routePackage: async function (request, operation) {
+        const input = structuredClone(request.cmsMigration);
+        const access = SERVICE.DefaultCmsDesignerAccessService;
+        const permission = 'cms.migration.' + operation;
+        const scoped = { ...request, cmsDesigner: { siteCode: input.siteCode, catalogCode: input.catalogCode } };
+        const scope = await access.scope(scoped, permission);
+        const fail = () => { throw new CLASSES.NodicsError('ERR_CMS_00120'); };
+        const exporting = Array.isArray(input.routeCodes);
+        const rows = exporting ? input.routeCodes : input.routes;
+        if (!Array.isArray(rows) || !rows.length || rows.length > CONFIG.get('defaultPageSize', request.tenant) ||
+            (exporting && (operation !== 'preview' || input.routes !== undefined))) fail();
+        const routes = [], changes = [], collisions = [], seen = new Set(), paths = new Set();
+        for (const row of rows) {
+            const code = exporting ? row : row?.code;
+            if (typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(code) || seen.has(code)) fail();
+            seen.add(code);
+            const existing = await access.assertIdentity('DefaultCmsPageRouteService', scoped, code, scope);
+            if (exporting && (existing.length !== 1 || !existing[0].active || existing[0].site !== scope.siteCode ||
+                existing[0].routeType !== 'PAGE' || existing[0].navigationEntry)) fail();
+            const source = exporting ? existing[0] : row;
+            const { path, page, locale, channel, accessMode } = source;
+            const portable = { code, path, page, locale, channel, accessMode };
+            if ((!exporting && !isDeepStrictEqual(portable, row)) ||
+                ![page, locale, channel].every(value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) ||
+                !['PUBLIC', 'AUTHENTICATED'].includes(accessMode) || typeof path !== 'string' ||
+                !/^\/(?!\/)[A-Za-z0-9/_-]*$/.test(path)) fail();
+            const key = JSON.stringify([path, locale, channel]);
+            if (paths.has(key)) fail();
+            paths.add(key);
+            const pages = await access.assertIdentity('DefaultCmsPageService', scoped, page, scope, true);
+            if (SERVICE.DefaultCmsDesignerReadService.heads(pages)[0]?.active !== true) fail();
+            routes.push(portable);
+            if (exporting) continue;
+            const model = { ...portable, site: scope.siteCode, authoringScope: scope, active: true, routeType: 'PAGE', deliveryState: 'DRAFT' };
+            await SERVICE.DefaultCmsContractValidationService.validateRoute({ model });
+            const occupied = await this.readCollection(scoped, SERVICE.DefaultCmsPageRouteService, { site: scope.siteCode, path, locale, channel });
+            if (existing.length || occupied.length) {
+                if (existing.length !== 1 || occupied.length !== 1 || occupied[0].code !== code ||
+                    !Object.entries(model).every(([k, v]) => isDeepStrictEqual(existing[0][k], v))) collisions.push(code);
+            } else changes.push({ schema: 'cmsPageRoute', operation: 'CREATE', code, from: null, to: model });
+        }
+        access.authorize(scoped, permission);
+        if (exporting) return { kind: 'routes', routes };
+        const review = this.digest({ scope, tenant: request.tenant, routes, changes, collisions });
+        if (operation === 'apply' && (review !== input.review || collisions.length)) fail();
+        return { kind: 'routes', scope, review, collisions, changes, changeCount: changes.length,
+            manualActionCount: collisions.length, idempotent: !changes.length && !collisions.length,
+            migrationVersion: integer(this.getPolicy(request.tenant), defaults.migration, 'version') };
+    },
+
     /** Returns a non-mutating CMS migration preview. */
-    previewMigration: async function (request) { return { code: 'SUC_SYS_00000', data: this.buildPreview(await this.loadState(request), this.getTenant(request)) }; },
+    previewMigration: async function (request) {
+        if (request.cmsMigration?.kind === 'routes') return { code: 'SUC_SYS_00000', data: await this.routePackage(request, 'preview') };
+        if (request.cmsMigration?.kind === 'documentation') return this.migrateDocumentation(request, 'preview');
+        if (request.cmsMigration?.kind !== undefined) throw new CLASSES.NodicsError('ERR_CMS_00120');
+        return { code: 'SUC_SYS_00000', data: this.buildPreview(await this.loadState(request), this.getTenant(request)) };
+    },
     /** Resolves the generated service authoritative for one migration schema. */
     serviceFor: function (schema) {
         return { cmsTypeCode: SERVICE.DefaultCmsTypeCodeService, cmsTypeCode2Renderer: SERVICE.DefaultCmsTypeCode2RendererService, cmsComponentDetail: SERVICE.DefaultCmsComponentDetailService, cmsPageRoute: SERVICE.DefaultCmsPageRouteService }[schema];
@@ -159,7 +335,7 @@ module.exports = {
     },
     /** Applies one previewed change through its existing generated schema service. */
     applyChange: async function (request, change) {
-        let service = this.serviceFor(change.schema);
+        let service = change.schema === 'cmsDocumentationPage' ? SERVICE.DefaultCmsDocumentationPageService : this.serviceFor(change.schema);
         if (!service) return Promise.reject(new CLASSES.NodicsError('CMS_MIGRATION_SCHEMA_UNSUPPORTED', 'Unsupported migration schema'));
         if (change.operation === 'CREATE') {
             const saved = this.acknowledged(await service.save(this.serviceRequest(request, { model: change.to, options: { recursive: false, insertOnly: true } })), 'SUC_SAVE_00000');
@@ -175,7 +351,10 @@ module.exports = {
     saveAudit: function (request, model) { return SERVICE.DefaultCmsMigrationAuditService.save(this.serviceRequest(request, { model: model })); },
     /** Applies the current migration change set and records success or failure. */
     applyMigration: async function (request) {
-        let preview = this.buildPreview(await this.loadState(request), this.getTenant(request));
+        if (request.cmsMigration?.kind === 'documentation') return this.migrateDocumentation(request, 'apply');
+        if (![undefined, 'routes'].includes(request.cmsMigration?.kind)) throw new CLASSES.NodicsError('ERR_CMS_00120');
+        let preview = request.cmsMigration?.kind === 'routes' ? await this.routePackage(request, 'apply') :
+            this.buildPreview(await this.loadState(request), this.getTenant(request));
         let auditCode = 'cmsMigration_' + this.getTenant(request) + '_' + randomUUID();
         let audit = { code: auditCode, active: true, migrationVersion: preview.migrationVersion, status: 'APPLYING', tenant: this.getTenant(request), requestedBy: this.getActor(request), preview: preview, snapshot: { changes: preview.changes.map(change => ({ schema: change.schema, operation: change.operation, code: change.code, from: change.from })) }, correlationId: request.correlationId };
         const saved = this.acknowledged(await this.saveAudit(request, audit), 'SUC_SAVE_00000');
@@ -193,6 +372,8 @@ module.exports = {
     },
     /** Restores audited update values and removes route records created by the migration. */
     rollbackMigration: async function (request) {
+        if (request.cmsMigration?.kind === 'documentation') return this.migrateDocumentation(request, 'rollback');
+        if (request.cmsMigration?.kind !== undefined) throw new CLASSES.NodicsError('ERR_CMS_00120');
         let auditCode = request.cmsMigration && request.cmsMigration.auditCode;
         if (!auditCode) throw new CLASSES.NodicsError('CMS_MIGRATION_AUDIT_REQUIRED', 'auditCode is required');
         const tenant = this.getTenant(request);
@@ -202,8 +383,13 @@ module.exports = {
         if (!Array.isArray(rows) || rows.length > 1 || (result.count !== undefined && result.count !== rows.length))
             throw new CLASSES.NodicsError('ERR_CMS_00120');
         const audit = rows[0];
-        if (audit && (audit.code !== auditCode || audit.tenant !== tenant)) throw new CLASSES.NodicsError('ERR_CMS_00120');
+        if (audit && (audit.preview?.kind === 'documentation' || audit.code !== auditCode || audit.tenant !== tenant)) throw new CLASSES.NodicsError('ERR_CMS_00120');
         if (!audit || !audit.snapshot || !Array.isArray(audit.snapshot.changes)) throw new CLASSES.NodicsError('CMS_MIGRATION_AUDIT_NOT_FOUND', 'Migration audit snapshot was not found');
+        if (audit.preview?.kind === 'routes') {
+            const { siteCode, catalogCode } = audit.preview.scope;
+            const scope = await SERVICE.DefaultCmsDesignerAccessService.scope({ ...request, cmsDesigner: { siteCode, catalogCode } }, 'cms.migration.rollback');
+            if (!isDeepStrictEqual(scope, audit.preview.scope)) throw new CLASSES.NodicsError('ERR_CMS_00120');
+        }
         if (audit.status === 'ROLLED_BACK') return { code: 'SUC_SYS_00000', data: { auditCode: auditCode, status: 'ROLLED_BACK', idempotent: true } };
         if (!['APPLIED', 'NO_CHANGES'].includes(audit.status) || !Array.isArray(audit.preview?.changes) ||
             audit.preview.changes.length !== audit.snapshot.changes.length) throw new CLASSES.NodicsError('ERR_CMS_00120');

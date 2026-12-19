@@ -29,6 +29,9 @@ const permissionRecords = Object.values(
   require("../data/init-v001/records/identity/mediaPermissionData"),
 );
 const permissionCatalog = new Set(permissionRecords.map((row) => row.code));
+const repairRoutes = require("../../../../nodics.platform/modules/backoffice/src/router/routers").backoffice.operationalReadiness;
+assert.equal(repairRoutes.executeRepair.permission,"backoffice.operationalReadiness.repair");
+assert.equal(repairRoutes.acceptRepairHandoff.permission,repairRoutes.executeRepair.permission);
 const publicationPermissions = Object.values(
   require(
     path.join(
@@ -457,6 +460,9 @@ routes.forEach((route) => {
   if (route.permission) {
     assert(
       permissionCatalog.has(route.permission) ||
+        (route.key === "/operations/readiness/receive" && route.operation === "receiveRepair" &&
+          route.permission === repairRoutes.executeRepair.permission && route.secured === true &&
+          route.authTokenTypes?.length === 1 && route.authTokenTypes[0] === "access") ||
         (["/library/publications", "/publication/requests"].includes(
           route.key,
         ) &&

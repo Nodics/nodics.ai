@@ -1,5 +1,8 @@
 # Checkout Core Contracts
 
+Choose the existing purchase command, support read or owner recovery according to the outstanding effect.
+See [purchase recovery](forward-purchase-recovery.md#original-purchase-forward-recovery).
+
 [Durable payment denial cleanup](payment-denial-cleanup.md) owns original Enterprise
 reconciliation. A historical cancellation fence does not establish no effects.
 
@@ -526,3 +529,13 @@ availability port available when needed. A coupon purchase excludes cash on
 delivery, including mixed carts. Missing owner evidence leaves delivery
 unconfirmed and excludes deferred payment. Placement independently verifies
 the selected consideration and any physical delivery reference.
+
+## Promotion commitment
+
+A positive Cart discount needs its issued quote and the persisted Store. Pass the original decision to Promotion and require a committed redemption. Refuse a missing owner, mismatched amount or uncertain result. Keep the original redemption with the placement checkpoint for compensation. The calculation belongs to the signed Cart. A preview cannot authorize a purchase.
+
+## Restricted purchase and settlement
+
+For a restricted session, use the Store retained by Cart or the original checkpoint. A missing or foreign checkpoint cannot establish the Store for a status read. Do not inspect Payment to infer it. An auction commitment is never available through a physical purchase session.
+
+Check the signed physical purchase scope against the current shopper and Store before placement. Require physical goods, stock and an eligible delivery choice. Refuse digital or mixed orders, coupon purchases and auctions. Keep the original owner-verified Store delivery method for retries. Authorize the reviewed Cart total once. Preserve the issued Promotion decision through Order creation and compensation.

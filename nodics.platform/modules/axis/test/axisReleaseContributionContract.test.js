@@ -137,8 +137,10 @@ test('both archived releases reconstruct exactly and release zero respects the e
         version: '0.0.0',
         checksum: createHash('sha256').update('earlier development fixture').digest('hex')
     };
-    assert.equal(service.toCatalogueItem(release, previousDevelopmentReceipt).status, 'UPDATE_AVAILABLE');
-    assert.equal(service.validateUpgradePolicy(release, previousDevelopmentReceipt), true);
+    assert.equal(service.toCatalogueItem(release, previousDevelopmentReceipt).status, 'INVALID_RELEASE');
+    assert.throws(() => service.validateUpgradePolicy(release, previousDevelopmentReceipt), {
+        code: 'ERR_IMP_00003', message: 'Data release content changed without a version change'
+    });
     assert.equal(service.toCatalogueItem(release, release).status, 'CURRENT');
 });
 

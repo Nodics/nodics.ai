@@ -9,3 +9,11 @@ If no reason rule matches, intake uses the configured fallback queue/team and de
 ## Rejected shortcut
 
 Do not expose contact schema CRUD, store raw verification secrets, copy authentication headers, leak internal notes, hardcode project queues/providers, or fail accepted intake because an optional provider is unavailable.
+
+## Scoped contact forms
+
+A site-specific form stays unavailable when the caller supplies no site.
+
+## Restricted form participation
+
+A public version admits a guest. A restricted version requires the authenticated customer.

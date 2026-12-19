@@ -50,3 +50,13 @@ server context selects recovery enablement and purpose independently of onboardi
 Recovery resolves both native provider IDs and populated credential references
 through the existing credential ownership validator. Cooldown and distributed
 rate refusals return a fixed retry response without provider details.
+
+## Employee verification and recovery
+
+Profile checks the original challenge and, where supplied, its generation on
+the Communication reply. A replacement advances the revision and generation
+once before another code can be sent. Verification mail and password-change
+confirmation use the Communication intent for the original tenant and request
+key. A refusal or a different intent leaves delivery unconfirmed. The employee
+can still sign in after a confirmed password change. Never repeat the password
+change to retry the message.

@@ -93,6 +93,12 @@ providers, domain adapters or workflows; SOURCE retains those existing checks.
 
 ## Reviewed Plan
 
+The application selects its reviewed composition. Resolve it from the
+existing preparation metadata without a project map of accelerators. Verify
+the exact sources, plan, signed authority and receivers. Missing or changed
+proof blocks that claim. Never infer a replacement from filenames, test
+expectations or the latest revision. Observation cannot install or publish.
+
 The UTF-8 JSON plan has `contractVersion:1`, `code`, positive `revision`, `tenant`,
 `profileCode`, `baselineCode`, `profileDigest`, `stages` and optional `baseline`.
 On Platform, the configured module must own the profile. File reads are bounded, checksummed,

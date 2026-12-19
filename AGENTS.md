@@ -28,12 +28,12 @@ When started from a repository URL, the AI tool must:
 6. keep all edits inside the owning source repository and never commit generated
    customer-local work unless the user explicitly asks.
 
-For local setup requests, guide the user to the installer command or invoke the
-installer from source after confirming the target workspace. For architecture,
-module, schema, data, and runtime work, continue from the AGENTS/README chain
-inside this repository.
+For an existing checkout, start with the selected project's commands and
+the [operation guide](nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#choose-the-operation).
+Keep setup, repair and release qualification separate from normal startup.
+Confirm the target workspace before any Installer operation.
 
-Current beginner bootstrap command:
+Optional first-machine bootstrap example
 
 ```bash
 npx github:Nodics/nodics.installer --application-name=Acme --project-name=acme.startio --company-site-name=acme.web --commerce-site-name=acme.apparel --workspace=/Users/me/Projects/NodicsCustomer
@@ -41,17 +41,9 @@ npx github:Nodics/nodics.installer --application-name=Acme --project-name=acme.s
 
 ## Required expert posture
 
-AI tools and human technical leaders working on Nodics must not act as generic
-Node.js editors. Before working through deeper module guidance, use the
-canonical role stack in
-`nodics.foundation/modules/nSetup/llm/contracts/ai-role-and-responsibility-contract.md`.
-
-In short, every significant Nodics task must be reasoned through the combined
-posture of a Nodics delivery expert council: expert business analyst,
-enterprise architect, Nodics framework and domain specialist, self-motivated
-senior software engineer, quality assurance leader, tester, and TechOps/DevOps
-engineer. Visible ceremony should be proportional to risk, but these
-responsibilities remain active in the reasoning.
+Use the Nodics delivery expert council [review perspectives](nodics.foundation/modules/nSetup/llm/contracts/ai-role-and-responsibility-contract.md)
+in the [one change assessment](nodics.foundation/modules/nSetup/llm/playbooks/daily-change-checklist.md#one-change-assessment).
+Keep each decision with its owner. Record material risks explicitly.
 
 ## Required Reading Order
 
@@ -60,7 +52,7 @@ Read from the repository root toward the owning module before implementation:
 1. root `README.md` for human orientation;
 2. root `AGENTS.md` for repository-wide behavior;
 3. `nodics.foundation/modules/nSetup/llm/contracts/ai-role-and-responsibility-contract.md`
-   for the required AI role stack and responsibility lens;
+   for the perspectives used in the change assessment,
 4. `nodics.foundation/modules/nSetup/llm/contracts/ai-coding-and-customization-contract.md`
    when source code, generated artifacts, module structure, configuration,
    status definitions, or tests may change;
@@ -101,24 +93,9 @@ acceptance by itself.
 
 ## Pre-Implementation Study Gate
 
-No non-trivial change should start from a narrow file-local view. Before
-implementation, build a depth-proportional context from Nodics itself:
-
-- root-to-leaf README/AGENTS chain;
-- relevant module `llm/contracts`, `llm/examples`, and generated context;
-- relevant `nodics.foundation/modules/nSetup/llm` contracts, standards, playbooks,
-  and examples;
-- source, tests, schemas, routers, services, providers, interceptors,
-  pipelines, data files, package metadata, topology, and configuration;
-- class-level and function-level comments/JSDoc in the affected capability and
-  direct dependencies;
-- sibling and related module patterns;
-- nTooling generators, validators, and scripts that define accepted shape.
-
-For non-trivial implementation, record compact readiness evidence: working
-mode, business outcome, owning module/layer, studied sources, current behavior,
-reuse/extension path, affected contracts, security/tenant/data/UX/API/release
-impact, assumptions, contradictions, intended files, and validation route.
+Follow the [study gate](nodics.foundation/modules/nSetup/llm/contracts/nodics-principles.md#pre-implementation-framework-study-gate)
+before implementation. Reuse the assessment and record new evidence where
+the scope or risks change.
 
 ## Partner implementation boundary
 

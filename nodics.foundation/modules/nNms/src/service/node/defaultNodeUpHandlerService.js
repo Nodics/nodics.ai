@@ -42,43 +42,28 @@ module.exports = {
     },
 
     /**
-
-     * Processes node up behavior.
-
-     *
-
-     * @param {*} event Method input.
-
-     * @param {*} callback Method input.
-
-     * @param {*} request Method input.
-
-     * @returns {*} Method result.
-
+     * Accept one native nEvent request from this process's active health monitor.
+     * @param {Object} request Original event envelope.
+     * @param {Function} callback Native listener completion.
+     * @returns {Promise} Result after serialized owner work.
      */
-
-    handleNodeUp: function (event, callback, request) {
-        event.moduleConfig = CONFIG.get('nodePingableModules')[event.target];
-        event.moduleName = event.target;
-        if (UTILS.isBlank(event.moduleConfig)) {
-            throw new Error('Invalid target or module not enabled for NMS: ' + event.target);
-        } else if (!event.localNode) {
-            throw new Error('Invalid localNode value');
-        } else if (!event.remoteNode) {
-            throw new Error('Invalid remoteNode value');
-        } else {
-            return SERVICE.DefaultNodeConfigurationService.runPeerTransition(event.moduleName, event.remoteNode, async () => {
-                const nmsData = NODICS.getModule(event.moduleName).nms.nodes[event.remoteNode];
-                if (!nmsData || !nmsData.remoteData) {
-                    return { success: true, code: 'SUC_EVNT_00000', message: 'Nothing to release' };
-                }
-                event.remoteData = nmsData.remoteData;
-                await SERVICE.DefaultPipelineService.start(event.moduleConfig.nodeUpHandler, event, {});
-                delete nmsData.remoteData;
-                delete nmsData.granted;
-                delete nmsData.responsibleNode;
-                return { success: true, code: 'SUC_EVNT_00000', message: 'Event processed successfuly' };
-            }).then(result => callback(null, result), callback);
-        }
+    handleNodeUp: function (request, callback) {
+        const manager = SERVICE.DefaultNodeManagerService;
+        const observed = manager.consumeHealthObservation(request, 'nodeUpEvent');
+        const { moduleName, nodeId, localNode, monitor, state } = observed;
+        const event = { event: 'nodeUpEvent', target: moduleName, moduleName, moduleConfig: monitor,
+            localNode, remoteNode: nodeId };
+        return SERVICE.DefaultNodeConfigurationService.runPeerTransition(moduleName, nodeId, async () => {
+            manager.assertHealthScope(observed);
+            if (!state.remoteData) return { success: true, code: 'SUC_EVNT_00000', message: 'Nothing to release' };
+            event.remoteData = state.remoteData;
+            await SERVICE.DefaultPipelineService.start(monitor.nodeUpHandler, event, {});
+            manager.assertHealthScope(observed);
+            if (state.remoteData !== event.remoteData) throw new Error('Peer responsibility changed during release');
+            delete state.remoteData;
+            delete state.granted;
+            delete state.responsibleNode;
+            return { success: true, code: 'SUC_EVNT_00000', message: 'Event processed successfully' };
+        }).then(result => callback(null, result), callback);
     }
 };

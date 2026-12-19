@@ -25,13 +25,14 @@ module.exports = {
     reference: function (code) { return { module: 'wasteCarbon', schema: 'wasteCarbonMockEvidence', code }; },
 
     /** Selects the single active, self-qualified simulation record in the admitted tenant. */
-    activeQualification: async function (request) {
+    activeQualification: async function (request, selected) {
         const owner = this.owner();
-        const page = await owner.store().page('wasteCarbonMockEvidence', request, { active: true, synthetic: true }, 1, 2);
+        const page = await owner.store().page('wasteCarbonMockEvidence', request, { active: true, synthetic: true, ...(selected ? { code: selected.code } : {}) }, 1, 2);
         const record = page.items[0];
         if (page.total !== 1 || page.items.length !== 1 || record?.active !== true || record.synthetic !== true ||
             (record.tenant !== undefined && record.tenant !== request.tenant) ||
-            !owner.same(record.qualificationRef, this.reference(record.code)))
+            !owner.same(record.qualificationRef, this.reference(record.code)) ||
+            (selected && !owner.same(record.qualificationRef, selected)))
             owner.fail('UNAVAILABLE', 'One active tenant-local simulation qualification is required');
         return owner.reference(record.qualificationRef);
     },

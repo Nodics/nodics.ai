@@ -255,11 +255,18 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
             const contenders = await Promise.allSettled(['first', 'second'].map(name => lifecycle.updateMetadata(context, held, { name })));
             assert.equal(contenders.filter(result => result.status === 'fulfilled').length, 1);
             assert.equal(await collection.countDocuments(), 3);
-            let candidate = { code: 'candidate', active: true, mediaCode: 'writer', status: 'CANDIDATE', legalHold: false };
+            let candidate = { code: 'candidate', active: true, mediaCode: 'writer', mediaChecksum: original.checksum,
+                status: 'CLEANUP_CANDIDATE', legalHold: false };
+            SERVICE.DefaultMediaReferenceService = { get: async () => ({ result: [] }) };
+            SERVICE.DefaultMediaSetEntryService = { get: async () => ({ result: [] }) };
             SERVICE.DefaultMediaCleanupCandidateService = { get: async () => ({ result: [candidate] }),
-                save: async request => { candidate = request.model; return { result: [candidate] }; } };
+                update: async request => {
+                    assert.equal(request.query.status, candidate.status);
+                    candidate = { ...candidate, ...request.model };
+                    return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
+                } };
             await assert.rejects(cleanup.markPassive({ ...context, candidateCode: 'candidate' }), /legal hold/);
-            assert.equal(candidate.status, 'CANDIDATE');
+            assert.equal(candidate.status, 'CLEANUP_CANDIDATE');
             await lifecycle.setLegalHold({ ...context, mediaCode: 'writer', legalHold: false });
             await cleanup.markPassive({ ...context, candidateCode: 'candidate' });
             assert.equal((await lifecycle.load({ ...context, mediaCode: 'writer' })).status, 'RETIRED');

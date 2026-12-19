@@ -55,3 +55,11 @@ an Init profile that includes access definitions from eligible peers. An explici
 receiver contribution takes precedence. Discovery leaves release installation,
 EXPLICIT selection, tenant and destination checks with nImport. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+### Local access in Axis
+
+Use **Material value simulation** for first use and withdrawal on the operational receiver.
+Keep signed administrator checks, exact tenant and receiver binding, the two
+independent decisions and revision readback. Preserve historical revocations
+and exact replay. Never restore a Kickoff approval Sample or use the presence
+of imported business data as authorization.

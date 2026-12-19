@@ -107,6 +107,42 @@ module.exports = {
       ...area, levels: area.levels.sort((left, right) => order.indexOf(left.value) - order.indexOf(right.value)),
     }));
   },
+  /** Apply the insert-only catalogue rule equally to previews and imports. Installed decisions are never reset. */
+  referenceEffect: function (model, existing) {
+    if (!existing) return "create";
+    return model.ownerModule && existing.ownerModule !== model.ownerModule ? "error" : "skip";
+  },
+  /** Accept only plain owner definitions without database identities or operators. */
+  validateReference: function (model) {
+    if (!model || Object.getPrototypeOf(model) !== Object.prototype || model._id ||
+        Object.keys(model).some(key => key.startsWith("$") || key.includes("."))) this.fail();
+  },
+  /** Count reference effects under current administrative authority without entering the seed execution context. */
+  previewReferences: async function (request, schemaName) {
+    const services = new Map([["permission", SERVICE.DefaultPermissionService], ["enterpriseRole", SERVICE.DefaultEnterpriseRoleService],
+      ["userGroup", SERVICE.DefaultUserGroupService]]);
+    const service = services.get(schemaName);
+    const models = request?.models;
+    if (!request?.tenant || !request.authData || typeof service?.get !== "function" || typeof service.save !== "function" ||
+        !Array.isArray(models) || models.length > 1000) this.fail();
+    const codes = this.codes(models.map(model => model?.code), false, schemaName === "permission");
+    for (const model of models) this.validateReference(model);
+    const governance = SERVICE.DefaultIdentityCatalogueGovernanceService;
+    await governance.authorize({ tenant: request.tenant, authData: request.authData });
+    const counts = { create: 0, update: 0, skip: 0, error: 0 };
+    for (let start = 0; start < codes.length; start += 100) {
+      const selected = codes.slice(start, start + 100);
+      const page = await governance.read(service, { tenant: request.tenant, authData: request.authData,
+        query: { code: { $in: selected } }, options: { recursive: false, skipItemCache: true },
+        searchOptions: { pageSize: selected.length + 1, pageNumber: 1 } });
+      if (!isCompleteGeneratedFind(page, selected.length) || page.count !== page.result.length ||
+          page.success !== undefined && page.success !== true || page.acknowledged !== undefined && page.acknowledged !== true ||
+          page.result.some(row => !row._id || !selected.includes(row.code))) this.fail();
+      const byCode = new Map(page.result.map(row => [row.code, row]));
+      for (const model of models.slice(start, start + selected.length)) counts[this.referenceEffect(model, byCode.get(model.code))]++;
+    }
+    return counts;
+  },
   /** Imports reference definitions insert-only through existing generated owners, preserving all installed Axis decisions. */
   ensureReferenceAll: async function (service, request) {
     let stage = "REQUEST";
@@ -121,8 +157,7 @@ module.exports = {
       const result = [];
       for (const model of models) {
         stage = "MODEL";
-        if (!model || Object.getPrototypeOf(model) !== Object.prototype || model._id ||
-            Object.keys(model).some(key => key.startsWith("$") || key.includes("."))) this.fail();
+        this.validateReference(model);
         const read = async (readStage = "READ_REFERENCE") => {
           stage = readStage;
           const response = await SERVICE.DefaultIdentityCatalogueGovernanceService.read(service, { tenant: request.tenant, authData: request.authData,
@@ -139,7 +174,7 @@ module.exports = {
         const existing = await read();
         if (existing.length) {
           stage = "PRESERVE_REFERENCE";
-          if (model.ownerModule && existing[0].ownerModule !== model.ownerModule) this.fail();
+          if (this.referenceEffect(model, existing[0]) === "error") this.fail();
         } else {
           // No update query or upsert: concurrent seed attempts cannot overwrite a winner.
           stage = "CREATE_REFERENCE";

@@ -36,6 +36,8 @@ module.exports = {
     },
     /** Returns the Electronics BackOffice capability contract. */
     getCapability: function () {
-        return this.buildCapability(this.capabilityData());
+        const capability = this.buildCapability(this.capabilityData());
+        capability.navigation.push(...(SERVICE.DefaultRuntimeDelegationService?.navigation?.('eWaste') || []));
+        return capability;
     }
 };

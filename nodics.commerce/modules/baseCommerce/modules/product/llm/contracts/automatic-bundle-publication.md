@@ -1,5 +1,14 @@
 # Automatic Bundle Publication
 
+| Reader state | Current behavior |
+| --- | --- |
+| Product returns a scoped decision | Require exactly one signed caller, placement, Enterprise, Store, catalogue and phase match. Inspect cannot grant publish. |
+| Confirmed empty list | Only legacy `enabled: true` can proceed. Even inspection then requires `commerce.product.publish`. The default `null` confers nothing. |
+| Explicit false, unavailable, ambiguous, changed or revoked | Refuse. Recheck current authority and the active Store before the effect. |
+
+See [receiver decision paths](../../../../../../../nodics.foundation/modules/nAuth/llm/contracts/README.md#private-receiver-approval-sources).
+Keep the direct listing catalogue choice separate from automatic publication. Selecting a catalogue cannot authorize a Digital caller or advance a phase.
+
 Product owns immutable graph authoring, dates, category projections and exact
 Staged-to-Online publication. Digital owns retained manifest, listing operation,
 quantity-one binding, holds and release fences. Pricing owns prices. This placement
@@ -8,7 +17,7 @@ a customer's claims. It implements P04/P06 without using Product to write money
 or Digital to fabricate approval/activation receipts.
 
 `product.marketplaceAuthoring.bundlePublication` owns the fixed Digital source
-transport and the inert default. Automatic first use needs an adopted Product
+transport and the inert default. For new setup use an adopted Product
 receiver approval in the current Staged tenant and deployment, scoped to
 `automaticBundlePublication`. Each entry identifies the caller's signed project,
 environment, server, instance, assignment, service and principal Enterprise, the
@@ -16,8 +25,10 @@ exact business Enterprise, Store and catalogue, and one of prepare, publish,
 inspect or withdraw. Before first adoption, Product checks the Staged receiver, tenant, exact caller
 and catalogue fields and supported phase on every tuple. nAuth rejects duplicate
 tuples including those with different field order. Existing records retain
-their original identity and revocation path. The existing private owner model and signed EXPLICIT nImport
-adoption and revocation path hold this decision. A legacy `enabled: true` value
+their original identity and revocation path. For first use, Product access in
+Axis resolves the active Digital caller and the Staged Store’s Enterprise and
+catalogue. It admits only inspection. A service decision is bound to the
+original receipt, if present. Revoked originals cannot be reopened here. A legacy `enabled: true` value
 applies only on acknowledged absence. An explicit `false` still refuses use.
 Once adopted, a mismatched, changed or revoked decision refuses use regardless
 of compatibility settings. Listing selections live in the Digital operation.
@@ -31,10 +42,13 @@ Service-only, private, no-store POST routes:
 - `/internal/products/bundle-listings/withdraw`
 
 Each accepts exactly `{operationCode,storeCode}`. Original signed runtime
-authority must include Product publish/read. Its deployment Enterprise remains
-unchanged; a different Store business Enterprise requires the existing
-`DefaultPublicationApprovalWorkflowService.requireRuntimeEnterprise` qualification
-under `publish.approvalWorkflow.runtimeEnterpriseScope`. Registration, Store
+authority for inspection requires Product read and an exact inspection
+decision. Without an adopted scope, legacy compatibility also requires publish.
+Prepare, publish and withdrawal still require Product publish. Its deployment Enterprise remains
+unchanged. A different Store business Enterprise requires the current
+`DefaultPublicationApprovalWorkflowService.openRuntimeEnterprise` proof from
+the receiving publisher. Retain its recheck across asynchronous reads and writes.
+Registration, Store
 placement and a Digital proof do not themselves grant that scope.
 Product independently reads Digital's `/internal/bundle-listings/proof` with its
 own runtime credential and uses the existing Store-placement handoff. No caller

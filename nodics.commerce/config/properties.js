@@ -53,7 +53,12 @@ module.exports = {
               "value": [
                 "accessGroups",
                 "enterpriseRoles",
-                "productPublicationWorkflow"
+                {
+                  "$config": "ref",
+                  "module": "product",
+                  "path": "data.dataReleases.contributionDefaults.product.processDefinitions",
+                  "spread": true
+                }
               ]
             }
           },
@@ -66,7 +71,12 @@ module.exports = {
                 "enterpriseRoles",
                 "businessAccessRoles",
                 "permissionCatalogue",
-                "promotionPublicationWorkflow"
+                {
+                  "$config": "ref",
+                  "module": "promotion",
+                  "path": "data.dataReleases.contributionDefaults.promotion.processDefinitions",
+                  "spread": true
+                }
               ]
             }
           },
@@ -122,7 +132,12 @@ module.exports = {
               "value": [
                 "specialAccessGroups",
                 "specialAccessRoles",
-                "inventoryPublicationWorkflow"
+                {
+                  "$config": "ref",
+                  "module": "inventory",
+                  "path": "data.dataReleases.contributionDefaults.inventory.processDefinitions",
+                  "spread": true
+                }
               ]
             }
           },

@@ -39,3 +39,13 @@ assert.strictEqual(confirmed.submissionStatus, 'SUBMITTED');
 assert.deepStrictEqual(confirmed.confirmedFacts, { categoryCode: 'PHONE' });
 
 console.log('Waste submission lifecycle contract validated');
+
+// The evidence may outlive an interrupted parent insert. Preserve only verified intake coordinates.
+const intakeOwner = require('../src/service/defaultWasteSubmissionOperationService');
+const source = { applicationCode:'app', enterpriseCode:'shop' };
+const actor = { tenant:'part', principalType:'customer', entCode:'shop' };
+const origin = (authData, centre) => intakeOwner.photoOrigin({tenant:'part',authData},source,centre);
+assert.deepStrictEqual(origin(actor,'point'),{intake:{...source,collectionPointCode:'point'}});
+assert.deepStrictEqual(origin(actor),{});
+for (const change of [{tenant:'other'},{entCode:'other'},{principalType:'human'},{runtimeScope:{}},{isSystem:true}])
+    assert.deepStrictEqual(origin({...actor,...change},'point'),{});

@@ -37,7 +37,7 @@ module.exports = {
             { id: 'enterpriseTestCredit', label: 'Enterprise Test Credits', route: '/loyalty/enterprise-test-credits', permission: 'loyalty.wallet.testCredit',
                 method: 'POST', operation: '/admin/enterprise-test-credits' }
         ];
-        return definition.capability({ capabilityId: 'loyalty-participation', displayName: 'Loyalty Participation', category: 'loyalty',
+        const capability = definition.capability({ capabilityId: 'loyalty-participation', displayName: 'Loyalty Participation', category: 'loyalty',
             navigation: views.map((view, index) => definition.nativeWorkspace({
                 id: 'loyalty-' + view.id, label: view.label, route: view.route, order: 1700 + index,
                 permission: view.permission, featureState: 'ACTIVE',
@@ -48,5 +48,32 @@ module.exports = {
                     intent: view.method === 'GET' ? 'READ' : 'WRITE', httpMethod: view.method,
                     operationRoute: view.operation, permission: view.permission, featureState: 'ACTIVE' }]
             })) });
+        const role = typeof CONFIG !== 'undefined' && CONFIG.get('runtimeRole');
+        if (role?.code && role.publication === 'OPERATIONAL' && CONFIG.get('environment')?.class === 'LOCAL' &&
+            CONFIG.get('apiExposure')?.categories?.loyaltyParticipation?.enabled === true &&
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.('loyaltyApi')) {
+            if (SERVICE.DefaultModuleService.isLocalModuleActive('loyaltyWallet'))
+                capability.navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+                    id: 'wallet-local-access', label: 'Enterprise test credit access', route: '/loyalty/wallet-access', order: 1704,
+                    moduleName: 'loyaltyApi', permission: 'loyalty.wallet.testCredit', summary: 'Review and change local demonstration access.',
+                    backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
+                        workspaceCode: 'loyaltyWallet.localAccess', viewCode: 'wallet', title: 'Enterprise test credit access',
+                        ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+                }));
+        }
+        capability.navigation.push(...(SERVICE.DefaultRuntimeDelegationService?.navigation?.('loyaltyWallet') || []));
+        capability.navigation.push(...this.reviewSettings());
+        return capability;
     }
+};
+
+/** Show only the choices owned on this active receiver. */
+module.exports.reviewSettings = function () {
+    if (typeof SERVICE === 'undefined' || !SERVICE.DefaultBackofficeCapabilityDefinitionService?.reviewWorkspaces) return [];
+    if (typeof CONFIG === 'undefined' || CONFIG.get('environment')?.class !== 'LOCAL' ||
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.('loyaltyApi') !== true) return [];
+    const routes = require('../../../loyaltyApi/src/router/routers').loyaltyApi.reviewSettings;
+    return SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces('loyaltyWallet', routes, [
+        ['credit', 'Sample wallet credits', ['OPERATIONAL']],
+    ], 1880);
 };

@@ -517,3 +517,61 @@ test("ordinary installs cannot take over a failed original recorded first instal
   await assert.rejects(owner.recordInstallation.call({ ...owner, installationCode: () => f.installation.code },
     { tenant: f.run.tenant, executionId: "different" }, f.release, undefined, "RUNNING"), { code: "ERR_IMP_00003" });
 });
+
+test("middle interruption retains later work across restart and reconciles only the original installation", async t => {
+  const f = fixture(t);
+  f.plan.releases.push({ ...f.plan.releases[0], releaseCode: "example:third", checksum: "third" });
+  const first = (await f.service.continue(f.request, f.plan)).data.execution;
+  f.request.releaseRequest.executionCode = first.code;
+  f.loseAck(true);
+  f.skipReceipt(true);
+  const held = (await f.instance().continue(f.request, f.plan)).data.execution;
+  assert.deepEqual(held.steps.map(item => item.status), ["COMPLETED", "RUNNING", "PENDING"]);
+  const read = () => f.instance().inspect({ ...f.request, executionCode: first.code });
+  assert.deepEqual((await read()).data, held);
+  assert.equal((await f.instance().continue(f.request, f.plan)).data.execution.status, "UNCERTAIN");
+  const original = { ...f.plan.releases[1], code: "example:second", executionId: first.code, status: "CURRENT", runId: "run-2" };
+  f.installations.set(original.code, original);
+  assert.deepEqual((await read()).data, held);
+  const restored = (await f.instance().continue(f.request, f.plan)).data.execution;
+  assert.equal(restored.status, "READY");
+  assert.equal(restored.steps[1].runId, "run-2");
+  assert.deepEqual(f.writes, ["example:first", "example:second"]);
+  f.loseAck(false);
+  f.skipReceipt(false);
+  const done = (await f.instance().continue(f.request, f.plan)).data.execution;
+  assert.equal(done.status, "COMPLETED");
+  assert.deepEqual(f.writes, f.plan.releases.map(item => item.releaseCode));
+});
+
+test("a missing pinned run, changed predecessor or inconsistent progress never starts work", async t => {
+  const f = fixture(t);
+  const first = (await f.service.continue(f.request, f.plan)).data.execution;
+  f.request.releaseRequest.executionCode = first.code;
+  const row = f.records.get(first.code);
+  const receipt = f.installations.get("example:first");
+  for (const patch of [{runId: "other"}, {executionId:"foreign"}, {tenant:"other"}, {active:false}, {checksum:"changed"}]) {
+    f.installations.set(receipt.code, { ...receipt, ...patch });
+    await assert.rejects(f.instance().continue(f.request, f.plan), /dependency changed/);
+  }
+  f.installations.set(receipt.code, receipt);
+  f.installations.set("example:second", { ...receipt, code:"example:second" });
+  await assert.rejects(f.instance().continue(f.request, f.plan), /Pending release changed/);
+  for (const state of ["RUNNING", "UNCERTAIN", "COMPLETED"]) {
+    f.records.set(first.code, { ...row, status:state });
+    await assert.rejects(f.instance().continue(f.request, f.plan), /unavailable/);
+  }
+  f.records.clear();
+  await assert.rejects(f.instance().continue(f.request, f.plan), /missing/);
+  assert.equal(f.records.size, 0);
+  assert.deepEqual(f.writes, ["example:first"]);
+});
+
+test("only the first unsettled step may run even when already current dependencies follow it", () => {
+  const valid = (steps, state) => implementation.consistentProgress(
+    steps.map((status, index) => ({releaseCode: String(index), status})), state);
+  assert.ok(valid(["COMPLETED","RUNNING","SKIPPED","PENDING"], "UNCERTAIN"));
+  assert.ok(!valid(["PENDING","COMPLETED"], "READY"));
+  assert.ok(!valid(["RUNNING","RUNNING"], "RUNNING"));
+  assert.ok(!valid(["PENDING","RUNNING"], "RUNNING"));
+});

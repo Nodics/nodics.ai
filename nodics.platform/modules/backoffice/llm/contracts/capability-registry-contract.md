@@ -19,6 +19,20 @@ provider.
 
 ## Runtime flow
 
+Start with the active concrete owner. Register its inert contribution
+through the existing authenticated provider. BackOffice composes it for
+the current employee and Enterprise. Axis renders only the admitted result.
+
+| Task | Source and enforcement |
+| --- | --- |
+| Browse or edit a normal record | Use the authorized schema projection, field permissions and existing form metadata. Expose an extension only through that projection. Recheck write access at the API. |
+| Make a decision such as approve or withdraw | Use the owner's registered action and command. Keep revision, confirmation and permission checks there. Generic CRUD cannot perform a protected transition. |
+| Present a workspace | Use CMS for configurable page copy, the owning Localization contribution for translation keys and the domain response for stable error codes and safe messages. The client supplies a generic fallback if the source is unavailable. |
+| Resume a session | Follow the [session rule](backoffice-governance-contracts.md#source-owned-session-recovery-guidance). Rebuild the authorized view before returning to an earlier route. |
+
+For placement see [navigation composition](../../../../../nodics.foundation/modules/nSetup/llm/contracts/module-owned-ui-contribution-contract.md#existing-composition-mechanism).
+For withdrawal of unavailable capabilities see [Axis projection](#axis-projection-boundary).
+
 ### Bounded Readiness Composition
 
 An authenticated bootstrap creates a request-local application-status reader.
@@ -309,7 +323,12 @@ last-known membership offline for diagnostics, never as live eligibility.
 
 ## Module-owned subtrees and native workspaces
 
-Apply the [global contribution contract](../../../../../nodics.foundation/modules/nSetup/llm/contracts/module-owned-ui-contribution-contract.md). Parent placement never transfers the contributor's ownership. Cross-module orphan removal includes local grandchildren, and cycles are rejected after effective aggregation. The existing `backendWorkspace` field accepts the version-1 `axis.workspace.native` variant with bounded `workspaceCode`, `viewCode`, title and optional description. No executable or additional properties are accepted. Published overrides preserve these source-owned targets.
+Use the [parent and contributor rules](../../../../../nodics.foundation/modules/nSetup/llm/contracts/module-owned-ui-contribution-contract.md#existing-composition-mechanism).
+The existing `backendWorkspace` native variant accepts `renderer: axis.workspace.native`,
+`contractVersion: 1`, bounded `workspaceCode` and `viewCode` identifiers,
+`title` and optional `description`. Reject unknown fields, scripts, URLs,
+expressions and executable imports. Published overrides preserve the target.
+A missing renderer or unknown view stays unavailable.
 
 ## Trusted instance binding and operational response
 
@@ -370,6 +389,21 @@ distinguish actual empty arrays from malformed responses and retire private
 evidence on actor/scope/source/section-contract changes. Profile's bounded Customer
 directory is protected by the actual Profile/BackOffice composition regression.
 
+
+### Navigation changes and current access
+
+A published composition retains labels, grouping, order, help and restrictions.
+For each employee, resolve routes, schemas, executable actions, parents and
+availability from the currently authorized module catalogue. Remove unreachable
+descendants and unused groups. A former module contribution cannot restore a
+withdrawn operation.
+
+A snapshot with a different scope, malformed item list or invalid presentation
+must fail validation without a draft. Use the same group and help contracts as
+registration. Before publishing, compare the approved composition checksum and
+current owner metadata. Return an independent copy of each decision so another
+transition during audit cannot change its receipt. Publication stays separate
+from approval. The existing runtime storage and recovery limits still apply.
 
 ### Inherited navigation shortcuts
 

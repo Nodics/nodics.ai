@@ -38,3 +38,31 @@ eligibility and strict native URL checks. See the composed owner regression in
 Customize session guidance through the existing `backofficeAxisPolicy.sessionRecoveryPresentation` source fields. Keep both bounded nonempty strings; explain saved/checkpointed work and pending-action inspection. A PUT policy update must not persist a copy of these source defaults.
 
 For repair qualification, preview one owner target, execute with a stable idempotency key, restart the dispatcher and repeat the identical request. Confirm the same durable receipt and no second provider dispatch. A conflicting key remains locked while evidence is uncertain; owner reconciliation may close only the original effect. See `test/backofficeDurableRepairEvidence.test.js`. Generic batches stay disabled.
+
+## Review one startup warning
+
+Select the property path when two warnings share a code. Refresh the inspector and compare its time, owner action and receipt. A missing receipt or changed deployment requires a fresh observation. An acknowledged warning still appears. See [restart and refusal cases](../../test/backofficeReadinessEvidence.test.js).
+
+## Read an interrupted setup
+
+A site imports a catalogue, a reference release and its content in order. If the reference installation is current but its checkpoint remains open, inspect that original receipt. Ordinary initialization stays unavailable. Reconciliation checks the reference result without an upload, another installation or a CMS call. A later explicit action can prepare content. See [preparation receipts](../../test/applicationPreparationReceipts.test.js).
+
+## Verify a returned review
+
+When the task owner returns a waiting reviewer for another revision or Workflow, retain NEEDS_PROCESS_REVIEW. Confirm repair only on the exact pending review. A blocked CMS route leaves initialization unavailable. See [the application contract tests](../../test/backofficeApplicationInitializationContract.test.js).
+
+## Per-node configuration and communication
+
+Two instances with different expected digests show DIVERGED until their owner reads agree. A denied call needs review of the original grant. A response for one module cannot prove another. An absent response stays UNOBSERVED. Use the affected node’s secured summary for the exact tenant revisions.
+
+## Repair authorization at dispatch
+
+If the owner withdraws a capability during dispatch acknowledgement, leave the original target fenced. A log, alert or suggested remedy cannot initiate a competing repair.
+
+## Incident repair binding
+
+A retry with another blocker cannot reuse a completed receipt. Inspect the original if scope evidence is missing.
+
+## Owner proposal checks
+
+A changed proposal fails before acquiring a new target lock. A completed durable claim can replay after the owner record changes. Verify both in backofficeDurableRepairEvidence.

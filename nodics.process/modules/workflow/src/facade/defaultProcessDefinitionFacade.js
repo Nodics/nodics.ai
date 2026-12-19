@@ -21,6 +21,8 @@
 module.exports = {
   /** Delegates definition listing. */
   listDefinitions: function (request) {
+    if (request.query?.view === "designerActions")
+      return SERVICE.DefaultProcessCommandCapabilityService.designerActions(request);
     return SERVICE.DefaultProcessDefinitionLifecycleService.listDefinitions(
       request,
     );

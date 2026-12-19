@@ -24,6 +24,9 @@ module.exports = {
   workflow: {
     processDefinitions: {
       listDefinitions: {
+        parameters: [{ name: "view", in: "query", schema: { type: "string", enum: ["designerActions"] },
+          description: "Project deployed action references for an employee with current draft authoring rights." }],
+        cache: { enabled: false },
         secured: true,
         authTokenTypes: ["access"],
         accessGroups: ["userGroup"],
@@ -327,6 +330,41 @@ module.exports = {
           message: "Cancel a running or waiting process instance",
         },
       },
+      getWorkflowDelegationOptions: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["runtimeConfigAdminUserGroup"],
+        permission: "profile.enterpriseAccess.assign", apiExposure: "processManagement",
+        key: "/operations/delegations", method: "GET",
+        controller: "DefaultProcessOperationsController", operation: "getWorkflowDelegationOptions",
+        help: { requestType: "secured", message: "List business Enterprises for Workflow administration" },
+      },
+      inspectWorkflowDelegation: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["runtimeConfigAdminUserGroup"],
+        permission: "profile.enterpriseAccess.assign", apiExposure: "processManagement",
+        key: "/operations/delegations/inspect", method: "POST",
+        controller: "DefaultProcessOperationsController", operation: "inspectWorkflowDelegation",
+        help: { requestType: "secured", message: "Manage an exact Workflow delegation on the signed receiver" },
+      },
+      changeWorkflowDelegation: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["runtimeConfigAdminUserGroup"],
+        permission: "profile.enterpriseAccess.assign", apiExposure: "processManagement",
+        key: "/operations/delegations/change", method: "POST",
+        controller: "DefaultProcessOperationsController", operation: "changeWorkflowDelegation",
+        help: { requestType: "secured", message: "Manage an exact Workflow delegation on the signed receiver" },
+      },
+      getRequeueAdmission: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["runtimeConfigAdminUserGroup"],
+        permission: "process.instance.retry", apiExposure: "processManagement",
+        key: "/operations/requeue-admission", method: "GET",
+        controller: "DefaultProcessOperationsController", operation: "getRequeueAdmission",
+        help: { requestType: "secured", message: "Manage new recovery cycles for the signed Process partition" },
+      },
+      changeRequeueAdmission: {
+        secured: true, authTokenTypes: ["access"], accessGroups: ["runtimeConfigAdminUserGroup"],
+        permission: "process.instance.retry", apiExposure: "processManagement",
+        key: "/operations/requeue-admission", method: "POST",
+        controller: "DefaultProcessOperationsController", operation: "changeRequeueAdmission",
+        help: { requestType: "secured", message: "Manage new recovery cycles for the signed Process partition" },
+      },
       retryInstance: {
         secured: true,
         authTokenTypes: ["access"],
@@ -339,7 +377,7 @@ module.exports = {
         operation: "retryInstance",
         help: {
           requestType: "secured",
-          message: "Retry the failed ACTION for a governed process incident",
+          message: "Retry a failed action or continue an eligible wait by its exact wait code",
         },
       },
       compensateInstance: {
@@ -731,4 +769,12 @@ module.exports.workflow.ownedRuntime = {
       },
     },
   },
+};
+
+module.exports.workflow.delegations = {
+    reviewDelegation: {
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
+        permission: 'process.definition.publish', apiExposure: 'processManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        key: '/administration/delegations', method: 'POST', controller: 'DefaultWorkflowDelegationController', operation: 'review',
+    },
 };

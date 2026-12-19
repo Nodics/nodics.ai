@@ -46,6 +46,30 @@ module.exports = {
         return item;
     },
 
+    /** Bind active administrative views to the declared owner routes and exact receiving role. */
+    reviewWorkspaces: function (moduleName, routes, views, order) {
+        if (typeof CONFIG === 'undefined' || typeof SERVICE === 'undefined' ||
+            SERVICE.DefaultModuleService?.isLocalModuleActive?.(moduleName) !== true) return [];
+        const role = CONFIG.get('runtimeRole');
+        if (!role?.code || !['OPERATIONAL', 'STAGED'].includes(role.publication)) return [];
+        return views.flatMap(([view, title, publications, additional = []], index) => {
+            const route = routes[view];
+            if (!publications.includes(role.publication) || route?.active !== true || !route.secured ||
+                !route.permission || CONFIG.get('apiExposure')?.categories?.[route.apiExposure]?.enabled !== true) return [];
+            const id = moduleName + '-' + view + '-' + role.code.toLowerCase();
+            const label = title + (role.publication === 'STAGED' ? ' (Staged)' : '');
+            const item = this.nativeWorkspace({
+                id, label, route: '/administration/' + id, order: order + index,
+                group: { id: 'business-settings', label: 'Business settings', order: 1860 },
+                moduleName, permission: route.permission, summary: 'Inspect the current selection before confirming a change.',
+                backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native', workspaceCode: moduleName + '.review.' + view,
+                    viewCode: view, title: label, ownerSelector: { runtimeRoleCode: role.code, publicationRole: role.publication } },
+            });
+            item.requiredPermissions.push(...additional);
+            return [item];
+        });
+    },
+
     /** Creates one schema-workbench navigation contribution owned by a concrete module. */
     workbench: function (options) {
         let item = {

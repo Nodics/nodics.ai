@@ -310,7 +310,7 @@ module.exports = {
             }
           : null,
         ...(changedCentre
-          ? { estimate: null, confirmationRevision: null }
+          ? SERVICE.DefaultWasteSubmissionOperationService.invalidateDraftEstimate()
           : {}),
       }),
     });

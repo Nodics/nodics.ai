@@ -390,3 +390,14 @@ assert(Object.values(routes).every(route => route.controller === 'DefaultCmsDocu
 assert.strictEqual(routes.publicationHandoff.permission, 'documentation.submitReview');
 
 console.log('CMS documentation governance service contract validated');
+
+// A missing review trigger or an unrelated route or template cannot claim publication readiness.
+for (const mutate of [
+    records => { records.publicationStates[0].workflowTriggers = []; },
+    records => { records.routes = [{ code: 'foreign' }]; },
+    records => { records.templates = [{ code: 'foreign' }]; }
+]) {
+    const records = fixture();
+    mutate(records);
+    assert.strictEqual(service.publicationHandoff({ documentation: { records } }).status, 'BLOCKED');
+}

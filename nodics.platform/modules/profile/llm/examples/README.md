@@ -95,3 +95,42 @@ configuration. Exact credentialed CORS, CSRF, proof freshness and refresh rotati
 remain required. Non-loopback HTTP and SameSite=None with non-Secure cookies fail.
 
 For an ordinary native employee edit, inspect the current `authVersion`, then PATCH only the reviewed ordinary fields with that original token and one `Idempotency-Key`. Inspect the original command after uncertain acknowledgement. Do not repeat it after sign-in or substitute the latest token automatically. See `publicIdentityLifecycleContract.test.js`.
+
+When one Enterprise leaves a shared tenant, preserve the other Enterprises,
+their providers and the internal credential. Await the post-commit hook and
+inspect a held change before retrying. A published identity notice grants
+no remote cleanup permission.
+
+## Enterprise contact and inventory
+
+An existing email contact code entered alone becomes a one-element contacts
+relation. A missing or inactive record cannot nominate a person. Keep the
+original key on an uncertain attempt. Test with
+`enterpriseDefaultAdministratorContract.test.js` and
+`identityAssessmentContract.test.js`. A later layer may adjust the existing
+contact and page bounds while preserving exact selection, deduplication and
+refusal on partial evidence.
+
+## Interrupted administrator nomination
+
+If the activation is confirmed but the nomination response was lost, inspect the original Enterprise. A matching assignment can let the original operator finalize without inviting again. Missing evidence keeps the operation held.
+
+## Preserve an existing role
+
+Validate profile:enterpriseRoles as an authorized Platform administrator. An existing disabled role counts as kept. No employee gains a role by validation. [Catalogue tests](../../test/identityCatalogueContract.test.js) cover owner mismatches, incomplete reads and revoked authority.
+
+## Onboarding decision identity
+
+An affirmative receipt for another customer cannot admit this registration. Obtain the correct owner decision without forwarding form fields to the rule provider.
+
+## Shopper signup admission
+
+An endpoint change during the placement lookup requires a fresh decision.
+
+## Customer self service and review
+
+Read the account then post only firstName, lastName and expectedVersion. On uncertainty read it again.
+
+## Shopper destinations and onboarding review
+
+A signed customer loads their addresses then submits ADD, REPLACE or REMOVE with expectedVersion. Read the book again after a conflict. A changed published policy requires current eligibility review. Verify customerCurrentIdentity and customerEligibilityDecisionGovernanceContract.

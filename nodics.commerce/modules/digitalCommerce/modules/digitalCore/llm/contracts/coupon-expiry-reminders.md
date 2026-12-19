@@ -285,6 +285,13 @@ migration does not select a schedule, enable delivery or grant a caller access.
 
 ## Offer selection and initialization
 
+Check [Cron's existing target and job](../../../../../../../nodics.process/modules/cronjob/llm/contracts/inactive-schedule-drafts.md#recheck-the-owner-trigger).
+Select the inactive reminder through signed Init on Process after the
+owner trigger and target are available. Cron attaches the importing employee's
+draft receipt to the first insert. The source data carries no actor or
+approval. Leave an existing job without a receipt inactive. Never recreate
+its code or use generic save to activate it.
+
 Promotion accepts the boolean `couponOffer.expiryReminderEnabled` on fixed-expiry
 offers and captures it in the purchase policy. Digital requires the retained
 value to be true during the sweep and each source recheck. Existing purchases
@@ -300,8 +307,10 @@ connection in Cron and allow the trigger code under Workflow's
 `process.remoteCronTriggers`. The signed Cron principal requires both module
 scopes and `process.trigger.execute`. Process checks the stored trigger/job
 relationship before starting an instance. Its ACTION uses the existing opaque claim to
-call the operational Digital owner on Commerce. Configure the authorized merchant
-context, execution node, caller grants and recipient/template bindings before
-activating the trigger and schedule. Import alone sends no messages.
+call the operational Digital owner on Commerce. Verify merchant context,
+execution node, caller grants and recipient/template bindings. Trigger
+activation and schedule activation are separate. Cron requires the saved
+draft for schedule activation. The raw Init job alone cannot meet that
+condition. Import alone sends no messages.
 Pausing the schedule prevents new sweeps. Previously queued intents still
 undergo the existing source and recipient rechecks before each send or retry.

@@ -17,6 +17,18 @@
  * @override Later layers may add upload endpoints after media-owned multipart intake exists.
  */
 module.exports = {
+    /** Review the current private upload without transferring control of the asset. */
+    customerReleaseDecision: function(request,callback) {
+        request.httpResponse?.setHeader?.('Cache-Control','no-store');
+        const promise=FACADE.DefaultMediaStorageFacade.customerReleaseDecision(request);
+        return callback ? promise.then(value=>callback(null,value),callback) : promise;
+    },
+    /** Receive an exact owner repair handoff. */
+    receiveRepair: function (request, callback) {
+        request.httpResponse?.setHeader?.('Cache-Control','no-store');
+        const result = FACADE.DefaultMediaStorageFacade.receiveRepair(request).then(result => ({code:'SUC_SYS_00000',result}));
+        return callback ? result.then(value => callback(null,value),callback) : result;
+    },
     /** Maps a fixed publication action while discarding body-supplied tenant, auth and transaction contexts. */
     invokeRetainedPublication: function (operation, request, callback) {
         const promise = Promise.resolve().then(() => {
@@ -337,11 +349,26 @@ module.exports = {
             return FACADE.DefaultMediaStorageFacade.setPrimaryMediaSetEntry(input);
         }
     },
+    /** Expose a private page of references due for review, without recording delivery. */
+    dueRightsNotices: function (request,callback) {
+        request.httpResponse?.setHeader?.('Cache-Control','no-store');
+        const result = FACADE.DefaultMediaStorageFacade.dueRightsNotices({tenant:request.tenant,authData:request.authData,
+            after:request.httpRequest.query?.after});
+        return callback ? result.then(value=>callback(null,value),callback) : result;
+    },
+    /** Keep recipient identity and scope on the authenticated request. */
+    rightsNotice: function (request,callback) {
+        request.httpResponse?.setHeader?.('Cache-Control','no-store');
+        const http = request.httpRequest;
+        const result = FACADE.DefaultMediaStorageFacade.rightsNotice({tenant:request.tenant,authData:request.authData,
+            referenceCode:http.params.referenceCode, acknowledge:http.body?.acknowledge});
+        return callback ? result.then(value=>callback(null,value),callback) : result;
+    },
     /** Approves one media reference for target usage. */
     approveMediaReference: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let params = request && request.httpRequest && request.httpRequest.params || {};
-        let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { ...body, referenceCode: params.referenceCode, tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.approveMediaReference(input).then(success => callback(null, success), callback);
         } else {
@@ -352,7 +379,7 @@ module.exports = {
     activateMediaReference: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let params = request && request.httpRequest && request.httpRequest.params || {};
-        let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { ...body, referenceCode: params.referenceCode, tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.activateMediaReference(input).then(success => callback(null, success), callback);
         } else {
@@ -363,7 +390,7 @@ module.exports = {
     deactivateMediaReference: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let params = request && request.httpRequest && request.httpRequest.params || {};
-        let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { ...body, referenceCode: params.referenceCode, tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.deactivateMediaReference(input).then(success => callback(null, success), callback);
         } else {
@@ -587,7 +614,8 @@ module.exports = {
         const input = {
             tenant: request.tenant,
             authData: request.authData,
-            params: request.httpRequest?.params || request.params
+            params: request.httpRequest?.params || request.params,
+            formatCode: request.httpRequest?.query?.formatCode
         };
         const result = FACADE.DefaultMediaStorageFacade.previewDraftImage(input);
         return callback ? result.then(value => callback(null, value), callback) : result;

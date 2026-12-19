@@ -48,9 +48,9 @@ The isolated `test/nexusReleaseClassification.test.mjs` also guards immutable
 manifest version, lifecycle and destination classification without a customer
 checkout. Customer tests own the release pins selected for their deployment.
 
-The manifest exposes four destination-qualified business releases:
+The manifest exposes six destination-qualified business releases.
 `nexusCorporateSite`, `nexusEditorialSource`, and
-`nexusEngagementOperational`, plus `nexusCorporateMediaReferences`. It includes accelerator-owned reference CMS
+`nexusEngagementOperational` are independent of `nexusCorporateMediaReferences` and the optional `nexusEditorialImageSet` and `nexusMediaIntake` selections. It includes accelerator-owned reference CMS
 contracts for Editorial listing/detail pages and all nine standard Nexus
 Editorial renderer mappings. It excludes Online projection fixtures, Wiki
 documentation, customer submissions, and commerce-demo data.
@@ -87,6 +87,13 @@ Source consolidation does not rewrite installed receipts or authorize live repla
 Derived component-media records exclude retired source components; surviving
 binding codes and exact source checksum validation remain stable.
 
+Select **Nexus Editorial Source** in Axis for WCMS Staged. Editors can choose
+**Nodics Architecture Notes** in the Series field. The News article about the
+Nexus editorial release includes Arabic draft copy alongside its English source.
+Review the Arabic text in Axis and mark it ready before requesting bilingual
+publication. An import creates no reviewer decision or Online article.
+A completed receipt for earlier source bytes still requires owner reconciliation.
+
 Publishable sample releases declare `selectionPolicy: EXPLICIT`. Operators select and validate these releases through nImport or Axis before Staged preparation; they are never implicit startup or default selections. Publication approval remains separate.
 
 The fresh, unreleased corporate baseline explicitly binds `nexusCorporateSite` to the `default` enterprise and its CMS authoring records to `nexusContentCatalog`. Pages, routes and navigation retain Site scope; reusable components, templates and media bindings retain Catalog scope. This source declaration does not adopt installed unowned content or grant access; Designer still requires Profile authorization and matching ownership.
@@ -105,7 +112,7 @@ Initial route version `0` remains part of the generated publication identity.
 
 The unreleased Editorial source baseline imports article masters as DRAFT without workflow, approval or publication evidence. Ready sample localization copy does not approve an article. Operators validate and submit each draft through Editorial, review through Process, and inspect the actual nPublish request before claiming Online delivery. This source correction does not rewrite installed records or receipts.
 
-The corporate source release 0.0.4 adds the normal Arabic `/` route with the same page/component identities and 34 reviewed English/Arabic component variants. CMS owns localized-property validation and Process approval remains required before Online delivery. The published header owns language choices; Arabic links name English-only detail and guide destinations. The source advance does not rewrite installed receipts or authorize automatic replay.
+Earlier corporate source release 0.0.4 added the normal Arabic `/` route with the same page/component identities and 34 reviewed English/Arabic component variants. CMS owns localized-property validation and Process approval remains required before Online delivery. The published header owns language choices; Arabic links name English-only detail and guide destinations. The source advance does not rewrite installed receipts or authorize automatic replay.
 
 Release 0.0.5 preserved those business values and introduced the required
 copyright header. The current CMS baseline reads the selected corporate Site
@@ -119,4 +126,16 @@ Home product links, contact anchors, ecosystem statements and form captions are 
 
 Designer defaults use the canonical localized `heading` property for content sections and card grids, and `title` for hero blocks. Keep these fields aligned with the content type schema and frontend renderer; customer overlays only supply intentional overrides.
 
-Release 0.0.3 gives Editorial and Media independently checksummed Staged rows. Corporate Site edits take effect in those lanes when their owners review and release the corresponding localizations or component media bindings. Existing article, component and media identities retain their original values.
+Historical release 0.0.3 gave Editorial and Media independently checksummed Staged rows. Corporate Site edits take effect in those lanes when their owners review and release the corresponding localizations or component media bindings. Existing article, component and media identities retain their original values.
+
+## Contact and testimonials
+
+Import the Nexus Engagement Sample for the Contact form through the configured
+Engagement receiver. A new site starts with an empty testimonial section.
+A real participant and reviewer must supply the exact permission and approved
+wording. No testimonial projection, portrait approval or fictional consent
+is imported. See [release history](LIFECYCLE.md).
+
+## Guest notes
+
+The Contact form receives private notes. Publication requires separate [signed participant evidence](llm/contracts/README.md#guest-testimonial-notice). The Sample supplies no consent.

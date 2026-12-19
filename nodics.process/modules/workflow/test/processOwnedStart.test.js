@@ -30,6 +30,7 @@ function fixture() {
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     global.SERVICE = { DefaultServiceTokenService: authority,
         DefaultRuntimeReceiverApprovalService: {
+            operationControl: async () => faults.control ?? { revision: 0 },
             open: async (request, owner, scope, { requireAdopted }) => {
                 assert.equal(owner, 'workflow');
                 assert.equal(scope, 'ownedStarts');

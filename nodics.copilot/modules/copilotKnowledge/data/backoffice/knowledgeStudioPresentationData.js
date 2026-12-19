@@ -218,6 +218,8 @@ module.exports = {
     "detailCount": "Details selected ({count})",
     "save": "Save for later",
     "approve": "Approve and prepare",
+    "restore": "Review previous selection",
+    "restoreGuide": "Copy the previous approved selection into a draft? Copilot will continue using the current selection until you approve the change.",
     "retire": "Retire knowledge base",
     "retireGuide": "Retiring permanently takes this knowledge base out of use.",
     "activate": "Make available",

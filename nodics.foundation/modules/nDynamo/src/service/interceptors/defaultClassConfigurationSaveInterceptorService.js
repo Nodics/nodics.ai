@@ -18,6 +18,10 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 module.exports = {
+    /** Block generic writes and deletion of historical evidence, including generated-service callers. */
+    refuseClassMutation: async function () {
+        throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Historical class records are read-only');
+    },
 
     /**
      * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 

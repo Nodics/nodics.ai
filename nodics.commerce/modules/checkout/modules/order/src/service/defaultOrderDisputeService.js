@@ -11,7 +11,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-/** @module order/service/defaultOrderDisputeService @description Records customer-reviewed cancellation, refund and dispute requests in the canonical Order lifecycle store for manual review, with scoped operator resolution and no automatic money or ownership reversal. @layer service @owner order @override A deployment may configure eligible order prefixes; a future automatic reversal provider must coordinate all owning domains before changing this manual policy. */
+/** @module order/service/defaultOrderDisputeService @description Records customer-reviewed cancellation, refund and dispute requests in the canonical Order lifecycle store for manual review, with scoped operator resolution and no automatic money or ownership reversal. @layer service @owner order @override Extend reviewed Store and application decisions through the Order owner. Physical reversal requires independent Fulfillment admission. */
 const { affirmative } = require("../utils/utils");
 const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
@@ -140,25 +140,43 @@ module.exports = {
     }
     return storeCode;
   },
+  /** Uses the immutable original Checkout placement and the independently read shopper Cart Store. */
+  reviewOrigin: function (order, storeCode) {
+    if (!storeCode || order.evidence?.storeCode !== storeCode) return null;
+    const { applicationCode, channelCode, salesChannelCode } = order;
+    const { isOriginIdentifier } = require("./defaultOrderChannelEvidenceService");
+    if (!isOriginIdentifier(applicationCode) || !isOriginIdentifier(channelCode) ||
+        salesChannelCode !== undefined && !isOriginIdentifier(salesChannelCode)) return null;
+    return { applicationCode, channelCode, ...(salesChannelCode === undefined ? {} : { salesChannelCode }) };
+  },
   /** Returns the decision of the existing deployment policy without reading adopted approvals. */
   configuredAdmission: function (order, policy, storeCode) {
     const storeAllowed = Boolean(storeCode && policy.storeCodes?.[storeCode] === true);
-    const prefixAllowed = policy.orderCodePrefixes?.some(prefix => typeof prefix === "string" && prefix && order.code.startsWith(prefix));
-    if (policy.enabled !== true || !(storeAllowed || prefixAllowed))
-      this.fail("This order is outside the review policy");
+    if (policy.enabled !== true) this.fail("This order is outside the review policy");
     const pinnedStore = order.evidence?.storeCode === storeCode ? storeCode : undefined;
+    if (!storeAllowed) {
+      const origin = this.reviewOrigin(order, storeCode);
+      if (!origin || !policy.applicationStores?.some(entry =>
+        entry.storeCode === storeCode && entry.applicationCode === origin.applicationCode))
+        this.fail("This order is outside the review policy");
+      return { basis: "APPLICATION_STORE", origin, storeAllowed: false, ownerPort: null, physicalAllowed: false };
+    }
     const ownerPort = policy.ownerByStore?.[pinnedStore];
     const physicalAllowed = Boolean(pinnedStore && storeAllowed && (ownerPort === undefined || ownerPort === "fulfillmentCore"));
-    return { basis: storeAllowed ? "RETAINED_STORE" : "LEGACY_ORDER", storeAllowed, ownerPort: ownerPort || null, physicalAllowed };
+    return { basis: "RETAINED_STORE", storeAllowed, ownerPort: ownerPort || null, physicalAllowed };
   },
   /** Resolves first-use eligibility from the exact Order owner policy. */
   firstUseAdmission: async function (request, order, storeCode, operation, configured) {
     const owner = SERVICE.DefaultOrderReviewPolicyService;
     if (typeof owner?.firstUse !== "function") this.fail("Reviewed Order admission is unavailable");
     const { policy, governed } = await owner.firstUse(request, operation, configured);
-    return { decision: this.configuredAdmission(order, policy, storeCode), governed };
+    const decision = this.configuredAdmission(order, policy, storeCode);
+    if (decision.basis === "APPLICATION_STORE" && (!request.tenant || order.tenant !== request.tenant ||
+        !request.enterpriseCode || order.enterpriseCode !== request.enterpriseCode || !order.ownerId))
+      this.fail("Original Order placement is outside the signed review scope");
+    return { decision, governed };
   },
-  /** Uses exact adopted owner evidence before the legacy Store/prefix policy for this operation. */
+  /** Uses exact adopted owner evidence before the first-use Store and application policy for this operation. */
   resolvePolicyAdmission: async function (request, order, policy, operation) {
     if (policy.enabled !== undefined && policy.enabled !== true ||
         operation === "REFUND" && CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL")
@@ -194,22 +212,28 @@ module.exports = {
     if (value?.code !== request.code || value.ownerId !== request.ownerId || value.enterpriseCode !== request.enterpriseCode ||
         value.tenant !== undefined && value.tenant !== request.tenant)
       this.fail("The order was not found");
-    await this.policyAdmission(request, value, this.policy(request.tenant));
     return value;
   },
   /** Lists the customer's case history after rechecking order ownership. */
   listOwn: async function (input) {
     const request = this.context(input);
     const order = await this.order(request);
-    return {
-      reviewEligibility: await this.eligibility(request, order),
-      cases: (
-        await this.records(request, {
-          orderCode: request.code,
-          ownerId: request.ownerId,
-        })
-      ).map(this.project),
-    };
+    const cases = await this.records(request, { orderCode: request.code, ownerId: request.ownerId });
+    if (cases.length) await this.replayAdmission(request, order);
+    else await this.policyAdmission(request, order, this.policy(request.tenant));
+    return { reviewEligibility: await this.eligibility(request, order), cases: cases.map(this.project) };
+  },
+  /** Checks current operation and revocation before reading an original case or returning its exact command receipt. */
+  replayAdmission: async function (request, order, operation = "DISPUTE") {
+    const storeCode = await this.retainedStore(request, order);
+    const owner = SERVICE.DefaultOrderReviewAdmissionService;
+    if (typeof owner?.decision !== "function") this.fail("Reviewed Order admission is unavailable");
+    const decision = await owner.decision(request, order, storeCode, operation);
+    if (decision === undefined) {
+      await SERVICE.DefaultOrderReviewPolicyService.firstUse(request, operation,
+        operation === "REFUND" ? SERVICE.DefaultOrderRefundRecoveryService.policy(request.tenant) : this.policy(request.tenant));
+    } else if (!decision || typeof decision.storeAllowed !== "boolean" || typeof decision.physicalAllowed !== "boolean" ||
+        decision.ownerPort !== null && typeof decision.ownerPort !== "string") this.fail("Reviewed Order admission is unavailable");
   },
   /** Persists one immutable, explicitly confirmed manual review request with deterministic idempotency. */
   create: async function (input) {
@@ -251,8 +275,10 @@ module.exports = {
     if (row) {
       if (!same(row))
         this.fail("This request reference belongs to different details");
+      await this.replayAdmission(request, order);
       return this.project(row);
     }
+    await this.policyAdmission(request, order, this.policy(request.tenant));
     const eligibility = await this.eligibility(request, order);
     if (!eligibility.eligible || !eligibility.resolutions.includes(p.requestedResolution))
       this.fail("This order is not eligible for the requested review");

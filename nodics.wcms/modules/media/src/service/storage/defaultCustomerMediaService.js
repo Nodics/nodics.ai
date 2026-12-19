@@ -89,6 +89,7 @@ module.exports = {
       originalFileName: item.originalFileName,
       sizeBytes: item.sizeBytes,
       checksum: item.checksum,
+      checksumAlgorithm: item.checksumAlgorithm,
       ownerReference: item.ownerReference,
     };
   },
@@ -118,7 +119,8 @@ module.exports = {
     catch (error) { if (error.code !== "ERR_MED_00008") throw error; }
     if (existing) {
       const checksum = crypto.createHash(existing.checksumAlgorithm || "sha256").update(buffer).digest("hex");
-      if (existing.ownerType !== "CUSTOMER" || existing.ownerReference !== owner || existing.checksum !== checksum)
+      if (existing.code !== code || existing.ownerType !== "CUSTOMER" || existing.ownerReference !== owner ||
+          existing.mimeType !== input.mimeType || existing.checksum !== checksum)
         throw new CLASSES.NodicsError("ERR_MED_00007", "The upload reference is already in use");
       return this.project(existing);
     }
@@ -133,21 +135,77 @@ module.exports = {
     const owner = await this.owner(request);
     return this.uploadForOwner(request, owner);
   },
-  /** Reads the exact intake decision only after current owner/route authorization. */
+  /** Bind one intake path to the authenticated Enterprise. Legacy revocations always take precedence. */
+  intakeDecision: async function (request, scopeCode) {
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const tenant = request.tenant, enterpriseCode = request.authData?.entCode;
+    const target = { enterpriseCode };
+    const scope = [request, "media", scopeCode];
+    const fail = () => { throw new CLASSES.NodicsError("ERR_MED_00007", "Customer upload access is unavailable"); };
+    const check = () => {
+      const auth = request.authData;
+      if (!["customerUpload", "delegatedCustomerUpload"].includes(scopeCode) ||
+          !tenant || tenant !== request.tenant || tenant !== auth?.tenant || !enterpriseCode ||
+          auth.entCode !== enterpriseCode || (auth.enterpriseCode !== undefined && auth.enterpriseCode !== enterpriseCode) ||
+          !NODICS.getActiveEnterprises().includes(enterpriseCode) || NODICS.getTenantForEnterprise(enterpriseCode) !== tenant ||
+          CONFIG.get("runtimeRole")?.publication !== "STAGED" ||
+          CONFIG.get("media")?.publication?.runtimeRole !== "STAGED" ||
+          CONFIG.get("media")?.customerUploads?.enabled === false ||
+          CONFIG.get("media", tenant)?.customerUploads?.enabled === false) fail();
+    };
+    check();
+    const proof = await owner.open(...scope);
+    if (!isDeepStrictEqual(proof.entries, []) && !isDeepStrictEqual(proof.entries, ["ENABLED"])) fail();
+    const control = await owner.operationControl(...scope, target);
+    const verify = async () => {
+      if (await owner.assertCurrent(proof, ...scope) !== true ||
+          !isDeepStrictEqual(control, await owner.operationControl(...scope, target))) fail();
+      check();
+    };
+    await verify();
+    return { target, control, verify, enabled: control.enabled ?? (proof.entries.length === 1) };
+  },
+  /** Inspect or change one path under the original administrator and its observed receiver revision. */
+  manageIntake: async function (request, change) {
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const actor = owner.operator(request);
+    const scopeCode = request.httpRequest?.params?.scopeCode;
+    const command = structuredClone(request.httpRequest?.body);
+    const fail = () => { throw new CLASSES.NodicsError("ERR_MED_00007", "Customer upload access could not be confirmed"); };
+    const check = () => {
+      if (!isDeepStrictEqual(actor, owner.operator(request)) || scopeCode !== request.httpRequest?.params?.scopeCode ||
+          !isDeepStrictEqual(command, request.httpRequest?.body) ||
+          CONFIG.get("apiExposure")?.categories?.mediaManagement?.enabled !== true ||
+          !security.isPermissionGranted("media.folder.policy.manage", security.getGrantedPermissions(request))) fail();
+    };
+    check();
+    let decision = await this.intakeDecision(request, scopeCode);
+    check();
+    if (change) {
+      if (!command || !isDeepStrictEqual(Object.keys(command).sort(), ["enabled","expectedCode","expectedRevision","reason"]) ||
+          command.expectedCode !== decision.control.code || command.enabled === decision.enabled) fail();
+      const { enabled, expectedRevision, reason } = command;
+      const saved = await owner.changeOperationControl(request, "media", scopeCode, decision.target,
+        { enabled, expectedRevision, reason }, async () => { await decision.verify(); check(); });
+      check();
+      decision = await this.intakeDecision(request, scopeCode);
+      if (!isDeepStrictEqual(saved, decision.control) || decision.enabled !== enabled) fail();
+      check();
+    }
+    return { ...decision.target, scopeCode, enabled: decision.enabled,
+      expectedCode: decision.control.code, revision: decision.control.revision };
+  },
+  /** The verified route identity selects the path. No payload can opt into delegation. */
   uploadsEnabled: async function (request, legacySelection) {
     if (legacySelection === false) return false;
     if (typeof NODICS === "undefined" || !NODICS.getModule?.("media")) return legacySelection === true;
-    const { tenant, authData } = request;
-    if (!tenant || authData?.tenant !== tenant || !["access", "service"].includes(authData.tokenType)) return false;
-    const scopeCode = authData.tokenType === "service" ? "delegatedCustomerUpload" : "customerUpload";
+    const auth = request.authData;
+    const delegated = auth?.tokenType === "service" && (auth.principalType === "service" || !!auth.serviceId);
+    if (!delegated && (auth?.tokenType !== "access" || auth.principalType !== "customer" || auth.isSystem)) return false;
     try {
-      const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
-      const scope = owner.scope(tenant, "media", scopeCode);
-      const approval = await owner.read(scope);
-      if (tenant !== request.tenant || authData !== request.authData ||
-          owner.scope(tenant, "media", scopeCode).code !== scope.code) return false;
-      if (!approval) return legacySelection === true;
-      return approval.status === "APPROVED" && approval.entries.length === 1 && approval.entries[0] === "ENABLED";
+      const decision = await this.intakeDecision(request, delegated ? "delegatedCustomerUpload" : "customerUpload");
+      return decision.enabled;
     } catch (_) {
       return false;
     }

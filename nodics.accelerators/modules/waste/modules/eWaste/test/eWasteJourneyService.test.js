@@ -39,7 +39,7 @@ test.beforeEach(() => {
     submissionStatus: "DRAFT",
     submittedFacts: { preferredCollectionPointCode: "old" },
     evidenceRefs: [{ code: "saved-photo" }],
-    metadata: { estimate: { code: "old-estimate" }, confirmationRevision: 3 },
+    metadata: { estimatedReward: { rewardAmount: "5" }, estimate: { code: "old-estimate" }, confirmationRevision: 3 },
   };
   centres = [
     {
@@ -55,6 +55,7 @@ test.beforeEach(() => {
     },
   };
   global.SERVICE = {
+    DefaultWasteSubmissionOperationService: require("../../../../../../nodics.waste/modules/wasteSubmission/src/service/defaultWasteSubmissionOperationService"),
     DefaultEWasteJourneyPolicyService: { get: async () => ({ code: "SUC_FIND_00000", count: 0, result: [] }) },
     DefaultWastePersistenceService: {
       context: (request) => ({ tenant: request.tenant || "default" }),
@@ -184,6 +185,7 @@ test("centre changes clear derived confirmation data while keeping the saved pho
   });
   assert.equal(result.draft.metadata.arrival.position.accuracy, 3000);
   assert.equal(result.draft.metadata.estimate, null);
+  assert.equal(result.draft.metadata.estimatedReward, null);
   assert.equal(result.draft.metadata.confirmationRevision, null);
   assert.deepEqual(result.draft.evidenceRefs, [{ code: "saved-photo" }]);
 });

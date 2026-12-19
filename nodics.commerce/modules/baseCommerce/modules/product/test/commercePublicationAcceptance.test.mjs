@@ -78,16 +78,16 @@ test('module references qualify shared CMS-owned media without changing ownershi
   assert.deepEqual(resolved.catalogs[0].media, assets.map(asset => ({ mediaCode: asset.mediaCode, checksum: createHash('sha256').update(bytes).digest('hex') })));
   assert.equal(config.catalogs[0].media, undefined);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'manifest.js'), 'utf8').slice('module.exports = '.length)), assets);
-  const listingPage = (query, card) => ({ products: [{ ...card,
-    media: { primary: { mediaCode: 'partner-banner', deliveryUrl: '/nodics/media/v0/content/partner-banner' } },
-  }], discovery: { source: 'SEARCH_INDEX' } });
-  const h = harness({ acceptance: config, listingPage });
+  const detailMedia = { primary: image('partner-banner'), secondary: image('partner-photo'),
+    gallery: [image('partner-banner'), image('partner-photo')] };
+  const listingPage = (query, card) => ({ products: [{ ...card, media: detailMedia }], discovery: { source: 'SEARCH_INDEX' } });
+  const h = harness({ acceptance: config, listingPage, detailMedia });
   assert.equal((await runCommercePublicationAcceptance({ ...h.options, ...options })).state, 'PASSED');
   assert.deepEqual(h.calls.filter(call => call.path.includes('/media/v0/content/')).map(call => call.path), [
     '/nodics/media/v0/content/partner-photo', '/nodics/media/v0/content/partner-banner',
   ]);
   assert(!h.calls.some(call => (call.options.method || 'GET') !== 'GET'));
-  const corrupt = harness({ acceptance: config, listingPage, corruptMediaCode: 'partner-banner' });
+  const corrupt = harness({ acceptance: config, listingPage, detailMedia, corruptMediaCode: 'partner-banner' });
   await assert.rejects(runCommercePublicationAcceptance({ ...corrupt.options, ...options }), /checksum mismatch: partner-banner/);
   const foreign = harness({ acceptance: config, listingPage: (query, card) => ({ products: [{ ...card,
     media: { primary: { mediaCode: 'unselected-banner', deliveryUrl: '/nodics/media/v0/content/unselected-banner' } },
@@ -170,7 +170,7 @@ test('an active owner Sample supplies exact Store roots independently of Online 
 test('inline media and module references cannot create two fixture authorities', () => {
   assert.throws(() => resolveCommercePublicationFixtures({ catalogs: [{ ...fixture.catalogs[0], mediaModules: ['partner.shop'] }] }, {}), /not both/);
 });
-function harness({ denied, pending, wrongVersion, wrongTarget, wrongReceipt, mutateProductReceipt, leak, mediaCorrupt, corruptMediaCode, missingProduct, mediaUrl, acceptance = fixture, listingPage } = {}) {
+function harness({ denied, pending, wrongVersion, wrongTarget, wrongReceipt, mutateProductReceipt, leak, mediaCorrupt, corruptMediaCode, missingProduct, mediaUrl, acceptance = fixture, listingPage, detailMedia } = {}) {
   const calls = [];
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
   const fetch = async (url, options) => {
@@ -196,7 +196,10 @@ function harness({ denied, pending, wrongVersion, wrongTarget, wrongReceipt, mut
     const product = { productCode: missingProduct ? 'unrelated' : path.endsWith('/products/discovery') ? 'partnerLamp' : decodeURIComponent(path.split('/').at(-1)), name: 'Lampe', ...(leak ? { sku: 'internal' } : {}),
       media: { primary: { mediaCode: 'partnerLampPhoto', deliveryUrl: mediaUrl || '/nodics/media/v0/content/partnerLampPhoto' } } };
     if (path.endsWith('/products/discovery')) return reply(listingPage ? listingPage(new URL(url).searchParams, product) : { products: [product], discovery: { source: 'SEARCH_INDEX' } });
-    if (path.includes('/products/')) return reply({ product });
+    if (path.includes('/products/')) {
+      if (detailMedia) product.media = detailMedia;
+      return reply({ product });
+    }
     throw new Error('Unexpected request ' + path);
   };
   return { calls, options: { execute: true, approvePublications: true, acceptance, configuration,
@@ -406,6 +409,60 @@ test('bounded pagination rejects a nonterminating provider, invalid limits and o
 });
 test('single expected root retains exact object fixture compatibility', () => {
   assert.deepEqual(commerceProductPublicationFixtures(fixture.catalogs[0]), [fixture.catalogs[0].publications.product]);
+});
+function image(mediaCode) {
+  return { mediaCode, deliveryUrl: '/nodics/media/v0/content/' + mediaCode };
+}
+test('only operator requests use employee credentials and shared Media is checked once', async () => {
+  const photo = image('partnerLampPhoto');
+  const detailMedia = { primary: photo, secondary: photo, gallery: [photo] };
+  const h = harness({ detailMedia, listingPage: (query, card) => ({
+    products: [{ ...card, media: detailMedia }], discovery: { source: 'SEARCH_INDEX' },
+  }) });
+  await runCommercePublicationAcceptance(h.options);
+  assert.equal(h.calls.filter(call => call.path.includes('/media/v0/content/')).length, 1);
+  for (const call of h.calls) {
+    const headers = new Headers(call.options.headers);
+    if (call.path.includes('/products/') || call.path.includes('/media/v0/content/')) {
+      assert.equal(headers.has('authorization'), false);
+      assert.equal(headers.has('cookie'), false);
+      assert.equal(headers.get('x-enterprise-code'), 'default');
+      assert.equal(call.options.credentials, 'omit');
+      assert.equal(call.options.redirect, 'error');
+      assert.equal(new URL(call.url).protocol, 'https:');
+    } else if (call.path.includes('/publications/')) assert(headers.has('authorization'));
+  }
+});
+for (const [name, detailMedia, error] of [
+  ['unselected alternate', { primary: image('partnerLampPhoto'), secondary: image('not-selected') }, /outside the governed/],
+  ['foreign gallery URL', { primary: image('partnerLampPhoto'), gallery: [{ ...image('partnerLampPhoto'), publicUrl: 'https://foreign.invalid' }] }, /canonical Media/],
+  ['missing primary', { gallery: [image('partnerLampPhoto')] }, /missing renderable/],
+  ['unexpected gallery', { primary: image('partnerLampPhoto'), gallery: [image('partnerLampPhoto')] }, /does not match/],
+]) test(name + ' on PDP blocks shopper evidence before any Media request', async () => {
+  const h = harness({ detailMedia });
+  await assert.rejects(runCommercePublicationAcceptance(h.options), error);
+  assert(!h.calls.some(call => call.path.includes('/media/v0/content/')));
+});
+
+test('ambiguous or relative Media source identities reject before any requests', async () => {
+  for (const mediaCode of ['partnerLampPhoto', '..', '.']) {
+    const acceptance = structuredClone(fixture);
+    const media = acceptance.catalogs[0].media;
+    media.push({ ...media[0], mediaCode });
+    const h = harness({ acceptance });
+    await assert.rejects(runCommercePublicationAcceptance(h.options), /Media requires/);
+    assert.equal(h.calls.length, 0);
+  }
+});
+test('a detail page cannot silently drop the card alternate', async () => {
+  const acceptance = structuredClone(fixture);
+  const media = acceptance.catalogs[0].media;
+  media.push({ ...media[0], mediaCode: 'alternate' });
+  const h = harness({ acceptance, listingPage: (query, card) => ({
+    products: [{ ...card, media: { ...card.media, secondary: image('alternate') } }], discovery: { source: 'SEARCH_INDEX' },
+  }) });
+  await assert.rejects(runCommercePublicationAcceptance(h.options), /does not match/);
+  assert(!h.calls.some(call => call.path.includes('/media/v0/content/')));
 });
 test('bad Online bytes fail media checksum evidence', async () => {
   await assert.rejects(runCommercePublicationAcceptance(harness({ mediaCorrupt: true }).options), /checksum mismatch/);

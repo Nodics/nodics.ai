@@ -122,3 +122,11 @@ The existing projectRuntimeAcceptance API supplies them only when the owner
 command is invoked and preserves explicit environment bindings. Reuse metadata
 for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
+
+## Review a held publication
+
+A pending review reopens the original Workflow task. If the decision was recorded but its callback is outstanding, inspect that decision with Process. Starting setup again cannot create a replacement review.
+
+A site becomes ready only when the exact approved content, active routes and deployment records agree and Media qualifies. When content is unavailable, recover the original immutable source with its owner. When another publication is active, preserve it and escalate to the site owner. Only the existing authorized reconciliation can restore missing evidence for content that is already active. See [the recovery contract](llm/contracts/publication-manifest-contract.md#retained-delivery-evidence).
+
+- [Shared edits and portable routes](llm/contracts/README.md#shared-edits-and-portable-routes). Require explicit COPY or ALL for shared content.

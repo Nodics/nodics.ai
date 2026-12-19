@@ -144,6 +144,9 @@ module.exports = {
         }
         if (pages[0].template) {
             let templates = await this.loadLatest('DefaultCmsPageTemplateService', request, { code: pages[0].template });
+            if (templates.length !== 1 || templates[0].code !== pages[0].template ||
+                !Number.isSafeInteger(templates[0].versionId) || templates[0].versionId < 0)
+                throw this.error('CMS_PUBLICATION_PAGE_INVALID', 'Published page must resolve its selected template version');
             templates.forEach(model => dependencies.push(this.identity('cmsPageTemplate', model)));
             let slots = templates.length ? await this.loadLatest('DefaultCmsSlotDefinitionService', request, { template: templates[0].code }) : [];
             slots.forEach(model => dependencies.push(this.identity('cmsSlotDefinition', model)));

@@ -18,6 +18,8 @@
  */
 const { isAcknowledgedGeneratedFind } = require("../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
+const { isDeepStrictEqual } = require('node:util');
+
 module.exports = {
     /** Builds a generated-service request context for public delivery reads. */
     serviceRequest: function (request, additions) {
@@ -51,6 +53,18 @@ module.exports = {
         }
         return result;
     },
+    /** Intersect Series and discovery selections with the existing public filter allowlist. */
+    collectionFilters: function (input) {
+        const filters = this.filters(input.filters);
+        for (const [key, field] of Object.entries({ seriesCode: 'payload.seriesCode', authorCode: 'payload.authorCodes',
+            taxonomyCode: 'payload.taxonomyTermCodes', contentTypeCode: 'contentTypeCode' })) {
+            if (input[key] === undefined) continue;
+            if (Object.hasOwn(filters, field) && filters[field] !== input[key])
+                throw new CLASSES.NodicsError('ERR_EDT_00001', 'Conflicting Editorial collection filters');
+            filters[field] = input[key];
+        }
+        return this.filters(filters);
+    },
     /** Produces the invariant public visibility query. */
     visibilityQuery: function (request, additions) {
         let context = this.context(request), now = new Date();
@@ -63,13 +77,15 @@ module.exports = {
     /** Rechecks trusted visibility and the bounded filters against the generated Online record before public delivery. */
     visibleRecord: function (row, query, tenant) {
         if (!row || typeof row.code !== 'string' || !row.code || !row.payload || typeof row.payload !== 'object' ||
-            Array.isArray(row.payload) || (row.tenant !== undefined && row.tenant !== tenant)) return false;
+            Array.isArray(row.payload) || [row.tenant, row.tenantCode].some(value => value !== undefined && value !== tenant)) return false;
+        if (['articleCode', 'siteCode', 'localeCode', 'slug', 'contentTypeCode'].some(field =>
+            row[field] !== undefined && row.payload[field] !== undefined && row[field] !== row.payload[field])) return false;
         for (const [field, required] of Object.entries(query)) {
             if (field === '$and') continue;
             const value = field.startsWith('payload.') ? row.payload[field.slice(8)] : row[field];
-            if (field === 'payload.featuredMediaCode' ? value == null :
-                ['payload.taxonomyTermCodes', 'payload.authorCodes'].includes(field) && Array.isArray(value)
-                    ? !value.includes(required) : value !== required) return false;
+            if (field === 'payload.featuredMediaCode' ? typeof value !== 'string' || !value.trim() :
+                ['payload.taxonomyTermCodes', 'payload.authorCodes'].includes(field)
+                    ? !Array.isArray(value) || !value.includes(required) : value !== required) return false;
         }
         const now = Date.now();
         for (const field of ['embargoAt', 'publishFrom', 'publishUntil']) {
@@ -92,22 +108,53 @@ module.exports = {
         }
         return rows;
     },
+    /** Compare results to the original public selection even if a generated adapter rewrites its query. */
+    readVisible: async function (request, detail, limit) {
+        const tenant = request.tenant;
+        const context = this.context(request);
+        const channel = context.channel;
+        const select = input => detail ? this.filters({ slug: input.slug }) : this.collectionFilters(input);
+        const selection = select(context);
+        const query = this.visibilityQuery(request, selection);
+        const response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, {
+            query: structuredClone(query), options: { skipItemCache: true },
+            searchOptions: { pageNumber: 1, pageSize: limit, sort: { publishedAt: -1, code: 1 } }
+        }));
+        const current = this.context(request);
+        if (request.tenant !== tenant || channel !== current.channel || query.siteCode !== current.siteCode ||
+            query.localeCode !== current.localeCode || !isDeepStrictEqual(selection, select(current)))
+            throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial delivery scope changed');
+        return this.records(response, limit, query, tenant);
+    },
     /** Lists visible articles with a bounded result window. */
     list: async function (request) {
         let context = this.context(request), settings = (CONFIG.get('editorial', request.tenant) || {}).delivery || {};
         const requested = context.limit === undefined ? settings.defaultLimit : Number(context.limit), maximum = settings.maximumLimit;
         if (!Number.isSafeInteger(requested) || requested < 1 || !Number.isSafeInteger(maximum) || maximum < 1) throw new CLASSES.NodicsError('ERR_EDT_00001', 'Editorial delivery limit must be a positive whole number');
         let limit = Math.min(requested, maximum);
-        const tenant = request.tenant, query = this.visibilityQuery(request, context.filters);
-        let response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, { query, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: limit, sort: { publishedAt: -1 } } }));
-        return { items: this.records(response, limit, query, tenant).map(item => item.payload), limit: limit };
+        if (context.slugs !== undefined) {
+            const slugs = typeof context.slugs === 'string' ? context.slugs.split(',') : structuredClone(context.slugs);
+            if (!Array.isArray(slugs) || !slugs.length || slugs.length > maximum || new Set(slugs).size !== slugs.length ||
+                slugs.some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()))
+                throw new CLASSES.NodicsError('ERR_EDT_00001', 'Invalid ordered article collection');
+            const items = [], selected = structuredClone(context), tenant = request.tenant;
+            for (const slug of slugs) {
+                const filters = this.collectionFilters(selected);
+                if (filters.slug && filters.slug !== slug) throw new CLASSES.NodicsError('ERR_EDT_00001');
+                const matches = await this.readVisible({ ...request, delivery: { ...selected, filters: { ...filters, slug } } }, false, 2);
+                if (request.tenant !== tenant || !isDeepStrictEqual(this.context(request), selected) || matches.length > 1)
+                    throw new CLASSES.NodicsError('ERR_EDT_00008');
+                if (matches.length) items.push(matches[0].payload);
+                if (items.length === limit) break;
+            }
+            return { items, limit };
+        }
+        const rows = await this.readVisible(request, false, limit);
+        return { items: rows.map(item => item.payload), limit: limit };
     },
     /** Resolves one visible article by slug. */
     detail: async function (request) {
-        let context = this.context(request);
-        const tenant = request.tenant, query = this.visibilityQuery(request, { slug: context.slug });
-        let response = await SERVICE.DefaultEditorialOnlineArticleService.get(this.serviceRequest(request, { query, options: { skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } }));
-        const rows = this.records(response, 2, query, tenant);
+        const rows = await this.readVisible(request, true, 2);
         if (rows.length > 1) throw new CLASSES.NodicsError('ERR_EDT_00008', 'Editorial article delivery is unverified or ambiguous');
         let item = rows[0];
         if (!item) throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial article was not found');

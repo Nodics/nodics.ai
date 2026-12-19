@@ -48,10 +48,11 @@ function fixture() {
     global.SERVICE = { DefaultCartMerchantScopeService: cartAuthority, DefaultFulfillmentOperationService: operation,
         DefaultFulfillmentReturnExecutionService: execution,
         DefaultLoggerService: { assertSensitiveRequest: httpRequest => assert.ok(privacy.has(httpRequest)) },
+        DefaultFulfillmentMethodReviewService: { store: async () => ({ code: cart.storeCode, enterpriseCode: cart.enterpriseCode, currency: cart.currency }) },
         DefaultFulfillmentCustomerMethodsService: { get: async input => {
             calls.methods++;
             assert.equal(input.tenant, request.tenant);
-            return { code: 'SUC_FIND_00000', result: [{ code: 'customerMethods', tenant: input.tenant, active: true,
+            return { code: 'SUC_FIND_00000', result: [{ code: input.query.code, storeCode: request.storeCode || cart.storeCode, enterpriseCode: cart.enterpriseCode, tenant: input.tenant, active: true,
                 methods: [method, pickup], returnMethods: [] }] };
         } },
         DefaultFulfillmentCheckoutDeliveryRecordService: {

@@ -299,7 +299,7 @@ module.exports = {
                 },
               ])
               .slice(-24),
-        ...(changed ? { estimate: null, confirmationRevision: null } : {}),
+        ...(changed ? operations.invalidateDraftEstimate() : {}),
       }),
     });
     return {

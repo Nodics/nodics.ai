@@ -120,15 +120,24 @@ module.exports = {
             this.fail('CONFIGURATION', 'Canonical Loyalty transport authority is required');
         return settings;
     },
+    /** Build the built-in provider identity from the owner's registered roles and the selected qualification. */
+    simulationIdentity: function (code) {
+        const defaults = DEFAULTS.mock.evidenceDefaults;
+        return { ...defaults, qualificationRef: { ...defaults.qualificationRef, code } };
+    },
+    /** Delegate the two independent Local decisions without allowing caller-selected service names. */
+    manageSimulation: function (request, change) {
+        return SERVICE.DefaultWasteSimulationAccessService.manage(request, change, 'wasteReward', this, mockProviderName);
+    },
     /** Opens a current owner proof for the signed tenant and exact receiver scope. */
-    simulationApproval: async function (request, scope) {
+    simulationApproval: async function (request, scope, simulation = true) {
         const service = SERVICE.DefaultRuntimeReceiverApprovalService;
         const refuse = () => this.fail('UNAVAILABLE', 'Material-value simulation approval could not be confirmed');
         if (typeof service?.open !== 'function' || typeof service?.assertCurrent !== 'function') refuse();
         const confirm = async work => {
             try { return await work(); } catch { return refuse(); }
         };
-        const proof = await confirm(() => service.open(request, 'wasteReward', scope));
+        const proof = await confirm(() => service.open(request, 'wasteReward', scope, simulation ? { controlTarget: {} } : {}));
         if (SERVICE.DefaultRuntimeReceiverApprovalService !== service ||
             !Array.isArray(proof?.entries) || proof.entries.length > 1) refuse();
         const [entry] = proof.entries;
@@ -140,10 +149,13 @@ module.exports = {
             Object.keys(entry.qualificationRef).sort().join(',') !== 'code,module,schema' ||
             !Object.values(entry.qualificationRef).every(value => typeof value === 'string' &&
                 value.length > 0 && value.length <= 180 && value.trim() === value))) refuse();
+        const managed = proof.control?.revision;
+        if (managed && (!proof.control.enabled || !proof.control.selection || CONFIG.get('environment')?.class !== 'LOCAL')) refuse();
         return {
-            entry,
+            entry: managed ? this.simulationIdentity(proof.control.selection) : entry,
             assertCurrent: async () => {
-                if (SERVICE.DefaultRuntimeReceiverApprovalService !== service ||
+                if ((managed && CONFIG.get('environment')?.class !== 'LOCAL') ||
+                    SERVICE.DefaultRuntimeReceiverApprovalService !== service ||
                     await confirm(() => service.assertCurrent(proof, request, 'wasteReward', scope)) !== true ||
                     SERVICE.DefaultRuntimeReceiverApprovalService !== service) refuse();
             }
@@ -156,7 +168,8 @@ module.exports = {
     },
     /** Checks the independent permission to consume or settle synthetic evidence. */
     syntheticApproval: async function (request, identity, disabledCode = 'EVIDENCE') {
-        const approval = await this.simulationApproval(request, 'syntheticEvidence');
+        const simulation = [identity?.valuationProviderService, identity?.paymentProviderService].includes(mockProviderName);
+        const approval = await this.simulationApproval(request, 'syntheticEvidence', simulation);
         const admitted = () => approval.entry ? this.sameEvidenceIdentity(approval.entry, identity) :
             this.settings(request).evidence.allowSynthetic;
         if (!admitted()) this.fail(disabledCode, 'Synthetic material-value evidence is not approved');

@@ -69,9 +69,11 @@ of new draft and activation decisions. Deactivate an existing timer through its
 separate reviewed lifecycle path. After an uncertain write, inspect the same
 target on the original runtime and scope before making any new decision.
 There are no startup writes, automatic approvals, public model CRUD or
-configuration fallbacks. For a previously configured target, enroll the
-identical target fields with its verified Enterprise at the intended node.
-The existing draft receipt digest retains its exact target projection.
+configuration fallbacks. Start with scoped choices. Reuse an existing active approval that admits the
+exact trigger, expression, node, Enterprise and source context for this
+request. Do not enter the target again. Configuration alone supplies no
+approved record. If none exists, an authorized operator must review the
+target once on the intended receiver. A prior draft keeps its target digest.
 
 Every entry point requires a verified human access principal, exact tenant,
 nonempty enterprise/login identity and canonical `cronjob.lifecycle.manage`
@@ -172,3 +174,30 @@ Current lifecycle inspection returns the stored Cron expression, scheduler time
 zone and the next eligible tick only when the exact timer is active. Inactive
 schedules have no next run. An unavailable next tick does not invalidate the
 lifecycle receipt. Axis presents this owner evidence without calculating ticks.
+
+## First target in Axis
+
+When the operator has no eligible target, the general schedule panel can offer a first target. Cron checks the active approval and inspection routes, exposure, manager permission and group. The optional capability contains the node and an opaque digest over the signed actor, tenant, Enterprise and exact deployment binding. Axis echoes the digest in `expectedScopeDigest`. It supplies one exact trigger and expression after confirmation. The owner rejects a changed scope and derives placement itself. Other callers retain the existing request contract.
+
+An unconfirmed write offers inspection only. Axis requires the same target, label, node, trigger and expression with empty context and no source binding. Source-specific schedules keep their own review. The target does not prove a Process trigger exists or is active. Init import, inactive draft creation, activation and a real tick each keep their separate checks.
+
+## Recheck the owner trigger
+
+Distinguish these paths before reserving a job code.
+
+| Starting point | Next action |
+| --- | --- |
+| Approved target, no job | Choose the target for draft preview. Verify the original actor, tenant, Enterprise, node, expression and source. Save the confirmed digest once. |
+| Existing reviewed draft | Inspect the original draft receipt and current target. Use the distinct lifecycle command for activation. |
+| First signed Init import | Cron binds the same draft receipt as manual review to the original inactive job. Inspect the saved job before separate activation. |
+| Previously imported job without a draft receipt | Keep it inactive. Admission checked the target and trigger but did not establish a signed draft. Do not insert a second job, overwrite the row or invent an acknowledgement. |
+| Uncertain save, activation or tick | Inspect the original job, revision and execution outcome. Never start a second firing to test the first. Revoking a target does not prove the timer stopped. |
+
+On the signed operational Process path, Cron reviews the owner-authored
+definition for the employee who selected the Init release. The original
+actor, Enterprise, tenant, target and both digests travel in the existing
+`jobDetail.scheduleDraft` on the first insert. The authored start, priority
+and logging choice remain intact. Preview writes nothing. A later target
+match cannot supply a missing original receipt.
+
+For an inactive Init draft, require the exact inactive DRAFT Process CRON trigger, its owning module and job code. Require one reviewed target matching that trigger, node and expression without source binding or added context. After Process resolves, recheck management permission and scope, input rows and unique unchanged target before admission. Import cannot activate a schedule.

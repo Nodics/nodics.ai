@@ -21,7 +21,121 @@ const crypto = require('crypto');
  */
 const { confirmedGeneratedInsertRow, generatedRevisionUpdateCount, isCompleteGeneratedFind } = require('../../../../nDatabase/database/src/utils/utils');
 
+// Process-local evidence is rebuilt from committed records on every startup.
+const nodeStates = new WeakMap();
 module.exports = {
+    /** Recover only committed state on an admitted replica. Never execute an activation or trust event values. */
+    reconcileNode: async function (authorize) {
+        const inventory = () => {
+            const active = NODICS.getActiveTenants();
+            if (!Array.isArray(active) || active.some(tenant => typeof tenant !== 'string' || !tenant.trim()))
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Active tenant inventory is invalid');
+            return [...active].sort();
+        };
+        const tenants = inventory();
+        if (!tenants.length || new Set(tenants).size !== tenants.length)
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Active tenant inventory is required');
+        const expected = [], applied = [];
+        let state = 'CURRENT', incomplete = false;
+        for (const tenant of tenants) {
+            try {
+                const confirmAdmission = async () => {
+                    const authData = await authorize(tenant);
+                    if (!authData || authData.tenant !== tenant || !NODICS.getActiveTenants().includes(tenant))
+                        throw new Error('Tenant unavailable');
+                    return authData;
+                };
+                const request = { tenant, authData: await confirmAdmission() };
+                const properties = SERVICE.DefaultRuntimePropertyPersistenceService;
+                if (properties?.policy().enabled) {
+                    let ack = await properties.acknowledgement(request);
+                    if (['NOT_APPLIED', 'STALE'].includes(ack.state)) {
+                        await properties.refresh(request, confirmAdmission);
+                        ack = await properties.acknowledgement(request);
+                    }
+                    expected.push([tenant, 'properties', ack.expectedSequence, ack.expectedRevision]);
+                    applied.push([tenant, 'properties', ack.appliedSequence, ack.appliedRevision]);
+                    if (!['CURRENT', 'NOT_CONFIGURED'].includes(ack.state)) state = 'STALE';
+                }
+                const rows = await this.schemaAcknowledgements(request, confirmAdmission);
+                for (const row of rows) {
+                    expected.push([tenant, 'schema', row.schemaCode, row.expectedRevision]);
+                    applied.push([tenant, 'schema', row.schemaCode, row.appliedRevision]);
+                    if (row.state === 'RESTART_REQUIRED') state = 'RESTART_REQUIRED';
+                    else if (!['CURRENT', 'NOT_CONFIGURED'].includes(row.state) && state === 'CURRENT') state = 'STALE';
+                }
+            } catch {
+                // Keep other tenants eligible for independent recovery, but withhold incomplete receipts.
+                incomplete = true;
+            }
+        }
+        if (incomplete || !_.isEqual(tenants, inventory())) return { state: 'UNAVAILABLE' };
+        if (![...expected, ...applied].some(row => row.at(-1) !== null))
+            return { state: 'NOT_CONFIGURED' };
+        const digest = rows => crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+        return { state, expected: digest(expected), applied: digest(applied) };
+    },
+
+    /** Isolate queued reads and effective revision receipts by runtime service instance. */
+    configurationNodeState: function () {
+        if (!nodeStates.has(this)) nodeStates.set(this, { active: new Map(), pending: new Map() });
+        return nodeStates.get(this);
+    },
+
+    /** Serialize the authoritative read and effective write, never a bus event or another key. */
+    withRecord: async function (code, work) {
+        const queue = this.configurationNodeState().pending;
+        const next = (queue.get(code) || Promise.resolve()).catch(() => undefined).then(work);
+        queue.set(code, next);
+        try { return await next; }
+        finally { if (queue.get(code) === next) queue.delete(code); }
+    },
+
+    /** Compare original tenant records with this process, without exposing field names or contents. */
+    schemaAcknowledgements: async function (request, confirmAdmission) {
+        const tenant = this.getTenant(request);
+        const store = SERVICE.DefaultRuntimeConfigurationValueService;
+        const result = [];
+        for (const schemaCode of Object.keys(this.getSchemaRegistry(tenant)).sort()) {
+            const code = this.runtimeRecordCode({ tenant }, schemaCode);
+            result.push(await this.withRecord(code, async () => {
+                const record = await this.readRuntimeConfigurationRecord(store, request, code);
+                const current = record && record.active !== false;
+                if (current && (record.schemaCode !== schemaCode || record.scope.level !== 'tenant' ||
+                    record.scope.code !== tenant || !this.validRevision(record.revision) ||
+                    record.ownerModule !== this.getSchemaRegistry(tenant)[schemaCode].ownerModule))
+                    throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
+                const active = this.configurationNodeState().active;
+                if (confirmAdmission && current && active.get(code) !== record.revision) {
+                    await this.applyRuntimeConfigurationRecord(request, record, confirmAdmission);
+                    const latest = await this.readRuntimeConfigurationRecord(store, request, code);
+                    if (!latest || latest.active === false || latest.ownerModule !== record.ownerModule ||
+                        latest.revision !== record.revision)
+                        throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration changed during acknowledgement');
+                }
+                const expectedRevision = current ? record.revision : null;
+                const appliedRevision = active.get(code) || null;
+                const state = !current ? (appliedRevision ? 'MISSING' : 'NOT_CONFIGURED') :
+                    expectedRevision === appliedRevision ? 'CURRENT' :
+                    this.requiresRestart(this.getSchemaRegistry(tenant)[schemaCode], record) ? 'RESTART_REQUIRED' :
+                    appliedRevision ? 'STALE' : 'NOT_APPLIED';
+                return { schemaCode, expectedRevision, appliedRevision, state };
+            }));
+        }
+        return result;
+    },
+
+    /** Accept opaque revision identifiers, never a field or arbitrary event content. */
+    validRevision: function (value) {
+        return typeof value === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(value);
+    },
+
+    /** A missed predecessor may have touched any persisted restart-only field. */
+    requiresRestart: function (schema, record) {
+        return schema.refreshBehavior === 'restart' || schema.refreshBehavior === 'restartRequired' ||
+            schema.fields.some(field => field.restartRequired === true && Object.hasOwn(record.fields, field.code));
+    },
+
     /** Initializes the runtime configuration schema service. */
     init: function () {
         return Promise.resolve(true);
@@ -36,6 +150,7 @@ module.exports = {
     restorePersistedConfiguration: async function () {
         const store = SERVICE.DefaultRuntimeConfigurationValueService;
         if (!store || typeof store.get !== 'function') return true;
+        this.configurationNodeState().active.clear();
         const tenants = NODICS.getActiveTenants();
         if (!Array.isArray(tenants)) {
             throw new CLASSES.NodicsError('ERR_SYS_00001', 'Active tenant inventory is required');
@@ -56,8 +171,7 @@ module.exports = {
                 }
                 if (record.active === false) continue;
                 const schema = await this.resolveSchemaCredentials(schemaCode, declaration, tenant, { record });
-                const patch = this.createEffectiveRuntimePatch(record, schema);
-                if (Object.keys(patch).length) CONFIG.changeTenantProperties({ runtimeConfiguration: patch }, tenant);
+                this.installRuntimeRecord(record, schema, true);
             }
         }
         return true;
@@ -197,15 +311,20 @@ module.exports = {
             throw new CLASSES.NodicsError('ERR_SYS_00002', validation.errors.join('; '));
         }
         const record = this.createRuntimeConfigurationRecord(request, schemaCode, schema, values);
-        const result = await this.persistRuntimeConfigurationRecord(request, record);
-        await this.applyRuntimeConfigurationRecord(request, record);
+        const result = await this.withRecord(record.code, async () => {
+            const response = await this.persistRuntimeConfigurationRecord(request, record);
+            await this.applyRuntimeConfigurationRecord(request, record);
+            return response;
+        });
         const eventResult = await this.publishRuntimeConfigurationChanged(request, record);
         return {
             code: 'SUC_SYS_00000',
             message: 'Runtime configuration saved successfully',
             data: this.describeRuntimeConfigurationRecord(record),
             result: { code: result.code, result: this.describeRuntimeConfigurationRecord(record) },
-            event: eventResult
+            event: eventResult,
+            clusterAcknowledged: false,
+            restartRequired: this.requiresRestart(schema, record)
         };
     },
 
@@ -218,10 +337,16 @@ module.exports = {
         if (!service || typeof service.get !== 'function') {
             return 'Runtime configuration value service is not available; reload skipped';
         }
-        const record = await this.readRuntimeConfigurationRecord(service, request, code);
-        if (!record || record.active === false) return 'Runtime configuration record not found; reload skipped: ' + code;
-        await this.applyRuntimeConfigurationRecord(request, record);
-        return 'Runtime configuration reloaded: ' + code;
+        return this.withRecord(code, async () => {
+            const record = await this.readRuntimeConfigurationRecord(service, request, code);
+            if (!record || record.active === false) return 'Runtime configuration record not found; reload skipped: ' + code;
+            if ((payload.schemaCode && payload.schemaCode !== record.schemaCode) ||
+                (payload.ownerModule && payload.ownerModule !== record.ownerModule))
+                throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
+            await this.applyRuntimeConfigurationRecord(request, record);
+            return this.configurationNodeState().active.get(code) === record.revision
+                ? 'Runtime configuration reloaded: ' + code : 'Runtime configuration not applied: ' + code;
+        });
     },
 
     /** Reads one original runtime value from the trusted tenant without using a cached row. */
@@ -590,6 +715,9 @@ module.exports = {
             if (generatedRevisionUpdateCount(response) !== 1) {
                 throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration update was not acknowledged; reload before retrying');
             }
+            // Only a replica that applied the exact predecessor can reuse unchanged protected values.
+            if (this.configurationNodeState().active.get(record.code) !== current.revision)
+                record.fields = merged.fields;
             return response;
         }
         const response = await service.save({ tenant, authData: request.authData, model: record,
@@ -603,7 +731,7 @@ module.exports = {
     },
 
     /** Applies a persisted record into the effective tenant runtime configuration layer. */
-    applyRuntimeConfigurationRecord: async function (request, record) {
+    applyRuntimeConfigurationRecord: async function (request, record, confirmAdmission) {
         const tenant = this.getTenant(request);
         if (record.tenant !== tenant) {
             throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration scope mismatch');
@@ -614,10 +742,22 @@ module.exports = {
         }
         // The effective writer operates at tenant scope. Other selections retain their own persisted records.
         if (record.scope?.level !== 'tenant' || record.scope.code !== tenant) return {};
-        let patch = this.createEffectiveRuntimePatch(record, schema);
-        if (Object.keys(patch).length > 0 && CONFIG && typeof CONFIG.changeTenantProperties === 'function') {
-            CONFIG.changeTenantProperties({ runtimeConfiguration: patch }, tenant);
-        }
+        if (confirmAdmission) await confirmAdmission();
+        return this.installRuntimeRecord(record, schema, false);
+    },
+
+    /** Issue a local receipt only after the effective configuration owner accepts the patch. */
+    installRuntimeRecord: function (record, schema, startup) {
+        const active = this.configurationNodeState().active;
+        if (!this.validRevision(record.revision))
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration revision is missing');
+        if (active.get(record.code) === record.revision) return {};
+        const patch = this.createEffectiveRuntimePatch(record, schema);
+        if (!startup && this.requiresRestart(schema, record)) return {};
+        if (!Object.keys(patch).length || typeof CONFIG.changeTenantProperties !== 'function')
+            throw new CLASSES.NodicsError('ERR_SYS_00002', 'Runtime configuration application unavailable');
+        CONFIG.changeTenantProperties({ runtimeConfiguration: patch }, record.tenant);
+        active.set(record.code, record.revision);
         return patch;
     },
 
@@ -676,7 +816,8 @@ module.exports = {
                 scope: record.scope,
                 revision: record.revision,
                 changedFieldCodes: record.changedFieldCodes,
-                refreshBehavior: record.refreshBehavior
+                refreshBehavior: record.refreshBehavior,
+                restartRequired: this.requiresRestart(this.getSchemaRegistry(record.tenant)[record.schemaCode], record)
             },
             correlationId: request && request.correlationId
         }).catch(error => ({ skipped: true, reason: 'event_publish_failed', errorCode: error.code }));

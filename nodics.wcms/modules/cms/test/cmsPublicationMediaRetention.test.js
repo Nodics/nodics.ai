@@ -24,16 +24,17 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
 
 (async function () {
     let collectorRequest;
+    const manifests = require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService');
     global.CLASSES = { NodicsError };
     global.CONFIG = { get: key => key === 'cms' ? { publication: { runtimeRole: 'ONLINE',
         mediaGarbageCollection: { maximumProtectedManifests: 10 } } } : key === 'publishEnabled' ? false : undefined };
     global.SERVICE = {
-        DefaultCmsPublicationManifestOrchestrationService: {
+        DefaultCmsPublicationManifestOrchestrationService: { ...manifests,
             getRetentionPointers: async () => [
                 { active: true, manifestCode: 'release-2', previousManifestCode: 'release-1' },
                 { active: false, manifestCode: 'withdrawn', previousManifestCode: 'release-0' }
             ],
-            getManifest: async code => ({ code: code, mediaAssets: {
+            getManifest: async code => ({ code: code, snapshot: { page: { code: 'home', components: [{ mediaCode: 'snapshot-only' }] } }, mediaAssets: {
                 'release-2': [{ code: 'hero-2' }], 'release-1': [{ code: 'hero-1' }],
                 withdrawn: [{ code: 'withdrawn-asset' }], 'release-0': [{ code: 'shared' }, { code: 'hero-0' }]
             }[code] })
@@ -48,16 +49,42 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     assert.strictEqual(collectorRequest.dryRun, false);
     assert.strictEqual(collectorRequest.now, '2026-06-01T00:00:00.000Z');
     assert.deepStrictEqual(collectorRequest.protectedMediaCodes.sort(),
-        ['hero-0', 'hero-1', 'hero-2', 'shared', 'withdrawn-asset']);
+        ['hero-0', 'hero-1', 'hero-2', 'shared', 'snapshot-only', 'withdrawn-asset']);
 
     global.SERVICE.DefaultCmsPublicationManifestOrchestrationService.getManifest = async code => code === 'release-1' ? undefined : { code: code };
     await assert.rejects(service.collectMediaGarbage({ cmsPublicationTarget: {} }),
         error => error.code === 'CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE');
+    collectorRequest = undefined;
+    SERVICE.DefaultCmsPublicationManifestOrchestrationService = manifests;
+    const pointer = { code: 'p', manifestCode: 'm', active: true };
+    const complete = row => ({ code: 'SUC_FIND_00000', result: [row], count: 1 });
+    const valid = { code: 'm', snapshot: { page: { code: 'home', components: [] } } };
+    const sweep = () => service.collectMediaGarbage({ tenant: 'default', cmsPublicationTarget: { dryRun: false } });
+    const blocked = { code: 'CMS_PUBLICATION_MEDIA_RETENTION_INCOMPLETE' };
+    SERVICE.DefaultCmsPublicationManifestService = { get: async () => complete(valid) };
+    for (const response of [undefined, { code: 'ERR_FIND_00001', result: [] }, { ...complete(pointer), count: 2 },
+        complete({ ...pointer, previousManifestCode: ' ' }), complete({ ...pointer, tenant: 'other' })]) {
+        SERVICE.DefaultCmsOnlinePublicationPointerService = { get: async () => response };
+        await assert.rejects(sweep(), blocked);
+    }
+    SERVICE.DefaultCmsOnlinePublicationPointerService.get = async () => complete(pointer);
+    for (const response of [complete({ ...valid, code: 'foreign' }), complete({ ...valid, mediaAssets: [{}] }),
+        complete({ ...valid, mediaAssets: {} }), complete({ ...valid, tenant: 'other' }),
+        complete({ ...valid, snapshot: {} }), complete({ ...valid, snapshot: { bundleType: 'SITE', routes: [] } }),
+        { ...complete(valid), total: 2 }, { code: 'ERR_FIND_00001', result: [valid] }]) {
+        SERVICE.DefaultCmsPublicationManifestService.get = async () => response;
+        await assert.rejects(sweep(), blocked);
+    }
+    SERVICE.DefaultCmsPublicationManifestService.get = async () => complete(valid);
+    let reads = 0;
+    SERVICE.DefaultCmsOnlinePublicationPointerService.get = async () =>
+        complete(++reads === 1 ? pointer : { ...pointer, previousManifestCode: 'prior' });
+    await assert.rejects(sweep(), blocked);
+    assert.equal(collectorRequest, undefined);
     const originalGet = CONFIG.get;
     CONFIG.get = key => key === 'cms' ? { publication: { runtimeRole: 'ONLINE',
         mediaGarbageCollection: { maximumProtectedManifests: null, maximumPointers: -1 },
         mediaReplicationRetry: { maximumQueueRecords: 3 } } } : originalGet(key);
-    const manifests = require('../src/service/publication/defaultCmsPublicationManifestOrchestrationService');
     await assert.rejects(manifests.getRetentionPointers({ tenant: 'default' }), { code: 'ERR_CMS_00109' });
     await assert.rejects(service.collectMediaGarbage({ tenant: 'default' }), { code: 'ERR_CMS_00109' });
     const pageSizes = [];

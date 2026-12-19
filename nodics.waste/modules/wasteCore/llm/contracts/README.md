@@ -344,3 +344,36 @@ shared owner evaluates it.
 ## Settlement policy units
 
 The reward settlement policy owns its wallet currency and the carbon settlement policy owns its unit. Sale, gift, donation and coupon planners carry the selected policy values and keep the existing event identities for replay. The Digital sale owner checks the payment currency against its recorded reward policy.
+
+## Employee scope continuity
+
+The Profile self-read binds the principal and the returned Enterprise code to the
+same signed employee request before Waste exposes work. A cached or pending read
+cannot follow a changed actor, token, tenant or Enterprise. Scope grants bound to
+another Enterprise do not apply. Keep the existing deny precedence. A direct
+point assignment is independent of the point operator, infrastructure owner or
+host. Review and revoke obsolete direct grants through Profile on reassignment.
+A Store grant and a collection-point grant are separate. Exercise both local
+and HTTPS branches in the Waste Verification operational roles contract.
+
+## Operational point inventories
+
+Use the same scoped, code-ordered collection-point reader for employee choices and query compilation. Check actor and permission after each page. Enforce the configured point limit, consistent totals, full pages and strictly increasing codes. Stop on incomplete evidence. A direct point denial still excludes its historical records when the centre is gone. Operator, host, asset owner and Store participation never grant staff access on their own.
+
+## Operational assignments
+
+Use stable owner queries across assignment pages and enforce tenant and operator reference identity.
+
+## Point reference ownership
+
+Reject contradictory module and schema aliases before applying operational point access.
+
+## Collection point owner aliases
+
+Resolve the operator from the existing Profile Enterprise reference under either complete naming convention. Reject conflicting aliases even with broad permission. Require active Profile scope and retain point denials.
+
+## Submission photo review
+
+Guard updates against the current submission revision and its metadata.photoRelease fence. Hold a fenced submission against confirmation, promotion and conflicting edits until the owning employee cancels the exact review. A release review does not alter Media retention or storage.
+
+Use nService's confirmed response reader for Profile scope responses. Require the original employee and Enterprise and reject conflicting tenant evidence, reported failures and ambiguous envelopes before using grants or denials.

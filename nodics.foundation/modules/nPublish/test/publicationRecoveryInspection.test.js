@@ -115,3 +115,69 @@ test('qualified first-publication history checks current delivery even without a
     f.provider.getOnlineVersion = async () => ({ version: f.record.targetVersion });
     assert.match((await f.inspect()).operatorGuidance, /No previous published version/);
 });
+
+test('only a live owner observation can qualify delivery for a selected request', async t => {
+    const f = fixture(t);
+    f.record.deliveryEvidence = { status: 'CONSISTENT' };
+    assert.equal((await f.inspect()).deliveryEvidence, undefined);
+    f.provider.inspectDelivery = async (record, request) => {
+        assert.equal(record.code, f.record.code);
+        assert.equal(request.repairEvidence, false);
+        return { status: 'POINTER_DRIFT' };
+    };
+    const drift = await f.inspect();
+    assert.deepEqual(drift.deliveryEvidence, { status: 'POINTER_DRIFT' });
+    assert.deepEqual(drift.operatorOperations, []);
+    f.provider.inspectDelivery = async () => { throw Error('private transport failure'); };
+    const lost = await f.inspect();
+    assert.deepEqual(lost.deliveryEvidence, { status: 'UNVERIFIED' });
+    assert.deepEqual(lost.operatorOperations, []);
+    assert.equal(JSON.stringify(lost).includes('private transport'), false);
+    f.record.state = 'PENDING_APPROVAL';
+    assert.equal((await f.inspect()).deliveryEvidence, undefined);
+});
+
+test('support evidence binds domain permission, original journal and exact target without private fields', async t => {
+    const f = fixture(t), row = f.record;
+    Object.assign(row, { tenantCode: 'one', enterpriseCode: 'company', workflowRef: 'private-task',
+        supportEvidence: { forged: true }, auditTrail: ['STAGED', 'VALIDATING', 'PENDING_APPROVAL', 'APPROVED', 'ACTIVATING', 'ONLINE']
+            .map((toState, revision, states) => ({ publicationCode: row.code, revision, fromState: states[revision - 1],
+                toState, actor: 'private-actor', reason: 'private-reason' })) });
+    const delivery = { status: 'CONSISTENT', publicationCode: row.code, rootCode: row.rootCode,
+        sourceVersion: row.sourceVersion, manifestCode: row.targetVersion, receiptCode: 'private-receipt',
+        routes: [{ site: 'site', path: '/private-path', pageCode: 'page', locale: 'en', channel: 'web', accessMode: 'PUBLIC' }] };
+    f.provider.inspectDelivery = async () => delivery;
+    SERVICE.DefaultSecuredRequestPipelineService = require('../../nRouter/src/service/request/defaultSecuredRequestPipelineService');
+    let denied = false;
+    const scoped = { ...lifecycle, getDomainAdapter: () => ({ authorizeScopedOperator: async operation => {
+        assert.equal(operation, 'get');
+        if (denied) throw Error('outside site');
+    } }) };
+    const permissions = ['publish.lifecycle.view', 'publish.operations.view', 'export.run'];
+    const inspect = async changes => (await scoped.inspect({ tenant: 'one', publicationCode: row.code,
+        authData: { tokenType: 'access', principalType: 'human', tenant: 'one', entCode: 'company', loginId: 'private-login', permissions, ...changes } })).supportEvidence;
+    const safe = await inspect();
+    assert.equal(safe.revision, row.revision);
+    assert.equal(safe.routeCount, 1);
+    assert.equal(safe.workflowLinked, true);
+    assert.doesNotMatch(JSON.stringify(safe), /private|company|forged|article-a|request-a/);
+    for (const missing of permissions) assert.equal(await inspect({ permissions: permissions.filter(p => p !== missing) }), undefined);
+    assert.deepEqual(await inspect({ entCode: undefined, enterpriseCode: 'company' }), safe);
+    for (const invalid of [{ entCode: 'other' }, { enterpriseCode: 'other' }, { tenant: 'other' },
+        { tenantCode: 'other' }, { loginId: '' }, { tokenType: 'service' }])
+        assert.equal(await inspect(invalid), undefined);
+    denied = true;
+    assert.equal(await inspect(), undefined);
+    denied = false;
+    const start = row.auditTrail.shift();
+    assert.equal(await inspect(), undefined);
+    row.auditTrail.unshift(start);
+    delivery.routes.push(delivery.routes[0]);
+    assert.equal(await inspect(), undefined);
+    delivery.routes.pop();
+    delivery.manifestCode = 'different';
+    assert.equal(await inspect(), undefined);
+    delivery.manifestCode = row.targetVersion;
+    f.provider.inspectDelivery = async () => { row.revision++; return delivery; };
+    assert.equal(await inspect(), undefined);
+});

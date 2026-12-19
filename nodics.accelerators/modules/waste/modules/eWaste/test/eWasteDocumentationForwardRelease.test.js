@@ -309,7 +309,8 @@ test('current Circa coupon guidance requires finality and common Checkout while 
         'Historical unused-coupon refund exception');
     const exception = inventory.blocks.find(block => block.kind === 'table' && block.headers[0] === 'Section')
         .rows.find(row => row[0] === 'circaLocalUnusedRefundExceptionStaffAssignment');
-    assert.match(exception[4], /HISTORICAL ONLY.*not current Circa refund activation/);
+    assert.equal(exception, undefined);
+    assert.match(inventory.searchText, /circa\.ewaste:circaLocalUnusedRefundExceptionStaffAssignment/);
     for (const section of ['documentation', 'referenceDocumentation']) {
         for (const suffix of ['Component', 'PageMetadata', 'SearchMetadata']) {
             for (const record of contract.readReleaseRecords({ ...release(section), children: [] }, suffix).records) {

@@ -26,6 +26,30 @@
         "init-v001/records/identity/inventoryPermissionData.js": "350ed36fc9abdf64d2c5f433220d9cb1b1b7a9c626e3715ed3244a18f9ff4389"
       }
     },
+    "inventoryEmployeePublicationWorkflow": {
+      "kind": "DATA_RELEASE",
+      "selectionPolicy": "EXPLICIT",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "Inventory Publication Employee Review",
+      "description": "Employee review of the exact Staged publication for this Enterprise.",
+      "owningDomain": "inventory",
+      "lifecycle": "OPERATIONAL_VERSIONED",
+      "destinationRole": "PROCESS",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "INTERNAL",
+      "versioningPolicy": "IMMUTABLE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "installer": "PROCESS_DEFINITION",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/records/process/inventoryEmployeePublicationWorkflowDefinitionData.js": "fa0e67d6d9aabd137ec9290d33d7de3b889a3fb431bbe5a28b15ced88c2956ed"
+      }
+    },
     "inventoryPublicationWorkflow": {
       "kind": "DATA_RELEASE",
       "selectionPolicy": "EXPLICIT",
