@@ -30,7 +30,7 @@ module.exports = {
     return JSON.parse(JSON.stringify(value));
   },
 
-  /** Chooses only a customer-declared default or the sole available preset. */
+  /** Chooses the effective project or owner default, or the sole available preset. */
   getDefaultPreset: function (catalogue) {
     const codes = Object.keys(catalogue?.presets || {});
     return catalogue?.defaultPreset || (codes.length === 1 ? codes[0] : undefined);
@@ -40,7 +40,7 @@ module.exports = {
   getPresets: function (catalogue) {
     if (!catalogue?.presets)
       throw new Error(
-        "Guided Builder requires a discovered customer preset catalogue",
+        "Guided Builder requires a discovered preset catalogue",
       );
     return this.clone(catalogue.presets);
   },

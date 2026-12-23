@@ -87,9 +87,7 @@ one exact caller grant in the Wallet-owned `reservationDecisions` receiver appro
 `tenant`, `serviceId`, `entCode`, `projectCode`, `environmentCode`, `serverCode`,
 `instanceCode`, and `assignmentCode`; all must match the signed runtime principal
 and selected environment. A signed nImport owner adoption installs the exact
-approved entries. Revocation denies the operation. Only a confirmed absent
-record uses the compatible `loyalty.reservationDecisions.callers` list, whose
-Framework default is empty.
+approved entries. A missing decision or revocation denies the operation.
 Reserve independently requires `loyalty.rewards.reserve`; cancel/inspect require
 their route permissions even when called directly. Never manufacture credentials
 or infer a grant from authentication succeeding. Re-select the reviewed grant

@@ -22,6 +22,7 @@ const path = require('path');
  * @override Later import definition services may call this staging primitive while preserving media storage authority and nImport execution authority.
  */
 const dataWorkspace = require('../../../../../dataCore/src/utils/utils');
+const { importWorkspacePath } = require('../../utils/utils');
 
 module.exports = {
 
@@ -63,9 +64,8 @@ module.exports = {
             if (request.outputPath?.rootPath) {
                 await fse.ensureDir(rootPath);
             } else {
-                const parent = path.resolve(NODICS.getServerPath(), dataWorkspace.dataDirectoryName());
-                await fse.ensureDir(parent);
-                const importRoot = await dataWorkspace.ensureImportSubdirectory(parent, 'import');
+                const importRoot = path.dirname(path.dirname(rootPath));
+                await fse.ensureDir(importRoot, { mode: 0o700 });
                 const mediaRoot = await dataWorkspace.ensureImportSubdirectory(importRoot, 'media');
                 await dataWorkspace.ensureImportSubdirectory(mediaRoot, path.basename(rootPath));
             }
@@ -123,8 +123,8 @@ module.exports = {
         let runId = request.importRun?.runId ?? request.runId ?? this.uuid();
         if (!dataWorkspace.isImportRunDirectoryName(runId))
             throw new CLASSES.DataImportError('ERR_IMP_00008', 'Invalid Media import run identity');
-        let basePath = path.resolve(NODICS.getServerPath(), dataWorkspace.dataDirectoryName(), 'import', 'media');
-        return path.resolve(basePath, runId);
+        try { return importWorkspacePath('media', runId); }
+        catch { throw new CLASSES.DataImportError('ERR_IMP_00008', 'Media import staging directory is unavailable'); }
     },
 
     /** Returns a safe target file name for the staged data file. */

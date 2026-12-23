@@ -21,6 +21,7 @@ const assert = require('node:assert/strict');
 const contract = require('../src/service/contract/defaultBackofficeContractService');
 global.CLASSES = { NodicsError: class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } } };
 global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
     DefaultBackofficeContractService: contract,
     DefaultBackofficeRegistryService: { evaluateCompatibility: () => ({ status: 'COMPATIBLE' }) }
 };
@@ -42,6 +43,9 @@ let catalogue = registry.buildCatalogue(modules, 1, { permissions: ['catalog.rea
 assert.deepEqual(Object.keys(catalogue), ['pricing', 'product']);
 assert.equal(catalogue.pricing.navigation.length, 1);
 assert.equal(catalogue.product.navigation.length, 1, 'identical providers from multiple runtime instances must deduplicate');
+catalogue = registry.buildCatalogue(modules, 1, { permissions: ['catalog.read', 'pricing.read'], apiKeyScopes: ['pricing.read'] });
+assert.equal(catalogue.product.navigation.length, 0, 'revoked access cannot enter through the catalogue');
+assert.equal(catalogue.pricing.navigation.length, 0);
 catalogue = registry.buildCatalogue(modules, 1, { permissions: ['pricing.read'] });
 assert.equal(catalogue.product.navigation.length, 0);
 assert.equal(catalogue.pricing.navigation.length, 0, 'cross-module descendants must be removed when the parent is unauthorized');
@@ -84,7 +88,7 @@ assert.deepEqual(Object.keys(registry.applyFunctionalModuleEligibility({
     wasteCore: [{ functionalModuleIdentity: 'nodics.waste' }, { functionalModuleIdentity: 'nodics.other' }]
 }, { eligibleModules: ['wasteCore', 'nodics.waste'] })), [], 'all declared instance owners must be eligible');
 assert.throws(() => registry.buildCatalogue({ product: [{ backoffice: capability('one', []) },
-    { backoffice: capability('two', []) }] }, 1, { permissions: ['*'] }), /Inconsistent BackOffice capability providers/);
+    { backoffice: capability('two', []) }] }, 1, { permissions: ['catalog.read'] }), /Inconsistent BackOffice capability providers/);
 let roleLocal = capability('product', [item('catalog', undefined, undefined, 'catalog.read')]);
 roleLocal.navigation[0].lifecycleActions = [{ id: 'archive', permission: 'catalog.archive', featureState: 'ACTIVE' }];
 let operational = structuredClone(roleLocal);
@@ -98,7 +102,7 @@ inconsistentAction.navigation[0].lifecycleActions[0].permission = 'catalog.delet
 assert.throws(() => registry.selectMetadata('product', [{ backoffice: roleLocal }, { backoffice: inconsistentAction }]),
     /Inconsistent BackOffice capability providers/, 'only role-local availability may differ');
 assert.throws(() => registry.buildCatalogue({ first: [{ backoffice: capability('first', [item('duplicate', undefined, undefined, 'read')]) }],
-    second: [{ backoffice: capability('second', [item('duplicate', undefined, undefined, 'read')]) }] }, 1, { permissions: ['*'] }),
+    second: [{ backoffice: capability('second', [item('duplicate', undefined, undefined, 'read')]) }] }, 1, { permissions: ['read'] }),
     /Duplicate BackOffice navigation id/);
 // An owner can omit one scoped workspace from receivers that cannot serve it.
 const scopedMerchant = item('merchant', undefined, undefined, 'merchant.redeem');
@@ -144,6 +148,17 @@ const originalServices = global.SERVICE;
 try {
     global.SERVICE = Object.assign({}, originalServices, { DefaultBackofficeCapabilityDefinitionService:
         require('../../../../nodics.foundation/modules/nService/src/service/module/defaultBackofficeCapabilityDefinitionService') });
+    const office = require('../src/service/defaultBackofficeBackofficeCapabilityService').getCapability();
+    const setup = registry.authorizeNavigation(office.navigation, ['backoffice.bootstrap.view',
+        'backoffice.application.initialization.view', 'documentation.navigation.update']);
+    assert(setup.some(row => row.id === 'setup-accelerators'));
+    assert(!setup.some(row => ['documentation-management', 'documentation-navigation', 'imports-exports'].includes(row.id)));
+    const reader = registry.authorizeNavigation(office.navigation, ['backoffice.bootstrap.view', 'import.release.view']);
+    assert(reader.some(row => row.id === 'imports-exports'));
+    assert(!reader.some(row => row.requiredPermissions?.includes('backoffice.registry.view')));
+    SERVICE.DefaultBackofficeDiscoveryService = { getSnapshot: () => ({ internal: true }) };
+    assert.equal(registry.buildCatalogue(modules, 1, { permissions: ['catalog.read'] }).product.contract, undefined);
+    assert.equal(registry.buildCatalogue(modules, 1, { permissions: ['backoffice.registry.view'] }).product.contract.internal, true);
     const metadata = require('../../../../nodics.wcms/modules/editorial/src/service/defaultEditorialBackofficeCapabilityService').getCapability();
     const projected = registry.selectMetadata('editorial', [{ backoffice: metadata }]);
     const operator = registry.authorizeNavigation(projected.navigation, ['*']);

@@ -10,20 +10,17 @@
         "kind": "capability",
         "displayName": "Waste Collection",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "data",
             "schema",
             "service",
+            "utility",
             "test",
             "llm"
         ],
         "runtime": {
-            "router": true,
-            "publish": false,
-            "web": false
+            "router": true
         }
-    },
-    "scripts": {}
+    }
 }

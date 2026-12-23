@@ -15,6 +15,8 @@
  * @layer config
  * @owner loyaltyLedger
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyLedger defaults remain the base.
+ * @property {Object} schemaPolicies Supplies named loyaltyLedger policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} dataResetProvider Lists loyaltyLedger resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
   schemaPolicies: {
@@ -33,20 +35,6 @@ module.exports = {
       loyaltyLedger: {
         serviceNames: {
           DefaultRewardLedgerEntryService: true,
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        loyaltyLedger: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

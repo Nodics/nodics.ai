@@ -42,6 +42,17 @@ specific failure the existing owner evidence cannot resolve.
 - Ordered cross-module saves are not atomic. Preserve successful references on
   retry and disclose partial success. Cancelling a form does not delete records
   that have already been saved. Durable recovery requires an owning operation.
+- Separate detaching a reference, retiring a business object and disposing of
+  stored files. Each operation needs its owner's current authorization. A record
+  flag, an expired reference or access to a generic editor cannot grant deletion.
+  Check active, published, rollback and shared uses before disposal. If ownership
+  or usage cannot be verified, keep the file. Follow the
+  [Media lifecycle](../../../../../nodics.wcms/modules/media/llm/contracts/media-lifecycle-contracts.md#object-retirement-and-storage-cleanup).
+- Keep mutable runtime output under the selected server's
+  [runtime storage root](../../../nConfig/README.md#runtime-storage) by default.
+  Each writer owns its directory and validation. Reuse the runtime resolver,
+  keep paths out of source control and override only deployment differences.
+  Changing a path never authorizes deletion of data in the previous location.
 
 This contract defines the base principles that every Nodics developer, AI
 assistant, module, project, and generated artifact must follow.
@@ -1032,6 +1043,104 @@ and validate.
 Every generated artifact should have a source definition, a regeneration path,
 a clean path, and validation that detects stale or inconsistent output when
 practical.
+
+## Principal authority across local and remote calls
+
+Grant permissions to authenticated people and service principals, directly or
+through governed roles, groups and scope assignments. A token carries bounded
+proof of that authority. Check its validity and current restrictions. A module
+owns an operation and its permission vocabulary. Its presence, origin, network
+location and ability to reach an endpoint confer no business rights.
+
+Choose permissions by the effect of the command. Check the signed principal,
+owner operation and exact resource on every path. Reserve
+`profile.enterpriseAccess.assign` for offering, changing, restoring or
+withdrawing a person's Enterprise rights. Check an administrator's identity
+independently. A budget, delivery method, sender, service grant or recovery
+status does not assign employee access.
+
+The owner may return a scoped summary to an authorized reader. Protect exact
+proposal inputs, confirmation and withdrawal with the same management checks.
+For a standing service delegation, verify the human's authority to administer
+the receiving runtime as well as the owner action. Never derive a service grant
+from visibility, retry rights, module activation or the operator's membership
+rights. Recheck the actor, Enterprise, receiver, subject, revision, revocation
+and owner evidence at the write. A denial must survive recovery and replay.
+
+Reserve `runtime.config.update` for a write through the runtime configuration
+schema. Selecting an approved sender, authorizing an owner action or suspending
+a capability changes an owner record. Start with the signed user, their
+effective owner permissions and the exact business target. A receiver is a
+deployment fact. Do not create a group to administer receivers. Reuse current
+verified Platform authority within its partition for shared trust decisions
+where a resource permission cannot cover the effect. Never confer full access
+or configuration editing to unlock one task. Add a named owner permission
+only for an independently delegable action missing from existing rights.
+Use the same authority for routed and local writes. Axis must honor the owner's
+read-only result and the owner must authorize each command again.
+
+An Enterprise administrator may pause or resume an already approved activity
+only within the active Enterprise and the owner's verified scope. Keep that
+choice separate from appointing a service. Verify the service grant and the
+business choice at use, including retries and deferred claims. A pause narrows
+access. Resuming can never restore a withdrawn grant or change a caller,
+Store owner, permission, phase or destination. Keep unrelated effects intact.
+
+Reserve Sample import permission for the installer and its release checks.
+Review the route, direct call, shared helpers, signed execution, owner data,
+presentation and tests as one change. Check every caller of a shared guard
+before replacing a permission. A shared guard must preserve domain ownership.
+
+For the same principal, operation, record, Enterprise, tenant, publication,
+business state and effective policy, require the same business authorization
+locally and remotely. A deployment change may require different transport
+evidence. Missing proof must stop the call without changing actor or trying a
+more permissive path. Ownership, exposure, workload admission and record access
+are separate checks.
+
+1. **Person acting directly or through another module.** Keep the authenticated
+   subject and effective scope through the owner decision. Use a credential
+   accepted for that audience or verified, narrower delegation. An internal
+   token alone cannot exercise the person's rights. A customer changing their
+   own name cannot select someone else's record. An authorized administrator
+   uses the appropriate scoped management operation, regardless of the caller.
+2. **System performing an independent duty.** Check its own bounded authority
+   and the business condition for that effect. A customer may submit an asset,
+   a reviewer may approve it and an authorized settlement service may credit the
+   beneficiary. Each act has its own authority. The reviewer gains no wallet
+   permission and approval alone cannot replace settlement evidence.
+3. **Continuation and recovery.** Bind the original decision, subject, target,
+   version, beneficiary and effect identifier where applicable. Validate current
+   authority for each new effect. Reconcile an existing result without repeating
+   it. Preserve attribution to initiator, reviewer and executor without retaining
+   credentials. A retry cannot restore withdrawn access.
+
+For new or changed operations, trace a permitted and a denied case through both
+supported placements. Include another subject, cross-Enterprise access, expired
+or withdrawn authority and a missing actor. For work crossing a system boundary,
+show the exact point where authority changes and the evidence required there.
+A receiver that requires independent admission keeps that check even when
+cohosted. Do not introduce parallel grants in deployment configuration, module
+dependencies or Sample data.
+
+### Service operations and the first assignment
+
+Use the request the active client actually sends. Resolve the method, receiver,
+publication and effective route from deployment metadata. Scope a shared API
+to the requested operation or projection. Suppress a disabled consumer. Sort
+copies of the resulting service module and permission lists by exact code
+before signing or comparing scopes. Keep ranks out of owner declarations
+and preserve module loading and Workflow execution order. Use the same pure
+request builder at startup and at the call site. Keep activation and technical scope
+separate from lifecycle hooks. Do not duplicate
+a route list in a project, use a module name as an employee permission or
+create a second permissions map for navigation.
+
+A discovered request is a candidate for first use only. Profile owns current
+assignments, revocation and issuance. Changing code or activating a module
+cannot re-enroll a principal. Keep read, review, execution and recovery
+distinct. A completed review may support one matching callback through the
+owner's existing claim mechanism. It confers no general management right.
 
 ## Security And Governance
 

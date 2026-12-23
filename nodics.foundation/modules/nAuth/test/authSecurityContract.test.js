@@ -321,6 +321,19 @@ try {
     ...authSecurity.getVerifyOptions(global.CONFIG), complete: true,
   });
   const serviceProof = signed(applicationOptions);
+  const modules = Object.freeze(["worker", "Zebra", "alpha"]);
+  const permissions = Object.freeze(["profile.read", "auth.internal.token.read"]);
+  const claims = signed({ ...applicationOptions, modules, permissions }).payload;
+  const reordered = signed({ ...applicationOptions, modules: [...modules].reverse(), permissions: [...permissions].reverse() }).payload;
+  assert.deepEqual(claims.modules, ["Zebra", "alpha", "worker"]);
+  assert.deepEqual(claims.permissions, ["auth.internal.token.read", "profile.read"]);
+  assert.deepEqual(claims.modules, reordered.modules);
+  assert.deepEqual(claims.permissions, reordered.permissions);
+  assert.deepEqual(claims.runtimeScope, applicationOptions.runtimeScope);
+  for (const invalid of [{ modules: ["worker", "worker"] }, { permissions: ["profile.read", "profile.read"] },
+    { modules: ["worker", null] }, { permissions: [""] }]) {
+    assert.throws(() => signed({ ...applicationOptions, ...invalid }));
+  }
   assert.equal(serviceProof.header.alg, "HS384");
   assert.equal(serviceProof.payload.exp - serviceProof.payload.iat, 120);
   for (const field of ["tenant", "entCode", "serviceId", "principalType", "runtimeInstanceId", "runtimeScope", "permissions", "modules", "authVersion"]) {
@@ -874,6 +887,8 @@ const bootstrapGroups = require(path.join(repositoryRoot,
   "nodics.platform/modules/profile/data/init-v001/records/identity/profileUserGroupData.js"));
 const bootstrapServiceGroup = Object.values(bootstrapGroups).find(group => group.code === "serviceAccountUserGroup");
 assert.equal(bootstrapServiceGroup.active, true);
+for (const retired of ["auth.internal.token.read.anyTenant", "commerce.payment.callback.receive"])
+  assert.equal(bootstrapServiceGroup.permissions.includes(retired), false);
 assert.ok(!coreProperties.includes("jwtSecretKey: 'nodics'"));
 assert.ok(!coreProperties.includes("apiKey: '944515ac"));
 assert.ok(!profileEmployeeData.includes("password: 'profile"));
@@ -919,7 +934,6 @@ assert.ok(
 );
 [
   "auth.internal.token.read",
-  "auth.internal.token.read.anyTenant",
   "import.init.run",
   "import.core.run",
   "import.sample.run",

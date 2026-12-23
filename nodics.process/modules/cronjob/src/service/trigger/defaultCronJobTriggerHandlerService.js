@@ -266,7 +266,7 @@ module.exports = {
             const lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
             if (!lifecycle?.executeTrigger)
                 throw new CLASSES.NodicsError('ERR_JOB_00008', 'Process trigger executor is unavailable');
-            return lifecycle.executeTrigger({ tenant: definition.tenant, triggerCode, authData, runtimeOperation, job });
+            return lifecycle.executeTrigger({ tenant: definition.tenant, triggerCode, authData, runtimeOperation, job }, true);
         }
         const target = CONFIG.get('cronjob')?.processTriggerConnection;
         if (!target || !authData?.entCode)
@@ -304,7 +304,7 @@ module.exports = {
             requestBody: jobDetail.body || {},
             responseType: true,
             timeoutMs: jobDetail.timeoutMs,
-            header: SERVICE.DefaultModuleService.buildInternalAuthorizationHeader({ tenant: definition.tenant })
+            header: SERVICE.DefaultModuleService.buildInternalAuthorizationHeader({ requireInternalAuth: true, tenant: definition.tenant })
         });
     },
 

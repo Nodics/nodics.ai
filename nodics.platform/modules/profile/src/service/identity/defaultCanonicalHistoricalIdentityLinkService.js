@@ -1025,7 +1025,8 @@ module.exports = {
   inspectCommand: async function (command) {
     if (!commands.has(command)) this.fail();
     const { request, input } = command;
-    await this.operator(request);
+    const actor = await this.operator(request);
+    const original = this.digest(actor.identity);
     if (
       !/^canonical-link-[a-f0-9]{40}$/.test(input.auditCode || "") ||
       !/^[a-f0-9]{64}$/.test(input.fingerprint || "")
@@ -1033,10 +1034,12 @@ module.exports = {
       this.fail();
     const audit = await this.audit(input.auditCode);
     if (
-      !audit?.snapshot?.canonicalHistoricalLink ||
+      audit?.code !== input.auditCode ||
+      !audit.snapshot?.canonicalHistoricalLink ||
       this.digest(audit.snapshot.canonicalHistoricalLink) !==
         input.fingerprint ||
-      audit.preview?.fingerprint !== input.fingerprint
+      audit.preview?.fingerprint !== input.fingerprint ||
+      this.digest((await this.operator(request)).identity) !== original
     )
       this.fail();
     return {

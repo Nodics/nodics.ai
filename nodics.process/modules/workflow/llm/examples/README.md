@@ -76,3 +76,7 @@ A zero delay on Friday with only Monday allowed waits until Monday at the same U
 ## Waiting step inspection
 
 Use the existing instance detail then retry with the exact waitCode and a fresh idempotency key. Inspect the original receipt after a lost response. Never resubmit on refresh. Verify processRuntimeLifecycleService.
+
+## Eligible reviews and recovery
+
+Inspect `{"scope":"ownedStarts","candidates":[{"code":"review","version":1}]}` on the existing signed delegation inspection route. A published manual task alone yields `{"starts":[]}`. Only exact eligible pairs appear in a confirmed response. Inspect a returned pair individually before a change.

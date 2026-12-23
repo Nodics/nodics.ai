@@ -21,38 +21,73 @@
 module.exports = {
     providers: {},
 
-    /** Implements registerProvider as an overrideable service operation. */
+    /**
+     * Register an owner’s property catalogue provider.
+     * @param {string} code Owner identifier.
+     * @param {*} provider Property catalogue implementation.
+     * @returns {boolean}
+     * @throws {Error} Rule property provider must expose getCatalogue and resolveProperty.
+     */
     registerProvider: function (code, provider) {
-        if (typeof code !== 'string' || !code.trim() || !provider || typeof provider.getCatalogue !== 'function' || typeof provider.resolveProperty !== 'function') {
+        if (
+            typeof code !== 'string' ||
+            !code.trim() ||
+            !provider ||
+            typeof provider.getCatalogue !== 'function' ||
+            typeof provider.resolveProperty !== 'function'
+        ) {
             throw new Error('Rule property provider must expose getCatalogue and resolveProperty');
         }
         if (Object.hasOwn(this.providers, code) && this.providers[code] !== provider) {
             throw new Error('Rule property provider is already registered: ' + code);
         }
-        if (!Object.hasOwn(this.providers, code)) Object.defineProperty(this.providers, code, {
-            value: provider, enumerable: true, writable: true, configurable: true,
-        });
+        if (!Object.hasOwn(this.providers, code))
+            Object.defineProperty(this.providers, code, {
+                value: provider,
+                enumerable: true,
+                writable: true,
+                configurable: true,
+            });
         return true;
     },
 
-    /** Implements getProvider as an overrideable service operation. */
+    /**
+     * Require the provider registered for this code.
+     * @param {string} code Owner identifier.
+     * @returns {Object}
+     */
     getProvider: function (code) {
         let provider = Object.hasOwn(this.providers, code) ? this.providers[code] : undefined;
         if (!provider) throw new Error('Rule property provider is unavailable: ' + code);
         return provider;
     },
 
-    /** Implements getCatalogue as an overrideable service operation. */
+    /**
+     * Read available fields in the supplied authoring context.
+     * @param {string} code Owner identifier.
+     * @param {Object} context Owner dependencies and caller scope.
+     * @returns {Object}
+     */
     getCatalogue: function (code, context) {
         return this.getProvider(code).getCatalogue(context || {});
     },
 
-    /** Implements resolveProperty as an overrideable service operation. */
+    /**
+     * Ask the selected owner for the primary property evidence.
+     * @param {string} code Owner identifier.
+     * @param {Object} request Rules request in the caller’s scope.
+     * @returns {Object|undefined}
+     */
     resolveProperty: function (code, request) {
         return this.getProvider(code).resolveProperty(request || {});
     },
 
-    /** Implements resolveFallback as an overrideable service operation. */
+    /**
+     * Obtain fallback evidence only when the provider supports it.
+     * @param {string} code Owner identifier.
+     * @param {Object} request Rules request in the caller’s scope.
+     * @returns {Object|undefined}
+     */
     resolveFallback: function (code, request) {
         let provider = this.getProvider(code);
         return typeof provider.resolveFallback === 'function'
@@ -60,16 +95,22 @@ module.exports = {
             : { available: false };
     },
 
-    /** Implements resolveAllowedValues as an overrideable service operation. */
+    /**
+     * Read owner-supplied choices when the field supports enumeration.
+     * @param {string} code Owner identifier.
+     * @param {Object} request Rules request in the caller’s scope.
+     * @returns {*}
+     */
     resolveAllowedValues: function (code, request) {
         let provider = this.getProvider(code);
-        return typeof provider.resolveAllowedValues === 'function'
-            ? provider.resolveAllowedValues(request || {})
-            : [];
+        return typeof provider.resolveAllowedValues === 'function' ? provider.resolveAllowedValues(request || {}) : [];
     },
 
-    /** Implements reset as an overrideable service operation. */
+    /**
+     * Clear registered property providers for a fresh registration cycle.
+     * @returns {void}
+     */
     reset: function () {
         this.providers = {};
-    }
+    },
 };

@@ -57,8 +57,9 @@ function fixture(t, kind = "LISTING") {
   const auth = { tokenType: "service", principalType: "service", tenant: "t", entCode: "default", serviceId: "apiAdmin", isSystem: false,
     modules: ["eWaste"], permissions: ["waste.asset.sale.transfer"], userGroups: [], groups: [], runtimeInstanceId: "instance",
     runtimeScope: { projectCode: "project", environmentCode: "local", serverCode: "commerce", instanceCode: "instance", assignmentCode: "assignment" } };
-  const settings = { enabled: true, qualified: true, allowedServicePrincipals: ["apiAdmin"], businessCallers: [{ tenant: "t",
-    principalEnterpriseCode: "default", enterpriseCode: "business", serviceId: "apiAdmin", ...auth.runtimeScope, permissions: ["waste.asset.sale.transfer"] }] };
+  const settings = { enabled: true, qualified: true };
+  const grants = [{ tenant: "t",
+    principalEnterpriseCode: "default", enterpriseCode: "business", serviceId: "apiAdmin", ...auth.runtimeScope, permissions: ["waste.asset.sale.transfer"] }];
   const payload = { contractVersion: 1, kind, bindingCode: "binding", productCode: "product", sku: "SKU", storeCode: "store", locale: "en", assetCode: "asset",
     ...(kind !== "LISTING" ? { code: "sale", ownerId: "buyer-login", orderCode: "order", entryCode: "entry", checkoutIdempotencyKey: "checkout" } : {}),
     ...(kind === "REFUND" ? { refundCode: "refund" } : {}) };
@@ -93,7 +94,9 @@ function fixture(t, kind = "LISTING") {
     } };
   }
   const approvals = receiverApproval();
-  return { input, request, auth, settings, rows, calls, hooks, store, policies, approvals };
+  approvals.approve("t", "digitalOwnershipServicePrincipals", [auth.serviceId]);
+  approvals.approve("t", "digitalOwnership", grants);
+  return { input, request, auth, grants, settings, rows, calls, hooks, store, policies, approvals };
 }
 
 for (const kind of ["LISTING", "PURCHASE", "REFUND"]) test(kind + " projects verified partition without storing tenant or changing raw fingerprints", async t => {
@@ -227,7 +230,7 @@ test("wrong generated persistence context refuses without projecting a tenant", 
 
 test("deployment caller bindings cannot grant a missing signed permission", async t => {
   const f = fixture(t);
-  assert(f.settings.businessCallers[0].permissions.includes("waste.asset.sale.transfer"));
+  assert(f.grants[0].permissions.includes("waste.asset.sale.transfer"));
   f.auth.permissions = [];
   const original = structuredClone(f.auth);
   await assert.rejects(evidence.read(f.input));
@@ -240,7 +243,7 @@ test("original request, delegated business policy and private capture remain unc
     f => { f.request.tenant = "foreign"; }, f => { f.input.tenant = "foreign"; },
     f => { f.auth.permissions = []; }, f => { f.input.enterpriseCode = "foreign"; },
     f => { f.request.httpRequest.headers["x-enterprise-code"] = "business"; },
-    f => { f.settings.businessCallers[0].enterpriseCode = "foreign"; },
+    f => { f.grants[0].enterpriseCode = "foreign"; },
     () => { SERVICE.DefaultLoggerService.hasPrivateCaptureProtection = () => false; },
   ]) {
     const f = fixture(t); f.hooks.buyer = () => change(f);

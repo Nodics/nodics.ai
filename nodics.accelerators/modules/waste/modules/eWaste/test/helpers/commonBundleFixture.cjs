@@ -94,11 +94,10 @@ module.exports = async function (t, options = {}) {
       SERVICE.DefaultWasteCertificateBundleComponentService = component;
       SERVICE.DefaultSecuredRequestPipelineService = { getGrantedPermissions: () => [], isPermissionGranted: () => admitted };
       const callerEntries = (moduleName, scopeCode, tenant) => {
-        if (moduleName === "eWaste" && scopeCode === "digitalOwnershipServicePrincipals")
-          return CONFIG.get("eWaste", tenant).marketplace.digitalOwnership.allowedServicePrincipals;
-        if (moduleName === "loyaltyWallet" && scopeCode === "readEvidence")
-          return CONFIG.get("loyalty", tenant).api.readEvidence.callers;
-        assert.fail("Unexpected receiver scope " + scopeCode);
+        assert.equal(tenant, "T");
+        assert.equal(moduleName, "eWaste");
+        assert.equal(scopeCode, "digitalOwnershipServicePrincipals");
+        return ["unit-commerce"];
       };
       const approvedScopes = new WeakMap();
       SERVICE.DefaultRuntimeReceiverApprovalService = {
@@ -110,7 +109,7 @@ module.exports = async function (t, options = {}) {
         assertCurrent: proof => assert.deepEqual(proof.entries, callerEntries(...approvedScopes.get(proof))),
       };
       CONFIG.get = (key, ...scope) => key === "eWaste" ? { marketplace: { digitalOwnership: {
-        enabled: true, qualified: true, allowedServicePrincipals: ["unit-commerce"] } } } : config(key, ...scope);
+        enabled: true, qualified: true } } } : config(key, ...scope);
       const authData = { tokenType: "service", principalType: "service", principalId: "unit-commerce", tenant: "T", enterpriseCode: "market" };
       SERVICE.Component = { retainsTransferLock: true, ...Object.fromEntries(["inspect", "reserve", "transfer", "finalize", "release"].map(phase =>
         [phase, async (r, input) => {

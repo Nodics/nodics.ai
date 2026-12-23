@@ -943,6 +943,18 @@ const enterpriseSetupReasons = [
   "STEP_OUTCOME_UNCONFIRMED",
   "COMPLETION_UNCONFIRMED",
 ];
+// Older registrations can omit the progress labels consumed by Axis.
+const enterpriseSetupProgressLabels = [
+  "SETUP_PROGRESS",
+  "CHECK_ACTIVATION",
+  "CHECK_NOMINATION",
+  "KEEP_ACTIVATION",
+  "ACTIVATE_ENTERPRISE",
+  "KEEP_NOMINATION",
+  "CONTINUE_NOMINATION",
+  "FINISH_ONLY",
+  "NOMINATION_RECORDED",
+];
 const enterpriseSetupActionPath = {
   type: "string",
   minLength: 1,
@@ -1028,7 +1040,7 @@ const enterpriseSetupContinuation = {
           additionalProperties: false,
           required: enterpriseSetupReasons,
           properties: Object.fromEntries(
-            enterpriseSetupReasons.map((key) => [
+            [...enterpriseSetupReasons, ...enterpriseSetupProgressLabels].map((key) => [
               key,
               { type: "string", minLength: 1, maxLength: 512 },
             ]),

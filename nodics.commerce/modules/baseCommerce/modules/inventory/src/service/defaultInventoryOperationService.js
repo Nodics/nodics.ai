@@ -42,7 +42,7 @@ module.exports = {
     },
     /** Builds service credentials for Inventory-owned persistence. @param {Object} request Request. @returns {Object} Service auth data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
             tenant: request.tenant,
             enterpriseCode: request.enterpriseCode,
             principalId: 'inventoryOperationService',
@@ -51,7 +51,7 @@ module.exports = {
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
     /** Resolves a schema-compatible date value. @param {*} value Candidate timestamp. @returns {Date} Date. */
     schemaDate: function (value) { return value instanceof Date ? value : value ? new Date(value) : new Date(); },

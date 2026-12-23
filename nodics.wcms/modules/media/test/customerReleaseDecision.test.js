@@ -10,7 +10,7 @@
  */
 /**
  * @module customerReleaseDecision.test
- * @description Preserve the original version, hold and active reference protections for staff review.
+ * @description Preserve the original version, permission and active reference protections for staff review.
  * @owner media
  * @layer test
  * @override Preserve the owner scope and the negative cases.
@@ -35,12 +35,12 @@ test("review binds the actual upload version and protects retained content, hold
  granted=false;await assert.rejects(review);granted=true;
  referenced=true;await assert.rejects(review);referenced=false;
  retained=true;await assert.rejects(review);retained=false;
- photo.legalHold=true;await assert.rejects(review);delete photo.legalHold;
+ photo.legalHold=true;assert.equal((await review()).deletionAuthorized,false);
  photo.version=undefined;await assert.rejects(review);
  photo.versionId=0;svc.isVersioned=()=>true;
  const versioned=await review();
  assert.equal(versioned.version,0);
  assert.equal(versioned.versioned,true);
  assert.equal(versioned.deletionAuthorized,false);
- photo.legalHold=true; await assert.rejects(review);
+ granted=false; await assert.rejects(review);
 });

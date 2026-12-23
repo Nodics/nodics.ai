@@ -96,14 +96,17 @@ module.exports = {
         const automatic = SERVICE.DefaultProductBundlePublicationService?.admission(request);
         if (automatic) return automatic.scope;
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
-        if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted ||
-            !security.isPermissionGranted('commerce.product.publish', security.getGrantedPermissions(request), {})) return undefined;
+        if (auth.principalType !== 'human') return undefined;
         const enterpriseCode = auth.enterpriseCode || auth.entCode;
-        if (auth.tokenType !== 'access' || auth.principalType !== 'human' || auth.isSystem ||
+        // Conflicting placement must never fall through to a generated read with narrower privileges.
+        if (auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope ||
+            [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
             !(auth.principalId || auth.loginId || auth.code) || typeof auth.tenant !== 'string' || !auth.tenant ||
             request.tenant !== auth.tenant || typeof enterpriseCode !== 'string' || !enterpriseCode ||
             [auth.entCode, auth.enterpriseCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode) ||
             CONFIG.get('runtimeRole')?.publication !== 'STAGED') throw new Error('Authenticated Product publisher scope is required');
+        if (!security?.getGrantedPermissions || !security.isPermissionGranted ||
+            !security.isPermissionGranted('commerce.product.publish', security.getGrantedPermissions(request), {})) return undefined;
         return { tenant: auth.tenant, enterpriseCode };
     },
     /** Uses canonical owner authority only for fixed generated graph reads and the membership-only seal write. */

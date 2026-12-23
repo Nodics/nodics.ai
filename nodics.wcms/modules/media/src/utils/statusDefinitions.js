@@ -219,7 +219,7 @@ module.exports = {
     },
     ERR_MED_00019: {
         code: '409',
-        message: 'Media deletion is blocked by retention or legal hold policy'
+        message: 'Media cleanup requires authorization, eligible retention and verified usage'
     },
     ERR_MED_00020: {
         code: '400',
@@ -252,9 +252,5 @@ module.exports = {
     ERR_MED_00027: {
         code: '404',
         message: 'Media cleanup candidate is unavailable or ambiguous'
-    },
-    ERR_MED_00028: {
-        code: '409',
-        message: 'Media cleanup candidate is blocked by legal hold'
     }
 };

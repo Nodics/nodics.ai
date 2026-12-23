@@ -17,18 +17,37 @@ journey.
 - Framework package metadata declares reusable capabilities and dependency
   hierarchy. Domain capabilities remain under `nodics.accelerators` and extend
   Commerce/Foundation through package metadata.
-- The explicit customer root `package.json` declares
-  `nodics.applicationBuilder.presets`, `compositions`, and `frontends`.
-  A selected preset can inherit reusable defaults from its matching Framework
-  group’s `nodics.applicationBuilder.presets` entry. Commerce and Agora own
-  their standard presets. Customer values take precedence. Keep composition,
-  renderer and frontend selections explicit. Custom presets remain supported.
-  These are application choices, not executable frontend discovery or proof that
-  an external renderer has been deployed. Catalogue entries identify their
-  evidence as `DECLARED_CUSTOMER_COMPOSITION`.
-- Customer data modules opt in with
+- When the customer root omits `nodics.applicationBuilder`, use the installed
+  Framework groups' standard presets. Commerce declares the default preset and
+  shared starter storefront. Its template uses `STOREFRONT`, `starterStore`,
+  the Platform and Commerce roles and a replaceable US, en-US, USD market.
+  Commerce and Agora each declare a starter catalog, selected capabilities,
+  routes and renderers. These are planning values. The templates select no
+  Sample packs or CORS origins and create no Store or catalog records.
+- A domain-free base template declares an empty `domains` array. When omitted,
+  the preset code must match a supported domain in the group's existing
+  `activeModules.compositions.<group>.domains` with the exact group owner.
+  Discovery reads the declaration without applying deployment variables.
+  The solution uses uppercase domain codes. Missing and ambiguous owner
+  declarations fail discovery. Never use Builder choices to drive nConfig.
+- A customer can supply `presets`, `compositions` and `frontends` under
+  `nodics.applicationBuilder`. That selection replaces the available list.
+  Keep explicit customer values, including empty lists. A matching owner
+  supplies omitted preset fields. A same-code composition can inherit its
+  domains from that owner. A customer can override the default preset, select
+  another composition and use independent Store, catalog, market, renderer and
+  frontend choices. Custom presets can supply the entire definition.
+- Catalogue evidence distinguishes `DECLARED_FRAMEWORK_COMPOSITION` from
+  `DECLARED_CUSTOMER_COMPOSITION`. Both describe intended wiring. Verify the
+  actual frontend, deployment and browser admission separately. The installed
+  planner offers matching nonempty domain choices, so the standard accelerator
+  default is Apparel. Execution still requires independent Local workspace,
+  launch configuration, preset allowlist, human permission and review checks.
+- Framework and customer data modules opt in with
   `nodics.applicationBuilder.dataPack: true` in their own package metadata.
-  Package names carry no implicit data ownership, domain, or frontend policy.
+  A content pack, Sample or reference marker alone cannot enroll a pack.
+  The selected composition or supporting frontend must request it. Pack
+  selection confers no activation, import or publication rights.
 - A solution records project choices and cannot redefine backend dependency
   ownership. `experience.rendererByDomain` and `data.packDomains` bind logical
   rendering and data ownership explicitly; neither is inferred from a brand or
@@ -107,7 +126,7 @@ stderr and structured JSON to stdout so automation can parse the result. The
 questionnaire must reuse `builder:answers-template` normalization and
 validation logic instead of maintaining a parallel preset map.
 
-For beginner usage, select a customer-declared preset and explicit source roots.
+For beginner usage, select a discovered preset and explicit source roots.
 The preset owns market defaults, stores, catalogs, backend runtime roles,
 frontend selections, renderer mappings and data-pack choices. Frontend codes
 must be unique even when compared without case, because generated wiring uses
@@ -274,3 +293,14 @@ Reject repeated capability codes and repeated pack codes across both pack catalo
 ## Builder review boundaries
 
 Detach and deeply freeze the planned and approved operations. Enforce creation, approval and execution order within the plan lifetime.
+
+## Shared storefront choices
+
+A project can declare its common `stores`, `frontends`, `market`,
+`backendRuntimes` and `corsOrigins` once on the matching frontend in
+`nodics.applicationBuilder.frontends`. A preset uses its owner storefront or selects a
+customer storefront explicitly. Catalogue discovery copies only those five fields from that
+frontend. The Framework preset supplies owner defaults, the storefront
+supplies shared project choices and a preset may replace individual choices,
+including an empty list. Each preset gets a separate copy. CORS in a generated
+plan confers no live browser admission.

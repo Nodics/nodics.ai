@@ -21,35 +21,52 @@ const { ruleNumber } = require('../utils/utils');
  * @override A later active module can extend DefaultRuleOperatorService through the service loader using the same artifact name.
  */
 module.exports = {
-    /** Implements definitions as an overrideable service operation. */
+    /**
+     * Describe supported comparisons and their accepted data types.
+     * @returns {Object}
+     */
     definitions: function () {
         return Object.freeze({
-            EQUALS: { dataTypes: ['STRING','NUMBER','BOOLEAN','DATE'], valueShape: 'ONE' },
-            NOT_EQUALS: { dataTypes: ['STRING','NUMBER','BOOLEAN','DATE'], valueShape: 'ONE' },
-            IN: { dataTypes: ['STRING','NUMBER','BOOLEAN','DATE'], valueShape: 'LIST' },
-            NOT_IN: { dataTypes: ['STRING','NUMBER','BOOLEAN','DATE'], valueShape: 'LIST' },
-            GREATER_THAN: { dataTypes: ['NUMBER','DATE'], valueShape: 'ONE' },
-            GREATER_THAN_OR_EQUAL: { dataTypes: ['NUMBER','DATE'], valueShape: 'ONE' },
-            LESS_THAN: { dataTypes: ['NUMBER','DATE'], valueShape: 'ONE' },
-            LESS_THAN_OR_EQUAL: { dataTypes: ['NUMBER','DATE'], valueShape: 'ONE' },
-            BETWEEN: { dataTypes: ['NUMBER','DATE'], valueShape: 'RANGE' },
-            IS_AVAILABLE: { dataTypes: ['STRING','NUMBER','BOOLEAN','DATE','COLLECTION','OBJECT'], valueShape: 'NONE' },
-            IS_NOT_AVAILABLE: { dataTypes: ['STRING','NUMBER','BOOLEAN','DATE','COLLECTION','OBJECT'], valueShape: 'NONE' },
+            EQUALS: { dataTypes: ['STRING', 'NUMBER', 'BOOLEAN', 'DATE'], valueShape: 'ONE' },
+            NOT_EQUALS: { dataTypes: ['STRING', 'NUMBER', 'BOOLEAN', 'DATE'], valueShape: 'ONE' },
+            IN: { dataTypes: ['STRING', 'NUMBER', 'BOOLEAN', 'DATE'], valueShape: 'LIST' },
+            NOT_IN: { dataTypes: ['STRING', 'NUMBER', 'BOOLEAN', 'DATE'], valueShape: 'LIST' },
+            GREATER_THAN: { dataTypes: ['NUMBER', 'DATE'], valueShape: 'ONE' },
+            GREATER_THAN_OR_EQUAL: { dataTypes: ['NUMBER', 'DATE'], valueShape: 'ONE' },
+            LESS_THAN: { dataTypes: ['NUMBER', 'DATE'], valueShape: 'ONE' },
+            LESS_THAN_OR_EQUAL: { dataTypes: ['NUMBER', 'DATE'], valueShape: 'ONE' },
+            BETWEEN: { dataTypes: ['NUMBER', 'DATE'], valueShape: 'RANGE' },
+            IS_AVAILABLE: {
+                dataTypes: ['STRING', 'NUMBER', 'BOOLEAN', 'DATE', 'COLLECTION', 'OBJECT'],
+                valueShape: 'NONE',
+            },
+            IS_NOT_AVAILABLE: {
+                dataTypes: ['STRING', 'NUMBER', 'BOOLEAN', 'DATE', 'COLLECTION', 'OBJECT'],
+                valueShape: 'NONE',
+            },
             IS_TRUE: { dataTypes: ['BOOLEAN'], valueShape: 'NONE' },
             IS_FALSE: { dataTypes: ['BOOLEAN'], valueShape: 'NONE' },
             CONTAINS: { dataTypes: ['COLLECTION'], valueShape: 'ONE' },
             DOES_NOT_CONTAIN: { dataTypes: ['COLLECTION'], valueShape: 'ONE' },
             CONTAINS_ANY: { dataTypes: ['COLLECTION'], valueShape: 'LIST' },
-            CONTAINS_ALL: { dataTypes: ['COLLECTION'], valueShape: 'LIST' }
+            CONTAINS_ALL: { dataTypes: ['COLLECTION'], valueShape: 'LIST' },
         });
     },
 
-    /** Implements operators as an overrideable service operation. */
+    /**
+     * List the registered comparison codes.
+     * @returns {Array}
+     */
     operators: function () {
         return Object.freeze(Object.keys(this.definitions()));
     },
 
-    /** Implements supports as an overrideable service operation. */
+    /**
+     * Check whether the comparison accepts this property type.
+     * @param {string} operator Comparison code.
+     * @param {string} dataType Property data type.
+     * @returns {boolean}
+     */
     supports: function (operator, dataType) {
         const definitions = this.definitions();
         if (!Object.hasOwn(definitions, operator)) return false;
@@ -57,24 +74,44 @@ module.exports = {
         return Boolean(definition && definition.dataTypes.includes(String(dataType || '').toUpperCase()));
     },
 
-    /** Implements isAvailable as an overrideable service operation. */
+    /**
+     * Distinguish missing values from valid false or zero inputs.
+     * @param {*} value Input value.
+     * @returns {boolean}
+     */
     isAvailable: function (value) {
         return value !== undefined && value !== null && value !== '';
     },
 
-    /** Implements number as an overrideable service operation. */
+    /**
+     * Parse an operand for numeric comparisons.
+     * @param {*} value Input value.
+     * @returns {number}
+     * @throws {Error} Numeric rule operator requires a finite number.
+     */
     number: function (value) {
         let parsed = value instanceof Date ? value.getTime() : ruleNumber(value);
         if (!Number.isFinite(parsed)) throw new Error('Numeric rule operator requires a finite number');
         return parsed;
     },
 
-    /** Implements list as an overrideable service operation. */
+    /**
+     * Treat a single operand as a one-element selection.
+     * @param {*} value Input value.
+     * @returns {Array}
+     */
     list: function (value) {
         return Array.isArray(value) ? value : [value];
     },
 
-    /** Implements evaluate as an overrideable service operation. */
+    /**
+     * Compare the resolved property against the selected operator and bounds.
+     * @param {string} operator Comparison code.
+     * @param {*} actual Observed value.
+     * @param {*} expected Expected operand.
+     * @param {*} expectedTo Optional upper operand.
+     * @returns {boolean}
+     */
     evaluate: function (operator, actual, expected, expectedTo) {
         if (!this.operators().includes(operator)) throw new Error('Unsupported rule operator: ' + operator);
         if (operator === 'IS_AVAILABLE') return this.isAvailable(actual);
@@ -100,5 +137,5 @@ module.exports = {
         if (operator === 'CONTAINS_ANY') return expectedList.some(item => actualList.includes(item));
         if (operator === 'CONTAINS_ALL') return expectedList.every(item => actualList.includes(item));
         return false;
-    }
+    },
 };

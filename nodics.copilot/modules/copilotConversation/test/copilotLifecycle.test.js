@@ -43,6 +43,7 @@ beforeEach(() => {
     request = {
         tenant: 'tenant',
         authData: {
+            tenant: 'tenant', principalType: 'human', tokenType: 'access', loginId: 'employee',
             enterpriseCode: 'acme',
             permissions: ['copilot.activity.lifecycle.read'],
         },
@@ -65,6 +66,8 @@ beforeEach(() => {
     };
     global.CONFIG = { get: () => ({ conversation: configuration }) };
     global.SERVICE = {
+        DefaultCopilotPolicyService: require('../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultCopilotActivityService: {
             scope: (r) => ({
                 tenantCode: r.tenant,

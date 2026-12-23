@@ -31,7 +31,7 @@ assert.strictEqual(permissionCatalog.size, permissionRecords.length, 'Process pe
 assert.deepStrictEqual([...permissionCatalog].sort(), [
     'process.backoffice.view', 'process.definition.read', 'process.definition.create', 'process.definition.update',
     'process.definition.validate', 'process.definition.publish', 'process.definition.delete',
-    'process.instance.start', 'process.instance.start.internal', 'process.instance.cancel', 'process.instance.retry',
+    'process.instance.start', 'process.instance.start.internal', 'process.instance.retire.internal', 'process.instance.cancel', 'process.instance.retry',
     'process.instance.compensate', 'process.incident.read', 'process.task.claim', 'process.task.assign',
     'process.task.complete', 'process.task.cancel', 'process.trigger.manage', 'process.trigger.execute',
 ].sort());
@@ -52,20 +52,26 @@ assert.strictEqual(permissionHeader.profile.workflowPermission.options.operation
 assert(profileInit.prerequisites.some(ref => ref.moduleName === 'workflow' &&
     ref.sectionCode === 'permissionCatalogue' && ref.partition === 'DEFAULT'));
 const routeGroups = [routers.workflow.processDefinitions, routers.workflow.processOperations];
-const profilePermission = 'profile.enterpriseAccess.assign';
-const profileDelegations = new Set(['getWorkflowDelegationOptions', 'inspectWorkflowDelegation', 'changeWorkflowDelegation']);
+const profileDelegations = {
+    getWorkflowDelegationOptions: ['profile.enterpriseAccess.search'],
+    inspectWorkflowDelegation: ['process.definition.read', 'profile.enterpriseAccess.search'],
+    changeWorkflowDelegation: ['process.definition.publish'],
+};
 const profilePack = require('../../nodics.platform/modules/profile/data/manifest.json').sections.permissionCatalogue;
 assert(Object.hasOwn(profilePack.files, 'init-v001/records/identity/profilePermissionData.js'));
 const profileRecords = Object.values(require('../../nodics.platform/modules/profile/data/init-v001/records/identity/profilePermissionData'));
-const assignments = profileRecords.filter(record => record.code === profilePermission);
-assert.strictEqual(assignments.length, 1);
-assert.strictEqual(assignments[0].ownerModule, 'profile');
-assert.strictEqual(assignments[0].active, true);
-for (const operation of profileDelegations) {
+for (const [operation, expected] of Object.entries(profileDelegations)) {
     const route = routers.workflow.processOperations[operation];
-    assert.strictEqual(route.permission, profilePermission);
+    assert.deepStrictEqual([].concat(route.permission ?? [], route.permissions ?? []), expected);
+    for (const code of expected.filter(value => value.startsWith('profile.'))) {
+        const matches = profileRecords.filter(record => record.code === code);
+        assert.strictEqual(matches.length, 1);
+        assert.strictEqual(matches[0].ownerModule, 'profile');
+        assert.strictEqual(matches[0].active, true);
+    }
     assert.deepStrictEqual(route.authTokenTypes, ['access']);
-    assert.deepStrictEqual(route.accessGroups, ['runtimeConfigAdminUserGroup']);
+    assert.deepStrictEqual(route.accessGroups, operation === 'changeWorkflowDelegation'
+        ? ['adminGroup', 'platformAdministratorUserGroup'] : ['adminGroup', 'runtimeConfigAdminUserGroup', 'platformAdministratorUserGroup']);
     assert.strictEqual(route.apiExposure, 'processManagement');
 }
 const missing = [];
@@ -73,9 +79,13 @@ const missing = [];
 routeGroups.forEach(group => {
     Object.entries(group).forEach(([routeName, route]) => {
         assert.strictEqual(route.secured, true, `${routeName} must stay secured`);
-        assert(route.permission || route.permissionConfig, `${routeName} must declare a specific permission or governed permission configuration`);
-        if (route.permission && !permissionCatalog.has(route.permission) &&
-            !(group === routers.workflow.processOperations && profileDelegations.has(routeName) && route.permission === profilePermission)) missing.push(`${routeName}:${route.permission}`);
+        const required = [].concat(route.permission ?? [], route.permissions ?? []);
+        assert(required.length || route.permissionConfig, `${routeName} must declare a permission or governed permission configuration`);
+        for (const code of required) {
+            if (permissionCatalog.has(code)) continue;
+            if (group !== routers.workflow.processOperations || !code.startsWith('profile.') ||
+                !profileDelegations[routeName]?.includes(code)) missing.push(`${routeName}:${code}`);
+        }
         if (route.permissionConfig) {
             assert.deepStrictEqual(route.authTokenTypes, ['service'], `${routeName} may use configured internal permission only for service tokens`);
             assert.strictEqual(route.permissionConfig, 'authSecurity.internalToken.routePermission',

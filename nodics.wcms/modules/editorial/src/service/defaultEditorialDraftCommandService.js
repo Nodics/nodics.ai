@@ -37,15 +37,17 @@ module.exports = {
         const valid = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
         if (CONFIG.get('editorial')?.publication?.runtimeRole !== 'STAGED' ||
             auth.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope ||
+            auth.apiKeyScopes !== undefined || auth.accessRestriction !== undefined ||
             auth.type !== undefined && auth.type !== 'Employee' || !valid(auth.tenant) || auth.tenant !== request.tenant ||
             !valid(enterprise) || typeof principal !== 'string' || !principal.trim() || principal.length > 256 || /[\u0000-\u001f\u007f]/.test(principal) ||
             [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
             [auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterprise) ||
             !/^Bearer \S+$/i.test(request.authorization || request.httpRequest?.headers?.authorization || '') ||
-            !security?.isPermissionGranted || !security?.getGrantedPermissions || !security?.getEffectiveUserGroupCodes ||
-            !(security.getEffectiveUserGroupCodes(auth.userGroups || []).includes('employeeUserGroup') ||
-                security.hasPlatformFullAccess?.(request) === true) ||
-            !security.isPermissionGranted(permission, security.getGrantedPermissions(request), {})) {
+            !security?.isPermissionGranted || !security?.getAuthorizationView || !security?.getEffectiveUserGroupCodes)
+            this.fail('Editorial employee authority or Staged source scope is unavailable', 'ERR_AUTH_00003');
+        const { platform, permissions } = security.getAuthorizationView(request);
+        if ((!platform && !security.getEffectiveUserGroupCodes(auth.userGroups || []).includes('employeeUserGroup')) ||
+            ![].concat(permission).some(duty => security.isPermissionGranted(duty, permissions, {}))) {
             this.fail('Editorial employee authority or Staged source scope is unavailable', 'ERR_AUTH_00003');
         }
         return crypto.createHash('sha256').update(JSON.stringify([request.tenant, enterprise,

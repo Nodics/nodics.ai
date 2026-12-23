@@ -15,6 +15,11 @@
  * @layer config
  * @owner order
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The order defaults remain the base.
+ * @property {Object} dataResetProvider Lists order resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} order Defines dispute processing and refund controls for placed orders.
+ * @property {Object} schemaPolicies Supplies named order policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies order releases used by guided preparation before application activation.
+ * @property {Object} data Registers order installation handlers and selectable release sections.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
@@ -82,38 +87,32 @@ module.exports = {
         "order:permissionCatalogue": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "order:participantTransactionAccess": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "order:participantReadAccess": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "order:businessAccessRoles": {
           "kind": "Order business access levels",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "order:enterpriseRoles": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "order:accessGroups": {
           "kind": "Axis access and refund review for predefined demo staff",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

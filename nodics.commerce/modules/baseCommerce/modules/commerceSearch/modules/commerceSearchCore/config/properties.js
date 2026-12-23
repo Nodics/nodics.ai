@@ -15,6 +15,11 @@
  * @layer config
  * @owner commerceSearchCore
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The commerceSearchCore defaults remain the base.
+ * @property {Object} search Configures search participation for the commerceSearchCore module.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists commerceSearchCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} commerceSearch Weights commerce results when ranking catalogue matches.
+ * @property {Object} schemaPolicies Supplies named commerceSearchCore policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   // Search participation follows this capability, independently of runtime role labels.
@@ -74,20 +79,6 @@ module.exports = {
           adminGroup: 10,
           commerceOperatorUserGroup: 10,
           serviceAccountUserGroup: 10,
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        commerceSearchCore: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

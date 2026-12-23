@@ -65,7 +65,7 @@ module.exports = {
                 help: { requestType: 'secured', message: 'Searches Waste collection centres by operator enterprise, location reference, status, and visibility.' }
             },
             submitWaste: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.submission.create', apiExposure: 'wasteInternal',
                 key: '/waste/submissions', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'submitWaste',
@@ -93,14 +93,14 @@ module.exports = {
                 help: { requestType: 'secured', message: 'Builds a customer-owned Waste asset contract from an approved submission.' }
             },
             ownedAssets: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.own.read', apiExposure: 'wasteInternal',
                 key: '/waste/assets/owned', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'ownedAssets',
                 help: { requestType: 'secured', message: 'Returns owner-scoped Waste assets for reusable customer applications such as Circa.' }
             },
             requestMarketplaceProjection: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.marketplace.project', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/marketplace-projections', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'requestMarketplaceProjection',
@@ -149,28 +149,28 @@ module.exports = {
                 help: { requestType: 'secured', message: 'Reverses a completed Waste asset sale after Commerce reversal workflow.' }
             },
             requestAssetGift: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.gift.transfer', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/gift/request', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'requestAssetGift',
                 help: { requestType: 'secured', message: 'Requests a customer-to-customer Waste asset gift.' }
             },
             acceptAssetGift: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.gift.transfer', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/gift/accept', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'acceptAssetGift',
                 help: { requestType: 'secured', message: 'Accepts a pending customer-to-customer Waste asset gift.' }
             },
             cancelAssetGift: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.gift.transfer', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/gift/cancel', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'cancelAssetGift',
                 help: { requestType: 'secured', message: 'Cancels a pending customer-to-customer Waste asset gift.' }
             },
             requestAssetCouponRedemption: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.coupon.redeem', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/coupon-redemptions/request', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'requestAssetCouponRedemption',
@@ -184,14 +184,14 @@ module.exports = {
                 help: { requestType: 'secured', message: 'Completes a Waste asset coupon redemption after Promotion/Coupon entitlement creation.' }
             },
             cancelAssetCouponRedemption: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.coupon.redeem', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/coupon-redemptions/cancel', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'cancelAssetCouponRedemption',
                 help: { requestType: 'secured', message: 'Cancels a pending Waste asset coupon redemption.' }
             },
             requestAssetDonation: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.donation.transfer', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/donations/request', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'requestAssetDonation',
@@ -205,7 +205,7 @@ module.exports = {
                 help: { requestType: 'secured', message: 'Completes a Waste asset donation or recycling transfer after operational confirmation.' }
             },
             cancelAssetDonation: {
-                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerGroup'],
+                secured: true, authTokenTypes: ['access', 'service'], accessGroups: ['serviceAccountUserGroup', 'employeeUserGroup', 'customerUserGroup'],
                 permission: 'waste.asset.donation.transfer', apiExposure: 'wasteInternal',
                 key: '/waste/assets/:assetCode/donations/cancel', method: 'POST',
                 controller: 'DefaultWasteInternalController', operation: 'cancelAssetDonation',

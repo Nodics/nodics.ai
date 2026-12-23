@@ -25,6 +25,9 @@ const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../no
 const crypto = require("node:crypto");
 const policyDefaults = require("../../../config/properties").enterpriseManagement;
 const lifecycleErrors = new WeakSet();
+const { hasAdministratorAppointment } = require("../../utils/utils");
+const communication = require("../../utils/utils").employeeCommunication();
+const verification = require("../../utils/utils").employeeVerification();
 
 module.exports = {
   /** Marks fixed lifecycle guidance without trusting provider error descriptions. @param {string} message Owner-controlled guidance. @returns {Error} Safe refusal. */
@@ -219,11 +222,8 @@ module.exports = {
   invokePrivateCommunication: async function (invocation) {
     try {
       if (
-        invocation.moduleName !== "commsApi" ||
-        ![
-          "/internal/communications",
-          "/internal/verification/commands",
-        ].includes(invocation.apiName) ||
+        ![communication, verification].some(command => invocation.moduleName === command.moduleName &&
+          invocation.apiName === command.apiName) ||
         invocation.methodName !== "POST"
       )
         throw new Error("PROFILE_PRIVATE_COMMAND_INVALID");
@@ -245,7 +245,7 @@ module.exports = {
       );
     } catch (error) {
       if (
-        invocation.apiName === "/internal/verification/commands" &&
+        invocation.apiName === verification.apiName &&
         ["ERR_COMMS_VERIFY_RATE", "ERR_COMMS_VERIFY_STATE", "ERR_COMMS_VERIFY_CONFLICT"].includes(error?.code)
       ) {
         // The caller maps this fixed transport refusal to its own loaded status vocabulary.
@@ -355,7 +355,7 @@ module.exports = {
         local: false,
         moduleName: "commsApi",
         connectionName: policy.connectionName,
-        apiName: "/internal/verification/commands",
+        apiName: verification.apiName,
         methodName: "POST",
         tenant: request.tenant,
         request: {
@@ -662,7 +662,9 @@ module.exports = {
     if (
       auth.tokenType !== "access" ||
       auth.principalType !== "human" ||
-      auth.isSystem ||
+      auth.isSystem || auth.runtimeScope ||
+      !this.actorEnterprise(auth) ||
+      (auth.tenant !== undefined && request.tenant !== undefined && request.tenant !== auth.tenant) ||
       excludesHumanEligibilityByServiceGroup([].concat(auth.userGroups || [], auth.allUserGroupCodes || [])) ||
       !(auth.principalId || auth.loginId || auth.code)
     ) {
@@ -672,22 +674,20 @@ module.exports = {
     }
   },
 
-  /** Returns true when the authenticated principal acts from the Platform Owner enterprise. */
+  /** Resolves only consistent Enterprise claims on the authenticated actor. A request selector identifies a target. */
+  actorEnterprise: function (auth) {
+    const code = auth?.entCode ?? auth?.enterpriseCode;
+    if (typeof code !== "string" || !code || code !== code.trim() ||
+        [auth.entCode, auth.enterpriseCode].some(value => value !== undefined && value !== code)) return undefined;
+    return code;
+  },
+
+  /** Requires a current direct administrator membership in the Platform Enterprise. */
   isPlatformAdministrator: function (auth) {
-    let groups = [].concat(
-      (auth && auth.userGroups) || [],
-      (auth && auth.allUserGroupCodes) || [],
-    );
-    if (groups.includes("serviceAccountUserGroup") || (auth && auth.isSystem))
-      return true;
-    let platformEnterprise = CONFIG.get("defaultEnterprise") || "default";
-    let currentEnterprise = auth && (auth.entCode || auth.enterpriseCode);
-    return (
-      currentEnterprise === platformEnterprise &&
-      ["runtimeConfigAdminUserGroup", "adminGroup"].some((group) =>
-        groups.includes(group),
-      )
-    );
+    return auth?.principalType === "human" && !auth.isSystem && !auth.runtimeScope &&
+      this.actorEnterprise(auth) === (CONFIG.get("defaultEnterprise") || "default") &&
+      !excludesHumanEligibilityByServiceGroup([].concat(auth.userGroups || [], auth.allUserGroupCodes || [])) &&
+      hasAdministratorAppointment(auth.userGroups);
   },
 
   /** Returns the principal login/code used for audit fields. */
@@ -707,12 +707,7 @@ module.exports = {
     this.authorize(request);
     let auth = (request && request.authData) || {};
     if (this.isPlatformAdministrator(auth)) return;
-    let currentEnterprise =
-      auth.entCode ||
-      auth.enterpriseCode ||
-      request.entCode ||
-      request.enterpriseCode;
-    if (currentEnterprise && currentEnterprise === enterpriseCode) return;
+    if (this.actorEnterprise(auth) === enterpriseCode) return;
     throw this.error(
       "Enterprise access assignment is limited to the caller enterprise",
     );
@@ -1282,11 +1277,6 @@ module.exports = {
   /** Searches enterprises through the existing generated Profile service. */
   search: async function (request) {
     this.authorize(request);
-    if (
-      request.authData?.principalType !== "human" ||
-      request.authData.isSystem
-    )
-      throw this.error("Enterprise management search requires a human context");
     let policy = this.policy();
     let input = request.query || {};
     let limit = this.boundedInteger(
@@ -1311,7 +1301,7 @@ module.exports = {
           ? await SERVICE.DefaultEnterpriseAdministrationConsentService.visibleEnterpriseCodes(
               request,
             )
-          : [request.authData.entCode];
+          : [this.actorEnterprise(request.authData)];
       if (
         !codes.length ||
         codes.some((code) => typeof code !== "string" || !code)
@@ -1772,6 +1762,7 @@ module.exports = {
   },
   /** Preserves the native invitation lifecycle and consent/role guards beneath optional receipt capture. @param {Object} request Original invitation. @returns {Promise<Object>} Native invitation projection. */
   preAssignAccessOriginal: async function (request) {
+    this.authorize(request);
     const body = { ...request.body };
     const inviter = this.principalCode(request.authData);
     const actorEnterprise = request.authData?.entCode;
@@ -1781,7 +1772,7 @@ module.exports = {
         "",
     ).trim();
     if (
-      request.authData?.entCode !== enterpriseCode &&
+      this.actorEnterprise(request.authData) !== enterpriseCode &&
       !this.isPlatformAdministrator(request.authData)
     ) {
       await SERVICE.DefaultEnterpriseAdministrationConsentService.authorizeInvitation(

@@ -17,9 +17,9 @@
       "presets": {
         "apparel": {
           "label": "Apparel commerce storefront",
-          "domains": [
-            "APPAREL"
-          ],
+          "selected": ["commerce", "agora"],
+          "storefront": "STOREFRONT",
+          "catalogs": ["starterApparelCatalog"],
           "excluded": [],
           "routes": [
             "/",
@@ -41,17 +41,11 @@
     "displayName": "Agora",
     "orderReviewSelectorPredecessor": "apparel",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       "commerce"
     ],
@@ -72,6 +66,5 @@
         "telcoSubscription"
       ]
     }
-  },
-  "scripts": {}
+  }
 }

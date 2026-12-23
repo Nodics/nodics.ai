@@ -12,13 +12,13 @@
 /** @module wasteReward/nodics @description Declares the reusable Waste reward-assessment capability boundary. @layer module @owner wasteReward @override Accelerators contribute reward policy/context while Waste owns reusable assessment persistence. */
 module.exports = {
     /**
-     * Implements init as an overrideable service operation.
+     * Acknowledge Waste Reward discovery without loading business data.
      * @param {Object} options Startup context supplied by the loader. This hook does not read it.
      * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */
     init: function (options) { return Promise.resolve(true); },
     /**
-     * Implements postInit as an overrideable service operation.
+     * Complete Waste Reward registration without altering the loaded policies.
      * @param {Object} options Startup context supplied by the loader. This hook does not read it.
      * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */

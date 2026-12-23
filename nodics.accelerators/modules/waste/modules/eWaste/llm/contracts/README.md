@@ -1,5 +1,13 @@
 # eWaste contracts
 
+## Enterprise participation
+
+The signed Enterprise administrator with `waste.review.approve` can pause or
+resume a previously approved Digital ownership effect for the same Enterprise.
+Keep asset projection, transfer and listing independent. Recheck the original
+service principal, deployment and exact business permission on every use.
+Only the existing service authority may change the list of principals.
+
 The [e-waste domain contract](e-waste-domain.md) defines capability ownership,
 customer journeys, channel account entry, catalogue/detail access, settlement,
 and the optional WARM impact adapter. Follow the module `AGENTS.md` first.
@@ -33,3 +41,12 @@ Keep draft retention review read-only and report missing periods. Pin the saved 
 Inspect only signed application submissions in the operator Enterprise using Waste Core reference checks. A missing replacement row makes coverage incomplete. Keep both submission and evidence holds protected. Never use an unknown reference or timestamp for removal.
 
 Use detached=true on the existing operator retention preview to inspect photos with stored intake coordinates. The cursor is bound to this scan, the application, the signed operator and current collection point scope. Recheck the missing parent and unchanged evidence. A missing parent is a reconciliation finding and never an instruction to delete an asset. Legacy evidence without provenance is outside this scan.
+
+## Evidence and marketplace reads
+
+Recheck the customer or reviewer against the exact record before forwarding
+the original bearer over verified HTTPS to Media. Keep the service reference
+lookup separate. Read the Digital listing proof for the Store, Product,
+locale and current Online revision. Refuse changed evidence before recording
+a relationship. Bidding supplies bounded Store terms and published auction
+information. Preview never grants bid, authoring or publication rights.

@@ -82,12 +82,6 @@ module.exports = {
     "active": true,
     "ownerModule": "profile"
   },
-  "record11": {
-    "code": "profile.enterpriseAccess.register",
-    "name": "profile.enterpriseAccess.register",
-    "active": true,
-    "ownerModule": "profile"
-  },
   "record12": {
     "code": "profile.enterpriseAccess.applyDecision",
     "name": "profile.enterpriseAccess.applyDecision",
@@ -115,6 +109,42 @@ module.exports = {
   "record17": {
     "code": "profile.commerce.notification.recipient.resolve",
     "name": "profile.commerce.notification.recipient.resolve",
+    "active": true,
+    "ownerModule": "profile"
+  },
+  "profileCustomerContactManage": {
+    "code": "profile.customer.contact.manage",
+    "name": "profile.customer.contact.manage",
+    "active": true,
+    "ownerModule": "profile"
+  },
+  "profileEnterpriseAdministrationManageConsent": {
+    "code": "profile.enterpriseAdministration.manageConsent",
+    "name": "profile.enterpriseAdministration.manageConsent",
+    "active": true,
+    "ownerModule": "profile"
+  },
+  "profileEnterpriseAdministrationRecoverHierarchy": {
+    "code": "profile.enterpriseAdministration.recoverHierarchy",
+    "name": "profile.enterpriseAdministration.recoverHierarchy",
+    "active": true,
+    "ownerModule": "profile"
+  },
+  "profileEnterpriseAdministrationRepairSecurityStamps": {
+    "code": "profile.enterpriseAdministration.repairSecurityStamps",
+    "name": "profile.enterpriseAdministration.repairSecurityStamps",
+    "active": true,
+    "ownerModule": "profile"
+  },
+  "profileEnterpriseAdministrationReparent": {
+    "code": "profile.enterpriseAdministration.reparent",
+    "name": "profile.enterpriseAdministration.reparent",
+    "active": true,
+    "ownerModule": "profile"
+  },
+  "profileSessionContextValidate": {
+    "code": "profile.sessionContext.validate",
+    "name": "profile.sessionContext.validate",
     "active": true,
     "ownerModule": "profile"
   }

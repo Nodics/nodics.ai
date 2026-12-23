@@ -34,26 +34,52 @@ function fixture() {
         require('../../../../nodics.foundation/modules/nAuth/config/properties')[key] };
     global.SERVICE = { DefaultRuntimeAuthorizationService: authorization,
         DefaultMandatoryIdentityBootstrapService: require('../src/service/identity/defaultMandatoryIdentityBootstrapService'),
-        DefaultDeploymentModuleOwnershipService: {runtimePlacements: () => placements},
+        DefaultDeploymentModuleOwnershipService: {runtimePlacements: () => placements,
+            runtimeTopology: () => placements.map(row => ({ ...row, standardIntegrations: [] }))},
         DefaultServiceTokenService: {issue: async options => {issued.push(options); return 'fixture';}} };
     const request = {tenant:'default', authData:{tenant:'default', entCode:'warehouse', person:structuredClone(principal),
         permissions: permissions.slice()}, headers:{'x-nodics-project':coordinates.projectCode,
         'x-nodics-environment':'qa','x-nodics-server':'jobs','x-nodics-runtime-instance':'jobs-1','x-nodics-modules':'workflow'}};
-    return {request, placements, issued};
+    const code = SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode('qa', 'jobs');
+    const grants = [{ code, scopeCode: code, scopeType: 'RUNTIME_DEPLOYMENT', principalType: 'service',
+        principalCode: principal.code, tenantCode: 'default', enterpriseCode: 'warehouse', status: 'ACTIVE',
+        effect: 'ALLOW', active: true, inheritanceMode: 'DIRECT',
+        runtimeScope: { ...coordinates, modules: ['workflow'], permissions: permissions.slice(), independentPermissions: [permissions[1]] } }];
+    SERVICE.DefaultPrincipalScopeGovernanceService = require('../src/service/identity/defaultPrincipalScopeGovernanceService');
+    SERVICE.DefaultPrincipalScopeAssignmentService = {};
+    SERVICE.DefaultPrincipalSecurityStampGovernanceService = { inventory: async () => structuredClone(grants) };
+    return {request, placements, issued, grants};
 }
-test('shared proof follows a moved module on renewal without a per-runtime assignment', async () => {
-    const {request, placements, issued} = fixture();
+test('moving a module requires a matching Profile grant for the destination on renewal', async () => {
+    const {request, placements, issued, grants} = fixture();
     await issuer.getInternalAuthToken(request);
     placements[0].modules = ['profile'];
     placements.push({...coordinates, serverCode:'next', instanceCode:'next-1', modules:['workflow']});
     await assert.rejects(issuer.getInternalAuthToken(request));
     Object.assign(request.headers, {'x-nodics-server':'next','x-nodics-runtime-instance':'next-1'});
+    await assert.rejects(issuer.getInternalAuthToken(request), { code: 'ERR_AUTH_00003' });
+    const code = SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode('qa', 'next');
+    Object.assign(grants[0], { code, scopeCode: code });
+    Object.assign(grants[0].runtimeScope, { serverCode: 'next', instanceCode: 'next-1' });
     await issuer.getInternalAuthToken(request);
     assert.equal(issued.length, 2);
     for (const token of issued) {
         assert.equal(token.serviceId, 'apiAdmin'); assert.deepEqual(token.permissions, permissions);
         assert.deepEqual(token.userGroups, []); assert.deepEqual(token.modules, ['workflow']);
         assert.equal(token.authVersion, 3);
+    }
+});
+test('default renewal rejects missing, revoked, conflicting, expired and foreign grants', async () => {
+    for (const mutate of [rows => rows.pop(), rows => rows.push(rows[0]), rows => rows[0].active = false,
+        rows => rows[0].effect = 'DENY', rows => rows[0].status = 'INACTIVE', rows => rows[0].effectiveTo = new Date(0),
+        rows => rows[0].enterpriseCode = 'other', rows => rows[0].runtimeScope.permissions = ['other']]) {
+        const { request, grants, issued } = fixture();
+        delete request.headers['x-nodics-modules'];
+        request.headers['x-nodics-module-selection'] = 'approved';
+        await issuer.getInternalAuthToken(request);
+        mutate(grants);
+        await assert.rejects(issuer.getInternalAuthToken(request), { code: 'ERR_AUTH_00003' });
+        assert.equal(issued.length, 1);
     }
 });
 test('data-backed tenant issuance intersects the retained credential and current exact deployment approval', async () => {
@@ -176,7 +202,7 @@ test('startup and renewal use the same authenticated account for local and remot
     remote=true;
     await provider.fetchInternalAuthToken('default');
     assert.deepEqual(issued[0],issued[1]);
-    assert(issued[0].permissions.includes('group.permission'));
+    assert.deepEqual(issued[0].permissions, permissions);
     authenticatedTenant='other'; await assert.rejects(provider.fetchInternalAuthToken('default'));
     remote=false; await assert.rejects(provider.fetchInternalAuthToken('default'));
     authenticatedTenant='default'; placements[0].modules=[];
@@ -190,5 +216,42 @@ test('missing issuer policy refuses instead of installing local lifetime or modu
         global.CONFIG={get:name=>name==='authSecurity'?{internalToken:policy}:{entCode:'warehouse'}};
         await assert.rejects(issuer.getInternalAuthToken(request),{code:'ERR_AUTH_00003'});
         assert.equal(issued.length,0);
+    }
+});
+
+test('refresh rejects unauthenticated provenance and bounds independent duties by the direct approval', async () => {
+    const { request, grants } = fixture();
+    const record = grants[0].runtimeScope;
+    const first = await authorization.authorize(request);
+    assert.deepEqual(first.permissions, permissions);
+    assert.equal(Object.hasOwn(first.runtimeScope, 'independentPermissions'), false);
+    delete record.independentPermissions;
+    request.authData.independentPermissions = [permissions[1]];
+    assert.deepEqual((await authorization.authorize(request)).permissions, [permissions[0]]);
+    for (const value of [[], ['other'], [permissions[1], permissions[1]], '*']) {
+        record.independentPermissions = value;
+        await assert.rejects(authorization.authorize(request), { code: 'ERR_AUTH_00003' });
+    }
+});
+
+test('two nodes share the signed server code but cannot exchange Profile assignments', async () => {
+    const { request, placements, grants } = fixture();
+    const nodes = ['blue', 'green'].map(nodeCode => ({ ...coordinates, serverCode: 'poolServer',
+        instanceCode: 'pool-' + nodeCode, nodeCode, modules: ['workflow'], remoteModules: [], remoteModuleGrants: ['profile'], startupTargets: ['profile'] }));
+    SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology = () => nodes.map(row => ({ ...row, standardIntegrations: [] }));
+    placements.splice(0, 1, ...nodes.map(row => ({ ...row, modules: ['workflow', 'profile'] })));
+    const get = CONFIG.get;
+    CONFIG.get = key => key === 'defaultEnterprise' ? 'warehouse' : get(key);
+    const models = require('../src/service/identity/defaultDeploymentAccessService').startupModels('default');
+    assert.notEqual(models[0].code, models[1].code);
+    const code = SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode('qa', 'poolServer');
+    for (const index of [0, 1]) {
+        Object.assign(request.headers, { 'x-nodics-server': 'poolServer', 'x-nodics-runtime-instance': nodes[index].instanceCode });
+        grants[0] = models[index];
+        const token = await authorization.authorize(request);
+        assert.equal(token.runtimeScope.assignmentCode, code);
+        assert.equal(token.runtimeInstanceId, nodes[index].instanceCode);
+        grants[0] = models[1 - index];
+        await assert.rejects(authorization.authorize(request), { code: 'ERR_AUTH_00003' });
     }
 });

@@ -57,7 +57,7 @@ test("every secured Copilot route permission is recognized by Profile", async (t
     "copilot.budget.enterprise.manage",
     "copilot.budget.user.manage",
   ];
-  const selected = [...permissions(routes), ...ownerGrants];
+  const selected = [...new Set([...permissions(routes), ...ownerGrants])];
   assert.ok(selected.length > 20);
   assert.deepEqual(
     selected.filter(
@@ -79,10 +79,7 @@ test("every secured Copilot route permission is recognized by Profile", async (t
   const configurationGroups = Object.values(require(
     "../../../../nodics.foundation/modules/nConfig/data/init-v001/records/identity/configUserGroupData"));
   assert.deepEqual(privileged[0], configurationGroups.find((group) => group.code === privileged[0].code));
-  for (const group of groups)
-    assert.equal(
-      (group.permissions || []).some((grant) => ownerGrants.slice(1).includes(grant)),
-      false,
-      group.code + " must not assign independent budget-owner grants",
-    );
+  for (const grant of ownerGrants.slice(1))
+    assert.deepEqual(groups.filter(group => group.permissions?.includes(grant)).map(group => group.code),
+      ["adminGroup"], "The Enterprise administrator alone receives the budget right");
 });

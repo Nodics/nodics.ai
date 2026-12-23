@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/customerReviewPermissionHeader.js": "7aa2e1b9d91db70a71ab33ca633f28feef93472338fae5f421a30ee36b0de9f5",
-        "init-v001/records/identity/customerReviewPermissionData.js": "a975a02fe05f6c1ca60ac0feb62faa94baa96c2e80ac087ad5faa7735a438f4d"
+        "init-v001/records/identity/customerReviewPermissionData.js": "a058314ac9a1436758e00acf1a95bbbfc0a360b978a8968d6bec080d54b4054f"
       }
     },
     "documentation": {

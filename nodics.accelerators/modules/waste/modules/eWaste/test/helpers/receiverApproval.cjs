@@ -38,6 +38,15 @@ module.exports = function receiverApproval() {
   const store = {
     row: undefined,
     rows: new Map(),
+    /** Supply one exact retained owner snapshot through the same private lookup used by nAuth. */
+    approve: function (tenant, scopeCode, entries) {
+      const { code, receiver } = authority.scope(tenant, "eWaste", scopeCode);
+      const row = { code, receiver, tenant, scopeCode, entries, digest: authority.digest(entries),
+        status: "APPROVED", active: true, adoptedBy: "operator",
+        adoptionSource: { moduleName: "fixture", releaseCode: "fixture:approval", version: "0.0.0", checksum: "a".repeat(64) } };
+      this.rows.set(code, row);
+      return row;
+    },
     /** Returns one cloned approval only after the real receiver read guard admits the original request. */
     get: async function (request) {
       authority.guardRead(request);

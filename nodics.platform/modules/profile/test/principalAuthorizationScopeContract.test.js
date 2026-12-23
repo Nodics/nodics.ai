@@ -146,6 +146,7 @@ assert.strictEqual(
   true,
 );
 
+global.SERVICE = { DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService") };
 let authData = {
   principalType: "human",
   loginId: "admin",

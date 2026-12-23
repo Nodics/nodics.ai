@@ -13,7 +13,7 @@ configuration, and the selected environment/server/node hierarchy.
 
 | Boundary | Metadata kind | Primary purpose | Owns | Must not own |
 | --- | --- | --- | --- | --- |
-| Project root | `project` | Customer/application composition root. Groups company projects, project modules, and deployment environments. | Project metadata, project-level defaults, project-owned documentation, project module catalog, environment catalog. | Framework behavior changes, server/node runtime generated artifacts, bootstrap/sample data that belongs to a concrete environment/server/module. |
+| Project root | `project` or existing `application` | Customer/application composition root. Groups company projects, project modules, and deployment environments. | Project metadata, project-level defaults, project-owned documentation, project module catalog, environment catalog. | Framework behavior changes, server/node runtime generated artifacts, bootstrap/sample data that belongs to a concrete environment/server/module. |
 | Project module group | `group` | Container that groups related project-owned modules. | Child module ordering, shared project-module documentation, optional shared configuration when the group is active. | Concrete business behavior unless the group intentionally has source and tests. |
 | Framework group module | `group` | Container that groups related framework capability/provider modules. | Child capability/provider ordering, shared framework defaults, group-level docs and LLM guidance. | Customer-specific behavior or project hardcoding. |
 | Capability module | `capability` or existing module-specific kind | Reusable framework or project capability. | Source definitions, services, controllers, facades, routers, schemas, search indexes, interceptors, pipelines, utilities, module data, tests, docs, generated context. | Cross-project topology decisions, unrelated provider choices, hidden behavior outside loader-visible folders. |
@@ -61,20 +61,30 @@ Every generated `package.json.nodics` block must define:
   `tooling`.
 - `runtimeModule`: whether the package is intended to participate in Nodics
   runtime/module processing.
-- `loadableByNodicsModuleLoader`: the generator and normalizer copy
-  `runtimeModule` here for compatibility. Existing packages with either flag
-  set to false remain excluded from normal module loading.
-- `owns`: the explicit ownership list. This list must match generated folders
-  and actual behavior. Do not list ownership for folders or capabilities that
-  the boundary does not own.
-- `runtime`: the runtime surface flags owned by the boundary, including
-  `router`, `publish`, and `web`.
+- `owns`: the explicit ownership list covers authored capabilities. Ignore generated
+  files. Schema contribution and independent schema ownership differ.
+
+Optional fields are read through nConfig before consumers see module metadata.
+
+- Omit `loadableByNodicsModuleLoader` in new packages. Older explicit false
+  flags still veto loading even if the other flag is true.
+- Declare `runtime` only for enabled surfaces or explicit ownership. Absent
+  `router`, `publish` and `web` mean false. Keep explicit opt-ins and reject
+  malformed values. Folder presence never opens an endpoint.
+- Only a declared `functionalModule` has a functional identity. Its identity
+  defaults to the registered package name and its type defaults to `STANDARD`.
+  Preserve business labels, protection and non-default values.
+- Omit empty scripts and repeated repository attribution on private children.
+  Keep licenses, publication guards and standalone package information.
+- Sales Channel applications may identify their declared source alone when
+  Store resolves a unique application recipe. Otherwise provide exactly one
+  explicit identity path. Store still checks placement and source ownership.
 
 The package's top-level `description` supplies its summary.
 
 | Boundary | Required metadata | Required `nodics.kind` | Required ownership guidance | Configuration boundary |
 | --- | --- | --- | --- | --- |
-| Project root | `groupName` plus standard package fields. `groupName` groups company/customer projects. | `project` | Owns project composition, project defaults, project docs, project LLM guidance, project module catalog, and environment catalog. | Do not put `activeModules` or server coordinates in the project root package. Environment/server selection belongs to startup arguments and layered config. |
+| Project root | Generated `project` packages require `groupName`. Existing `application` roots retain their registered identity. Both may own CMS documentation packs in `data/docs-vNNN` with one `data/manifest.json`. Business releases belong to the contributing module. | `project` or `application` | Owns project composition, project defaults, project docs, project LLM guidance, project module catalog, and environment catalog. | Do not put `activeModules` or server coordinates in the project root package. Environment/server selection belongs to startup arguments and layered config. |
 | Project module group | Standard package fields. | `group` | Owns child module composition, shared group config/docs/LLM guidance, and source/data/tests only when intentionally present. | Shared defaults may live in `config/properties.js`; concrete behavior belongs to child capability modules unless the group explicitly owns source. |
 | Framework group module | Standard package fields. | `group` | Owns framework child composition, shared framework defaults, framework docs, and framework LLM guidance. | Must not declare customer `groupName`, customer topology, or project-specific activation. |
 | Capability module | Standard package fields. | `capability` or an existing specialized kind such as `publish` | Owns loader-visible source surfaces listed in `nodics.owns`, module data, tests, docs, and generated context. Provider modules must declare only the provider behavior they actually own. | Provider choice, credentials, tenant selection, and environment/server/node overrides belong in layered configuration. |
@@ -88,6 +98,13 @@ the module must expose router ownership through `src/router/routers.js` and
 the module must expose `src/pipelines/pipelines.js`. If the boundary does not
 own source, data, tests, or generated reports, do not create those folders as
 empty decoration.
+
+For authored `src/schemas/schemas.js` declare one role in `nodics.owns`.
+Use `schema` when the owner participates in database configuration. Use
+`schemaContribution` when the module contributes records in an existing
+runtime database scope. Both require source. Only `schema` selects independent
+database participation in nConfig. Never infer a new storage scope from a
+folder or promote a contribution during metadata normalization.
 
 ## Configuration And Activation Matrix
 
@@ -278,7 +295,24 @@ Project roots and pure group modules must not generate empty `data/` folders.
 If data looks project-wide, place it under the environment/server/module that
 actually owns the tenant, topology, or capability records.
 
+An owner can checksum BackOffice source under `data/backoffice/` using a
+`SOURCE_CONTRIBUTION` section. Its direct reader still supplies Axis.
+This section creates no Init, Core or Sample import.
+
 ## Runtime And Data Ownership Matrix
+
+Use the selected server as the default base for runtime writes. Under
+`servers.default.storage.root` (default `runtimeData`), each module owns its
+relative directory default. An absolute root replaces the server-relative base.
+An absolute module directory selects its own mount. Keep these settings with
+the runtime and individual writers. Never use tenant or request values for them.
+Logs, import processing and Search use `logs/`, `import/` and `search/`.
+Media owns `media/` including retained `media/import/` and `media/export/`.
+Keep private runtime files out of source scans and version control. Resolve paths
+through the existing owner configuration. Create working directories on demand.
+Keep authored registries, manifests and assets in their modules. Never copy
+them to a server to satisfy a structure check. Build tooling and the topology
+supervisor have separate lifecycles from the running server.
 
 Runtime output, persisted data, diagnostics, and generated context must be
 owned by the boundary that can explain, regenerate, validate, activate, or roll

@@ -32,7 +32,7 @@ const capability = {
         "contractVersion": 0
     },
     "requiredPermissions": [
-        "backoffice.registry.view"
+        "backoffice.bootstrap.view"
     ],
     "documentation": [
         {
@@ -112,6 +112,7 @@ const capability = {
     "navigation": [
         {
             "id": "setup-accelerators",
+            "requiredPermissions": ["backoffice.application.initialization.view"],
             "label": "Setup & Accelerators",
             "route": "/setup-accelerators",
             "icon": "settings",
@@ -1348,7 +1349,14 @@ module.exports = {
     postInit: function () { return Promise.resolve(true); },
     /** Normalizes BackOffice navigation groups into the governed Axis hierarchy. */
     normalizeNavigationHierarchy: function (contract) {
+        const registry = 'backoffice.registry.view';
+        const requireRegistry = item => {
+            item.requiredPermissions = [...new Set([registry, ...(item.requiredPermissions || [])])];
+        };
         contract.navigation.forEach(item => {
+            // Only the independent owner workflows can run without registry inspection.
+            if (item.group?.id !== 'documentation' &&
+                !['setup-accelerators', 'data-exchange', 'imports-exports'].includes(item.id)) requireRegistry(item);
             if (!item.group) return;
             if (item.group.id === 'workspace') {
                 item.group = {

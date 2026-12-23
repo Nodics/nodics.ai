@@ -15,6 +15,7 @@
  * @layer config
  * @owner mongodb
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} database Supplies connection defaults and database options used when resolving module storage.
  */
 module.exports = {
     database: {

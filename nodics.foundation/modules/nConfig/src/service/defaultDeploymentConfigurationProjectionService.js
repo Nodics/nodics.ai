@@ -125,7 +125,7 @@ module.exports = {
     const evidence = fs.readdirSync(environmentRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
       const selected = utils.readInstalledSourceMetadata(path.join(environmentRoot, entry.name), { root: project });
       const metadata = selected?.nodics || {};
-      if (metadata.kind !== "server" || metadata.runtimeModule !== true || metadata.retired === true || metadata.runtimeTooling?.enabled === false) return [];
+      if (metadata.kind !== "server" || metadata.runtimeModule !== true || metadata.loadableByNodicsModuleLoader === false || metadata.retired === true || metadata.runtimeTooling?.enabled === false) return [];
       return [this.read({ ...options, server: entry.name }).ownershipEvidence];
     });
     const records = [], modules = Object.create(null);
@@ -141,7 +141,7 @@ module.exports = {
         const directory = name === runtime.server ? path.join(environmentRoot, runtime.server) : environmentRoot;
         const metadata = utils.readInstalledSourceMetadata(directory, {root: project});
         const kind = name === runtime.server ? "server" : "group";
-        if (metadata?.name !== name || metadata.nodics?.kind !== kind || metadata.nodics?.runtimeModule !== true) throw new Error("Invalid selected topology ownership source: " + name);
+        if (metadata?.name !== name || metadata.nodics?.kind !== kind || metadata.nodics.runtimeModule !== true || metadata.nodics.loadableByNodicsModuleLoader === false) throw new Error("Invalid selected topology ownership source: " + name);
         return {name, path:directory, metaData:metadata};
       }
       const matches = Object.values(modules).filter(module => module.name === name);

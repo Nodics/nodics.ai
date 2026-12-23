@@ -525,10 +525,33 @@ module.exports = {
       !owner.isPermissionGranted(
         permission,
         owner.getGrantedPermissions(request),
-        owner.getRouteActionAuthorizationConfig(),
       )
     )
       this.fail("FORBIDDEN");
+  },
+  /** Verify a current human administrator for a fixed owner action without granting membership authority. */
+  verifyEnterpriseOperator: async function (request, code, permission) {
+    const auth = request.authData || {};
+    if (typeof code !== "string" || !code || !auth.entCode || auth.principalType !== "human" || auth.runtimeScope ||
+        auth.apiKeyScopes !== undefined || auth.accessRestriction !== undefined ||
+        [auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== auth.entCode) ||
+        [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant)) this.fail("FORBIDDEN");
+    const actor = await this.verifyAuthenticatedActor(request);
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const groups = security.getEffectiveUserGroupCodes(auth.userGroups || []);
+    const platform = auth.tenant === CONFIG.get("defaultTenant") &&
+      SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator(auth);
+    const administrator = groups.some(group => ["adminGroup", "runtimeConfigAdminUserGroup"].includes(group));
+    if (groups.includes("serviceAccountUserGroup") || (!platform && auth.entCode !== code) ||
+        (!administrator && !security.hasPlatformFullAccess(request))) this.fail("FORBIDDEN");
+    if (typeof permission !== "string" || !permission) this.fail("FORBIDDEN");
+    this.permission(request, permission);
+    return actor;
+  },
+  /** Only current assignment authority may expose mutation choices on an otherwise readable team. */
+  mayAssignAccess: function (request) {
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    return security.isPermissionGranted("profile.enterpriseAccess.assign", security.getGrantedPermissions(request));
   },
   /** Admits a human administrator in the exact target or platform context. @param {Object} request Request. @param {string} code Enterprise. @returns {Promise<Object>} Fresh actor. */
   administrator: async function (request, code) {
@@ -634,7 +657,7 @@ module.exports = {
         current.enterpriseCode !== binding.enterpriseCode
       )
         this.fail("FORBIDDEN");
-      const groups = await this.groups(current.tenantCode, this.currentGroupCodes(current));
+      const groups = await this.sessionGroups(current);
       person = { userGroups: groups };
       tenant = current.tenantCode;
     } else {
@@ -665,9 +688,9 @@ module.exports = {
     if (
       binding.enterpriseCode !== item.enterpriseCode &&
       !delegated &&
-      !SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator(
-        authData,
-      )
+      !SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator({
+        ...authData, userGroups: person.userGroups,
+      })
     )
       this.fail("FORBIDDEN");
     const role = await SERVICE.DefaultEnterpriseManagementService.rolePolicy(
@@ -683,6 +706,19 @@ module.exports = {
   currentGroupCodes: function (item) {
     if (!item.membership?.businessAccess) return item.groupCodes;
     return SERVICE.DefaultEnterpriseBusinessAccessService.membershipGroups(item);
+  },
+  /** Compose additive responsibilities only for an active, verified employee.
+   * Preserve the accepted assignment, its order and any inherited base group.
+   * @param {Object} item Current Profile membership.
+   * @returns {Promise<Object[]>} Validated groups for the current Enterprise.
+   */
+  sessionGroups: async function (item) {
+    const groups = await this.groups(item.tenantCode, this.currentGroupCodes(item));
+    if (item.status !== "REGISTERED" || item.membership?.phase !== "COMPLETE" ||
+        item.membership.identity?.recordKind !== "EMPLOYEE" || !groups.length ||
+        UTILS.getUserGroupCodes(groups).includes("employeeUserGroup")) return groups;
+    const base = await this.groups(item.tenantCode, ["employeeUserGroup"]);
+    return [...groups, ...base];
   },
   /** Resolves active target groups with exact owner reads. Missing definitions may be omitted for availability discovery only. */
   groups: async function (tenant, codes, allowUnavailable = false) {
@@ -1360,7 +1396,7 @@ module.exports = {
       this.fail("ASSIGNMENT");
     if (!SERVICE.DefaultPrincipalScopeGovernanceService.isEffective(scope))
       this.fail("ASSIGNMENT");
-    const groups = await this.groups(item.tenantCode, this.currentGroupCodes(item));
+    const groups = await this.sessionGroups(item);
     const effective =
       await SERVICE.DefaultPrincipalScopeGovernanceService.getEffectiveScopes({
         tenant: item.tenantCode,

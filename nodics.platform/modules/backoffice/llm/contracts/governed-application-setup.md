@@ -27,8 +27,13 @@ An active storefront Sample pack selects the exact CMS release and source
 version in its sealed preparation recipe. nImport supplies that source to both
 BackOffice and CMS. Presentation and its owner template selection belong to the
 same recipe. The selected package display name supplies an omitted title.
-An exact profile key can select its sealed recipe without repeating type,
-owner, application or baseline values. The layered profile map decides
+The active pack’s sealed recipe supplies its key, type, owner, application
+and baseline. No empty customer entry is required. Owner release steps
+inherit the exact manifest type before typed admission. Preserve the order,
+business labels and trigger in the recipe. Resolve fallback labels before
+comparing the reviewed digest. Derive the displayed servers from the
+selected steps and local capability placements. A displayed name never
+selects a receiver. The layered profile map decides
 whether a selection survives. BackOffice keeps explicit identity overrides,
 independent deactivation and whole-map replacement.
 Intentional profile and baseline overrides retain their existing authority.
@@ -464,10 +469,23 @@ BackOffice suites. Source-only checks do not establish live acceptance.
 
 ## CMS baseline approval submission
 
-When initiating a CMS baseline or reconciling its approval, BackOffice authenticates the employee on the existing Axis or application setup route. It sends the runtime bearer and original employee bearer over verified HTTPS to the selected CMS Staged receiver. The employee access token uses the existing mandatory-redacted, write-only JSON `authToken` field. CMS consumes and removes it before invoking the business owner. The runtime credential remains in Authorization. The request identifies the employee by verified login ID. Keep status and other baseline commands under their existing admission.
+For baseline initiation, reconciliation, content-pack installation, rollback and retirement, BackOffice authenticates the employee on the existing Axis or application setup route. It sends the runtime bearer and original employee bearer over verified HTTPS to the selected CMS Staged receiver. The employee access token uses the existing mandatory-redacted, write-only JSON `authToken` field. CMS consumes and removes it before invoking the business owner. The runtime credential remains in Authorization. The request identifies the employee by verified login ID. Status remains read-only. Forward only the original employee proof to the selected receiver. A display name cannot supply authority.
 
 ## Preparation progress and continuation
 
 Use nImport's ordered plan for progress and retain the original selected codes for dispatch. Only its exact requested codes and pinned prerequisites can explain additional releases and installer previews. Check type, owner, version and digest. An unrelated older catalogue entry cannot diagnose the selected release or authorize a write. A BEFORE synchronous receipt can omit current dependencies. Confirm that case through the same receiver's exact read-only preflight before continuing. Deferred work retains the separate CMS and Media gate.
 
 An open checkpoint takes precedence over the selected releases appearing current. Only the authorized human's single matching receiver group can continue. A running or uncertain checkpoint can only be inspected or reconciled on that request. Keep Media writes, later groups and publication out of reconciliation. Surface pending groups as unattempted. Hold ordinary initialization while the checkpoint is open. Merge the highest observed revision per execution within a command and retain the prior checkpoint on a lost reply. Never use a service observation to create human execution authority. nImport continues to own durable progress, revocation checks and repair.
+
+### Selected profile identity
+
+Resolve documentation identity before eligibility and digest checks. The keyed
+profile inherits normal availability, with explicit false and conditional null
+preserved. nImport verifies the selected aggregate and its package. Historical
+pack codes and route names cannot identify the current owner. An absent source
+cannot enable a derived profile. Reject conflicting owner metadata.
+
+For storefronts, an explicitly bound application can supply its code and
+presentation image to a selected recipe. Only the media code and alternative
+text are presentation defaults. Preserve an explicit visual or opt-out and
+never use the image as evidence of Media publication.

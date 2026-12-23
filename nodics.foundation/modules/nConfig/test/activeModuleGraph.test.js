@@ -221,3 +221,17 @@ test('canonical dependency selectors reach database membership, registration and
         metaData: { name: 'other.ledger', nodics: { kind: 'capability' } } } });
     assert.throws(() => database.getDatabaseGroupName('partner.ledger'), /Ambiguous/);
 });
+
+test('discovery defers enabled server file sinks until all layers are resolved', t => {
+    const f = fixture();
+    globals(t, f);
+    const file = { fileRestLog: { enabled: true } };
+    f.input.properties.log = { transports: { file } };
+    const logger = require('../src/service/DefaultLoggerService');
+    const output = t.mock.method(logger, 'createFileTransport', () => assert.fail('early file transport'));
+    const owner = { ...initializer, loadServerProperties: () => f.input.properties, normalizeModuleIdentity: name => name };
+    owner.getActiveModules();
+    assert.equal(output.mock.callCount(), 0);
+    assert.equal(file.fileRestLog.enabled, true);
+    owner.LOG.close();
+});

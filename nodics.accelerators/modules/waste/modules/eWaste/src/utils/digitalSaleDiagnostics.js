@@ -46,4 +46,4 @@ const codes = Object.freeze(Object.fromEntries(messages.map((message, index) =>
   [message, "ERR_EWASTE_SALE_DIAGNOSTIC_" + String(index + 1).padStart(3, "0")])));
 const statuses = Object.freeze(Object.fromEntries(Object.entries(codes).map(([message, code]) =>
   [code, Object.freeze({ code: "503", message })])));
-module.exports = Object.freeze({ codes, statuses });
+module.exports = { codes, statuses };

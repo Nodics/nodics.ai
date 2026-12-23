@@ -137,7 +137,17 @@ global.SERVICE = {
     DefaultRewardReservationService: reservationStore,
     DefaultRewardRedemptionService: redemptionStore,
     DefaultModuleService: {
-        invokeModule: options => operationService[options.operationName](options.request)
+        invokeModule: options => {
+            assert.equal(options.requireInternalAuth, true);
+            assert.equal(options.moduleName, 'loyaltyApi');
+            assert.equal(options.request.authData.runtimeScope, undefined);
+            // The receiver uses the exact runtime token supplied by internal transport.
+            const authData = { tenant, principalType: 'service', tokenType: 'service', userGroups: [],
+                entCode: receiverGrant.entCode, serviceId: receiverGrant.serviceId,
+                runtimeScope: receiverGrant, runtimeInstanceId: receiverGrant.instanceCode, modules: ['loyaltyApi'],
+                permissions: ['loyalty.rewards.reserve', 'loyalty.rewards.release', 'loyalty.wallet.read'] };
+            return operationService[options.operationName]({ ...options.request, authData });
+        }
     }
 };
 
@@ -147,9 +157,7 @@ async function pay(request) {
 
 async function main() {
     const authData = { tenant, principalType: 'service', tokenType: 'service', userGroups: ['serviceAccountUserGroup'],
-        entCode: receiverGrant.entCode, serviceId: receiverGrant.serviceId,
-        runtimeScope: receiverGrant, runtimeInstanceId: receiverGrant.instanceCode, modules: ['loyaltyApi'],
-        permissions: ['loyalty.rewards.reserve', 'loyalty.rewards.release', 'loyalty.wallet.read'] };
+        entCode: receiverGrant.entCode, serviceId: receiverGrant.serviceId };
     const walletCode = 'acceptance-wallet-001';
     const base = { tenant, authData, walletCode, programCode: 'default', rewardTypeCode: 'points' };
 

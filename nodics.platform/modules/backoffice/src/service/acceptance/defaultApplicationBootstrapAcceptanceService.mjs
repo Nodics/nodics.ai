@@ -25,7 +25,7 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { completeAcceptanceWorkflow, fetchAcceptanceReceiver, parseAcceptanceResponse, stopAcceptanceChildren } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { readProjectEnvironmentConfiguration, projectRuntimeAcceptance, projectRuntime, projectEndpointUrl, projectCorsOrigin } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
-import localRuntimeCredentialService from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectLocalRuntimeCredentialService.js';
+import { runtimeLaunch, runtimeLaunchEnvironment, runtimeDependencyViolations, waitUntilReady } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectRuntimeLaunchService.mjs';
 import configurationProbe from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
 import { runRuntimeDeploymentGrantAcceptance } from '../../../../profile/src/service/acceptance/defaultRuntimeDeploymentGrantAcceptanceService.mjs';
 
@@ -72,7 +72,7 @@ export async function runApplicationBootstrapAcceptance({
   const workspaceRoot = resolve(projectRoot, "..");
 
   const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || environment.NODICS_ACCEPTANCE_RUNTIME || '', environment);
-  const acceptance = acceptanceConfiguration || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: "PLATFORM" }, environment);
+  const acceptance = acceptanceConfiguration || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: "PLATFORM" }, environment, ['applicationBootstrap']);
   const selection = validateBootstrapSelection(acceptance.applicationBootstrap);
   const platformRuntime = projectRuntime(environmentProfile, { role: "PLATFORM" });
   const effective = configurationProjection || configurationProbe.read({ projectRoot, environment: environmentProfile.environment, server: platformRuntime.server, inheritEnvironment: true }).properties;
@@ -87,11 +87,20 @@ export async function runApplicationBootstrapAcceptance({
   const enterpriseCode = environment.AXIS_ENTERPRISE || "default";
   const loginId = environment.AXIS_LOGIN_ID || "admin";
   const runtimeMode = environmentProfile.environment;
+  const managedStartupEnabled = startRuntimes;
+  const launches = new Map();
+  if (managedStartupEnabled) {
+    const selected = environmentProfile.topology.groups.backends.filter(runtime => runtime.enabled !== false);
+    for (const runtime of selected) launches.set(runtime.server, runtimeLaunch(projectRoot, runtime));
+    const violations = runtimeDependencyViolations([...launches.values()]);
+    if (selected[0] !== platformRuntime || violations.length) {
+      throw new Error('Platform must start first in dependency order. ' + violations.join(', '));
+    }
+  }
   const password = localBootstrapAdminPassword();
   const clientContractVersion = environment.AXIS_CLIENT_CONTRACT_VERSION || "1";
   const packageDescriptor = readProjectPackageDescriptor();
   const projectCode = environment.AXIS_PROJECT || resolveProjectCode(packageDescriptor);
-  const managedStartupEnabled = startRuntimes;
   const publicOrigin = environment.NODICS_ACCEPTANCE_PUBLIC_ORIGIN || projectCorsOrigin(environmentProfile, selection.publicOriginKey);
   const urlPort = (value) => Number(new URL(value).port || (new URL(value).protocol === "https:" ? 443 : 80));
   const dropLocalDb = resetLocal;
@@ -99,10 +108,9 @@ export async function runApplicationBootstrapAcceptance({
 
   function localBootstrapAdminPassword() {
     const selectedEnvironment = environmentProfile.environment || runtimeMode;
-    const credentials = startRuntimes ? localRuntimeCredentialService.ensureCredentials(projectRoot, selectedEnvironment) : {};
-    return environment.AXIS_PASSWORD ||
-      environment.NODICS_BOOTSTRAP_ADMIN_PASSWORD ||
-      credentials.NODICS_BOOTSTRAP_ADMIN_PASSWORD;
+    const credentials = startRuntimes
+      ? runtimeLaunchEnvironment(projectRoot, selectedEnvironment, launches.get(platformRuntime.server), environment) : {};
+    return environment.AXIS_PASSWORD || credentials.NODICS_BOOTSTRAP_ADMIN_PASSWORD || environment.NODICS_BOOTSTRAP_ADMIN_PASSWORD;
   }
 
   function defaultLocalBootstrapCapabilities() {
@@ -421,17 +429,19 @@ export async function runApplicationBootstrapAcceptance({
           "Fresh database bootstrap requires the local stack to be stopped first.",
           `Busy ports: ${busy.join(", ")}.`,
           "Stop the selected backend runtimes before running acceptance:local:fresh,",
-          "or run npm run acceptance:local for a non-destructive verification against the current stack.",
+          "or use npm run acceptance:local -- --execute --approve-publications on the current stack only if installation and publication are authorized.",
         ].join(" "),
       );
     }
   }
 
-  function startProcess(label, cwd, command, args, readyPort) {
+  function startProcess(label, launch) {
+    const { command, args, cwd, port: readyPort } = launch;
+    if (!existsSync(resolve(cwd, 'package.json'))) throw new Error(label + ' project is unavailable at ' + cwd);
     log(`starting ${label}`);
     const child = spawn(command, args, {
       cwd,
-      env: environment,
+      env: runtimeLaunchEnvironment(projectRoot, runtimeMode, launch, environment),
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -458,12 +468,20 @@ export async function runApplicationBootstrapAcceptance({
     return child;
   }
 
-  async function ensureProcess(label, port, cwd, scriptName, baseUrl, readyPath) {
-    if (!managedStartupEnabled || await portListening(port)) return waitForHttp(baseUrl, readyPath, label);
-    const runtime = environmentProfile.topology.groups.backends.find(item => item.enabled !== false && item.port === port);
-    if (!runtime?.script) throw new Error('Select a declared runtime startup command for ' + label);
-    const child = startProcess(label, projectRoot, 'npm', ['run', runtime.script], port);
-    await Promise.race([child.launchFailure, waitForHttp(baseUrl, readyPath, label)]);
+  async function ensureProcess(runtime, baseUrl) {
+    const label = runtime.label || runtime.code;
+    const readyPath = runtime.readyPath || '/nodics/system/v0/health/ready';
+    if (!managedStartupEnabled) return waitForHttp(baseUrl, readyPath, label);
+    const launch = launches.get(runtime.server);
+    if (!launch) throw new Error('Missing selected runtime launch for ' + label);
+    // The selected runtime owns its HTTP listener even when administration uses a different HTTPS port.
+    if (await portListening(launch.port)) {
+      if (dropLocalDb) throw new Error('Fresh reset requires exclusive startup of ' + label);
+      return waitForHttp(baseUrl, readyPath, label, launch.readinessTimeoutMs);
+    }
+    const child = startProcess(label, launch);
+    await Promise.race([child.launchFailure, waitUntilReady(launch, launch.readinessTimeoutMs, child)]);
+    await waitForHttp(baseUrl, readyPath, label, launch.readinessTimeoutMs);
   }
 
   async function reconcileRuntimeDeploymentGrants() {
@@ -555,7 +573,7 @@ export async function runApplicationBootstrapAcceptance({
   async function startSplitRuntimes() {
     for (const runtime of environmentProfile.topology.groups.backends.filter(item => item.enabled !== false && item.role !== 'PLATFORM')) {
       const url = projectEndpointUrl(environmentProfile, { server: runtime.server });
-      await ensureProcess(runtime.label, urlPort(url), projectRoot, runtime.script, url, '/nodics/system/v0/health/ready');
+      await ensureProcess(runtime, url);
     }
   }
 
@@ -1139,14 +1157,7 @@ export async function runApplicationBootstrapAcceptance({
     log(`run ${stableId(String(Date.now()))}`);
     await assertFreshResetPortsAvailable();
     await assertGovernedFreshResetAvailable();
-    await ensureProcess(
-      "Platform",
-      urlPort(platformUrl),
-      projectRoot,
-      "start:platform",
-      platformUrl,
-      "/nodics/system/v0/health/ready",
-    );
+    await ensureProcess(platformRuntime, platformUrl);
     if (dropLocalDb) {
       captureRuntimeErrorOutput = false;
       await reconcileRuntimeDeploymentGrants();
@@ -1154,7 +1165,7 @@ export async function runApplicationBootstrapAcceptance({
       const resetHeaders = await authenticate();
       await executeGovernedFreshReset(resetHeaders);
       captureRuntimeErrorOutput = true;
-      await ensureProcess("Platform", urlPort(platformUrl), projectRoot, "start:platform", platformUrl, "/nodics/system/v0/health/ready");
+      await ensureProcess(platformRuntime, platformUrl);
       const bootstrapHeaders = await authenticate();
       await ensureInitializationProfileCurrent(bootstrapHeaders, platformUrl, selection.platformInitializationProfile, "Platform foundation");
       await reconcileRuntimeDeploymentGrants();

@@ -19,9 +19,9 @@
 module.exports = {
 
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -30,9 +30,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -44,8 +44,8 @@ module.exports = {
      * This function is used to flush API cache for all keys
      * If Get request, will flush specific key or all start with frefix
      * If POST request has list of keys in request body, will flush cache for only those keys
-     * @param {*} request 
-     * @param {*} callback 
+     * @param {*} request
+     * @param {*} callback
      */
     flushCache: function (request, callback) {
         if (request.httpRequest.params.channelName) {
@@ -68,8 +68,8 @@ module.exports = {
 
     /**
      * This function is used to change router level cache configuration
-     * @param {*} request 
-     * @param {*} callback 
+     * @param {*} request
+     * @param {*} callback
      */
     updateRouterCacheConfiguration: function (request, callback) {
         request.config = request.httpRequest.body || {};
@@ -82,8 +82,8 @@ module.exports = {
 
     /**
      * This function is used to change model level cache configuration
-     * @param {*} request 
-     * @param {*} callback 
+     * @param {*} request
+     * @param {*} callback
      */
     updateSchemaCacheConfiguration: function (request, callback) {
         request.config = request.httpRequest.body || {};

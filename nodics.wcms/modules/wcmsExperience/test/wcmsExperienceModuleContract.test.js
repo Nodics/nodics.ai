@@ -28,7 +28,7 @@ assert.equal(packageDefinition.name, 'wcmsExperience');
 assert.equal(packageDefinition.index, '75.90');
 assert(packageDefinition.requiredModules.includes('cms'));
 assert(packageDefinition.requiredModules.includes('discoveryQuery'));
-assert(packageDefinition.nodics.loadableByNodicsModuleLoader);
+assert(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').isRuntimeModule(packageDefinition));
 
 assert(schemas.wcmsExperience, 'schemas must be wrapped under the module key for loader customization');
 assert(schemas.wcmsExperience.cmsExperiencePlacement, 'cmsExperiencePlacement schema must belong to wcmsExperience');

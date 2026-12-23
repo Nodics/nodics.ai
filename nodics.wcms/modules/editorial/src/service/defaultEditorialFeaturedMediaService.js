@@ -73,7 +73,7 @@ module.exports = {
             verify();
             const current = await this.current(request, code);
             verify();
-            if (!['code', 'versionId', 'checksum', 'checksumAlgorithm', 'status', 'access', 'active', 'legalHold',
+            if (!['code', 'versionId', 'checksum', 'checksumAlgorithm', 'status', 'access', 'active',
                 'enterpriseCode', 'ownerModule', 'ownerType', 'ownerReference', 'reusable'].every(key => current[key] === asset[key]))
                 return { ...base, ready: false, status: 'SOURCE_CHANGED', dependency: fallback() };
             if (!await allowed(current)) return denied();

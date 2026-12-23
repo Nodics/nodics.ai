@@ -27,7 +27,8 @@ function fixture() {
   const policy = structuredClone(properties.digitalCore.couponReminders);
   const scope = {projectCode:'project',environmentCode:'Local',serverCode:'process',instanceCode:'process-1',assignmentCode:'process-assignment'};
   const auth = {principalType:'service',tenant:'t',enterpriseCode:'default',entCode:'default',serviceId:'apiAdmin',runtimeInstanceId:'process-1',runtimeScope:scope,modules:['workflow','digitalCore'],permissions:['commerce.digital.notification.read']};
-  policy.sweepCallers = [{tenant:'t',principalEnterpriseCode:'default',enterpriseCode:'shop',serviceId:'apiAdmin',...scope}];
+  const decisions = {};
+  decisions.sweepCallers = [{tenant:'t',principalEnterpriseCode:'default',enterpriseCode:'shop',serviceId:'apiAdmin',...scope}];
   const r = {tenant:'t',authData:auth,body:{instanceCode:'sweep-1',executionCode:'11111111-1111-1111-1111-111111111111'}};
   const context = {enterpriseCode:'shop',source:'cronjob',cronJobTenant:'t',cronJobCode:'job',firedAt:new Date().toISOString()};
   const reply = {instance:{code:'sweep-1',context},executionCode:r.body.executionCode};
@@ -35,11 +36,15 @@ function fixture() {
   global.CONFIG = {get:k=>k==='digitalCore'?{couponReminders:policy}:k==='runtimeRole'?{ code: "COMMERCE", publication: "OPERATIONAL" }:k==='process'?{actionAdapters:{enabled:true,allowedActions:['digitalCore.couponExpirySweep'],definitions:properties.process.actionAdapters.definitions}}:undefined};
   global.NODICS = {getSelectedEnvironmentName:()=> 'Local'};
   global.CLASSES = {NodicsError:class extends Error{constructor(code){super(code)}}};
-  global.SERVICE = { DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"),DefaultServiceTokenService:{requireRuntimePrincipal:r=>r.authData},DefaultLoggerService:{assertSensitiveRequest:()=>{}},
+  global.SERVICE = { DefaultRuntimeReceiverApprovalService: { ...require("./helpers/runtimeReceiverApprovalFixture"), decisions },DefaultServiceTokenService:{requireRuntimePrincipal:r=>r.authData},DefaultLoggerService:{assertSensitiveRequest:()=>{}},
     DefaultModuleService:{isLocalModuleActive: moduleName => ["digitalCore"].includes(moduleName), invokeModule:async call=>{calls.push(call);return {data:reply}}},
+    DefaultDeploymentModuleOwnershipService: {
+      selectedModuleMetadata: (_, publication) => publication === 'OPERATIONAL' ? [{ moduleName: 'digitalCore', value: 'capability' }] : [],
+      readSelectedModuleProperty: () => properties.process.actionAdapters.definitions,
+    },
     DefaultDigitalCommerceCouponReminderService:{sweep:async (request,execution)=>{calls.push({request,execution});return {status:'COMPLETED'}}},
     DefaultProcessRemoteActionAdapterService:{execute:async (_r,_e,declaration)=>declaration}};
-  return {policy,r,reply,calls};
+  return {decisions,policy,r,reply,calls};
 }
 test('registered action is remote and claims Process context without changing signed enterprise',async()=>{
  const f=fixture();
@@ -59,7 +64,7 @@ test('Communication eligibility requires its own exact runtime binding',async()=
  const f=fixture(); f.r.body={sourceModule:'digitalCore',sourceType:'DIGITAL_COUPON_EXPIRING',sourceCode:Buffer.from(JSON.stringify(['shop','entitlement'])).toString('base64url'),intentCode:'intent',recipientId:'staff',recipientAddressReference:'opaque',purpose:'DIGITAL_COUPON_EXPIRING',channel:'IN_APP',idempotencyKey:'key',expiresAt:'2026-11-08T00:00:00.000Z'};
  let calls=0; SERVICE.DefaultDigitalCouponReminderDeliveryService={isDispatchEligible:async input=>{calls++;return {eligible:true,...input}}};
  await assert.rejects(service.dispatchEligibility(f.r));assert.equal(calls,0);
- f.r.authData.modules.push('commsApi');f.policy.dispatchCallers=structuredClone(f.policy.sweepCallers);
+ f.r.authData.modules.push('commsApi');f.decisions.dispatchCallers=structuredClone(f.decisions.sweepCallers);
  assert.equal((await service.dispatchEligibility(f.r)).eligible,true);assert.equal(calls,1);
 });
 

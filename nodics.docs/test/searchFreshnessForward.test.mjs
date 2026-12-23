@@ -44,4 +44,8 @@ for(const [owner,changedId] of [['nodics.foundation/modules/nCache/cache','cache
  contract.validateDataRelease(dir);
 });
 
-test('documentation baseline selectors match the selected forward owner releases',()=>{const configuration=require('../config/properties');const baselines=configuration.cms.publication.baselines;for(const [code,owner] of [['docs-cache','nodics.foundation/modules/nCache/cache'],['docs-copilotknowledge','nodics.copilot/modules/copilotKnowledge'],['docs-config','nodics.foundation/modules/nConfig'],['docs-cms','nodics.wcms/modules/cms']])assert.equal(baselines[code].releaseVersion,require(path.join(root,owner,'data/manifest.json')).sections.documentation.version);});
+test('documentation baseline selectors match the selected forward owner releases',()=>{const configuration=require('../config/properties');const baselines=configuration.cms.publication.baselines;for(const [code,owner] of [['docs-cache','nodics.foundation/modules/nCache/cache'],['docs-copilotknowledge','nodics.copilot/modules/copilotKnowledge'],['docs-config','nodics.foundation/modules/nConfig'],['docs-cms','nodics.wcms/modules/cms']]){
+    const section = require(path.join(root, owner, 'data/manifest.json')).sections.documentation;
+    const importer = require('../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService');
+    assert.equal(importer.contentPackBaselineSite(baselines[code], section, section.version), section.sites[0]);
+}});

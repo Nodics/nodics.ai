@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/paymentCorePermissionHeader.js": "3ed2ad235ac8adb7610eda513d819adf6829a12d0d070036276d306ecc1415f9",
-        "init-v001/records/identity/paymentCorePermissionData.js": "774570cb924a0c12600a975a7eab389ad5e14ad094e68ec5cd35fe2a60b8a83b"
+        "init-v001/records/identity/paymentCorePermissionData.js": "da382842b8f5c73528921fad6fabb3e79e785e8638eb71bdca144bc9315bd252"
       }
     },
     "documentation": {

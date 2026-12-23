@@ -86,7 +86,12 @@ test("Copilot derives the default project scope from nConfig and keeps explicit 
     t.after(() => Object.assign(global, previous));
     global.NODICS = { getEnvironmentName: () => "legacy.project" };
     global.CONFIG = { get: key => key === "runtimeIdentity" ? { projectCode: "deployment.project" } : undefined };
-    const request = { tenant: "tenant", authData: { loginId: "employee" }, body: { customerProject: "untrusted" } };
+    const original = global.SERVICE;
+    t.after(() => { global.SERVICE = original; });
+    global.SERVICE = { DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
+        DefaultCopilotPolicyService: require("../../copilotPolicy/src/service/defaultCopilotPolicyService") };
+    const request = { tenant: "tenant", authData: { loginId: "employee", tenant: "tenant", principalType: "human", tokenType: "access" },
+        body: { customerProject: "untrusted" } };
     assert.equal(owner.securityContext(request, { core: {} }).customerProject, "deployment.project");
     assert.equal(owner.securityContext(request, { core: { customerProject: "legacy-alias" } }).customerProject, "legacy-alias");
     global.CONFIG = { get: () => undefined };

@@ -2,6 +2,14 @@
 
 This provider belongs to Commerce Payment. It may call Loyalty reservation, capture, release, and reverse APIs, but it must not store or mutate Loyalty wallet state directly.
 
+## Service account and receiver
+
+Only an authenticated service account with an active direct service group
+and matching tenant can take the service branch of wallet admission. Do not
+combine its identity with a runtime scope. The separate internal request
+to Loyalty uses the existing signed transport and exact receiver grants.
+Retain the original reservation and idempotency checks for recovery.
+
 ## Customer ownership proof
 
 Interactive ownership now supports customers and represented Enterprises. Customer

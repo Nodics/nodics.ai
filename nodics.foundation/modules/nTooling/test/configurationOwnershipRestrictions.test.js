@@ -326,3 +326,31 @@ test('configuration inspection rejects statements and mutation hidden outside th
   fs.writeFileSync(file, 'module.exports = later; const later = {};');
   assert.throws(() => audit.readPropertySource(file, root), /unresolved/);
 });
+
+test('setup audit flags empty markers and repeated source facts but preserves explicit selections', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-setup-ownership-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const folder of ['config', 'data']) fs.mkdirSync(path.join(root, folder));
+  fs.writeFileSync(path.join(root, 'data/manifest.json'), JSON.stringify({ module: 'owner',
+    sections: { site: { kind: 'DATA_RELEASE', dataType: 'sample' } } }));
+  const value = {
+    backofficeApplicationInitialization: {
+      profiles: { shop: {}, guides: { type: 'DOCUMENTATION_BUNDLE', contentPackCode: 'docs' } },
+      preparationReleases: { owner: { 'owner:site': { dataType: 'sample', trigger: 'USER' } } },
+    },
+    cms: { publication: { baselines: { guides: { contentPackCode: 'docs' } } } },
+    data: { dataReleases: { contributions: { remove: [] } } },
+  };
+  const inspect = () => {
+    fs.writeFileSync(path.join(root, 'config/properties.js'), 'module.exports = ' + JSON.stringify(value));
+    const failures = [];
+    audit.auditConfigurationSources(failures, root);
+    return failures;
+  };
+  assert.equal(inspect().length, 4);
+  value.backofficeApplicationInitialization.profiles.shop = { enabled: false };
+  delete value.backofficeApplicationInitialization.profiles.guides.contentPackCode;
+  delete value.backofficeApplicationInitialization.preparationReleases.owner['owner:site'].dataType;
+  value.data.dataReleases.contributions.remove.push('other');
+  assert.deepEqual(inspect(), []);
+});

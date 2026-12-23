@@ -35,6 +35,9 @@ assert.strictEqual(toolingCommandService.shouldVisitDirectory({
     name: 'node_modules'
 }), false, 'Tooling command discovery must apply configured ignored directories');
 assert.strictEqual(toolingCommandService.shouldVisitDirectory({
+    name: require('../../nConfig/config/properties').servers.default.storage.root
+}), false, 'Discovery must exclude the runtime storage root supplied by nConfig');
+assert.strictEqual(toolingCommandService.shouldVisitDirectory({
     name: 'customerModule'
 }), true, 'Tooling command discovery must keep normal module directories traversable');
 

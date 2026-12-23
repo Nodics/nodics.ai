@@ -48,8 +48,8 @@ module.exports = {
         if (!action || typeof action !== 'object' || typeof NODICS === 'undefined' ||
             typeof NODICS.resolveConfigurationModuleName !== 'function') return action;
         const resolve = name => typeof name === 'string' ? NODICS.resolveConfigurationModuleName(name) : name;
-        return { ...action, moduleName: resolve(action.moduleName),
-            ...(action.remote && typeof action.remote === 'object'
+        return { ...action, ...(Object.hasOwn(action, 'moduleName') && { moduleName: resolve(action.moduleName) }),
+            ...(action.remote && typeof action.remote === 'object' && Object.hasOwn(action.remote, 'moduleName')
                 ? { remote: { ...action.remote, moduleName: resolve(action.remote.moduleName) } } : {}) };
     },
 
@@ -70,7 +70,8 @@ module.exports = {
             const definitions = policy.definitions || {};
             const owner = this.declaredOwnerAction(key);
             const definition = typeof selected !== 'string' ? selected : this.resolveConfiguredAction(
-                Object.hasOwn(definitions, key) ? definitions[key]
+                Object.hasOwn(definitions, key) ? (owner?.remote
+                    ? this.selectedAction(key, owner.moduleName, definitions[key]) : definitions[key])
                     : defaults.allowedActions.includes(key) ? structuredClone(defaults.definitions[key])
                         : owner === undefined ? undefined : this.ownerDefinition(key, owner));
             if (owner?.remote?.governedOnly === true || definition?.remote?.governedOnly === true) {
@@ -118,6 +119,98 @@ module.exports = {
             targetAuthority: { ...targetAuthority, server: peer.server, environment: peer.environment } };
     },
 
+    /** Complete adapter identities only after verifying the action owner. */
+    selectedAction: function (key, owner, action) {
+        if (!action?.remote) return action;
+        const match = /^([A-Za-z][A-Za-z0-9_-]*)\.([A-Za-z][A-Za-z0-9_]*)$/.exec(key);
+        const declared = this.resolveConfiguredAction(action);
+        const fail = () => new CLASSES.NodicsError('ERR_PROCESS_00019', 'Conflicting selected Process identity: ' + key);
+        if (!match || match[1] !== owner || typeof declared.remote !== 'object' || Array.isArray(declared.remote)) throw fail();
+        const result = { moduleName: owner, operation: match[2], ...declared,
+            remote: { moduleName: owner, ...declared.remote } };
+        if (result.moduleName !== owner || result.operation !== match[2] || result.remote.moduleName !== owner) throw fail();
+        return result;
+    },
+
+    /**
+     * Visit the active receiver's own actions without using the registration sequence as signed order.
+     * @param {Function} read Installed owner property reader.
+     * @param {Object[]} placements Unambiguous active receivers in the caller's deployment.
+     * @param {Function} [receivers] Effective configuration of each replica.
+     * @param {boolean|string} [claim] Reverse lookup for a claim consumer, optionally for one operation.
+     * @returns {Object[]} Selected technical requests, with no actor or business grant.
+     */
+    reviewedRemoteTargets: function (read, placements, receivers, claim) {
+        const result = [];
+        for (const placement of placements) {
+            const { moduleName, publication } = placement;
+            const definitions = read(moduleName, ['process', 'actionAdapters', 'definitions'],
+                { optionalProperty: true }) || {};
+            for (const [key, source] of Object.entries(definitions)) {
+                if (!key.startsWith(moduleName + '.') || !source ||
+                    (source.enabled !== undefined && source.enabled !== true) ||
+                    (typeof claim === 'string' && key !== moduleName + '.' + claim)) continue;
+                const bridge = this.isCmsDecisionBridge(source);
+                const review = source.remote?.requiresCompletedTask === true;
+                const scheduled = source.requiresScheduledTrigger === true && !!source.remote;
+                if (!bridge && !review && !scheduled) continue;
+                const operation = key.slice(moduleName.length + 1);
+                // Non-adapter reviews use their own route and exact claim checks.
+                if (review && !['applyDecision', 'applyPublicationDecision'].includes(operation)) continue;
+                // A subject-bound firing can consume a claim, never enroll a forward destination.
+                if (scheduled && Object.hasOwn(source, 'scheduledSubjectPermission') &&
+                    (!claim || typeof source.scheduledSubjectPermission !== 'string' ||
+                        !source.scheduledSubjectPermission.trim())) continue;
+                const action = this.ownerDefinition(key, this.selectedAction(key, moduleName, source));
+                const target = action.remote || action.callbackTarget;
+                const authority = target.targetAuthority.publication;
+                if (action.moduleName !== moduleName ||
+                    !['STAGED', 'OPERATIONAL'].includes(authority) || Object.keys(target.targetAuthority).length !== 1 ||
+                    (scheduled && review) ||
+                    (operation === 'applyPublicationDecision' && ((!bridge && !review) || authority !== 'STAGED')) ||
+                    (operation === 'applyDecision' && (!review || target.reviewedOwnerRecord !== true)) ||
+                    (action.remote && (target.governedOnly || target.target !== moduleName ||
+                        target.apiName !== '/workflow/actions/' + action.operation)))
+                    throw new Error('Changed reviewed Workflow target: ' + key);
+                if (authority !== publication || !this.actionSelected(key, action, receivers?.(placement))) continue;
+                const apiName = bridge ? require('../../utils/utils').cmsDecisionRequest().apiName : target.apiName;
+                result.push({ name: moduleName, operation, publication, caller: 'workflow', apiName });
+            }
+        }
+        const compare = (a, b) => a === b ? 0 : a < b ? -1 : 1;
+        return result.sort((a, b) => compare(a.name, b.name) || compare(a.operation, b.operation));
+    },
+
+    /** A reviewed employee task can require a reverse claim after new starts close.
+     * Check the declared action and every replica without enrolling a forward Process target.
+     */
+    consumesReviewClaim: function (read, placement, peers, operation, route) {
+        const { moduleName, publication } = placement;
+        const key = moduleName + '.' + operation;
+        const definitions = read(moduleName, ['process', 'actionAdapters', 'definitions'], { optionalProperty: true });
+        const source = definitions && Object.hasOwn(definitions, key) && definitions[key];
+        if (!peers?.length || !source?.remote || source.enabled === false || route.operation !== operation) return false;
+        const action = this.ownerDefinition(key, this.selectedAction(key, moduleName, source));
+        const remote = action.remote;
+        return remote.requiresCompletedTask === true && remote.reviewedOwnerRecord === true &&
+            !remote.governedOnly && !action.requiresScheduledTrigger && remote.target === moduleName &&
+            remote.apiName === route.key && remote.targetAuthority.publication === publication &&
+            Object.keys(remote.targetAuthority).length === 1 && this.actionSelected(key, action, peers);
+    },
+
+    /** An effective layer can disable an owner action. It cannot substitute a different callback or trigger. */
+    actionSelected: function (key, action, peers) {
+        if (!peers) return true;
+        return peers.length > 0 && peers.every(peer => {
+            const selected = peer.read('process.actionAdapters.definitions')?.[key];
+            if (!selected || (selected.enabled !== undefined && selected.enabled !== true)) return false;
+            const effective = this.selectedAction(key, action.moduleName, selected);
+            if (!isDeepStrictEqual({ ...effective, enabled: true }, { ...action, enabled: true }))
+                throw new Error('Changed reviewed Workflow action: ' + key);
+            return true;
+        });
+    },
+
     /** Visits declarations only on selected capability owners in their actual publication context. */
     selectedOwnerDeclarations: function (visit, requestedOwner) {
         const graph = typeof SERVICE !== 'undefined' && SERVICE.DefaultDeploymentModuleOwnershipService;
@@ -129,9 +222,10 @@ module.exports = {
                 const definitions = graph.readSelectedModuleProperty(moduleName,
                     ['process', 'actionAdapters', 'definitions'], publication, { optionalProperty: true });
                 if (!definitions) continue;
-                for (const [key, declaration] of Object.entries(definitions)) {
-                    if (!key.startsWith(moduleName + '.') || (!declaration?.remote &&
-                        !(publication === 'STAGED' && this.isCmsDecisionBridge(declaration)))) continue;
+                for (const [key, source] of Object.entries(definitions)) {
+                    if (!key.startsWith(moduleName + '.') || (!source?.remote &&
+                        !(publication === 'STAGED' && this.isCmsDecisionBridge(source)))) continue;
+                    const declaration = this.selectedAction(key, moduleName, source);
                     const prior = selected.get(key);
                     if (prior && !isDeepStrictEqual(prior.declaration, declaration))
                         throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Ambiguous Process action declaration: ' + key);
@@ -180,7 +274,8 @@ module.exports = {
         const actions = new Map();
         const definitions = policy.definitions || {};
         this.selectedOwnerDeclarations((key, declared, publications) => {
-            const effective = Object.hasOwn(definitions, key) ? definitions[key] : declared;
+            const effective = Object.hasOwn(definitions, key)
+                ? this.selectedAction(key, declared.moduleName, definitions[key]) : declared;
             if (this.isCmsDecisionBridge(declared)) {
                 const target = this.cmsDecisionTarget(effective);
                 if (target && publications.has('STAGED') && isDeepStrictEqual(effective, declared) &&
@@ -237,20 +332,55 @@ module.exports = {
         return this.allowedActions().find((item) => this.actionKey(item) === actionKey);
     },
 
-    /** Reads the selected publication owner's native actor contract for this exact Staged decision adapter. */
-    nativePublicationBinding: function (candidate) {
+    /** Match the selected publication domain before separating original and employee review definitions. */
+    selectedPublicationReview: function (candidate) {
         const remote = candidate.remote;
         if (remote?.governedOnly || remote?.requiresCompletedTask !== true ||
             remote.targetAuthority.publication !== 'STAGED' || remote.apiName !== '/workflow/actions/applyPublicationDecision') return undefined;
         const domains = SERVICE.DefaultDeploymentModuleOwnershipService.readSelectedModuleProperty(candidate.moduleName,
             ['publish', 'approvalWorkflow', 'domains'], 'STAGED', { optionalProperty: true }) || {};
         const publish = SERVICE.DefaultPublicationApprovalWorkflowService;
-        const matches = Object.entries(domains).map(([code, domain]) =>
-            [code, domain?.employeeReview ? publish?.nativeReviewPolicy(domain) : domain])
+        const matches = Object.entries(domains).map(([code, source]) => {
+            const domain = publish?.selectedDomain ? publish.selectedDomain(code, source) : source;
+            return [code, domain?.employeeReview ? publish?.nativeReviewPolicy(domain) : domain, domain?.definitionCode];
+        })
             .filter(([, domain]) => domain?.ownerModule === candidate.moduleName &&
             domain.sourcePublication === 'STAGED' && domain.requesterBinding === 'NATIVE_ACTOR' &&
             domain.actionKey === this.actionKey(candidate) && domain.definitionCode && domain.reviewNodeCode && domain.reviewPermission);
-        if (matches.length === 1) return { domainCode: matches[0][0], policy: matches[0][1] };
+        if (matches.length !== 1) return undefined;
+        const [domainCode, policy, originalCode] = matches[0];
+        return { domainCode, policy, originalCode };
+    },
+
+    /** Preserve the native callback contract without exposing another review branch to it. */
+    nativePublicationBinding: function (candidate) {
+        const match = this.selectedPublicationReview(candidate);
+        if (match) return { domainCode: match.domainCode, policy: match.policy };
+    },
+
+    /** Bind the selected Staged bridge to the same Init release used for first installation. */
+    reviewBindings: function (action) {
+        if (!this.isCmsDecisionBridge(action)) {
+            return this.reviewDefinitionCodes(action).map(definitionCode => ({ definitionCode }));
+        }
+        if (!this.cmsDecisionTarget(action) || !isDeepStrictEqual(action, this.declaredOwnerAction(this.actionKey(action)))) return [];
+        return [SERVICE.DefaultProcessPublicationApprovalService.approvalIdentity()];
+    },
+
+    /** Return only review identities named independently by this selected receiver's owner. */
+    reviewDefinitionCodes: function (action) {
+        const remote = action.remote;
+        if (!remote || remote.governedOnly || remote.requiresCompletedTask !== true) return [];
+        if (action.operation === 'applyPublicationDecision') {
+            const match = this.selectedPublicationReview(action);
+            return match ? [...new Set([match.originalCode, match.policy.definitionCode])] : [];
+        }
+        if (action.moduleName !== CONFIG.get('profileModuleName') || action.operation !== 'applyEmployeeApplicationDecision' ||
+            remote.reviewedOwnerRecord !== true || remote.targetAuthority?.publication !== 'OPERATIONAL' ||
+            !isDeepStrictEqual(action, this.declaredOwnerAction(this.actionKey(action)))) return [];
+        const code = SERVICE.DefaultDeploymentModuleOwnershipService.readSelectedModuleProperty(action.moduleName,
+            ['enterpriseManagement', 'applications', 'review', 'definitionCode'], 'OPERATIONAL', { optionalProperty: true });
+        return code === undefined ? [] : [code];
     },
 
     /** Resolves a fixed local or native requester-bound Staged callback under the inherited action selection. */
@@ -319,18 +449,23 @@ module.exports = {
     /** Validates the immutable Process definition against the original domain Init contribution. */
     verifyOwnerContribution: function (version, moduleName) {
         const fail = () => { throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Workflow owner contribution could not be verified'); };
-        if (version.contributionOwner !== moduleName || !/^[a-f0-9]{64}$/.test(version.checksum || '')) return fail();
+        if (!this.matchesOwnerContribution(version, moduleName)) fail();
+    },
+
+    /** Distinguish a nonmatching definition from an unavailable owner during read-only discovery. */
+    matchesOwnerContribution: function (version, moduleName) {
+        if (version.contributionOwner !== moduleName || !/^[a-f0-9]{64}$/.test(version.checksum || '')) return false;
         const [owner, sectionCode] = String(version.contributionCode).split(':');
-        if (owner !== moduleName || !sectionCode) return fail();
+        if (owner !== moduleName || !sectionCode) return false;
         const source = SERVICE.DefaultDataReleaseService.discoverManifestRelease({ moduleName: owner, sectionCode }, 'init');
         if (!source || source.invalidManifest || source.dataType !== 'init' || !['DEFAULT', 'EXPLICIT'].includes(source.selectionPolicy) ||
             source.moduleName !== owner || source.owningDomain !== owner || source.installer !== 'PROCESS_DEFINITION' ||
             source.destinationRole !== 'PROCESS' || source.releaseCode !== version.contributionCode ||
             source.version !== version.contributionVersion || source.checksum !== version.contributionChecksum ||
-            !/^[a-f0-9]{64}$/.test(source.checksum)) return fail();
+            !/^[a-f0-9]{64}$/.test(source.checksum)) return false;
         const contribution = SERVICE.DefaultProcessDefinitionContributionService;
         const definition = contribution.contributionDefinitions(source).find(row => row.code === version.definitionCode);
-        if (!definition || !contribution.sameExecution(version, definition)) return fail();
+        return Boolean(definition && contribution.sameExecution(version, definition));
     },
 
     /** Re-reads the completed predecessor and installed owner graph, then verifies the employee's original bearer and reviewer permission. */

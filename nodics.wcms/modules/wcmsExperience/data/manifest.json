@@ -2,30 +2,6 @@
   "contractVersion": 2,
   "module": "wcmsExperience",
   "sections": {
-    "permissionCatalogue": {
-      "kind": "DATA_RELEASE",
-      "dataType": "init",
-      "version": "0.0.0",
-      "displayName": "wcmsExperience permissionCatalogue",
-      "description": "Explicit wcmsExperience identity definitions; create missing records and preserve existing Axis-managed authority.",
-      "owningDomain": "wcmsExperience",
-      "lifecycle": "REFERENCE",
-      "destinationRole": "PLATFORM",
-      "environmentScope": [
-        "ALL"
-      ],
-      "sensitivity": "RESTRICTED",
-      "versioningPolicy": "NONE",
-      "publicationPolicy": "NONE",
-      "initialPublicationPolicy": "NONE",
-      "removalPolicy": "RETAIN",
-      "selectionPolicy": "EXPLICIT",
-      "sourceRoot": "init-v001",
-      "files": {
-        "init-v001/headers/identity/wcmsExperiencePermissionHeader.js": "79930b77aafee870ca933d1bd369070e312c8c20faa979c1c61ef2015aca5bb6",
-        "init-v001/records/identity/wcmsExperiencePermissionData.js": "a04d15e3c926fcfadbfed5b9c517f59d276a7268137ba53b4389929eebe63573"
-      }
-    },
     "authoringPermissions": {
       "kind": "DATA_RELEASE",
       "dataType": "init",
@@ -78,13 +54,13 @@
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
@@ -131,7 +107,7 @@
           "moduleName": "wcmsExperience",
           "sectionCode": "previewAccessGroups",
           "version": "0.0.0",
-          "checksum": "343a10855988c1720d127e821875616246263669459d4ee7bf8ad87c1c9a1a03"
+          "checksum": "a02b6b4ab2dadc531084f930feccbaeae0b0d4872cd5f1cf277760432ed17873"
         }
       ]
     },

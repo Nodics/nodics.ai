@@ -122,7 +122,10 @@ permissions and installed provenance unchanged; routing does not select an
 EXPLICIT release or grant access. Projects override only genuine deployment
 differences. See [activation routing](llm/contracts/README.md#activation-routing).
 
-Editorial contributes `data.dataReleases.contributionDefaults.editorial.accessDefinitions` and `data.dataReleases.contributionDefaults.editorial.processDefinitions`. Eligible Init profiles discover access definitions. Operational Workflow receivers discover Process definitions for admitted peer actions. Explicit receiver contributions take precedence. nImport checks release selection, tenant and destination. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Workflow discovers the two optional Editorial releases through their owner routes and checks every definition against the selected callbacks. Both releases remain user-triggered.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
 
 Project acceptance fixtures belong in testing. `projectRuntimeAcceptance` supplies them to the owner command with its environment bindings. The owner enforces approval, tenant and preflight checks. [Acceptance inputs](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs)
 

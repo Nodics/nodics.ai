@@ -102,7 +102,7 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "inventory",
@@ -141,7 +141,7 @@
           "moduleName": "inventory",
           "sectionCode": "specialAccessGroups",
           "version": "0.0.0",
-          "checksum": "80f077d9dec773327421d81e88d88ce9d92597dab9c56b3882ccc6359845ae4c"
+          "checksum": "67ed663ada105b2d6107db11d9fe8042dffef999bd31492cd91c7a6678b81923"
         }
       ]
     },

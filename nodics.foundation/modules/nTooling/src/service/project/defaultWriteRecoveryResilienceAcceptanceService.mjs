@@ -22,7 +22,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { restartAcceptanceTopology } from './defaultProjectAcceptanceService.mjs';
+import { acceptanceProjectFile, readAcceptanceSelection, restartAcceptanceTopology } from './defaultProjectAcceptanceService.mjs';
 
 const require = createRequire(import.meta.url);
 const defaults = require('../../../config/properties.js').tooling.acceptance.writeRecoveryResilience;
@@ -38,33 +38,16 @@ const CONTROL_ARGUMENT = /^--(?:execute|operation-key|fault-phase|resilience-run
 const SENSITIVE_ARGUMENT = /(?:authorization|cookie|credential|password|secret|token)/iu;
 const SENSITIVE_KEY = /(?:authorization|cookie|credential|password|secret|token)/iu;
 
-function ensureContained(root, candidate, label) {
-  if (typeof candidate !== 'string' || !candidate.trim()) throw new Error(`${label} must remain inside the selected project`);
-  const resolved = path.resolve(root, candidate);
-  const relative = path.relative(root, resolved);
-  if (!candidate || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error(`${label} must remain inside the selected project`);
-  const realRoot = fs.realpathSync(root);
-  const realFile = fs.realpathSync(resolved);
-  const realRelative = path.relative(realRoot, realFile);
-  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) throw new Error(`${label} must not escape the selected project through a symlink`);
-  return realFile;
-}
-
-/** Loads only the caller-selected project contract; framework source contains no project operations. */
+/** Keep the recovery owner’s byte limit while sharing project containment with other acceptance inputs. */
 export function readWriteRecoverySelection(projectRoot, selectionPath, maxBytes = defaults.maxEvidenceBytes) {
-  const file = ensureContained(projectRoot, selectionPath, 'Selection');
-  const stat = fs.statSync(file);
-  if (!stat.isFile() || stat.size < 2 || stat.size > maxBytes) throw new Error('Selection must be a bounded JSON file');
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  return readAcceptanceSelection(projectRoot, selectionPath, maxBytes);
 }
 
 function resolveAdapter(projectRoot, adapter) {
   if (typeof adapter !== 'string' || !adapter.startsWith('scripts/acceptance/adapters/') || !adapter.endsWith('.mjs')) {
     throw new Error('Each operation requires a project acceptance adapter under scripts/acceptance/adapters');
   }
-  const file = ensureContained(projectRoot, adapter, 'Checkpoint adapter');
-  if (!fs.statSync(file).isFile()) throw new Error('Checkpoint adapter is unavailable: ' + adapter);
-  return file;
+  return acceptanceProjectFile(projectRoot, adapter, 'Checkpoint adapter');
 }
 
 function operationKey(runId, operationCode) {
@@ -291,7 +274,8 @@ export async function runWriteRecoveryResilienceAcceptance({
   return result;
 }
 
-function parseCli(argv) {
+/** Parse only the recovery controls accepted by the owner command. */
+export function parseWriteRecoveryArguments(argv) {
   const value = name => argv.find(argument => argument.startsWith(name + '='))?.slice(name.length + 1);
   const known = new Set(['--execute', '--approve-fault-injection', '--approve-restarts', '--help']);
   for (const argument of argv) {
@@ -307,6 +291,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (process.argv.includes('--help')) {
     console.log('Cross-owner write recovery: --selection=<project-json> --run-id=<stable-id> --execute --approve-fault-injection --approve-restarts --approve-operation=<code> (repeat).');
   } else {
-    console.log(JSON.stringify(await runWriteRecoveryResilienceAcceptance(parseCli(process.argv.slice(2))), null, 2));
+    console.log(JSON.stringify(await runWriteRecoveryResilienceAcceptance(parseWriteRecoveryArguments(process.argv.slice(2))), null, 2));
   }
 }

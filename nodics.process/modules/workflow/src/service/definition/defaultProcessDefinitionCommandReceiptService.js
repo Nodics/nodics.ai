@@ -58,7 +58,6 @@ module.exports = {
       !security?.isPermissionGranted(
         this.operation(kind).permission,
         security.getGrantedPermissions(request),
-        security.getRouteActionAuthorizationConfig(),
       )
     )
       SERVICE.DefaultModelCommandReceiptService.fail();
@@ -157,6 +156,9 @@ module.exports = {
 
   /** Reads only the original private command result and never repeats a definition transition. @param {Object} request Secured inspection request. @returns {Promise<Object>} Receipt envelope. */
   inspect: async function (request) {
+    const route = require("../../router/routers").workflow.processDefinitions.inspectDefinitionCommand;
+    if (!SERVICE.DefaultSecuredRequestPipelineService?.allowsHumanRoute?.(request, route))
+      SERVICE.DefaultModelCommandReceiptService.fail();
     const body =
       request.httpRequest?.body || request.processDefinition || request.body;
     if (

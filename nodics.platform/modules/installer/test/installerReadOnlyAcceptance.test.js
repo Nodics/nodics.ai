@@ -38,6 +38,17 @@ fs.mkdirSync(workspace);
 fs.mkdirSync(outside);
 let selection = { workspace: { allowedRoots: [workspace] } };
 let deployment = { code: "teamReview", class: "QA" };
+global.NODICS = {
+  getEnvironmentName: () => "partner.project",
+  getRawModules: () => ({
+    project: { metaData: { name: "partner.project", nodics: { applicationBuilder: {
+      presets: { apparel: { selected: ["storefront"], composition: "demo", storefront: "web" } },
+      compositions: [{ code: "demo", frontend: "web", domains: ["apparel"] }],
+    } } } },
+    group: { metaData: { name: "storefront", nodics: { kind: "group",
+      applicationBuilder: { presets: { apparel: { domains: ["APPAREL"] } } } } } },
+  }),
+};
 global._ = require("lodash");
 global.CONFIG = {
   get: (k) =>
@@ -75,7 +86,7 @@ const request = (body = {}, permissions = ["installer.workspace.plan"]) => ({
 });
 test("actual nRouter composition matches the advertised read-only catalog exactly once", () => {
   const actual = [];
-  global.NODICS = { addRouter: () => {} };
+  global.NODICS = { ...global.NODICS, addRouter: () => {} };
   global.SERVICE.DefaultRouterOperationService = {
     get: (_, d) => actual.push(d.url),
     post: (_, d) => actual.push(d.url),
@@ -252,7 +263,71 @@ test("preflight observes a genuinely occupied loopback port and keeps invalid ev
     await new Promise((r) => server.close(r));
   }
 });
-test("partial configuration overrides inherit defaults; valid plans create no files and invalid vendor selections produce no plan", async () => {
+test("installed owner templates offer a single domain without declaring a project preset or enabling a build", t => {
+  const prior = { NODICS: global.NODICS, SERVICE: global.SERVICE };
+  t.after(() => Object.assign(global, prior));
+  const framework = path.resolve(__dirname, "../../../..");
+  const group = relative => {
+    const directory = path.join(framework, relative);
+    return { path: directory, metaData: require(path.join(directory, "package.json")) };
+  };
+  const metadata = { name: "new.customer", nodics: { kind: "application" } };
+  const modules = {
+    project: { metaData: metadata },
+    base: group("nodics.commerce"),
+    accelerator: group("nodics.accelerators/modules/agora"),
+  };
+  global.NODICS = {
+    getEnvironmentName: () => metadata.name,
+    getNodicsHome: () => path.join(framework, "nodics.foundation"),
+    getRawModules: () => modules,
+    resolveConfigurationModuleName: name => name === "commerce" ? "nodics.commerce" : name,
+  };
+  global.SERVICE = {
+    DefaultFrameworkInitializerService: require("../../../../nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService"),
+  };
+  const defaults = config.getApplicationBuilderConfig();
+  assert.deepEqual(defaults.planning.supportedAccelerators, ["apparel"]);
+  assert.equal(defaults.planning.defaultAccelerator, "apparel");
+  assert.equal(defaults.buildExecution.enabled, false);
+  assert.deepEqual(defaults.buildExecution.allowedPresets, []);
+  assert.deepEqual(config.planningChoices({ supportedAccelerators: [] }).supportedAccelerators, []);
+  metadata.nodics.applicationBuilder = { presets: {}, compositions: [] };
+  assert.deepEqual(config.planningChoices({}).supportedAccelerators, []);
+  const builder = metadata.nodics.applicationBuilder;
+  builder.presets.apparel = { storefront: "partner" };
+  builder.compositions.push({ code: "apparel", frontend: "partner" });
+  assert.deepEqual(config.planningChoices({}).supportedAccelerators, ["apparel"]);
+  builder.presets.apparel.domains = ["UNRELATED"];
+  assert.deepEqual(config.planningChoices({}).supportedAccelerators, []);
+  delete builder.presets.apparel.domains;
+  builder.compositions[0].domains = ["unrelated"];
+  assert.deepEqual(config.planningChoices({}).supportedAccelerators, []);
+  delete metadata.nodics.applicationBuilder;
+  delete modules.accelerator;
+  assert.deepEqual(config.planningChoices({}).supportedAccelerators, []);
+});
+
+test("partial configuration overrides inherit defaults; valid plans create no files and invalid vendor selections produce no plan", async t => {
+  const prior = global.NODICS;
+  t.after(() => { global.NODICS = prior; });
+  const project = { presets: {}, compositions: [] };
+  const group = { presets: {} };
+  const add = code => {
+    project.presets[code] = { selected: ["partner"], composition: code, storefront: "shop" };
+    project.compositions.push({ code, frontend: "shop", domains: [code] });
+    group.presets[code] = { domains: [code.toUpperCase()] };
+  };
+  global.NODICS = { getEnvironmentName: () => "customer", getRawModules: () => ({
+    customer: { metaData: { name: "customer", nodics: { applicationBuilder: project } } },
+    "suite.partner": { metaData: { name: "suite.partner", nodics: { kind: "group", applicationBuilder: group } } },
+  }), resolveConfigurationModuleName: name => name === "partner" ? "suite.partner" : name };
+  assert.deepEqual(config.getApplicationBuilderConfig().planning.supportedAccelerators, []);
+  add("apparel");
+  group.presets.apparel.domains.push("APPAREL");
+  assert.deepEqual(config.getApplicationBuilderConfig().planning.supportedAccelerators, []);
+  group.presets.apparel.domains.pop();
+  assert.equal(config.getApplicationBuilderConfig().planning.defaultAccelerator, "apparel");
   selection = {
     workspace: { allowedRoots: [workspace] },
     presentation: { plan: "Inspect intent" },
@@ -266,7 +341,10 @@ test("partial configuration overrides inherit defaults; valid plans create no fi
   let r = await owner.setupPlan(request());
   assert.equal(r.data.plan.firstEnvironment, "teamReview");
   const schema = routes.installer.setup.plan.requestBody.content["application/json"].schema;
-  selection.planning = { supportedAccelerators: ["partner-preset"] };
+  add("partner-preset");
+  assert.equal(config.getApplicationBuilderConfig().planning.defaultAccelerator, undefined);
+  selection.planning = { supportedAccelerators: ["partner-preset", "absent"] };
+  assert.deepEqual(config.getApplicationBuilderConfig().planning.supportedAccelerators, ["partner-preset"]);
   for (const field of ["accelerator", "applicationType", "siteType"]) {
     assert.deepEqual(schema.properties[field], { type: "string", minLength: 1 });
     const partner = await owner.setupPlan(request({ accelerator: undefined, [field]: "partner-preset" }));

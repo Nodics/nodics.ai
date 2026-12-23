@@ -15,6 +15,7 @@
  * @layer config
  * @owner copilotEvaluation
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} copilot Sets the score required to pass evaluation and the release check.
  */
 module.exports = {
     copilot: { evaluation: {

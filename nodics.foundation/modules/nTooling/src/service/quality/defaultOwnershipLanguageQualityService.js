@@ -31,198 +31,278 @@ const ignoredDirectories = new Set([
     'logs',
     'node_modules',
     'temp',
-    'tmp'
+    require('../../../../nConfig/config/properties').servers.default.storage.root,
+    'tmp',
 ]);
 
-const textExtensions = new Set([
-    '.js',
-    '.jsx',
-    '.mjs',
-    '.cjs',
-    '.ts',
-    '.tsx',
-    '.json',
-    '.md',
-    '.txt',
-    '.yml',
-    '.yaml'
-]);
+const textExtensions = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.json', '.md', '.txt', '.yml', '.yaml']);
 
-const negationPattern = /\b(must not|must never|does not|do not|do no|not own|not owned|cannot own|should not|never owns|without becoming|rather than owning|belong in|belongs in|belong to|belongs to)\b/i;
+const negationPattern =
+    /\b(must not|must never|does not|do not|do no|not own|not owned|cannot own|should not|never owns|without becoming|rather than owning|belong in|belongs in|belong to|belongs to)\b/i;
 
-const scannerFixturePattern = /(ownershipRules|pattern:|const .*Pattern|BadOwnership|assert\(|finding\.code|code ===|description:)/;
+const scannerFixturePattern =
+    /(ownershipRules|pattern:|const .*Pattern|BadOwnership|assert\(|finding\.code|code ===|description:)/;
 
 const ownershipRules = [
     {
         code: 'consumer-project-framework-contract-owner',
         severity: 'error',
-        description: 'Consumer/reference projects may verify framework-owned contracts but must not be described as owning them.',
-        pattern: /\b(?:Kickoff|nodics\.kickoff|customer project|reference project)\b.{0,120}\b(?:owns?|owned|owning)\b.{0,120}\b(?:WCMS|CMS|Platform|Core|Cron|Process|Media|BackOffice|framework)[\w\s-]*\bcontract\b/i
+        description:
+            'Consumer/reference projects may verify framework-owned contracts but must not be described as owning them.',
+        pattern:
+            /\b(?:Kickoff|nodics\.kickoff|customer project|reference project)\b.{0,120}\b(?:owns?|owned|owning)\b.{0,120}\b(?:WCMS|CMS|Platform|Core|Cron|Process|Media|BackOffice|framework)[\w\s-]*\bcontract\b/i,
     },
     {
         code: 'consumer-project-named-authoring-contract',
         severity: 'error',
         description: 'Designer authoring contracts are WCMS-owned; Kickoff may only observe or verify availability.',
-        pattern: /\b(?:Kickoff|nodics\.kickoff)\b.{0,120}\b(?:CMS|WCMS)?\s*Designer\s+authoring\s+contract\b/i
+        pattern: /\b(?:Kickoff|nodics\.kickoff)\b.{0,120}\b(?:CMS|WCMS)?\s*Designer\s+authoring\s+contract\b/i,
     },
     {
         code: 'frontend-backend-data-owner',
         severity: 'error',
         description: 'Axis frontend renders backend-owned data and must not be described as owning CMS/import records.',
-        pattern: /\b(?:Axis frontend|nodics\.axis|frontend renderer|browser renderer|renderer)\b.{0,120}\b(?:owns?|owned|packages|imports)\b.{0,120}\b(?:CMS records|backend-importable|catalog records|page records|component records|documentation data|content pack|importable CMS data)\b/i
+        pattern:
+            /\b(?:Axis frontend|nodics\.axis|frontend renderer|browser renderer|renderer)\b.{0,120}\b(?:owns?|owned|packages|imports)\b.{0,120}\b(?:CMS records|backend-importable|catalog records|page records|component records|documentation data|content pack|importable CMS data)\b/i,
     },
     {
         code: 'runtime-server-functional-module-owner',
         severity: 'error',
-        description: 'Runtime servers compose or observe functional modules; functional module ownership stays with module groups.',
-        pattern: /\b(?:server|runtime|environment|env)\b.{0,120}\b(?:owns?|owned|owning)\b.{0,120}\b(?:functional module|module registry|module lifecycle|module contract)\b/i
-    }
+        description:
+            'Runtime servers compose or observe functional modules; functional module ownership stays with module groups.',
+        pattern:
+            /\b(?:server|runtime|environment|env)\b.{0,120}\b(?:owns?|owned|owning)\b.{0,120}\b(?:functional module|module registry|module lifecycle|module contract)\b/i,
+    },
 ];
-
-
-
 
 let exportedService;
 module.exports = exportedService = {
-    /** Implements readOption as an overrideable service operation. */
+    /**
+     * Read a language audit argument or its default.
+     * @param {Array} args Command-line arguments.
+     * @param {string} name Selection name.
+     * @param {*} defaultValue Value when the option is absent.
+     * @returns {*} Explicit option value or the supplied default.
+     */
     readOption: function (args, name, defaultValue) {
-    const prefix = name + '=';
-    const match = (args || []).find(arg => arg.indexOf(prefix) === 0);
-    return match ? match.slice(prefix.length) : defaultValue;
-},
+        const prefix = name + '=';
+        const match = (args || []).find(arg => arg.indexOf(prefix) === 0);
+        return match ? match.slice(prefix.length) : defaultValue;
+    },
 
-    /** Implements toRelative as an overrideable service operation. */
+    /**
+     * Express audit evidence relative to the ownership scan root.
+     * @param {string} filePath Source path.
+     * @param {string} rootDir Scan root.
+     * @returns {string}
+     */
     toRelative: function (filePath, rootDir) {
-    return path.relative(rootDir, filePath).split(path.sep).join('/');
-},
+        return path.relative(rootDir, filePath).split(path.sep).join('/');
+    },
 
-    /** Implements isTextFile as an overrideable service operation. */
+    /**
+     * Identify text sources supported by the language checks.
+     * @param {string} filePath Source path.
+     * @returns {boolean}
+     */
     isTextFile: function (filePath) {
-    return textExtensions.has(path.extname(filePath));
-},
+        return textExtensions.has(path.extname(filePath));
+    },
 
-    /** Implements shouldSkipFile as an overrideable service operation. */
+    /**
+     * Exclude files outside the governed ownership scope.
+     * @param {string} filePath Source path.
+     * @param {string} rootDir Scan root.
+     * @returns {boolean}
+     */
     shouldSkipFile: function (filePath, rootDir) {
-    const relativePath = (this.toRelative || exportedService.toRelative).call(this, filePath, rootDir);
-    if (relativePath === 'package-lock.json') {
-        return true;
-    }
-    if (relativePath.endsWith('.min.js')) {
-        return true;
-    }
-    return false;
-},
-
-    /** Implements walk as an overrideable service operation. */
-    walk: function (directory, rootDir, files, generatedOutputs) {
-    const entries = fs.readdirSync(directory, { withFileTypes: true });
-    if (entries.some(entry => entry.name === 'package.json' && entry.isFile())) {
-        const source = fs.readFileSync(path.join(directory, 'package.json'), 'utf8');
-        let metadata;
-        try { metadata = JSON.parse(source); }
-        catch (error) { if (!(error instanceof SyntaxError)) throw error; }
-        if (metadata?.nodics?.kind === 'server') {
-            generatedOutputs = new Set(Object.values(configUtils.getGeneratedArtifactLocations())
-                .map(parts => path.join(directory, ...parts)));
+        const relativePath = (this.toRelative || exportedService.toRelative).call(this, filePath, rootDir);
+        if (relativePath === 'package-lock.json') {
+            return true;
         }
-    }
-    entries.forEach(entry => {
-        const fullPath = path.join(directory, entry.name);
-        if (generatedOutputs?.has(fullPath)) return;
-        if (entry.isDirectory()) {
-            if (ignoredDirectories.has(entry.name)) {
+        if (relativePath.endsWith('.min.js')) {
+            return true;
+        }
+        return false;
+    },
+
+    /**
+     * Visit eligible text files and track generated outputs.
+     * @param {string} directory Directory to inspect.
+     * @param {string} rootDir Scan root.
+     * @param {Array} files Collected source paths.
+     * @param {*} generatedOutputs Generated artifacts excluded from source review.
+     * @returns {void}
+     */
+    walk: function (directory, rootDir, files, generatedOutputs) {
+        if (require('../defaultToolingCommandService').isPrivateOutput(directory)) return;
+        const entries = fs.readdirSync(directory, { withFileTypes: true });
+        if (entries.some(entry => entry.name === 'package.json' && entry.isFile())) {
+            const source = fs.readFileSync(path.join(directory, 'package.json'), 'utf8');
+            let metadata;
+            try {
+                metadata = JSON.parse(source);
+            } catch (error) {
+                if (!(error instanceof SyntaxError)) throw error;
+            }
+            if (metadata?.nodics?.kind === 'server') {
+                generatedOutputs = new Set(
+                    Object.values(configUtils.getGeneratedArtifactLocations()).map(parts =>
+                        path.join(directory, ...parts)
+                    )
+                );
+            }
+        }
+        entries.forEach(entry => {
+            const fullPath = path.join(directory, entry.name);
+            if (generatedOutputs?.has(fullPath)) return;
+            if (entry.isDirectory()) {
+                if (ignoredDirectories.has(entry.name)) {
+                    return;
+                }
+                (this.walk || exportedService.walk).call(this, fullPath, rootDir, files, generatedOutputs);
                 return;
             }
-            (this.walk || exportedService.walk).call(this, fullPath, rootDir, files, generatedOutputs);
-            return;
-        }
-        if (entry.isFile() && (this.isTextFile || exportedService.isTextFile).call(this, fullPath) && !this.shouldSkipFile(fullPath, rootDir)) {
-            files.push(fullPath);
-        }
-    });
-},
+            if (
+                entry.isFile() &&
+                (this.isTextFile || exportedService.isTextFile).call(this, fullPath) &&
+                !this.shouldSkipFile(fullPath, rootDir)
+            ) {
+                files.push(fullPath);
+            }
+        });
+    },
 
-    /** Implements collectFiles as an overrideable service operation. */
+    /**
+     * Collect ownership audit inputs under the selected root.
+     * @param {string} rootDir Scan root.
+     * @returns {Array}
+     */
     collectFiles: function (rootDir) {
-    const files = [];
-    if (fs.existsSync(rootDir)) {
-        (this.walk || exportedService.walk).call(this, rootDir, rootDir, files);
-    }
-    return files.sort();
-},
-
-    /** Implements inspectLine as an overrideable service operation. */
-    inspectLine: function (filePath, rootDir, line, lineNumber) {
-    if (negationPattern.test(line) || scannerFixturePattern.test(line)) {
-        return [];
-    }
-    return ownershipRules
-        .filter(rule => rule.pattern.test(line))
-        .map(rule => ({
-            file: (this.toRelative || exportedService.toRelative).call(this, filePath, rootDir),
-            line: lineNumber,
-            code: rule.code,
-            severity: rule.severity,
-            description: rule.description,
-            text: line.trim()
-        }));
-},
-
-    /** Implements inspectFiles as an overrideable service operation. */
-    inspectFiles: function (options) {
-    const files = (this.collectFiles || exportedService.collectFiles).call(this, options.rootDir);
-    const findings = [];
-    files.forEach(filePath => {
-        const content = fs.readFileSync(filePath, 'utf8');
-        content.split(/\r?\n/).forEach((line, index) => {
-            findings.push.apply(findings, (this.inspectLine || exportedService.inspectLine).call(this, filePath, options.rootDir, line, index + 1));
-        });
-    });
-    return {
-        filesChecked: files.length,
-        findings: findings
-    };
-},
-
-    /** Implements createOptions as an overrideable service operation. */
-    createOptions: function (args) {
-    args = args || [];
-    const configuredHome = (this.readOption || exportedService.readOption).call(this, args, '--home', process.env.NODICS_HOME || '');
-    const configuredRoot = (this.readOption || exportedService.readOption).call(this, args, '--root', configuredHome || '');
-    return {
-        rootDir: configuredRoot ? path.resolve(configuredRoot) : process.cwd(),
-        reportLimit: Number((this.readOption || exportedService.readOption).call(this, args, '--limit', '80'))
-    };
-},
-
-    /** Implements printReport as an overrideable service operation. */
-    printReport: function (report, limit) {
-    console.log('Nodics ownership-language governance');
-    console.log('Files checked              : ' + report.filesChecked);
-    console.log('Findings                   : ' + report.findings.length);
-    if (report.findings.length > 0) {
-        console.log('\nOwnership-language findings:');
-        report.findings.slice(0, limit).forEach(finding => {
-            console.log('  - ' + finding.file + ':' + finding.line + ' [' + finding.code + '] ' + finding.text);
-        });
-        if (report.findings.length > limit) {
-            console.log('  ... ' + (report.findings.length - limit) + ' more');
+        const files = [];
+        if (fs.existsSync(rootDir)) {
+            (this.walk || exportedService.walk).call(this, rootDir, rootDir, files);
         }
-    }
-},
+        return files.sort();
+    },
 
-    /** Implements runCli as an overrideable service operation. */
+    /**
+     * Locate disallowed ownership language on the supplied source line.
+     * @param {string} filePath Source path.
+     * @param {string} rootDir Scan root.
+     * @param {string} line Current source or output line.
+     * @param {number} lineNumber Source line number.
+     * @returns {Array}
+     */
+    inspectLine: function (filePath, rootDir, line, lineNumber) {
+        if (negationPattern.test(line) || scannerFixturePattern.test(line)) {
+            return [];
+        }
+        return ownershipRules
+            // A formatter can move the scanner's own RegExp literal below its property key.
+            .filter(rule => !(path.resolve(filePath) === __filename && line.trim() === rule.pattern.toString() + ','))
+            .filter(rule => rule.pattern.test(line))
+            .map(rule => ({
+                file: (this.toRelative || exportedService.toRelative).call(this, filePath, rootDir),
+                line: lineNumber,
+                code: rule.code,
+                severity: rule.severity,
+                description: rule.description,
+                text: line.trim(),
+            }));
+    },
+
+    /**
+     * Inspect the selected text files for ownership ambiguities.
+     * @param {Object} options Operation options.
+     * @returns {Object}
+     */
+    inspectFiles: function (options) {
+        const files = (this.collectFiles || exportedService.collectFiles).call(this, options.rootDir);
+        const findings = [];
+        files.forEach(filePath => {
+            const content = fs.readFileSync(filePath, 'utf8');
+            content.split(/\r?\n/).forEach((line, index) => {
+                findings.push.apply(
+                    findings,
+                    (this.inspectLine || exportedService.inspectLine).call(
+                        this,
+                        filePath,
+                        options.rootDir,
+                        line,
+                        index + 1
+                    )
+                );
+            });
+        });
+        return {
+            filesChecked: files.length,
+            findings: findings,
+        };
+    },
+
+    /**
+     * Parse command scope and reporting options.
+     * @param {Array} args Command-line arguments.
+     * @returns {Object}
+     */
+    createOptions: function (args) {
+        args = args || [];
+        const configuredHome = (this.readOption || exportedService.readOption).call(
+            this,
+            args,
+            '--home',
+            process.env.NODICS_HOME || ''
+        );
+        const configuredRoot = (this.readOption || exportedService.readOption).call(
+            this,
+            args,
+            '--root',
+            configuredHome || ''
+        );
+        return {
+            rootDir: configuredRoot ? path.resolve(configuredRoot) : process.cwd(),
+            reportLimit: Number((this.readOption || exportedService.readOption).call(this, args, '--limit', '80')),
+        };
+    },
+
+    /**
+     * Print the ownership results with bounded diagnostics.
+     * @param {Object} report Accumulated audit results.
+     * @param {number} limit Maximum number of examples.
+     * @returns {void}
+     */
+    printReport: function (report, limit) {
+        console.log('Nodics ownership-language governance');
+        console.log('Files checked              : ' + report.filesChecked);
+        console.log('Findings                   : ' + report.findings.length);
+        if (report.findings.length > 0) {
+            console.log('\nOwnership-language findings:');
+            report.findings.slice(0, limit).forEach(finding => {
+                console.log('  - ' + finding.file + ':' + finding.line + ' [' + finding.code + '] ' + finding.text);
+            });
+            if (report.findings.length > limit) {
+                console.log('  ... ' + (report.findings.length - limit) + ' more');
+            }
+        }
+    },
+
+    /**
+     * Run the ownership audit and propagate unresolved findings.
+     * @param {Array} args Command-line arguments.
+     * @returns {void} Completion is reported by the command runner.
+     */
     runCli: function (args) {
-    const options = (this.createOptions || exportedService.createOptions).call(this, args);
-    const report = (this.inspectFiles || exportedService.inspectFiles).call(this, options);
-    (this.printReport || exportedService.printReport).call(this, report, options.reportLimit);
-    if (report.findings.length > 0) {
-        process.exitCode = 1;
-    }
-},
+        const options = (this.createOptions || exportedService.createOptions).call(this, args);
+        const report = (this.inspectFiles || exportedService.inspectFiles).call(this, options);
+        (this.printReport || exportedService.printReport).call(this, report, options.reportLimit);
+        if (report.findings.length > 0) {
+            process.exitCode = 1;
+        }
+    },
 
-    /** Implements ownershipRules as an overrideable service operation. */
-ownershipRules
+    /** Patterns used to identify ambiguous ownership language in governed files. */
+    ownershipRules,
 };
 
 if (require.main === module) {

@@ -30,7 +30,7 @@ export async function runGuidedInitializationAcceptance({
 } = {}) {
   if (!execute || !approvePublications) throw new Error('Explicit --execute --approve-publications is required for mutating acceptance');
   const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || '', environment);
-  const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'WCMS_STAGED' }, environment).guidedInitialization || {};
+  const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'WCMS_STAGED' }, environment, ['guidedInitialization']).guidedInitialization || {};
   const defaults = cmsDefaults.tooling.acceptance.guidedInitialization;
   const requestTimeoutMs = boundedTimeout(config.requestTimeoutMs, defaults.requestTimeoutMs);
   const initializationTimeoutMs = boundedTimeout(config.initializationTimeoutMs, defaults.initializationTimeoutMs);

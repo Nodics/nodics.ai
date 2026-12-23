@@ -11,7 +11,7 @@
 
 /**
  * @module profile/controller/identity/defaultExternalApplicationEnrollmentController
- * @description Maps private Platform administrator commands to Profile enrollment.
+ * @description Maps Enterprise status and private Platform commands to Profile enrollment.
  * @layer controller
  * @owner profile
  * @override A later active module can extend DefaultExternalApplicationEnrollmentController through the controller loader using the same artifact name.

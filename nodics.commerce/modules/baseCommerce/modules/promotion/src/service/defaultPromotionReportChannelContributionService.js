@@ -49,8 +49,8 @@ module.exports = {
             [auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== auth.entCode) ||
             !security) this.fail();
         const adminGroup = security.getEffectiveUserGroupCodes(auth.userGroups || []).some(group => NativeHumanAdministratorGroup.definition.includes(group));
-        const granted = security.getGrantedPermissions(request);
-        if ((!adminGroup && !security.hasPlatformFullAccess(request)) ||
+        const { permissions: granted, platform } = security.getAuthorizationView(request);
+        if ((!adminGroup && !platform) ||
             !["import.sample.run", "commerce.promotion.manage"].every(permission =>
                 security.isPermissionGranted(permission, granted, {}))) this.fail();
         return { tenant: request.tenant, role: role.code, auth: structuredClone(auth) };

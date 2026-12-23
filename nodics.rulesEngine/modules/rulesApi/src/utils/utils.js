@@ -11,9 +11,17 @@
 
 /**
  * @module rulesApi/src/utils/utils
- * @description Rules API utility extension surface.
+ * @description Build the claim for an admitted Rules review.
  * @layer module
  * @owner rulesApi
  * @override A later active module can contribute utility functions at the same registry path.
  */
-module.exports = {};
+const { serviceClient } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
+module.exports = {
+    /** Consume only the matching action claim, independently of Workflow start authority. */
+    rulesApiActionClaim: serviceClient(() => require("../../../../../nodics.process/modules/workflow/src/utils/utils").workflowActionClaim(), {
+        authority: 'rulesEngine.approval.actionAuthority',
+        when: d => d.callback('rulesApi'),
+    }),
+};

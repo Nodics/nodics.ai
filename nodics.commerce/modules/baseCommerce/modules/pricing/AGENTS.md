@@ -95,8 +95,8 @@ callback mappings before deploying the guard; preserve the existing enterprise p
 
 Native merchant pricing preserves the business issuer for Cart, Store and activated
 prices without rewriting signed runtime auth. Same-enterprise requests remain strict;
-cross-enterprise body selection requires the disabled-by-default exact deployment
-`merchantEvidence.businessCallers` policy and the original runtime permission.
+cross-enterprise body selection requires the current `merchantEvidence` owner
+decision for the signed deployment and the original runtime permission.
 Keep admission registration private and reject scope/policy/privacy drift across awaits.
 Only the exact fixed-source coupon may resolve vendor persistence through
 Promotion MerchantScope's private receipt `read`/`binding` owners with installed
@@ -178,10 +178,7 @@ permissions and installed provenance unchanged; routing does not select an
 EXPLICIT release or grant access. Projects override only genuine deployment
 differences. See [activation routing](llm/contracts/README.md#activation-routing).
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.pricing.accessDefinitions` and `data.dataReleases.contributionDefaults.pricing.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+Pricing routes its two optional administrative permission releases to Profile. nImport requires an independent access-profile pin and excludes merchant evidence.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

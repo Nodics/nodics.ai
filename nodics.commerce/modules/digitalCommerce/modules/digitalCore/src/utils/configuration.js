@@ -18,6 +18,12 @@
  * @override Change policy through Digital properties. Extensions must preserve safe-integer and Date representability checks; absent ranges never acquire fallback defaults.
  */
 module.exports = {
+  /** Accept only the plan operation of the selected binding client. Discovery matches the typed phase route. */
+  bindingRequest: function (owner) {
+    const match = /^\/internal\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\/plan$/.exec(owner?.apiName);
+    if (!match) throw new Error("Missing digital binding operation");
+    return { moduleName: owner.moduleName, apiName: match[0] };
+  },
   /**
    * Allows an omitted typed receiver alias for nService discovery, and validates an explicit peer pin.
    * @param {Object} target Effective transport descriptor.

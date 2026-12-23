@@ -9,6 +9,28 @@ services, and API-key principals distinct.
 issuance, bounded token defaults, secret validation, and extension points used
 by `nService`, `nRouter`, and profile authentication implementations.
 
+## Acting identity
+
+Apply [principal authority](../../../nSetup/llm/contracts/nodics-principles.md#principal-authority-across-local-and-remote-calls) to access, API-key and service credentials.
+Authenticate the credential for the intended recipient and operation. Retain
+the verified subject, Enterprise, resolved tenant, current session restrictions,
+expiry, revocation and security bindings. Treat workload and person evidence as
+distinct. A caller-supplied identity object, module claim, header or system flag
+cannot prove a person authorized a command. Never combine two credentials to
+increase the effective scope. Delegation is bounded by the original authority
+and the receiving operation. A separate system duty requires its own proof.
+
+### Owner changes within one Enterprise
+
+The owner supplies the operation and its duties to `administration`. nAuth
+derives the Enterprise from the current signed actor and checks active placement.
+The incoming body cannot select a second authority or provide a decision.
+For an Enterprise change, Publishing requires both withdrawal and activation.
+Process requires Enterprise search and definition publication. Searching alone
+can show the current Enterprise. Starting an owned workflow still requires the
+receiver check. Verify the original requirements again before each write.
+Approval to change a business selection confers no permission to import.
+
 ## Credential Boundaries
 
 Person access tokens may carry capability-owned independent security bindings and
@@ -28,7 +50,7 @@ Nodics has separate credential purposes:
 | --- | --- | --- |
 | Username/password login | A human user | Profile owns login and principal lookup; credentials must not be reused by modules or jobs. |
 | Human access token | An authenticated person | Authorization and tenant context still apply at every target route. |
-| Internal service token | A module or controlled scheduled process | Issued through service identity, bounded, tenant-aware, and authorized by internal route permissions. |
+| Internal service token | An authenticated service principal performing an admitted duty | Issued through service identity, bounded, tenant-aware, and authorized by internal route permissions. |
 | API key | A governed service principal | Stored as a keyed digest with scoped policy; never place raw keys in tokens, logs, or audit. |
 | Refresh token/session | A human session rotation flow | Profile persistence plus atomic single-use cache consumption prevents concurrent replay. |
 
@@ -102,6 +124,16 @@ engine and uses the Redis 6.2+ `GETDEL` primitive. The current `hazelcast`
 module is a non-distributed compatibility placeholder and is rejected by strict
 auth configuration until a real distributed adapter supplies atomic take.
 
+## Receiver caller discovery
+
+An owner may select an Axis delegation by its secured service operation.
+Match a single admitted client in the current deployment before preview
+and confirmation. Keep an explicit owner for ambiguous or business-specific
+choices. Discovery supplies placement only. A receiver still verifies the
+signed principal, exact Enterprise, operation and retained decision. A
+withdrawal uses its saved scope even if the original client disappeared.
+An existing denial takes precedence over every fallback.
+
 ## Identity governance
 
 nAuth owns the `identityGovernance` administrative classifications, trusted
@@ -111,10 +143,10 @@ vocabulary and enterprise roles are module-owned data packs installed into
 Profile's persisted catalogue; userGroup records alone map groups to permissions.
 Projects customize through those governed owners, not configuration-derived grants.
 
-The catalog includes `ai.usage.readOwn` for the aiProviders-owned,
-authenticated-human self-service usage summary. It is distinct from the
-tenant-wide operator permissions `ai.ledger.read` and `ai.ledger.manage`.
-It also includes the baseline Axis visibility and documentation-authoring
+Copilot checks `copilot.assistant.read` for personal usage and additionally
+`copilot.usage.read` for Enterprise totals. Repair requires the separate
+`copilot.usage.reconcile` permission. No earlier AI permission grants a new duty.
+The catalogue includes the baseline Axis visibility and documentation-authoring
 permissions used by Profile seed groups, while approval, activation, rollback,
 and publication remain separate permissions for administrators and publishing
 owners.
@@ -129,6 +161,14 @@ Profile assignment. A retained broad permission cannot authorize another tenant.
 Human, customer, and service principals are distinct categories. API keys are
 restricted to service principals, while group inheritance must remain active,
 acyclic, and composed only from catalogued permissions.
+
+Read current memberships from the authenticated `userGroups` field. Use
+nRouter for effective groups and permissions, including active parents and
+explicit restrictions. Legacy group lists cannot restore removed access.
+Use nAuth's `hasDirectUserGroup` where the owner requires an explicit entry.
+`isDirectServiceAccount` checks the service token class and the configured
+direct group. The caller must already be authenticated and the receiver must
+check the requested duty. Runtime tokens retain their own signed scope.
 
 Security-stamp validation is enabled by `authSecurity.securityStamp`. It is
 fail-closed by default and compares every human, customer, and internal service

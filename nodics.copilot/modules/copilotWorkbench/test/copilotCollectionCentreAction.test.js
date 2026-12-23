@@ -44,6 +44,7 @@ beforeEach(() => {
     request = {
         tenant: 'tenant',
         authData: {
+            tenant: "tenant", tokenType: "access", principalType: "human",
             loginId: 'employee',
             enterpriseCode: 'ACME',
             permissions: [
@@ -88,6 +89,7 @@ beforeEach(() => {
         },
     };
     global.SERVICE = {
+        DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
         DefaultCopilotPolicyService: policy,
         DefaultCopilotOrchestrationService: core,
         DefaultCopilotCollectionCentreActionService: centre,
@@ -116,7 +118,7 @@ beforeEach(() => {
         DefaultModuleService: {
             invokeModule: async (r) => {
                 commands.push(r);
-                return { code: 'SUC_WASTE', result: { ...r.request } };
+                return { code: 'SUC_WASTE', result: { ...r.requestBody } };
             },
         },
     };
@@ -272,7 +274,7 @@ test('lost or contradictory acknowledgement stops subsequent writes and cannot b
         return {
             code: 'SUC_WASTE',
             error: 'conflict',
-            result: { code: r.request.code },
+            result: { code: r.requestBody.code },
         };
     };
     const result = await core.executeConfirmation(request);

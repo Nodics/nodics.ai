@@ -18,7 +18,6 @@ module.exports = {
       "axisOperationalUserGroup"
     ],
     "permissions": [
-      "commerce.backoffice.view",
       "commerce.coupon.pos.redeem",
       "profile.scope.read"
     ]

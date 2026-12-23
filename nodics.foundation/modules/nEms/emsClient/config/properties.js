@@ -15,6 +15,9 @@
  * @layer config
  * @owner emsClient
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} nodePingableModules Identifies modules that participate in node health checks.
+ * @property {Object} emsClient Configures the client used to communicate with the event management service.
+ * @property {Object} dataResetProvider Lists emsClient resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
   nodePingableModules: {

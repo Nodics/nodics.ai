@@ -135,7 +135,7 @@ module.exports = {
                 finalizeData: {
                     type: 'bool',
                     required: false,
-                    description: 'If true, temp files will be create, else will be imported directly'
+                    description: 'Use isolated working files by default. Set false to process directly without file staging.'
                 },
                 logResult: {
                     type: 'bool',
@@ -215,7 +215,7 @@ module.exports = {
                 "target.tempRootPath": {
                     type: 'string',
                     required: false,
-                    description: 'True, if data is compatable to index. False, if conversion required'
+                    description: 'Optional file indexing workspace. Relative paths start at the runtime storage root. Each run uses a separate child directory.'
                 },
                 "target.successPath": {
                     type: 'string',

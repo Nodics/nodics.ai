@@ -9,9 +9,6 @@ During a lifecycle Sample install, nImport validates the source and the tenantâ€
 This capability contributes an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 Deployment selection, environment and tenant checks, confirmation and required services remain mandatory.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.loyaltyLedger.accessDefinitions`.
-nImport can discover this moduleâ€™s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).

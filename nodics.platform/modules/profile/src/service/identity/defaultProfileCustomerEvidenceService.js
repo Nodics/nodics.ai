@@ -29,7 +29,7 @@ const owner = {
       logger?.hasPrivateCaptureProtection?.(request) === true;
     if (!enabled()) this.fail();
     const a = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "profile");
-    if (a.principalType !== "service" || a.isSystem || !a.permissions?.includes("profile.customer.reference.read") ||
+    if (a.principalType !== "service" || a.isSystem || !a.permissions?.includes(serviceRoutePermission(evidenceRoute)) ||
         !p || Object.keys(p).sort().join() !== "contractVersion,enterpriseCode,identifier" || p.contractVersion !== 1 ||
         !this.identifier(p.enterpriseCode) || !this.identifier(p.identifier) ||
         a.enterpriseCode !== undefined && a.enterpriseCode !== a.entCode) this.fail();
@@ -53,30 +53,31 @@ const owner = {
       } catch (_) { this.fail(); }
     };
     const approval = await readApproval();
-    const rows = async (name, tenant, query) => {
-      check(); let result;
-      const readRequest = { tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
-        query, options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, limit: 2, pageNumber: 1 } };
-      try { result = await SERVICE[name].get(readRequest); }
-      catch (_) { this.fail(); }
-      check();
-      if (readRequest.tenant !== tenant || !/^SUC_/.test(result?.code || "") || result.error || result.success === false || result.acknowledged === false ||
-          result.errors && (!Array.isArray(result.errors) || result.errors.length) || !Array.isArray(result.result) || result.result.length !== 1 ||
-          [result.count, result.total, result.totalCount].some(v => v !== undefined && v !== 1)) this.fail();
-      return result.result[0];
-    };
+    // Profile owns placement. Pin record identities as well as revisions across the private read.
     const placement = async () => {
-      const enterprise = await rows("DefaultEnterpriseService", authorityTenant, { code: p.enterpriseCode, active: true });
-      const tenantCode = typeof enterprise.tenant === "string" ? enterprise.tenant : enterprise.tenant?.code;
-      if (enterprise.code !== p.enterpriseCode || enterprise.active !== true || tenantCode !== a.tenant) this.fail();
-      const tenant = await rows("DefaultTenantService", authorityTenant, { code: tenantCode, active: true });
-      if (tenant.code !== a.tenant || tenant.active !== true) this.fail();
-      return { enterprise: { code: enterprise.code, tenant: tenantCode, active: enterprise.active, revision: enterprise.revision },
-        tenant: { code: tenant.code, active: tenant.active, revision: tenant.revision } };
+      check();
+      try {
+        const current = await SERVICE.DefaultRuntimeCallerApprovalService.placement(selection.enterpriseCode, check);
+        check();
+        if (current.code !== selection.enterpriseCode || current.tenant.code !== auth.tenant ||
+            current.id == null || current.tenant.id == null) this.fail();
+        return current;
+      } catch (_) { this.fail(); }
     };
     const before = await placement();
-    const customer = await rows("DefaultCustomerService", auth.tenant, { active: true, $or: [{ code: p.identifier }, { loginId: p.identifier }] });
-    if (customer.tenant !== undefined && customer.tenant !== auth.tenant || customer.active !== true || !this.identifier(customer.code) || !this.identifier(customer.loginId) ||
+    check();
+    const readRequest = { tenant: auth.tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
+      query: { active: true, $or: [{ code: selection.identifier }, { loginId: selection.identifier }] },
+      options: { recursive: false, skipItemCache: true }, searchOptions: { pageSize: 2, limit: 2, pageNumber: 1 } };
+    let result;
+    try { result = await SERVICE.DefaultCustomerService.get(readRequest); }
+    catch (_) { this.fail(); }
+    check();
+    if (readRequest.tenant !== auth.tenant || result?.code !== "SUC_FIND_00000" || !isAcknowledgedGeneratedFind(result) ||
+        !Array.isArray(result.result) || result.result.length !== 1 ||
+        [result.count, result.total, result.totalCount].some(v => v !== undefined && v !== 1)) this.fail();
+    const [customer] = result.result;
+    if (!customer || customer.tenant !== undefined && customer.tenant !== auth.tenant || customer.active !== true || !this.identifier(customer.code) || !this.identifier(customer.loginId) ||
         customer.code !== p.identifier && customer.loginId !== p.identifier || !isDeepStrictEqual(before, await placement())) this.fail();
     if (!isDeepStrictEqual(approval, await readApproval())) this.fail();
     check();
@@ -85,4 +86,8 @@ const owner = {
       customer: { code: customer.code, loginId: customer.loginId, active: true } };
   },
 };
+const { isAcknowledgedGeneratedFind } = require('../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
+const { serviceRoutePermission } = require('../../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
+const evidenceRoute = require('../../router/routers').profile.references.customerEvidence;
+
 module.exports = { /** Only the exact admitted capability is exported. */ read: function (request) { return owner.read(request); } };

@@ -33,11 +33,12 @@ function fixture(t) {
   };
   const request = { tenant: "test", code: "SUB_TEST", authData: { principalType: "human", loginId: "reviewer" },
     payload: { action: "AUTHORIZE_RESEND", confirmed: true, reason: "Retain original uncertainty; authorize one retry", expectedDeliveryRevision: 3 } };
-  global.CONFIG = { get: () => ({ trustedSourceModules: ["eWaste"], maximumAttempts: 4 }) };
+  global.CONFIG = { get: () => ({ maximumAttempts: 4 }) };
   global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
   global.FACADE = { DefaultCommunicationApiFacade: facade };
   global.SERVICE = {
     DefaultLoggerService: { hasPrivateCaptureProtection: () => true, assertSensitiveRequest: () => {} },
+    DefaultRuntimeReceiverApprovalService: require("../../../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["eWaste"] }),
     DefaultCommunicationRuntimeService: runtime,
     DefaultCommunicationCoreService: require(root + "commsCore/src/service/defaultCommunicationCoreService"),
     DefaultCommsIntentService: {

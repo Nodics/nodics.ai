@@ -40,7 +40,8 @@ test('native invitation task publishes withdrawal only for the exact unused non-
         } } };
     let admitted = false;
     const m = { enabled: () => false, authority: () => 'authority', base: () => ({ input: value => assert.deepEqual(value, {}) }),
-        verifyAdministrator: async (_q, code) => { assert.equal(code, 'business'); admitted = true; },
+        mayAssignAccess: () => true,
+        verifyEnterpriseOperator: async (_q, code, permission) => { assert.equal(permission, 'profile.enterpriseAccess.search'); assert.equal(code, 'business'); admitted = true; },
         rows: envelope => envelope.result, project: async item => ({ code: item.code, status: item.status, revision: item.revision }) };
     const owner = { ...source, memberships: () => m, fail: code => { throw new Error(code); },
         enterpriseForAccess: async () => { assert.equal(admitted, true); return { enterprise, tenantCode: 'subject' }; },

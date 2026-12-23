@@ -17,4 +17,38 @@
  * @owner cart
  * @override A later active module can extend DefaultCartLocalizationContributionService through the service loader using the same artifact name.
  */
-module.exports={init:function(){return Promise.resolve(true);},postInit:function(){return Promise.resolve(true);},getLocalizationContribution:function(){return{formatVersion:1,ownerModule:'cart',entries:[{namespace:'commerce',key:'checkout.unavailable',defaultMessage:'Checkout is currently unavailable',parameters:[],exposure:'PUBLIC'}]};}};
+module.exports = {
+    /**
+     * Acknowledge Cart initialization without loading translations.
+     * @returns {Promise<boolean>} Resolves to true when the hook completes.
+     */
+    init: function () {
+        return Promise.resolve(true);
+    },
+    /**
+     * Complete the Cart lifecycle hook without mutating the catalogue.
+     * @returns {Promise<boolean>} Resolves to true when the hook completes.
+     */
+    postInit: function () {
+        return Promise.resolve(true);
+    },
+    /**
+     * Supply Cart localization entries and default messages to the localization owner.
+     * @returns {Object}
+     */
+    getLocalizationContribution: function () {
+        return {
+            formatVersion: 1,
+            ownerModule: 'cart',
+            entries: [
+                {
+                    namespace: 'commerce',
+                    key: 'checkout.unavailable',
+                    defaultMessage: 'Checkout is currently unavailable',
+                    parameters: [],
+                    exposure: 'PUBLIC',
+                },
+            ],
+        };
+    },
+};

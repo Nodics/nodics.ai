@@ -10,22 +10,18 @@
     "kind": "capability",
     "displayName": "Customer Review",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
       "interceptor",
       "service",
+      "utility",
       "test",
       "llm",
       "data"
     ],
     "runtime": {
-      "ownership": "functional",
-      "router": false,
-      "publish": false,
-      "web": false
+      "ownership": "functional"
     }
-  },
-  "scripts": {}
+  }
 }

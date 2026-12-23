@@ -25,7 +25,9 @@ const editorialGraph = require('../../../../nodics.wcms/modules/editorial/data/i
 const digitalGraph = require('../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/data/init-v001/records/process/digitalCouponExpiryReminderDefinitionData').definitions[0];
 
 for (const graph of [editorialGraph, digitalGraph]) test(graph.code + ' requires an actual firing, exact receiver and live original activation on retry', async () => {
-  const selected = { ...editorial, ...digital };
+  const ownerRegistry = require('../src/service/operation/defaultProcessActionAdapterRegistryService');
+  const selected = Object.fromEntries(Object.entries({ ...editorial, ...digital }).map(([key, action]) =>
+    [key, ownerRegistry.selectedAction(key, key.split('.')[0], action)]));
   global.CLASSES = { NodicsError: class extends Error {} };
   global.CONFIG = { get: () => ({}) };
   global.NODICS = { getEnvironmentName: () => 'project', getSelectedEnvironmentName: () => 'env', getServerName: () => 'process' };

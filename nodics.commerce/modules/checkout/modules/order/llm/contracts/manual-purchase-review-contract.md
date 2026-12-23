@@ -75,12 +75,19 @@ the existing first-use Store or application decision. An unavailable owner or ma
 owner guards bind generated reads, inserts and acknowledged revision writes.
 The generated schema has no public mutation surfaces.
 
+For a direct Store decision, use the signed administrator's dispute review
+permission and require refund execution for refunds. A dedicated administrator
+also needs Enterprise assignment access and the selected Store must belong to
+that active Enterprise on inspection, proposal and withdrawal. Verify the
+original choice and Store again at confirmation. The optional Platform Init
+role supplies only the two Order permissions. It assigns no employee.
+
 First-use eligibility can be adopted through an EXPLICIT
 `ORDER_REVIEW_ADMISSION_POLICY` Sample on the exact Order receiver and tenant.
 A signed Platform operator or a password-authenticated administrator in the
 selected dedicated tenant needs import and dispute-review permission, with
 refund execution permission for a refund policy. The dedicated administrator
-must hold the tenant's existing Enterprise access assignment permission. The
+must prove current Store ownership and the applicable Order rights. The
 first adoption compares any existing Store selection and refund owner choice against
 the owner policy. Historical prefix lists can be verified for replay only. The policy can narrow each Store to
 the existing active module that supplies its capability. A disabled

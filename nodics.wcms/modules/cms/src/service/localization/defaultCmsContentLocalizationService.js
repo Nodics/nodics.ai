@@ -35,7 +35,8 @@ module.exports = {
         }
     },
 
-    /** Returns the layered CMS localization policy. */ policy: function (tenant) {
+    /** Returns the layered CMS localization policy. */
+    policy: function (tenant) {
         return global.CONFIG?.get ? CONFIG.get('cms', tenant)?.localization || {} : owner.localization;
     },
 
@@ -45,7 +46,8 @@ module.exports = {
         return typeof service?.policy === 'function' ? service.policy(tenant) : this.policy(tenant);
     },
 
-    /** Builds the ordered requested and fallback locale chain. */ localeChain: function (requestedLocale, tenant) {
+    /** Builds the ordered requested and fallback locale chain. */
+    localeChain: function (requestedLocale, tenant) {
         let policy = this.policy(tenant);
         if (!Array.isArray(policy.supportedLocales) || !Array.isArray(policy.fallbackLocales) ||
             !(requestedLocale || policy.defaultLocale)) throw this.error('ERR_CMS_00107', 'CMS locale policy is incomplete');
@@ -55,12 +57,14 @@ module.exports = {
         return Array.from(new Set([requested].concat(policy.fallbackLocales).map(locale => this.canonicalize(locale, tenant))));
     },
 
-    /** Returns property declarations for a CMS component type. */ declarations: function (typeCode) {
+    /** Returns property declarations for a CMS component type. */
+    declarations: function (typeCode) {
         let schema = typeCode && typeCode.propertySchema;
         return schema && typeof schema === 'object' && !Array.isArray(schema) ? schema : {};
     },
 
-    /** Validates localized-property declarations for one component type. */ validateTypeContract: function (typeCode, tenant) {
+    /** Validates localized-property declarations for one component type. */
+    validateTypeContract: function (typeCode, tenant) {
         Object.keys(this.declarations(typeCode)).forEach(name => {
             let declaration = typeCode.propertySchema[name];
             if (typeof declaration === 'string' && this.policy(tenant).allowLegacySharedProperties === true) return;
@@ -74,7 +78,8 @@ module.exports = {
         return true;
     },
 
-    /** Validates one locale variant against its component and type contract. */ validateVariant: function (variant, typeCode, component, tenant) {
+    /** Validates one locale variant against its component and type contract. */
+    validateVariant: function (variant, typeCode, component, tenant) {
         let model = variant || {};
         let locale = this.canonicalize(model.locale, tenant);
         if (!component || model.componentCode !== component.code) throw this.error('ERR_CMS_00109', 'CMS localization component identity is invalid');
@@ -97,7 +102,8 @@ module.exports = {
         return true;
     },
 
-    /** Resolves shared and localized properties using the governed fallback chain. */ resolve: function (component, variants, requestedLocale, tenant) {
+    /** Resolves shared and localized properties using the governed fallback chain. */
+    resolve: function (component, variants, requestedLocale, tenant) {
         let chain = this.localeChain(requestedLocale, tenant);
         let byLocale = (variants || []).reduce((result, variant) => {
             const locale = this.canonicalize(variant.locale, tenant);
@@ -119,7 +125,8 @@ module.exports = {
         };
     },
 
-    /** Selects locale-preferred media without duplicating semantic slots. */ selectMedia: function (references, requestedLocale, tenant) {
+    /** Selects locale-preferred media without duplicating semantic slots. */
+    selectMedia: function (references, requestedLocale, tenant) {
         let chain = this.localeChain(requestedLocale, tenant);
         let scoped = references || [];
         return scoped.filter(reference => !reference.localeCode || chain.includes(this.canonicalize(reference.localeCode, tenant)))
@@ -134,7 +141,8 @@ module.exports = {
             }, { keys: new Set(), items: [] }).items;
     },
 
-    /** Creates one stable CMS localization error. */ error: function (code, message) {
+    /** Creates one stable CMS localization error. */
+    error: function (code, message) {
         let error = typeof CLASSES !== 'undefined' && CLASSES.NodicsError ? new CLASSES.NodicsError(code, message) : new Error(message);
         error.code = error.code || code;
         return error;

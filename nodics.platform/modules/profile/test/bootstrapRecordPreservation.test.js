@@ -30,7 +30,6 @@ const serviceBaselineScopes = [
   "commerce.digital.notification.read",
   "commerce.promotion.analytics",
   "auth.internal.token.read",
-  "auth.internal.token.read.anyTenant",
   "location.location.read",
   "profile.address.reference.read",
   "profile.enterprise.reference.read",
@@ -53,7 +52,8 @@ const serviceBaselineScopes = [
   "carbon.holdings.reserve",
   "carbon.holdings.release",
   "carbon.holdings.transfer",
-  "carbon.holdings.finalize"
+  "carbon.holdings.finalize",
+  "process.instance.start.internal"
 ];
 
 /** Evaluates the real record source with fixture-only bootstrap credentials, never deployment secrets. */
@@ -91,7 +91,17 @@ test("fresh apiAdmin receives the declared scopes while existing rotated credent
     const f = fixture("employee");
     const model = serviceSeed("../data/init-v001/records/identityBootstrap/preservedServiceEmployeeData");
     f.request.models = [model]; f.request.tenant = tenant;
+    const deployments = [];
+    SERVICE.DefaultDeploymentAccessService = { startupModels: () => [{ code: 'startup' }] };
+    SERVICE.DefaultPrincipalScopeAssignmentService = { ensureDeploymentAll: async input => {
+      assert.equal(f.rows.length, 1, 'the grant interceptor requires the confirmed service Employee');
+      assert.equal(bootstrap.isDeploymentSeed(input), true);
+      assert.equal(bootstrap.isDeploymentSeed({ ...input }), false);
+      deployments.push(input);
+    } };
     await init(() => f.owner.ensureBootstrapAll(f.request), tenant);
+    assert.equal(deployments.length, tenant === 'default' ? 1 : 0);
+    if (deployments.length) assert.equal(bootstrap.isDeploymentSeed(deployments[0]), false);
     assert.deepEqual(f.rows[0].apiKeyScopes, serviceBaselineScopes);
     assert.equal(f.rows[0].password.password, "fixture-service-password");
     Object.assign(f.rows[0], { active: false, password: "rotated-password-reference", apiKey: "rotated-key-reference",
@@ -99,6 +109,7 @@ test("fresh apiAdmin receives the declared scopes while existing rotated credent
     const retained = structuredClone(f.rows);
     await init(() => f.owner.ensureBootstrapAll(f.request), tenant);
     assert.deepEqual(f.rows, retained);
+    assert.equal(deployments.length, tenant === "default" ? 1 : 0);
     assert.equal(f.writes.length, 1);
   }
 });

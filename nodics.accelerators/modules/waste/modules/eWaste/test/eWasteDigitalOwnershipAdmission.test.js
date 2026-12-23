@@ -26,25 +26,26 @@ const orderRoutes = require("../../../../../../nodics.commerce/modules/checkout/
 function fixture(t) {
   const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
   t.after(() => { for (const [key, value] of Object.entries(previous)) if (value === undefined) delete global[key]; else global[key] = value; });
+  const decision = { entries: [] };
   const settings = structuredClone(defaults.eWaste), ownership = settings.marketplace.digitalOwnership;
   const request = { tenant: "test_tenant", authData: { tenant: "test_tenant", enterpriseCode: "test_enterprise",
     principalType: "service", tokenType: "service", principalId: "test_commerce_service" }, payload: {} };
   global.CONFIG = { get: key => key === "eWaste" ? settings : undefined };
   global.SERVICE = { DefaultRuntimeReceiverApprovalService: {
-      open: () => ({ entries: ownership.allowedServicePrincipals }),
-      assertCurrent: async () => undefined,
+      open: () => structuredClone(decision),
+      assertCurrent: async proof => assert.deepEqual(proof, decision),
     },
     DefaultEWasteMarketplaceService: { readBinding: async () => settings.marketplace },
     DefaultSecuredRequestPipelineService: {
     getGrantedPermissions: () => ["waste.asset.sale.transfer"],
     isPermissionGranted: (required, granted) => granted.includes(required),
   } };
-  return { settings, ownership, request };
+  return { decision, settings, ownership, request };
 }
 test("admission flags are explicit selection, not a circular completed-sale requirement", async t => {
   const f = fixture(t);
   assert.equal(f.ownership.enabled, null); assert.equal(f.ownership.qualified, null);
-  f.ownership.allowedServicePrincipals = [f.request.authData.principalId];
+  f.decision.entries = [f.request.authData.principalId];
   await assert.rejects(sale.context(f.request), /authority/);
   f.ownership.enabled = true;
   await assert.rejects(sale.context(f.request), /authority/);
@@ -57,7 +58,8 @@ test("admission flags are explicit selection, not a circular completed-sale requ
 });
 test("the signed tenant can veto digital ownership and revoke a previously admitted policy", async t => {
   const f = fixture(t);
-  Object.assign(f.ownership, { enabled: true, qualified: true, allowedServicePrincipals: [f.request.authData.principalId] });
+  Object.assign(f.ownership, { enabled: true, qualified: true });
+  f.decision.entries = [f.request.authData.principalId];
   const dedicated = structuredClone(f.settings);
   CONFIG.get = (key, tenant) => key === "eWaste" && (tenant === f.request.tenant ? dedicated : f.settings);
   const context = await sale.context(f.request);
@@ -69,7 +71,8 @@ test("the signed tenant can veto digital ownership and revoke a previously admit
 
 test("selected admission never bypasses signed type, allowlist, permission or conflicting scope", async t => {
   const f = fixture(t);
-  Object.assign(f.ownership, { enabled: true, qualified: true, allowedServicePrincipals: [f.request.authData.principalId] });
+  Object.assign(f.ownership, { enabled: true, qualified: true });
+  f.decision.entries = [f.request.authData.principalId];
   for (const auth of [{ tokenType: "access" }, { principalType: "human" }, { principalId: "other" }, { tenantCode: "foreign" }, { entCode: "foreign" }])
     await assert.rejects(sale.context({ ...f.request, authData: { ...f.request.authData, ...auth } }), /authority/);
   SERVICE.DefaultSecuredRequestPipelineService.getGrantedPermissions = () => [];
@@ -91,7 +94,8 @@ test("canonical serviceId-only admission requires original nAuth runtime scope w
     runtimeInstanceId: "instance", runtimeScope: { projectCode: "project", environmentCode: "local", serverCode: "commerce",
       instanceCode: "instance", assignmentCode: "assignment" } });
   f.request.privateRequest = { tenant: f.request.tenant, enterpriseCode: auth.entCode, authData: auth };
-  Object.assign(f.ownership, { enabled: true, qualified: true, allowedServicePrincipals: [auth.serviceId] });
+  Object.assign(f.ownership, { enabled: true, qualified: true });
+  f.decision.entries = [auth.serviceId];
   const before = structuredClone(auth), admitted = await sale.context(f.request);
   assert.equal(admitted.authData.serviceId, auth.serviceId);
   assert.equal(Object.hasOwn(admitted.authData, "principalId"), false);
@@ -140,7 +144,7 @@ test("all original-sale refund phases preserve router-derived authority and cann
 
 test("adopted application Store qualification narrows signed sale authority and rechecks revocation", async t => {
   const f = fixture(t);
-  f.ownership.allowedServicePrincipals = [f.request.authData.principalId];
+  f.decision.entries = [f.request.authData.principalId];
   const binding = { storeCode: "active-store", digitalOwnership: { enabled: true, qualified: true } };
   SERVICE.DefaultEWasteMarketplaceService.readBinding = async () => binding;
   const request = { ...f.request, payload: { storeCode: "active-store" } };

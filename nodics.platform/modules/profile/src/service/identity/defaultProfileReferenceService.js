@@ -38,8 +38,10 @@ module.exports = {
     /** Checks runtime authority before a bounded owner-controlled persistence read. */
     read: async function (request) {
         const auth = request.authData || {}, payload = request.payload || {}, tenant = request.tenant;
-        if (auth.tokenType !== 'service' || auth.principalType !== 'service' || !auth.runtimeScope?.instanceCode ||
-            !request.tenant || request.tenant !== auth.tenant || !Array.isArray(auth.modules) || !auth.modules.includes('profile') ||
+        const principal = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'profile');
+        if (principal !== auth || auth.isSystem || (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
+            auth.tokenType !== 'service' || auth.principalType !== 'service' || !auth.runtimeScope?.instanceCode ||
+            !request.tenant || request.tenant !== auth.tenant ||
             !Array.isArray(auth.permissions)) {
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Profile reference read requires its approved runtime scope and permission');
         }
@@ -64,6 +66,11 @@ module.exports = {
         if (result.result.length > codes.length || new Set(rows.map(row => row.code)).size !== rows.length ||
             result.count !== undefined && result.count !== result.result.length)
             throw new CLASSES.NodicsError('ERR_PRFL_00003', 'Profile reference records are ambiguous or incomplete');
+        if (rows.some(record => {
+            const placement = typeof record.tenant === 'string' ? record.tenant : record.tenant?.code;
+            return record.active !== true || (placement !== undefined && placement !== tenant) ||
+                (name === 'address' && record.enterpriseCode && record.enterpriseCode !== auth.entCode);
+        })) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Reference is outside the active scope');
         if (!isDeepStrictEqual(type, this.referencePolicy(tenant, name))) {
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Profile reference policy changed during read');
         }

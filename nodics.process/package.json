@@ -16,23 +16,15 @@
       "foundation"
     ],
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "test",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Nodics Process",
     "functionalModule": {
-      "identity": "nodics.process",
       "displayName": "Process",
-      "type": "STANDARD",
       "protected": true
     }
   },

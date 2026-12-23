@@ -704,16 +704,16 @@ module.exports.pricing.pricingRuntimeReceiverApproval = {
     runtimeReceiverApprovalValidators: { automaticBundleListing: 'DefaultPricingBundleListingService.validateBundleApproval' },
     runtimeReceiverApprovalScopes: {
         automaticBundleListing: null,
-        merchantEvidence: ["pricing", "merchantEvidence", "businessCallers", "callers"],
-        publicationSource: ["pricing", "publication", "sourceAuthority", "callers"],
-        publicationTarget: ["pricing", "publication", "target", "callers"],
+        merchantEvidence: null,
+        publicationSource: null,
+        publicationTarget: null,
     },
 };
 
 /** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
 module.exports.pricing.pricingDelegationControl = {
     super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
-    delegationWorkspace: { label: 'Pricing', permission: 'commerce.product.publish', category: 'commerceManagement', order: 1850 },
+    delegationWorkspace: { label: 'Pricing', permission: 'commerce.pricing.publish', category: 'commerceManagement', order: 1850 },
     delegationActions: {
         "automaticBundleListing": {
             "receiver": "OPERATIONAL",

@@ -51,3 +51,35 @@ administrator, service identity, cross-tenant, cross-project, field-level,
 permission-change, prompt-injection, confirmation, export, cache, conversation,
 and provider-switching cases. Each denial test must prove the protected source
 or operation was never reached.
+
+## Effective employee permissions
+
+Project the authenticated employee once through nRouter for each request.
+Use the same effective matcher for capabilities, descriptors, workspace access
+and classified sources. A source-specific restriction can add a requirement.
+Only a verified native Platform session can carry full access through policy
+normalization. Copying a permission list, restoring a serialized context or
+supplying provider output cannot recreate that authority. Recheck the employee
+at execution and retain Enterprise, channel, budget and confirmation controls.
+
+## Employee decisions in Copilot
+
+Use `employeeHasPermission(request, ...permissions)` for a duty that requires
+all listed rights. Resolve them together from the authenticated employee through
+nRouter. Explicit empty or narrowed grants stay authoritative. A direct array
+comparison misses hydrated group and namespace grants and can overstate access.
+Use the same policy for capability discovery and execution. Missing policy or
+channel information leaves the capability unavailable. An unknown channel
+is also denied. Direct invocation must respect the policy's mutation
+classification even when a capability omits its mutation flag. Presentation
+hints cannot authorize an action. Recheck current rights and owner data when
+it runs.
+
+## Current employee group restrictions
+
+Build the employee context in Copilot Policy. Resolve active groups with
+nRouter from the authenticated identity. Discard group hints from request
+details. A source or capability requiring a group stays unavailable after
+membership is removed, even when a retained alias names that group.
+Compute a presentation decision once per response. Recheck the current
+actor and owner data at execution, after waits and on recovery.

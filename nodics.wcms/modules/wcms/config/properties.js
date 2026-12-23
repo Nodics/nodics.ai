@@ -15,6 +15,7 @@
  * @layer config
  * @owner wcms
  * @override Project content modules may provide later property fragments for WCMS behavior.
+ * @property {Object} wcmsStartupImport Specifies whether and where to load initial content when WCMS becomes ready.
  */
 module.exports = {
     wcmsStartupImport: {

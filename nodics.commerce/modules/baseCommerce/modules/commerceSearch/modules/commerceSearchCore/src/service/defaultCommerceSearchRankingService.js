@@ -49,13 +49,15 @@ module.exports = {
      * @returns {Object} Service authorization data.
      */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
+            enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
+            entCode: request.enterpriseCode ?? request.authData?.entCode,
             tenant: request.tenant,
             loginId: 'commerceSearchRanking',
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
 
     /**

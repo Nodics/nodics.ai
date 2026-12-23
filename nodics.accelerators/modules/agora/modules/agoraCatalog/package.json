@@ -11,7 +11,6 @@
     "authorityContextOwner": "commerce",
     "displayName": "Agora Catalog",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -27,11 +26,7 @@
       "data"
     ],
     "runtime": {
-      "ownership": "functional",
-      "router": false,
-      "publish": false,
-      "web": false
+      "ownership": "functional"
     }
-  },
-  "scripts": {}
+  }
 }

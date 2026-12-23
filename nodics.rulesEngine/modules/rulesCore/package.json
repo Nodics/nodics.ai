@@ -10,19 +10,12 @@
     "kind": "capability",
     "displayName": "Rules Core",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "service",
       "utility",
       "test",
       "llm"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
-  },
-  "scripts": {}
+    ]
+  }
 }

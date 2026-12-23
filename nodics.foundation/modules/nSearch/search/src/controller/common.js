@@ -25,9 +25,9 @@ const _ = require('lodash');
  */
 module.exports = {
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -36,9 +36,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -49,7 +49,7 @@ module.exports = {
     /**
      * This function is used to check if search cluster is live and running fine
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doRefresh: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -68,7 +68,7 @@ module.exports = {
     /**
      * This function is used to check if search cluster is live and running fine
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doCheckHealth: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -83,7 +83,7 @@ module.exports = {
     /**
     * This function is used to check if requested document is available withing current index and its type
     * @param {request} request is used to carry request parameters sent by consumer
-    * @param {callback} callback is a function, called after fullfilling business requirement 
+    * @param {callback} callback is a function, called after fullfilling business requirement
     */
     doExists: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -102,7 +102,7 @@ module.exports = {
     /**
     * This function is used to fetch a single document from index
     * @param {request} request is used to carry request parameters sent by consumer
-    * @param {callback} callback is a function, called after fullfilling business requirement 
+    * @param {callback} callback is a function, called after fullfilling business requirement
     */
     doGet: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -123,7 +123,7 @@ module.exports = {
     /**
      * This function is used to search term or document within whole index
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doSearch: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -145,7 +145,7 @@ module.exports = {
     /**
      * This function is used to put document within indeces
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doSave: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -160,7 +160,7 @@ module.exports = {
     /**
      * This function is used to perform bulk operation within single or multiple indexes
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doBulk: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -178,7 +178,7 @@ module.exports = {
     /**
      * This function is used to remove a document from index
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doRemove: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -198,7 +198,7 @@ module.exports = {
     /**
      * This function is used to remove all documents based on query
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doRemoveByQuery: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -213,7 +213,7 @@ module.exports = {
     /**
      * This function is used to get defined schema for the type
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doGetSchema: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -228,7 +228,7 @@ module.exports = {
     /**
      * This function is used to update schema for the type
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doUpdateSchema: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -243,7 +243,7 @@ module.exports = {
     /**
      * This function is used to remove type from index
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doRemoveIndex: function (request, callback) {
         request.indexName = request.httpRequest.params.indexName || undefined;
@@ -258,7 +258,7 @@ module.exports = {
     /**
      * This function is used to perform indexing
      * @param {request} request is used to carry request parameters sent by consumer
-     * @param {callback} callback is a function, called after fullfilling business requirement 
+     * @param {callback} callback is a function, called after fullfilling business requirement
      */
     doIndexing: function (request, callback) {
         const { params, body = {} } = request.httpRequest;

@@ -27,7 +27,7 @@ replay or automatic installation from Media publication.
 The caller does not provide a filesystem path. `media` chooses the provider,
 resolves the provider root, and uses the configured key strategy to generate a
 provider-relative key such as
-`data/import/default/default/tenant/2026/07/tenant-upload-july.xlsx`.
+`import/default/default/tenant/2026/07/tenant-upload-july.xlsx`.
 
 The upload response returns the governed media item. Downstream callers should
 store or pass `media.code`, not the path:
@@ -40,9 +40,9 @@ store or pass `media.code`, not the path:
   "formatCode": "importFile",
   "originalFileName": "tenant-upload.xlsx",
   "storedFileName": "tenant-upload-july.xlsx",
-  "storageKey": "data/import/default/default/tenant/2026/07/tenant-upload-july.xlsx",
-  "relativePath": "data/import/default/default/tenant/2026/07/tenant-upload-july.xlsx",
-  "fullPath": "/active/server/path/temp/media/data/import/default/default/tenant/2026/07/tenant-upload-july.xlsx",
+  "storageKey": "import/default/default/tenant/2026/07/tenant-upload-july.xlsx",
+  "relativePath": "import/default/default/tenant/2026/07/tenant-upload-july.xlsx",
+  "fullPath": "/active/server/path/runtimeData/media/import/default/default/tenant/2026/07/tenant-upload-july.xlsx",
   "accessUrl": "/nodics/media/v0/content/tenant-upload-july",
   "checksum": "sha256-value",
   "status": "READY"
@@ -59,8 +59,7 @@ media: {
             local: {
                 enabled: true,
                 service: 'DefaultLocalMediaStorageProviderService',
-                basePath: '',
-                fallbackRelativeBasePath: 'temp/media',
+                basePath: 'media',
                 baseUrl: '/nodics/media/v0/content'
             }
         }
@@ -68,16 +67,16 @@ media: {
 }
 ```
 
-With empty `basePath`, the local provider writes under the active server path:
+The local provider resolves `media` under `servers.default.storage.root`. The default layout is
 
 ```text
-NODICS.getServerPath()/temp/media/{purpose}/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}
+NODICS.getServerPath()/runtimeData/media/{purpose}/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}
 ```
 
 For local mono-server development, that becomes:
 
 ```text
-customer.project/envs/local/mediaServer/temp/media/data/import/default/default/tenant/2026/07/tenant-upload-july.xlsx
+customer.project/envs/local/mediaServer/runtimeData/media/import/default/default/tenant/2026/07/tenant-upload-july.xlsx
 ```
 
 Do not use a Nodics repository-root `runtime/` directory for uploaded files.
@@ -87,8 +86,8 @@ Do not use a Nodics repository-root `runtime/` directory for uploaded files.
 The first storage-key segment is controlled by folder policy:
 
 ```text
-importSources -> data/import
-exportFiles -> data/export
+importSources -> import
+exportFiles -> export
 cmsAssets -> media/content
 productAssets -> media/product
 default -> media/utility
@@ -97,8 +96,8 @@ default -> media/utility
 Examples:
 
 ```text
-data/import/default/default/tenant/2026/07/defaultTenantCsvData.csv
-data/export/default/default/tenant/2026/07/tenantExportCsvData.csv
+import/default/default/tenant/2026/07/defaultTenantCsvData.csv
+export/default/default/tenant/2026/07/tenantExportCsvData.csv
 media/content/default/default/cmsComponent/2026/07/home-banner.png
 media/product/default/electronics/product/2026/07/iphone-gallery.webp
 media/utility/default/default/document/2026/07/kyc-proof.pdf
@@ -326,6 +325,12 @@ bytes, another publication or automatic approval. Process alone rechecks decisio
 A Product picture and a second Product can reference identical bytes. Replaying the first transfer must match its exact owner. A second owner cannot inherit rights via the checksum. A missing reuse flag remains false. No disabled provider is contacted during a summary read.
 
 ## Rights, transfers and cleanup
+
+Removing a banner from a Staged page leaves its image in storage. If Online
+or a rollback version uses it, preserve that use. After the last use ends, an
+authorized employee can retire an eligible image. Confirm ordinary delivery stops
+while the file remains. Only the [separate cleanup worker](../contracts/media-lifecycle-contracts.md#object-retirement-and-storage-cleanup)
+can remove an eligible, exclusively owned file after the required checks.
 
 Changing the destination implementation during the source read stops the copy. An unavailable preview blocks cleanup even when its candidate count appears to be zero.
 

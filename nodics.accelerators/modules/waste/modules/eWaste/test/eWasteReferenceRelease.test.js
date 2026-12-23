@@ -19,7 +19,7 @@ const test = require('node:test');
 const path = require('node:path');
 const createHarness = require('./fixtures/referenceReleaseHarness');
 
-test('neutral immutable release is explicit, retains its predecessor and imports without customer records', async () => {
+test('neutral Core reference selection is explicit and imports without customer records', async () => {
     const state = createHarness({ eWaste: { name: 'eWaste', index: '92.71', path: path.resolve(__dirname, '..') } });
     const discovered = state.service.discoverReleases('core');
     assert.deepEqual(discovered.filter(item => item.moduleName === 'eWaste').map(item => item.releaseCode), ['eWaste:core-reference', 'eWaste:drop-off-location']);

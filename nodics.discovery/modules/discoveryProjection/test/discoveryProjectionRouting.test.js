@@ -55,7 +55,7 @@ for (const scenario of ['local', 'remoteOnly', 'inactive', 'otherPublication']) 
             assert.equal(call.requestBody.authData, undefined); assert.equal(call.requestBody.searchModel, undefined);
             assert.match(call.apiName, /^\/internal\/projection\//); return {code: 'SUC_SEARCH'};
         }};
-        const request = {tenant: 'tenant', authData: {actor: 'domain'}};
+        const request = {tenant: 'tenant', authData: {tenant: 'tenant', loginId: 'editor'}, assertCurrent: async () => true};
         await facade.doSave({...request, model: {tenant: 'tenant', code: 'doc', projectedAt: new Date()}});
         await facade.doSearch({...request, query: {match_all: {}}});
         await facade.doRefresh(request);
@@ -282,4 +282,18 @@ test('physical binding pins the actual server and includes a node only when the 
     assert.deepEqual(owner.doDescribeIndex({}).targetAuthority, {...first.targetAuthority, node});
     node = 'bad/node';
     assert.throws(() => owner.doDescribeIndex({}));
+});
+
+test('a local actor alone cannot write, withdraw a decision or replay another operation', async t => {
+    const saved = global.SERVICE;
+    t.after(() => { global.SERVICE = saved; });
+    global.SERVICE = {DefaultDiscoveryProjectionTransportService: boundary,
+        DefaultServiceTokenService: {requireRuntimePrincipal: () => { throw new Error('runtime required'); }}};
+    const scope = {tenant: 'shop', authData: {tenant: 'shop', loginId: 'editor'}};
+    await assert.rejects(facade.doRefresh(scope), /owner decision/);
+    await assert.rejects(facade.doRefresh({...scope, assertCurrent: () => false}), /withdrawn/);
+    await assert.rejects(facade.doSearch({...scope, tenant: 'other'}), /actor/);
+    await assert.rejects(boundary.doRefresh(scope), /runtime required/);
+    SERVICE.DefaultServiceTokenService.requireRuntimePrincipal = () => ({permissions: ['discovery.projection.read']});
+    await assert.rejects(boundary.doRefresh(scope), /permission required/);
 });

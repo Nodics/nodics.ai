@@ -4,7 +4,16 @@ For selective delivery use the [nPublish Store rollout](../../../../../../../nod
 Store verifies current Enterprise membership. Discovery does not select a Store for delivery.
 
 For placement administration, both routes require the [selection checks](../../../../../../../nodics.foundation/modules/nAuth/llm/contracts/README.md#selection-access-and-effects).
-A Store reader cannot authorize a service caller by holding `commerce.store.read` alone.
+Resolve the current Store owner before disclosure and again before the write.
+Require the signed Enterprise to own the Store unless the principal has
+verified Platform access in the correct tenant. Check `commerce.store.read`
+for the scoped lookup. Require verified Platform full access for
+changes to caller access. Within that approval the owning administrator also
+needs `commerce.salesChannel.manage` to pause or resume one Store activity.
+Resolve Cart and Staged Product independently. Bind the choice to the caller,
+Store and Enterprise. Recheck the Store revision, ownership and authorization.
+A transfer invalidates the previous owner's control. Both choices must permit
+the requested read, including when the service grant comes from a prior receipt.
 
 ## Deployment-bound Placement Reads
 
@@ -21,18 +30,15 @@ fields, and never writes a Store or publishes a Product.
 The original service principal needs its signed `store` module claim and exact
 `commerce.store.read` permission. The operational Commerce receiver requires qualified private
 capture, the enabled `storePlacementRead` exposure category and
-`store.placementRead` policy.
+a current Store placement decision.
 
 The receiver must locally own Store according to `DefaultModuleService.isLocalModuleActive("store")`
 and explicitly declare runtime publication `OPERATIONAL`. Display role code is not
 authority. Store reference reads retain their separate module publication semantics;
 STAGED and ONLINE runtimes do not acquire operational read authority.
 
-Framework defaults are inert:
-
-```js
-placementRead: { callers: [] }
-```
+A new receiver starts with no approved placements. Use the Store decision in
+Axis or an existing exact owner record.
 
 Each caller supplies exactly `tenant`, `principalEnterpriseCode`, `serviceId`,
 `projectCode`, `environmentCode`, `serverCode`, `instanceCode`, `assignmentCode`
@@ -53,8 +59,9 @@ Store code. A transfer invalidates the previous match. Changing a caller
 or owner needs a new review. Recheck the owner record on both generated
 reads. A withdrawal blocks even a prior grant. Private receiver approvals
 retain exact historical bindings and revocations. Fresh access needs no Sample.
-Explicit false disables placement and explicit true preserves legacy compatibility. A revoked record
-refuses placement. Service enablement and route exposure remain independent.
+An explicit `store.placementRead.enabled: false` disables placement.
+Enabling it cannot grant access or override a revocation. Service enablement
+and route exposure remain independent.
 
 The admitted owner creates canonical target-local persistence authority only for
 two bounded generated reads of the selected tenant/code/ACTIVE Store. It does

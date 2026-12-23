@@ -26,57 +26,70 @@ const skippedDirectories = new Set(['.git', 'node_modules']);
 
 /** Executes route contract tests when invoked as a tooling command. */
 
-
 let exportedService;
 module.exports = exportedService = {
-    /** Implements runCli as an overrideable service operation. */
+    /**
+     * Run the selected route contract checks.
+     * @returns {void} Completion is reported by the command runner.
+     */
     runCli: function () {
-    const tests = (this.collectRouteContractTests || exportedService.collectRouteContractTests).call(this, rootPath).sort();
+        const tests = (this.collectRouteContractTests || exportedService.collectRouteContractTests)
+            .call(this, rootPath)
+            .sort();
 
-    if (tests.length === 0) {
-        console.log('No route contract tests found.');
-        process.exit(0);
-    }
+        if (tests.length === 0) {
+            console.log('No route contract tests found.');
+            process.exit(0);
+        }
 
-    tests.forEach((testPath) => {
-        const relativePath = path.relative(rootPath, testPath);
-        console.log(`\nRunning ${relativePath}`);
-        const result = spawnSync(process.execPath, [testPath], {
-            cwd: rootPath,
-            stdio: 'inherit'
+        tests.forEach(testPath => {
+            const relativePath = path.relative(rootPath, testPath);
+            console.log(`\nRunning ${relativePath}`);
+            const result = spawnSync(process.execPath, [testPath], {
+                cwd: rootPath,
+                stdio: 'inherit',
+            });
+
+            if (result.status !== 0) {
+                process.exit(result.status || 1);
+            }
         });
 
-        if (result.status !== 0) {
-            process.exit(result.status || 1);
-        }
-    });
+        console.log(`\nRoute contract tests passed: ${tests.length}`);
+    },
 
-    console.log(`\nRoute contract tests passed: ${tests.length}`);
-},
-
-    /** Implements collectRouteContractTests as an overrideable service operation. */
+    /**
+     * Collect route contract test paths into the supplied list.
+     * @param {string} currentPath Current search path.
+     * @param {Array} [tests] Collected test entries.
+     * @returns {Array}
+     */
     collectRouteContractTests: function (currentPath, tests = []) {
-    const entries = fs.readdirSync(currentPath, { withFileTypes: true });
+        const entries = fs.readdirSync(currentPath, { withFileTypes: true });
 
-    entries.forEach((entry) => {
-        const entryPath = path.join(currentPath, entry.name);
-        if (entry.isDirectory()) {
-            if (!skippedDirectories.has(entry.name)) {
-                (this.collectRouteContractTests || exportedService.collectRouteContractTests).call(this, entryPath, tests);
+        entries.forEach(entry => {
+            const entryPath = path.join(currentPath, entry.name);
+            if (entry.isDirectory()) {
+                if (!skippedDirectories.has(entry.name)) {
+                    (this.collectRouteContractTests || exportedService.collectRouteContractTests).call(
+                        this,
+                        entryPath,
+                        tests
+                    );
+                }
+                return;
             }
-            return;
-        }
 
-        if (!entry.isFile()) return;
-        const isRouteContractTest = entry.name.endsWith('RouteContract.test.js')
-            && entryPath.split(path.sep).includes('test');
-        if (isRouteContractTest) {
-            tests.push(entryPath);
-        }
-    });
+            if (!entry.isFile()) return;
+            const isRouteContractTest =
+                entry.name.endsWith('RouteContract.test.js') && entryPath.split(path.sep).includes('test');
+            if (isRouteContractTest) {
+                tests.push(entryPath);
+            }
+        });
 
-    return tests;
-}
+        return tests;
+    },
 };
 
 if (require.main === module) {

@@ -60,7 +60,7 @@ module.exports = {
     },
     /** Checks whether this pinned CMS definition requires an original employee for a new instance. */
     requiresEmployeeStart: function (version) {
-        return version?.definitionCode === 'cmsPublicationApproval' &&
+        return version?.definitionCode === this.approvalIdentity().definitionCode &&
             (version.policy?.actorPolicy !== undefined ||
                 version.graph?.nodes?.some(node => node.type === 'TASK' && node.policy?.actorPolicy !== undefined) === true);
     },
@@ -189,7 +189,7 @@ module.exports = {
         if (!instance) return { code: 'SUC_PROCESS_00008',
             data: this.diagnostic('TASK_REFERENCE_MISSING', input) };
         const context = instance.context || {};
-        if (instance.definitionCode !== 'cmsPublicationApproval' ||
+        if (instance.definitionCode !== this.approvalIdentity().definitionCode ||
             this.instanceCode(context.publicationCode, context.publicationRevision) !== input.workflowRef ||
             input.publicationCode !== undefined && input.publicationCode !== context.publicationCode ||
             input.publicationRevision !== undefined && input.publicationRevision !== context.publicationRevision)
@@ -224,15 +224,19 @@ module.exports = {
             Object.keys(query).some(key => row[key] !== query[key]))) throw new CLASSES.NodicsError('ERR_PROCESS_00028');
         return row;
     },
+    /** Bind discovery and first use to the same fixed review without pinning its manifest version. */
+    approvalIdentity: function () {
+        return { definitionCode: 'cmsPublicationApproval', releaseCode: 'cms:cmsPublicationApproval' };
+    },
     /** Reads only the fixed CMS definition. */
     currentDefinition: function (request) {
-        return this.approvalRecord(request, SERVICE.DefaultProcessDefinitionService, { code: 'cmsPublicationApproval' });
+        return this.approvalRecord(request, SERVICE.DefaultProcessDefinitionService, { code: this.approvalIdentity().definitionCode });
     },
     /** Ensures the framework-owned approval definition through the governed nImport contribution installer. */
     ensureDefinition: async function (request) {
         let definition = await this.currentDefinition(request);
         if (definition) return definition;
-        let releaseCode = 'cms:cmsPublicationApproval';
+        const { releaseCode } = this.approvalIdentity();
         let catalogue = await SERVICE.DefaultDataReleaseService.getCatalogue({ tenant: request.tenant,
             authData: request.authData, dataType: 'init' });
         let releases = catalogue && Array.isArray(catalogue.data) ?
@@ -290,13 +294,13 @@ module.exports = {
         }
         const lifecycle = SERVICE.DefaultProcessRuntimeLifecycleService;
         const command = Object.assign({}, request, {
-            runtimeOperation: { definitionCode: 'cmsPublicationApproval', instanceCode: instanceCode,
+            runtimeOperation: { definitionCode: this.approvalIdentity().definitionCode, instanceCode: instanceCode,
                 name: 'CMS Publication ' + input.publicationCode, context: context }
         });
         fixedStartRequests.set(command, request);
         try {
             if (existing) {
-                if (existing.definitionCode !== 'cmsPublicationApproval' || !Number.isSafeInteger(existing.version) || existing.version < 1 ||
+                if (existing.definitionCode !== this.approvalIdentity().definitionCode || !Number.isSafeInteger(existing.version) || existing.version < 1 ||
                     existing.context?.publicationCode !== context.publicationCode ||
                     existing.context?.publicationRevision !== context.publicationRevision ||
                     (existing.context.sourceVersion !== undefined && existing.context.sourceVersion !== context.sourceVersion) ||

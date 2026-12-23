@@ -31,8 +31,7 @@ module.exports = {
     const input = request.body;
     if (
       policy?.enabled !== true ||
-      !Array.isArray(policy.publishers) ||
-      policy.publishers.length > 100 ||
+      !require("../utils/utils").hasRefreshEntries(policy.publishers) ||
       !input ||
       typeof input !== "object" ||
       Array.isArray(input) ||

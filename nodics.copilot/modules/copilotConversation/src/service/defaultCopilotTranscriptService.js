@@ -23,15 +23,8 @@ const { isAcknowledgedGeneratedFind, confirmedGeneratedInsertRow } = require('..
 module.exports = {
     /** Resolves optional availability without disclosing protected records. @param {Object} request Trusted request. @param {Object} configuration Owner policy. @returns {boolean} Inspection allowed. */
     available: function (request, configuration) {
-        const permissions = (request.authData || {}).permissions;
-        return (
-            configuration.transcriptInspection &&
-            configuration.transcriptInspection.enabled === true &&
-            Array.isArray(permissions) &&
-            permissions.some((value) =>
-                ['*', 'copilot.activity.transcript.read'].includes(value),
-            )
-        );
+        return configuration.transcriptInspection?.enabled === true &&
+            SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.activity.transcript.read');
     },
     /** Requires both metadata and sensitive-read permissions and an explicit trusted enterprise. @param {Object} request Trusted request. @param {Object} configuration Owner policy. @returns {Object} Trusted scope. */
     scope: function (request, configuration) {

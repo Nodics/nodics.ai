@@ -50,7 +50,7 @@ function receiverFixture(adoption = {}, pricingScopes = {}, otherScopes = {}) {
           return typeof value === "function" ? value() : value;
         }
         if (adoption.revoked || requireAdopted && !Array.isArray(adoption.entries)) fail();
-        return adoption.entries ?? CONFIG.get("publish")?.approvalWorkflow?.runtimeEnterpriseScope?.enterpriseCodes ?? [];
+        return adoption.entries ?? [];
       };
       const proof = { entries: structuredClone(selected()) };
       proofs.set(proof, { request, moduleName, scopeCode, selected });
@@ -80,7 +80,7 @@ module.exports = function register({ domain, setup, request }) {
     publication.tenantCode = request.tenant;
     publication.enterpriseCode = request.enterpriseCode;
     const release = await f.source.getVersion(publication, request);
-    const policy = { enabled: true, enterpriseCodes: [request.enterpriseCode] };
+    const policy = { enabled: true };
     const settings = { runtimeRole: "ONLINE", sourceAuthority: { moduleName: domain,
       connectionName: "reviewed-staged", publication: "STAGED" },
       target: { moduleName: domain, connectionName: "reviewed-online", publication: "OPERATIONAL" } };
@@ -102,12 +102,16 @@ module.exports = function register({ domain, setup, request }) {
     global.SERVICE[transportName] = transport;
     global.SERVICE.DefaultServiceTokenService = runtime;
     global.SERVICE.DefaultIdentityGovernanceService = identity;
-    const adoption = {};
+    const adoption = { entries: [request.enterpriseCode] };
     global.SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture(adoption, f.pricingReceiverScopes);
-    global.SERVICE.DefaultPublicationApprovalWorkflowService = { ...workflow, openRuntimeEnterprise: function (request, enterprise) {
-      state.selections.push({ auth: structuredClone(request.authData), enterprise });
-      return workflow.openRuntimeEnterprise.call(this, request, enterprise);
-    } };
+    global.SERVICE.DefaultPublicationApprovalWorkflowService = {
+      ...workflow,
+      /** Record the Enterprise selected by the scoped read. */
+      openRuntimeEnterprise: function (request, enterprise) {
+        state.selections.push({ auth: structuredClone(request.authData), enterprise });
+        return workflow.openRuntimeEnterprise.call(this, request, enterprise);
+      },
+    };
     const stored = structuredClone(publication);
     global.SERVICE.DefaultPublicationLifecycleService = { getRepository: () => ({ get: async (code, context) => {
       state.sourceReads++;
@@ -168,8 +172,7 @@ module.exports = function register({ domain, setup, request }) {
   test("cross-enterprise runtime uses real admission, exact source authority and unchanged group-free deployment claims", async t => {
     const f = await fixture(t), original = structuredClone(f.incoming);
     delete f.policy.enabled;
-    delete f.policy.enterpriseCodes;
-    f.adoption.entries = [request.enterpriseCode];
+    assert.deepEqual(f.adoption.entries, [request.enterpriseCode]);
     assert.equal(runtime.requireRuntimePrincipal(f.incoming, domain), f.authData);
     await controller.prepare(f.incoming);
     assert.equal(f.targetStore.release.rows.size, 1);
@@ -194,15 +197,15 @@ module.exports = function register({ domain, setup, request }) {
 
   test("cross-enterprise selection, principal, scope and source corruption refuse before target writes", async t => {
     const scenarios = {
-      "default-off": f => { delete f.policy.enabled; delete f.policy.enterpriseCodes; },
+      "default-off": f => { delete f.policy.enabled; delete f.adoption.entries; },
       "revoked-review": f => {
-        delete f.policy.enabled; delete f.policy.enterpriseCodes;
+        delete f.policy.enabled; delete f.adoption.entries;
         f.adoption.entries = [request.enterpriseCode]; f.adoption.revoked = true;
       },
       "disabled": f => { f.policy.enabled = false; },
-      "unselected": f => { f.policy.enterpriseCodes = ["another-business"]; },
-      "duplicate-selection": f => { f.policy.enterpriseCodes.push(request.enterpriseCode); },
-      "wildcard-selection": f => { f.policy.enterpriseCodes = ["*"]; },
+      "unselected": f => { f.adoption.entries = ["another-business"]; },
+      "duplicate-selection": f => { f.adoption.entries.push(request.enterpriseCode); },
+      "wildcard-selection": f => { f.adoption.entries = ["*"]; },
       "missing-shared-owner": () => { delete SERVICE.DefaultPublicationApprovalWorkflowService; },
       "missing-service-id": f => { delete f.authData.serviceId; },
       "missing-runtime-proof": f => { delete f.authData.runtimeScope; },

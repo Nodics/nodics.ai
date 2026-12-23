@@ -47,20 +47,20 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/wasteCoreUserGroupHeader.js": "a22c2831713384774fc2ab4bb6b6f045aa1c1ea8d739c5a369b0f00f0e16ca96",
-        "init-v001/records/identity/wasteCoreUserGroupData.js": "2c1cf537d04f54be6b3ddc824402688bc6f62cc657c78eb389394dc726cb2919"
+        "init-v001/records/identity/wasteCoreUserGroupData.js": "8678dc7f1d435da2dd2c58a62296472d3784253cd85f0d3cf172469d20dad295"
       },
       "prerequisites": [
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "checksum": "0945c5fe781421dbdd1c61fd629f85b4a98e20218c34b6806b0cde840b2a380d",
           "partition": "DEFAULT"
         },
         {
@@ -88,13 +88,13 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
@@ -108,7 +108,7 @@
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
+          "checksum": "50d934925bbf47fb76eacd10aef0877155ee56044bd4fdd52b3aeff37577cc70",
           "partition": "DEFAULT"
         },
         {
@@ -190,7 +190,7 @@
           "moduleName": "wasteCore",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "4ecadc6bb7f4154b6e0945c445e00cc7585b2ada88c81380a45e2345f11105cb"
+          "checksum": "ce05eebe7644a27ee0af889b4774b03e112c9c3be77a633e7e4fa00b9229691e"
         }
       ]
     },
@@ -231,13 +231,13 @@
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
@@ -277,7 +277,7 @@
           "moduleName": "wasteCore",
           "sectionCode": "businessAccessGroups",
           "version": "0.0.0",
-          "checksum": "8468dcd88cde883062095d7484413871e7559238cfaa3b82f047dbb9d5232e97"
+          "checksum": "78b1c35a829f65f86c2fa1a3800a6f604225add6c0a4435a8b8c57a3207f8a59"
         }
       ]
     }

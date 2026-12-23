@@ -41,7 +41,8 @@ module.exports = {
     const owner = SERVICE.DefaultDataReleaseService;
     const credit = SERVICE.DefaultLoyaltySampleCreditContributionService;
     const { enterpriseCode } = input;
-    const placement = () => SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(enterpriseCode);
+    const employeeRequest = enterpriseCode === request.authData.entCode ? request : undefined;
+    const placement = () => SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(enterpriseCode, employeeRequest);
     if (CONFIG.get('environment')?.class !== 'LOCAL' || !this.isIdentifier(input.instructionCode) ||
         !this.isIdentifier(enterpriseCode) || await placement() !== request.tenant) this.deny();
     const candidates = [];
@@ -242,10 +243,9 @@ module.exports = {
         !this.isIdentifier(request.tenant) || auth.tenant !== request.tenant || !this.isIdentifier(enterprise) ||
         !this.isIdentifier(actorCode) ||
         [auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== enterprise) ||
-        [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
-        security?.hasPlatformFullAccess?.(request) !== true ||
-        !security?.getGrantedPermissions || !security?.isPermissionGranted ||
-        !security.isPermissionGranted("import.sample.run", security.getGrantedPermissions(request), {})) this.deny();
+        [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== request.tenant)) this.deny();
+    const access = security?.getAuthorizationView?.(request);
+    if (!access?.platform || !security.isPermissionGranted("loyalty.wallet.testCredit", access.permissions, {})) this.deny();
     return { environmentCode, actorCode };
   },
 

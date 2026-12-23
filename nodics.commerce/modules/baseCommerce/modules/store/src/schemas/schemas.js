@@ -79,7 +79,7 @@ module.exports.store.storeRuntimeReceiverApproval = {
     model: true,
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
-        placementRead: ["store", "placementRead", "callers"],
+        placementRead: null,
     },
 };
 

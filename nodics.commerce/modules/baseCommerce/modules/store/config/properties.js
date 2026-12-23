@@ -15,6 +15,11 @@
  * @layer config
  * @owner store
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The store defaults remain the base.
+ * @property {Object} data Contributes release definitions and selection rules to the import catalogue.
+ * @property {Object} dataResetProvider Lists store resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} apiExposure Defines route categories for store. The router checks exposure separately from caller permissions.
+ * @property {Object} schemaPolicies Supplies named store policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies store releases used by guided preparation before application activation.
  */
 module.exports = {
   data: {
@@ -49,9 +54,6 @@ module.exports = {
     },
   },
 
-  store: {
-    placementRead: { callers: [] },
-  },
   apiExposure: { categories: { storePlacementRead: { receiverSelectable: true } } },
   schemaPolicies: {
     store: {
@@ -96,8 +98,7 @@ module.exports = {
         "store:accessGroups": {
           "kind": "Store operator access",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

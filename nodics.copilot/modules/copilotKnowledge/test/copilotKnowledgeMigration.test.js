@@ -253,7 +253,7 @@ beforeEach(() => {
       isLocalModuleActive:()=>true,isCurrentRuntimeAuthority:()=>true,recordInvocationResolution:()=>undefined},
     DefaultAuthorizationProviderService:{authorizeToken:async ({authToken})=>{
       assert.equal(authToken,request.authToken);
-      return {result:{tokenType:'access',tenant:request.tenant,userGroups:['employeeUserGroup'],loginId:request.authData.loginId,enterpriseCode:request.securityContext.enterprise,permissions:request.securityContext.permissions}};
+      return {result:{principalType:'human',tokenType:'access',tenant:request.tenant,userGroups:['employeeUserGroup'],loginId:request.authData.loginId,enterpriseCode:request.securityContext.enterprise,permissions:request.securityContext.permissions}};
     }},
     DefaultSecuredRequestPipelineService:require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
     DefaultCopilotOrchestrationService:require('../../copilotCore/src/service/defaultCopilotOrchestrationService'),

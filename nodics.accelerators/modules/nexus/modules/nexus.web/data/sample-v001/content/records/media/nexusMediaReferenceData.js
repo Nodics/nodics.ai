@@ -21,7 +21,7 @@
 
 /** @lifecycle PUBLISHABLE @destination WCMS_STAGED @owner nexus.web */
 
-const evidence = Object.freeze({
+const evidence = {
   source: "NODICS_SAMPLE_DATA",
   rightsStatus: "REPLACEMENT_REQUIRED",
   approvalStatus: "PENDING_ASSET_INTAKE",
@@ -54,7 +54,7 @@ const evidence = Object.freeze({
     "audit trail",
     "recovery note",
   ],
-});
+};
 
 const reference = function (
   index,
@@ -76,12 +76,12 @@ const reference = function (
     status: "INACTIVE",
     revision: 1,
     active: true,
-    evidence,
+    evidence: structuredClone(evidence),
   };
 };
 
-module.exports = Object.freeze({
-  record0: reference(
+module.exports = {
+  "nexusBlogAxisOperations-nexusBlogAxisOperations": reference(
     0,
     "nexusBlogAxisOperations",
     "editorialArticle",
@@ -89,7 +89,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusBlogAxisOperations-nexusBlogAxisOperations",
   ),
-  record1: reference(
+  "nexusBlogCustomerEngagement-nexusBlogCustomerEngagement": reference(
     1,
     "nexusBlogCustomerEngagement",
     "editorialArticle",
@@ -97,7 +97,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusBlogCustomerEngagement-nexusBlogCustomerEngagement",
   ),
-  record2: reference(
+  "nexusBlogEditorialPublication-nexusBlogEditorialPublication": reference(
     2,
     "nexusBlogEditorialPublication",
     "editorialArticle",
@@ -105,7 +105,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusBlogEditorialPublication-nexusBlogEditorialPublication",
   ),
-  record3: reference(
+  "nexusBlogRuntimeDiscovery-nexusBlogRuntimeDiscovery": reference(
     3,
     "nexusBlogRuntimeDiscovery",
     "editorialArticle",
@@ -113,7 +113,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusBlogRuntimeDiscovery-nexusBlogRuntimeDiscovery",
   ),
-  record4: reference(
+  "nexusNewsAxisRuntime-nexusNewsAxisRuntime": reference(
     4,
     "nexusNewsAxisRuntime",
     "editorialArticle",
@@ -121,7 +121,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusNewsAxisRuntime-nexusNewsAxisRuntime",
   ),
-  record5: reference(
+  "nexusNewsEditorialRelease-nexusNewsEditorialRelease": reference(
     5,
     "nexusNewsEditorialRelease",
     "editorialArticle",
@@ -129,7 +129,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusNewsEditorialRelease-nexusNewsEditorialRelease",
   ),
-  record6: reference(
+  "nexusNewsEngagementApi-nexusNewsEngagementApi": reference(
     6,
     "nexusNewsEngagementApi",
     "editorialArticle",
@@ -137,7 +137,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusNewsEngagementApi-nexusNewsEngagementApi",
   ),
-  record7: reference(
+  "nexusNewsPublicExperience-nexusNewsPublicExperience": reference(
     7,
     "nexusNewsPublicExperience",
     "editorialArticle",
@@ -145,7 +145,7 @@ module.exports = Object.freeze({
     "EDITORIAL_FEATURED_MEDIA",
     "nexusNewsPublicExperience-nexusNewsPublicExperience",
   ),
-  record13: reference(
+  "nodicsAboutVerticalOperations-nodicsAboutVerticalOperations": reference(
     13,
     "nodicsAboutVerticalOperations",
     "cmsComponent",
@@ -153,7 +153,7 @@ module.exports = Object.freeze({
     "COMPONENT_MEDIA",
     "nodicsAboutVerticalOperations-nodicsAboutVerticalOperations",
   ),
-  record14: reference(
+  "nodicsAboutVerticalWorkshop-nodicsAboutVerticalWorkshop": reference(
     14,
     "nodicsAboutVerticalWorkshop",
     "cmsComponent",
@@ -161,7 +161,7 @@ module.exports = Object.freeze({
     "COMPONENT_MEDIA",
     "nodicsAboutVerticalWorkshop-nodicsAboutVerticalWorkshop",
   ),
-  record16: reference(
+  "nodicsDeveloperContractWorkshop-nodicsDeveloperContractWorkshop": reference(
     16,
     "nodicsDeveloperContractWorkshop",
     "cmsComponent",
@@ -169,7 +169,7 @@ module.exports = Object.freeze({
     "COMPONENT_MEDIA",
     "nodicsDeveloperContractWorkshop-nodicsDeveloperContractWorkshop",
   ),
-  record21: reference(
+  "nodicsProductOperatingModel-nodicsProductOperatingModel": reference(
     21,
     "nodicsProductOperatingModel",
     "cmsComponent",
@@ -177,7 +177,7 @@ module.exports = Object.freeze({
     "COMPONENT_MEDIA",
     "nodicsProductOperatingModel-nodicsProductOperatingModel",
   ),
-  record23: reference(
+  "oxaviaHeroTwo-oxaviaHeroTwo": reference(
     23,
     "oxaviaHeroTwo",
     "cmsComponent",
@@ -185,53 +185,53 @@ module.exports = Object.freeze({
     "COMPONENT_MEDIA",
     "oxaviaHeroTwo-oxaviaHeroTwo",
   ),
-  record24: reference(
+  "nexusProductWasteStory-nexusProduct-waste-home": reference(
     24,
     "nexusProduct-waste-home",
     "cmsComponent",
     "nexusProductWasteStory",
     "COMPONENT_MEDIA",
   ),
-  record25: reference(
+  "nexusProductWasteStory-nexusProduct-waste-shop": reference(
     25,
     "nexusProduct-waste-shop",
     "cmsComponent",
     "nexusProductWasteStory",
     "COMPONENT_MEDIA",
   ),
-  record26: reference(
+  "nexusProductWasteStory-nexusProduct-waste-mobile": reference(
     26,
     "nexusProduct-waste-mobile",
     "cmsComponent",
     "nexusProductWasteStory",
     "COMPONENT_MEDIA",
   ),
-  record27: reference(
+  "nexusProductApparelStory-nexusProduct-apparel-home-v2": reference(
     27,
     "nexusProduct-apparel-home-v2",
     "cmsComponent",
     "nexusProductApparelStory",
     "COMPONENT_MEDIA",
   ),
-  record28: reference(
+  "nexusProductApparelStory-nexusProduct-apparel-shop-v2": reference(
     28,
     "nexusProduct-apparel-shop-v2",
     "cmsComponent",
     "nexusProductApparelStory",
     "COMPONENT_MEDIA",
   ),
-  record29: reference(
+  "nexusProductApparelStory-nexusProduct-apparel-mobile-v2": reference(
     29,
     "nexusProduct-apparel-mobile-v2",
     "cmsComponent",
     "nexusProductApparelStory",
     "COMPONENT_MEDIA",
   ),
-  record36: reference(
+  "nexusProductApparelStory-nexusProduct-apparel-menu": reference(
     36,
     "nexusProduct-apparel-menu",
     "cmsComponent",
     "nexusProductApparelStory",
     "COMPONENT_MEDIA",
   ),
-});
+};

@@ -48,6 +48,7 @@ beforeEach(() => {
   groups = { registry: { sources: [] } };
   global.SERVICE = {
     DefaultCopilotPolicyService: policy,
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotKnowledgeRuntimeService: require("../../copilotKnowledge/src/service/defaultCopilotKnowledgeRuntimeService"),
   };
   global.CLASSES = { NodicsError: class extends Error {} };
@@ -67,7 +68,7 @@ test("explains independent grants without exposing configuration or enabling com
   );
 });
 test("missing source and configuration differ from owner-check-required, never ready or authorized", () => {
-  context.permissions = ["*"];
+  context.permissions = ["copilot.*", "profile.enterprise.create", "profile.enterpriseAccess.assign"];
   const result = service.explain(context, configuration, groups);
   assert.equal(
     result.items.find((item) => item.code === "enterprise").state,

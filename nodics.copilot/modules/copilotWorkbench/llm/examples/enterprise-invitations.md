@@ -14,6 +14,16 @@ provider/accounting owner; ambiguous values require clarification.
 Collection-centre configuration and coupon redemption are not supported by this
 adapter. Product preparation remains separate.
 
+## Original results
+
+A user reconciling an interrupted invitation needs the existing Copilot
+preparation, execution and reconciliation rights and Profile's
+`profile.enterpriseAccess.search` for the original invitation. Profile
+rechecks the administrator, scope, command and any current consent.
+A creation receipt retains the Enterprise creation check. Inspecting a
+receipt never sends an invitation. Any unstarted invitation still needs
+fresh assignment authority and a reviewed action.
+
 ## Runtime Setup
 
 1. Compose Copilot API, Core, Policy, Conversation and Workbench, and the existing

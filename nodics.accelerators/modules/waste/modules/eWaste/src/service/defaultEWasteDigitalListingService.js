@@ -15,6 +15,9 @@
 const { applicationCode } = require("../utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 const projectionContract = require("../../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWasteAssetMarketplaceProjectionService");
+/** Named owner operations shared by dispatch and service discovery. */
+const rowEvidence = require("../utils/utils").listingPriceRow();
+
 /** @module eWaste/service/defaultEWasteDigitalListingService
  * @description Qualifies an already published quantity-one ownership Product against its real Waste seller and approved current policies, then attaches only the Waste relationship after genuine DigitalCore binding admission.
  * @layer service @owner eWaste
@@ -27,7 +30,7 @@ module.exports = {
   /** Reads the exact individually approved current Pricing row, never operational prices or mutable book fallback. */
   priceRowEvidence: async function (r, intent, productReference) {
     const expected = intent.priceRowIntent;
-    const evidence = await SERVICE.DefaultEWasteDigitalSaleService.remote(r, "pricing", "commerce", "/publication/policy/row-evidence", {
+    const evidence = await SERVICE.DefaultEWasteDigitalSaleService.remote(r, rowEvidence.moduleName, "commerce", rowEvidence.apiName, {
       contractVersion: 1, enterpriseCode: r.enterpriseCode, priceRowCode: expected.code,
       priceBookCode: expected.priceBookCode, productReference,
     }, true);
@@ -73,8 +76,9 @@ module.exports = {
       throw new Error("Existing original listed digital asset required");
     const sellerRef = await sale.buyer(r, asset.ownerRef.code);
     if (!isDeepStrictEqual(sellerRef, asset.ownerRef)) throw new Error("Canonical listed seller changed");
-    const observed = await sale.commerceEvidence(r, "LISTING", { productCode: p.productCode, variantCode: p.variantCode,
+    const readListing = () => sale.commerceEvidence(r, "LISTING", { productCode: p.productCode, variantCode: p.variantCode,
       sku: p.sku, storeCode: p.storeCode, assetCode: p.assetCode, locales: p.locales });
+    const observed = await readListing();
     const stores = observed.store ? [observed.store] : [];
     const store = stores[0], enterprise = store?.enterpriseRef;
     if (stores.length !== 1 || store.code !== p.storeCode || store.status !== "ACTIVE" || store.active !== true || !Number.isSafeInteger(store.revision) || store.revision < 1 ||
@@ -88,12 +92,16 @@ module.exports = {
     if (intent && !isDeepStrictEqual(intent.policyPins, Object.fromEntries(Object.entries(policies).map(([name, value]) => [name, this.digest(value)]))))
       throw new Error("Original retained listing policy changed");
     const scope = { tenant: r.tenant, productCode: p.productCode, storeCode: p.storeCode };
-    const status = await sale.remote(r, "product", "commerce", "/internal/products/publication/status", { scope }, true);
-    if (!/^[a-f0-9]{64}$/.test(status?.version || "") || !Number.isSafeInteger(status.revision) || status.revision < 1 || !isDeepStrictEqual(status.scope, scope))
+    // Digital reads the Online Product pointer on both sides of its exact Store and locale evidence.
+    const status = observed.publication;
+    if (!/^[a-f0-9]{64}$/.test(status?.version || "") || !Number.isSafeInteger(status.revision) || status.revision < 1 ||
+        !isDeepStrictEqual(status.scope, scope) || !Array.isArray(observed.products) || observed.products.length !== p.locales.length)
       throw new Error("Current authoritative Online Product pointer required");
-    if (observed.publication?.version !== status.version || observed.publication.revision !== status.revision ||
-        !isDeepStrictEqual(observed.publication.scope, scope) || !Array.isArray(observed.products) || observed.products.length !== p.locales.length)
-      throw new Error("Online Product changed during listing preview");
+    const recheckListing = async () => {
+      const latest = await readListing();
+      if (!isDeepStrictEqual(latest.store, store) || !isDeepStrictEqual(latest.products, observed.products) ||
+          !isDeepStrictEqual(latest.publication, status)) throw new Error("Online Product changed during listing preview");
+    };
     const retainedProducts = [];
     for (const locale of [...p.locales].sort()) {
       const rows = observed.products.filter(product => product.locale === locale);
@@ -107,9 +115,7 @@ module.exports = {
       retainedProducts.push({ locale, code: product.code, sourceHash: product.sourceHash, publicationVersion: product.publicationVersion });
     }
     // Re-observe the authoritative pointer before issuing a reviewable plan; never publish or infer activation from a projection label.
-    const after = await sale.remote(r, "product", "commerce", "/internal/products/publication/status", { scope }, true);
-    if (after?.version !== status.version || after.revision !== status.revision || !isDeepStrictEqual(after.scope, scope))
-      throw new Error("Online Product changed during listing preview");
+    await recheckListing();
     let intentEvidence;
     if (intent) {
       const check = async () => {
@@ -128,9 +134,8 @@ module.exports = {
         !source.productReference || source.productReference.targetVersion !== status.version)
         throw new Error("Exact reviewed retained Product graph required");
       const price = await this.priceRowEvidence(r, intent, source.productReference);
-      const current = await sale.remote(r, "product", "commerce", "/internal/products/publication/status", { scope }, true);
-      if (current?.version !== status.version || current.revision !== status.revision || !isDeepStrictEqual(current.scope, scope) ||
-        !isDeepStrictEqual(await handoff.policyPins(r, intent.policy, check), intent.policyPins))
+      await recheckListing();
+      if (!isDeepStrictEqual(await handoff.policyPins(r, intent.policy, check), intent.policyPins))
         throw new Error("Original listing publication or policy changed during inspection");
       const fresh = await waste.digitalRead(r, "wasteAsset", asset.code);
       await check();

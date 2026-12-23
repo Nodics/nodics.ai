@@ -153,5 +153,23 @@ module.exports = {
     "name": "backoffice.contract.rollback",
     "active": true,
     "ownerModule": "backoffice"
+  },
+  "backofficeApplicationInitializationReconcileApproval": {
+    "code": "backoffice.application.initialization.reconcileApproval",
+    "name": "backoffice.application.initialization.reconcileApproval",
+    "active": true,
+    "ownerModule": "backoffice"
+  },
+  "backofficeOperationalReadinessRepair": {
+    "code": "backoffice.operationalReadiness.repair",
+    "name": "backoffice.operationalReadiness.repair",
+    "active": true,
+    "ownerModule": "backoffice"
+  },
+  "backofficeStartupValidationAcknowledge": {
+    "code": "backoffice.startupValidation.acknowledge",
+    "name": "backoffice.startupValidation.acknowledge",
+    "active": true,
+    "ownerModule": "backoffice"
   }
 };

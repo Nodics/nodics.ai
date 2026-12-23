@@ -54,3 +54,7 @@ Use the discovered Engagement endpoint and v0 prefix. All commands below require
 | POST /operator/testimonials/:testimonialCode/approve | approve | Review versionCode and digest independently. Returns a preview reference. |
 
 Only Testimonial resolves the actor and stored edition. The customer can use the existing consent withdrawal operation with the returned consentCode. Reinspect after an uncertain response. Do not convert a guest note or a reviewer click into participant consent.
+
+## Audience controls
+
+The existing Reviews and Feedback administration routes pass the original user and selected audience to Engagement. Axis displays a local pause or resume only for a participation response with change access. The target Enterprise is server-derived. Keep public and signed routes separate and never promote an individual operation to shared access. See [Enterprise participation](../../../engagementCore/llm/contracts/README.md#enterprise-participation-in-reviews-and-feedback).

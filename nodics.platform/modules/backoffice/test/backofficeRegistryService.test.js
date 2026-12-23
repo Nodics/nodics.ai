@@ -36,7 +36,6 @@ global.CONFIG = {
             engineName: "redis",
             keyPrefix: "registry:lease:",
           },
-          modulePermissions: {},
           compatibility: {
             registryContractVersion: 1,
             minimumClientContractVersion: 0,
@@ -85,6 +84,7 @@ let discoveryAuthData = [];
 let diagnosticsAuthData;
 let availabilitySchedules = [];
 global.SERVICE = {
+  DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
   DefaultFunctionalModuleCatalogueService: {
     reconcileRuntimeBatch: () => Promise.resolve([]),
     buildLeaseFunctionalModuleIndex: (batch) => Object.fromEntries(
@@ -325,7 +325,7 @@ async function run() {
               id: "publish-site",
               label: "Publish site",
               intent: "PUBLISH",
-              permission: "cms.backoffice.manage",
+              permission: "publish.lifecycle.create",
               summary: "Publish a CMS Site through the CMS-owned lifecycle.",
               targetStatuses: ["DRAFT"],
               featureState: "PREVIEW",
@@ -399,7 +399,7 @@ async function run() {
   assert.strictEqual(service._metrics.renewals, 1);
 
   let list = await service.list({
-    authData: { permissions: ["cms.backoffice.view", "cms.backoffice.manage"] },
+    authData: { permissions: ["cms.backoffice.view", "publish.lifecycle.create"] },
   });
   assert.strictEqual(list.data.modules.cms.length, 1);
   assert.strictEqual(
@@ -418,6 +418,13 @@ async function run() {
     "/documentation/governance/validate",
     "BackOffice registration must preserve bounded documentation governance route metadata",
   );
+  const permission = "cms.backoffice.view";
+  const granted = { permissions: [permission], apiKeyScopes: [permission] };
+  const capability = { backoffice: { requiredPermissions: [permission] } };
+  assert.equal(service.canDiscoverCapability(granted, capability), true);
+  assert.equal(service.canDiscoverCapability({ ...granted, apiKeyScopes: [] }, capability), false);
+  assert.equal(service.allowsPermissions({ permissions: ["*"], runtimeScope: {} }, [permission]), false);
+  assert.equal(service.allowsPermissions({ permissions: [], userGroupPermissions: [permission] }, permission), false);
   let readonlyCatalogue = service.buildCatalogue(
     { cms: [{ backoffice: registration.backoffice }] },
     1,
@@ -861,7 +868,7 @@ async function run() {
   ]);
   let bootstrap = await service.bootstrap({
     tenant: "default",
-    authData: { permissions: ["cms.backoffice.view"] },
+    authData: { permissions: ["cms.backoffice.view", "backoffice.registry.view"] },
     headers: { "x-nodics-client-contract-version": "1" },
   });
   assert.strictEqual(bootstrap.data.compatibility.registryContractVersion, 1);

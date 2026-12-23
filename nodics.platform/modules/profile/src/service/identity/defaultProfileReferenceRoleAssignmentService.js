@@ -52,8 +52,9 @@ module.exports = {
         !isDeepStrictEqual(selection?.releaseCodes, [source.releaseCode]) ||
         !isDeepStrictEqual(selection.expectedReleases, { [source.releaseCode]: source.version }) ||
         selection.forceCurrent === true || selection.modules ||
-        !Array.isArray(auth?.userGroups) || !auth.userGroups.includes(NativeHumanAdministratorGroup.definition[0]) || !security.hasPlatformFullAccess(request) ||
-        !security.isPermissionGranted(assignmentPermission, security.getGrantedPermissions(request), {})) this.fail();
+        !Array.isArray(auth?.userGroups) || !security.getEffectiveUserGroupCodes(auth.userGroups).includes(NativeHumanAdministratorGroup.definition[0])) this.fail();
+    const { platform, permissions } = security.getAuthorizationView(request);
+    if (!platform || !security.isPermissionGranted(assignmentPermission, permissions, {})) this.fail();
     await SERVICE.DefaultIdentityCatalogueGovernanceService.authorize(request);
   },
 

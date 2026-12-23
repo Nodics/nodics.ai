@@ -38,11 +38,11 @@ module.exports = {
                 principalId: 'commerce-runtime', entCode: 'runtime', runtimeInstanceId: 'instance',
                 runtimeScope: { projectCode: 'project', environmentCode: 'unit', serverCode: 'commerce', instanceCode: 'instance', assignmentCode: 'assignment' },
                 modules: ['loyaltyApi'], permissions: ['loyalty.wallet.read'], groups: [], userGroups: [] } };
-        state.evidencePolicy = { callers: [{ tenant: 'T', principalEnterpriseCode: 'runtime',
-            enterpriseCode: 'market', serviceId: 'commerce-runtime', ...state.evidenceAuth.runtimeScope }] };
+        state.evidenceCallers = [{ tenant: 'T', principalEnterpriseCode: 'runtime',
+            enterpriseCode: 'market', serviceId: 'commerce-runtime', ...state.evidenceAuth.runtimeScope }];
         const get = CONFIG.get;
         global.CONFIG = { get: key => key === 'loyalty' ? { ...defaults, transactions: { ...defaults.transactions, enabled: true },
-            ...(allowProjection ? { api: { readEvidence: state.evidencePolicy } } : {}) } :
+            ...(allowProjection ? { api: { readEvidence: {} } } : {}) } :
             allowProjection && key === 'runtimeRole' ? { code: 'RENAMED_REWARD_HOST', publication: 'OPERATIONAL' } :
             key === 'database' ? { ...get(key), transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 5000 } } : get(key) };
         global.FACADE = { DefaultLoyaltyInternalFacade: facade };

@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Order",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -25,9 +24,7 @@
       "data"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

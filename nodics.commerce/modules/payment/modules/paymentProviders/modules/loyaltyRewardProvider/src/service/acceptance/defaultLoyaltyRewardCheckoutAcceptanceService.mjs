@@ -221,7 +221,7 @@ export async function runLoyaltyRewardCheckoutAcceptance({
     ? undefined
     : projectRuntimeAcceptance(projectRoot, context.configuration, {
         role: "PLATFORM",
-      }, environment);
+      }, environment, [acceptanceName]);
   const selected = validateFixture(
     fixture ||
       selectLoyaltyRewardCheckoutAcceptance(acceptance, acceptanceName),

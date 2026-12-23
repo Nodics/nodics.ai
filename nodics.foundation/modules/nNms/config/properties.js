@@ -15,6 +15,8 @@
  * @layer config
  * @owner nms
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {boolean} activateNodePing Enables periodic node availability checks.
+ * @property {number} nodePingTimeout Sets the node ping timeout in milliseconds.
  */
 module.exports = {
     activateNodePing: false,

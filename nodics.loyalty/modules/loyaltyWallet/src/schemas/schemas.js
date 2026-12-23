@@ -676,8 +676,8 @@ module.exports.loyaltyWallet.loyaltyWalletRuntimeReceiverApproval = {
     model: true,
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
-        readEvidence: ["loyalty", "api", "readEvidence", "callers"],
-        reservationDecisions: ["loyalty", "reservationDecisions", "callers"],
+        readEvidence: null,
+        reservationDecisions: null,
         enterpriseTestFunding: null,
         enterpriseTestProvisioning: null,
     },
@@ -691,7 +691,7 @@ module.exports.loyaltyWallet.loyaltyWalletOperationControl = {
 /** Only these owner operations can be delegated. Resolve caller placement from the active graph. */
 module.exports.loyaltyWallet.loyaltyWalletDelegationControl = {
     super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
-    delegationWorkspace: { label: 'Loyalty', permission: 'loyalty.wallet.testCredit', category: 'loyaltyParticipation', order: 1858 },
+    delegationWorkspace: { label: 'Loyalty', permission: 'loyalty.wallet.read', category: 'loyaltyParticipation', order: 1858 },
     delegationActions: {
         "readEvidence": {
             "receiver": "OPERATIONAL",
@@ -715,6 +715,7 @@ module.exports.loyaltyWallet.loyaltyWalletDelegationControl = {
             "choices": [
                 {
                     "label": "Resolve payment reservations",
+                    "permission": "*",
                     "callerModule": "order",
                     "publication": "OPERATIONAL",
                     "principalField": "entCode"

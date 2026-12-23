@@ -254,7 +254,7 @@ async function projectAdapter(projectRoot, selected) {
 export async function runConfiguredCouponOfferLifecycleAcceptance(options = {}) {
   requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectCouponOfferLifecycleAcceptance(
     receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);

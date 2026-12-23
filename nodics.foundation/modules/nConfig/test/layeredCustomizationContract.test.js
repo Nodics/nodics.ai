@@ -216,7 +216,10 @@ global.CLASSES = {
     }
 };
 global.CONFIG = new Config();
-CONFIG.LOG = { error: function () {} };
+CONFIG.LOG = {
+    /** Suppress the expected validation error in this negative fixture. */
+    error: function () {},
+};
 CONFIG.setProperties({ log: logConfiguration });
 global.UTILS = {
     /** @param {string} filePath Artifact file path. @returns {string} Artifact registry name. */

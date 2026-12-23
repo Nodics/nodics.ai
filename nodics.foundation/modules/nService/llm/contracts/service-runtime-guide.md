@@ -241,9 +241,16 @@ Initial, tenant and renewal credentials share the configured proof and approved 
 Revocation checks distinguish a missing marker from an unavailable authority;
 cache failures reject authorization and never imply that a token is unrevoked.
 
-For split runtimes, `runtimeIdentity.remoteModules` requests additional permitted
-APIs through the installed deployment graph. Profile additionally checks direct
-deployment approval where dedicated provisioning requires it. The router's
+For split runtimes, `runtimeIdentity.remoteModules` describes available APIs.
+Profile Init enrolls the active standard service calls for a new service Employee.
+The deployment projection carries startup targets separately from individual
+operations. A client is eligible only when the selected receiver admits its
+method, route and permission. Caller discovery requires one active owner
+for that operation and publication. Missing or competing callers cannot
+supply a new approval. Profile verifies a direct assignment and current
+duties on every issuance and renewal. Use Axis
+under Service access → Runtime access for exceptions, withdrawals or explicit
+enrollment of pre-existing identities. The router's
 `remoteOnly` option also forces remote dispatch for locally loaded modules and
 connection aliases. Authority and consumers share the configured
 `authSecurity.securityStamp.cacheModuleName` for stamps and revocation markers.
@@ -280,3 +287,19 @@ Carry the signed Enterprise, when supplied, in the previous snapshot of every te
 ## Independent diagnostics review
 
 Require separate signed humans for sensitive or custom levels beyond routine diagnostics. Hold the exact scope on this node until the proposer session can no longer cover the duration. Consume one audited reference before activation.
+
+## Principal and transport for module calls
+
+Choose the actor before resolving placement. Supply the authenticated context
+to a local owner. For a personal remote operation supply the person's explicit
+`authToken` or Bearer authorization. An absent credential must stop the operation.
+Select `requireInternalAuth: true` only for an independent workload duty. Setting
+it to false cannot borrow a cached credential. A private persistence context
+cannot authorize the next business action.
+
+Send only the owner's wire model as `requestBody`. The in-process `request`
+may include verified context, services and execution state and stays local.
+Use verified HTTPS with redirects disabled. Receivers check the principal,
+Enterprise and operation again. Resolve deployment targets from the selected
+owner declarations and route definitions. Only Profile can issue a scoped
+credential for a current assignment. Do not expand it when a new module loads.

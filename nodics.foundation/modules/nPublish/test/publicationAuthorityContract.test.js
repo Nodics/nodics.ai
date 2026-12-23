@@ -47,9 +47,11 @@ const routes = require('../src/router/routers').publish.publicationLifecycle;
 const operations = require('../src/router/routers').publish.publicationOperations;
 assert.deepStrictEqual(routes.create.authTokenTypes, ['access']);
 assert.deepStrictEqual(routes.retry.authTokenTypes, ['access']);
-assert.deepStrictEqual(routes.approve.authTokenTypes, ['service']);
-assert.deepStrictEqual(routes.reject.authTokenTypes, ['service']);
-assert.deepStrictEqual(routes.activate.authTokenTypes, ['service']);
+const controller = require('../src/controller/defaultPublicationLifecycleController');
+for (const name of ['approve', 'reject', 'activate']) {
+    assert.equal(routes[name], undefined);
+    assert.equal(controller[name], undefined);
+}
 assert.deepStrictEqual(operations.diagnostics.authTokenTypes, ['access']);
 assert.strictEqual(operations.reconcile.permission, 'publish.operations.reconcile');
 assert.strictEqual(operations.recover.permission, 'publish.operations.recover');

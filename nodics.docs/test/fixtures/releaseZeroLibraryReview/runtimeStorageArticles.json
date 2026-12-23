@@ -1,0 +1,18 @@
+{
+  "wcms.media-storage-delivery": {
+    "old": "a319f05be7ba854ac9329e529a422aa61143207b1214b6e82b1ec97e0fbf3a50",
+    "new": "d33251a4d05b8d74932cf796c0b7e82ef372fcf22bf3d0ee1dc493502d38a83d"
+  },
+  "wcms.media-operations-runbook": {
+    "old": "c0c4c0009901b37ae4fb048867d98ed11dad263a248296668c7505bd2d9eddac",
+    "new": "ed9ac4d5bdeb943f2321efcc6b11330fcf1f82c7db993a4178b2a2a33a320559"
+  },
+  "framework.runtime-server-composition": {
+    "old": "6de39a835053b2fa3f0a939d5250bbdd2b61000bbeae0c03a8fd929982730938",
+    "new": "8363d18893d6606eaac9b34e8a0158e0fe80659fc7370acfdba19fb9f40344ef"
+  },
+  "data.import-export-migration": {
+    "old": "9d0a67d1f43ae44e13d73ccd30c8a309c25dd3e4fea0fcf989547d74d444ef16",
+    "new": "1d2a1d2799a198e3d3362144ba9fdbaf92ed918c4b5d483e936bf59b5e4d2e10"
+  }
+}

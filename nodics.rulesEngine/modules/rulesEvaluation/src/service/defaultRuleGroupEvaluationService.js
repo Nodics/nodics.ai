@@ -21,31 +21,45 @@ const evaluationBounds = require('../utils/utils');
  * @override A later active module can extend DefaultRuleGroupEvaluationService through the service loader using the same artifact name.
  */
 module.exports = {
-    /** Implements conditionService as an overrideable service operation. */
+    /**
+     * Resolve the evaluator for individual conditions.
+     * @returns {Object}
+     */
     conditionService: function () {
         return typeof SERVICE !== 'undefined' && SERVICE.DefaultRuleConditionEvaluationService
             ? SERVICE.DefaultRuleConditionEvaluationService
             : require('./defaultRuleConditionEvaluationService');
     },
 
-    /** Implements evaluate as an overrideable service operation. */
+    /**
+     * Evaluate the nested conditions and combine their results under the group operator.
+     * @param {*} group Nested rule group.
+     * @param {Object} evaluationContext Scoped facts and evidence for this evaluation.
+     * @param {number} depth Current nesting level.
+     * @returns {Object}
+     * @throws {Error} Rule group nesting exceeds configured maximum depth or Rule group operator must be ALL or ANY.
+     */
     evaluate: function (group, evaluationContext, depth) {
         depth = depth || 1;
         let maximumDepth = evaluationBounds.maximumGroupDepth(evaluationContext.maximumGroupDepth);
         if (depth > maximumDepth) throw new Error('Rule group nesting exceeds configured maximum depth');
-        if (!group || !['ALL','ANY'].includes(group.operator)) throw new Error('Rule group operator must be ALL or ANY');
+        if (!group || !['ALL', 'ANY'].includes(group.operator))
+            throw new Error('Rule group operator must be ALL or ANY');
 
-        let conditionResults = (group.conditions || []).filter(condition => condition.enabled !== false)
+        let conditionResults = (group.conditions || [])
+            .filter(condition => condition.enabled !== false)
             .map(condition => this.conditionService().evaluate(condition, evaluationContext));
-        let childResults = (group.childGroups || []).filter(child => child.enabled !== false)
+        let childResults = (group.childGroups || [])
+            .filter(child => child.enabled !== false)
             .map(child => this.evaluate(child, evaluationContext, depth + 1));
 
-        let applicable = conditionResults.filter(result => result.applicable !== false)
+        let applicable = conditionResults
+            .filter(result => result.applicable !== false)
             .map(result => result.matched)
             .concat(childResults.filter(result => result.applicable !== false).map(result => result.matched));
 
-        let matched = applicable.length > 0 &&
-            (group.operator === 'ALL' ? applicable.every(Boolean) : applicable.some(Boolean));
+        let matched =
+            applicable.length > 0 && (group.operator === 'ALL' ? applicable.every(Boolean) : applicable.some(Boolean));
 
         return {
             groupCode: group.code,
@@ -57,7 +71,7 @@ module.exports = {
             conditionResults: conditionResults,
             childGroups: childResults,
             ...(!matched && group.outcome ? { outcomeSkipped: true } : {}),
-            outcome: matched ? group.outcome || null : null
+            outcome: matched ? group.outcome || null : null,
         };
-    }
+    },
 };

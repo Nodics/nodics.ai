@@ -78,7 +78,7 @@ function fixture({
       expiresAt: expired ? 1 : Date.now() + 60000,
       privateToken: "do-not-project",
       functionalModuleIdentity: "import",
-      backoffice: { contractVersion: 1 },
+      backoffice: { contractVersion: 1, requiredPermissions: ["import.history"] },
     },
   ];
   if (duplicate) leases.push({ ...leases[1], instanceId: "staged-import-2" });
@@ -125,12 +125,12 @@ function fixture({
               "backoffice",
               "functionalModuleIdentity",
             ],
-            modulePermissions: { import: ["import.history"] },
           }
         : undefined,
   };
   global.NODICS = { getSelectedEnvironmentName: () => "local" };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultBackofficeRegistryService: registryOwner,
     DefaultBackofficeCapabilityRegistryService: capabilities,
     DefaultBackofficeAvailabilityService: availabilityOwner,

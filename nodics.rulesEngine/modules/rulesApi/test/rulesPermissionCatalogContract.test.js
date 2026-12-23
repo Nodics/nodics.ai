@@ -31,7 +31,7 @@ assert.strictEqual(catalog.size, permissionRecords.length, 'Rules permission def
 assert.deepStrictEqual([...catalog].sort(), [
     'rules.backoffice.view', 'rules.definition.read', 'rules.definition.create', 'rules.definition.update',
     'rules.definition.validate', 'rules.definition.simulate', 'rules.definition.submit', 'rules.definition.approve',
-    'rules.definition.publish', 'rules.definition.schedule', 'rules.definition.disable', 'rules.definition.audit',
+    'rules.definition.publish', 'rules.definition.audit',
     'rules.band.read', 'rules.band.create', 'rules.band.update', 'rules.band.publish',
 ].sort());
 permissionRecords.forEach(row => {

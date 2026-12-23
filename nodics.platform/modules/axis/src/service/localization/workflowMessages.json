@@ -2844,26 +2844,6 @@
     },
     {
       "namespace": "axis",
-      "key": "navigation.publish.publishing-approval-tasks",
-      "defaultMessage": "Approval Queue",
-      "parameters": [],
-      "exposure": "PUBLIC",
-      "translations": {
-        "ar": "قائمة الموافقات"
-      }
-    },
-    {
-      "namespace": "axis",
-      "key": "navigation.publish.publishing-approval-tasks.source",
-      "defaultMessage": "Approval Queue",
-      "parameters": [],
-      "exposure": "PUBLIC",
-      "translations": {
-        "ar": "Approval Queue"
-      }
-    },
-    {
-      "namespace": "axis",
       "key": "navigation.publish.publishing-audit",
       "defaultMessage": "Publishing Audit",
       "parameters": [],

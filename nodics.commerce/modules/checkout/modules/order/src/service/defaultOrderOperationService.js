@@ -42,7 +42,8 @@ module.exports = {
     },
     /** Builds service credentials for owner-bounded operational order reads. @param {Object} request Request. @returns {Object} Service auth data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
+            tenant: request.tenant ?? request.authData?.tenant,
             enterpriseCode: request.enterpriseCode,
             entCode: request.enterpriseCode,
             principalId: 'commerceOrderOperationService',
@@ -51,7 +52,7 @@ module.exports = {
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
     /** Reads an exact bounded first page, or every confirmed page when downstream decisions require the full set. */
     scopedRows: async function (request, reader, query, pageSize, complete, checkOwnerRef) {

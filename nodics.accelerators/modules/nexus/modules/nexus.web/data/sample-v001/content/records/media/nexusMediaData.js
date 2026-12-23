@@ -42,6 +42,6 @@ const media = function (asset) {
   };
 };
 
-module.exports = Object.freeze(Object.fromEntries(
-  assets.map((asset, index) => ['record' + index, media(asset)])
-));
+module.exports = Object.fromEntries(
+  assets.map(asset => [asset.mediaCode, media(asset)])
+);

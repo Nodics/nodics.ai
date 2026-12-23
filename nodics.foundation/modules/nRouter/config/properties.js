@@ -15,6 +15,13 @@
  * @layer config
  * @owner router
  * @override Project, environment, server, or node modules may override router properties through layered configuration without changing framework defaults.
+ * @property {Object} bodyParserHandler Registers parsers that convert supported request bodies into route input.
+ * @property {Object} httpHardening Sets request protections and browser origin admission for the router.
+ * @property {Object} responseHandler Registers response writers for the content types served by this module.
+
+ * @property {Object} apiExposure Contributes route categories for router admission. Profile still checks the caller.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} servers Supplies listener defaults and the base directory used to resolve runtime storage.
  */
 module.exports = {
   bodyParserHandler: {
@@ -111,10 +118,6 @@ module.exports = {
       includeLocalizationMetadata: true,
       permittedLocalizationExposures: ["PUBLIC", "AUTHENTICATED"],
     },
-  },
-  routeActionAuthorization: {
-    enabled: true,
-    strict: true,
   },
   apiExposure: {
     default: {

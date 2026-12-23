@@ -27,9 +27,9 @@ const group = require(path.join(root, 'package.json'));
 
 assert.strictEqual(group.name, 'nodics.rulesEngine');
 assert.strictEqual(group.nodics.kind, 'group');
-assert.strictEqual(group.nodics.functionalModule.identity, 'nodics.rulesEngine');
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(group).functionalModule.identity, 'nodics.rulesEngine');
 assert.deepStrictEqual(group.requiredModules, ['rulesCore','rulesDefinition','rulesEvaluation','rulesApi']);
-assert.strictEqual(group.nodics.runtime.router, false);
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(group).runtime.router, false);
 
 const expected = {
     rulesCore: false,
@@ -40,6 +40,6 @@ const expected = {
 Object.entries(expected).forEach(([name, router]) => {
     const pkg = require(path.join(root, 'modules', name, 'package.json'));
     assert.strictEqual(pkg.nodics.kind, 'capability', name + ' must be a capability');
-    assert.strictEqual(pkg.nodics.runtime.router, router, name + ' router ownership mismatch');
+    assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(pkg).runtime.router, router, name + ' router ownership mismatch');
 });
 console.log('Rules Engine functional module composition contract validated');

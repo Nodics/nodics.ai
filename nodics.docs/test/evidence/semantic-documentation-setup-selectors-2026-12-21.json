@@ -1,0 +1,151 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Source review and offline projections only. No content changes, publication or live acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "CMS exact source map",
+      "Import/export provider guides",
+      "Module Registry journey",
+      "Commerce Search guide",
+      "Localization depth",
+      "Shopping List Commerce boundary",
+      "NMS runtime monitoring",
+      "Service runtime and override precedence",
+      "Cache provider runbooks",
+      "Database provider boundaries",
+      "OTP and security flow",
+      "Engagement and contact submission",
+      "Workflow and BPM source map",
+      "Release and upgrade compatibility",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 15,
+    "retainedCurrentItems": 7,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-source-formatting-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "assessment": "Checked setup readiness, dependencies, recovery and publication displays against BackOffice and the observation contract. Derived labels are materialized before the profile digest. Displayed receivers cannot authorize a release, bypass a Media blocker or change a retry.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the Axis setup status, blocker and retry guidance against the BackOffice preparation and observation readers. Media acknowledgements must be unambiguous. A relative publication selection requires an owner-confirmed concrete version on both receivers and a stable second source read. A selector or failed read cannot make a step complete. No new user-facing success state or retry authority.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": {
+          "before": "c4724d01715c772100cdb4277adb38e48476128e6e1081a4e2bf98a02dfac9c8",
+          "after": "31ca8fbfd383ac16a96ab6a071edd6bd4b6030f74146f492b643ce6cef2d6ea2",
+          "proof": "Compared the three prepared plans, Circa profile digest and documentation identities."
+        },
+        "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md": {
+          "before": "172be09994f7fcca723677961cb4c7248a62f12eb23005bfc4bad141dafde6fc",
+          "after": "95c107659d1d1a59f86bf8ce955c3c1e85cc62300ff697819462ada879c6e34c",
+          "proof": "Compared discovery, explicit overrides and owner readiness with BackOffice readers."
+        },
+        "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md": {
+          "before": "3cfc13bbe78d5a1bbdaab05790fd2ed8e22bbc8f41a9856d14f133b002c57b38",
+          "after": "4b2b03fd694b4643f83efdb6a5596a78f72eadc1693b41bbe8d59d3b2fcc6939",
+          "proof": "Compared observation selection with Staged providers and Online or Operational observers."
+        }
+      }
+    },
+    {
+      "item": "Import/export provider guides",
+      "assessment": "Checked import defaults against secured route declarations and nRouter inheritance. An explicit denial or strict admission requirement still wins. Handler ownership, import execution, export providers and retained evidence are unchanged.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The JS, CSV and Excel processors have the same parsing and pipeline operations. The import properties document the same staging and processor choices. Validation and installation remain distinct.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js": {
+          "before": "9e1c9859edff143866d658cb71db40451b2f1139deaf83b6f1a759ba17d45d9d",
+          "after": "7624cd5eb668f161fd20082f7df787bdad578e56360f9b4b212182319762e748",
+          "proof": "Compared owner declarations and their runtime consumers against the reviewed source guide."
+        }
+      }
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "assessment": "Checked the documented review and publication path against setup identity resolution. The same 66 keyed documentation selections resolve. A current manifest provides the version. Explicit pins and sibling site identities still apply. CMS still owns publication.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked content pack staging under the import workspace, including a configured staging directory. Moving staging leaves source selection, review and publication independent.",
+        "evidenceFile": "semantic-documentation-runtime-storage-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": {
+          "before": "c4724d01715c772100cdb4277adb38e48476128e6e1081a4e2bf98a02dfac9c8",
+          "after": "31ca8fbfd383ac16a96ab6a071edd6bd4b6030f74146f492b643ce6cef2d6ea2",
+          "proof": "Compared the three prepared plans, Circa profile digest and documentation identities."
+        }
+      }
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Checked the configuration merge path and package walk. Module precedence and generated service loading remain unchanged. Collection replacement is recorded on the active configuration so discovery respects a deliberate exclusion. Recursive package discovery skips generated output and the default runtime storage tree. Directly selected tooling projects remain loadable.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The schema activation pipeline retains its dispatch and ordering. Source formatting does not change which layer provides the effective service.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+          "before": "f431f1b487d480d2f16ade513ba455f19dea88aba809a804049a691f3872abfc",
+          "after": "af477a88495afca9632ba544cb9466c16bc3f240e9742cc275217abfbd3f4869",
+          "proof": "Checked replacement tracking, external precedence and configuration reset."
+        },
+        "nodics.foundation/modules/nConfig/src/utils/utils.js": {
+          "before": "947d911c0c0615dafa07c545a8e06f32e404666df073c39337624c5fcb1e6e76",
+          "after": "1dab447a7782e2dfae86d241a99c520601d5965d65c04025c6439041890425e1",
+          "proof": "Checked recursive package selection against explicit project roots and private output."
+        }
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "Checked section discovery and typed prerequisites against release selection. Manifest metadata supplies the type before lookup. Wrong types remain invalid. Discovery grants no install authority and leaves completed receipt, checksum, forced replay and recovery checks intact.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The manifest planner additionally recognizes a generated project with a nonblank groupName alongside existing application roots. The cited owner planning, Release 0 editing and installed receipt protections are unchanged. nImport settings differ only in their property comments.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": {
+          "before": "3607277ddcd83799ec44214f673794f4e6149ea69124a5b3477d199084c28c49",
+          "after": "810fe930bc25145e31a597dd50fa3a1bf3699d8410aeb7f97673a8a01df53078",
+          "proof": "Checked selected recipes, exclusions, typed releases and receiver admission."
+        },
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js": {
+          "before": "9e1c9859edff143866d658cb71db40451b2f1139deaf83b6f1a759ba17d45d9d",
+          "after": "7624cd5eb668f161fd20082f7df787bdad578e56360f9b4b212182319762e748",
+          "proof": "Compared owner declarations and their runtime consumers against the reviewed source guide."
+        }
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "assessment": "Checked Nexus Core against the selected six steps. Deriving release types and destination roles leaves the operational Workflow and physical Media manifest in scope. It neither enrolls optional Web releases nor creates another public feature.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The rules services, facade templates, cache and validator facades and Nexus configuration retain their executable definitions. Removing the empty nSetup dependencies map does not create a provider, route or public capability.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.accelerators/modules/nexus/modules/nexusCore/config/properties.js": {
+          "before": "cb6e3b644b9f557b0b4bee4d4790f2843ddd11ed7edbc4df7d338b558c394a28",
+          "after": "07630221e702a43e80a284c65fd780d025a94f505a57484aeacfe50fc21f1c5b",
+          "proof": "Compared owner declarations and their runtime consumers against the reviewed source guide."
+        }
+      }
+    }
+  ]
+}

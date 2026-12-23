@@ -33,5 +33,11 @@ module.exports = {
     "name": "communication.callback.receive",
     "active": true,
     "ownerModule": "commsCore"
+  },
+  "templateManagement": {
+    "code": "communication.template.manage",
+    "name": "Review and change notification templates",
+    "active": true,
+    "ownerModule": "commsCore"
   }
 };

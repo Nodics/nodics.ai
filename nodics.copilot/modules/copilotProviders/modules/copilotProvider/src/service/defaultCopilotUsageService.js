@@ -714,10 +714,7 @@ module.exports = {
     /** Projects bounded personal or explicitly permissioned enterprise usage, with only exact inert filters. @param {Object} request Trusted API request. @param {Object} policy Effective policy. @returns {Promise<Object>} Scoped usage dashboard. */
     dashboard: async function (request, policy) {
         const scope = this.scope(request);
-        const permissions = (request.authData || {}).permissions || [];
-        const permitted = (permission) =>
-            Array.isArray(permissions) &&
-            (permissions.includes('*') || permissions.includes(permission));
+        const permitted = (permission) => SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, permission);
         if (!permitted('copilot.assistant.read')) this.reject('ERR_CPP_00002');
         const query = request.query || {};
         const view = query.scope === undefined ? 'PERSONAL' : query.scope;

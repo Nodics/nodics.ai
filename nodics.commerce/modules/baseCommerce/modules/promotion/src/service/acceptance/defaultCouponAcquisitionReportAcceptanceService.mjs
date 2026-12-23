@@ -84,7 +84,7 @@ export async function runCouponAcquisitionReportAcceptance(options = {}) {
 }
 export async function runConfiguredCouponAcquisitionReportAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectCouponAcquisitionReportAcceptance(
     receiver.acceptance, options.acceptanceName || defaultAcceptanceName);
   const bearer = key => { const raw = context.environment[key] || ''; return raw.startsWith('Bearer ') ? raw : raw ? 'Bearer ' + raw : ''; };

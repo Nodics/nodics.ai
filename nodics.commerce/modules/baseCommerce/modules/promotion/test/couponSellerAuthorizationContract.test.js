@@ -358,7 +358,10 @@ test("enterprise activity uses the existing Profile reference owner with a group
   const profile = require("../../../../../../nodics.platform/modules/profile/src/service/identity/defaultProfileReferenceService");
   const settings = require("../../../../../../nodics.platform/modules/profile/config/properties").profileReferenceRead;
   const runtime = { tenant: "t", tokenType: "service", principalType: "service", userGroups: [],
-    runtimeScope: { instanceCode: "commerce-1" }, modules: ["profile"], permissions: ["profile.enterprise.reference.read"] };
+    runtimeInstanceId: "commerce-1", serviceId: "runtime", entCode: "issuer",
+    runtimeScope: { instanceCode: "commerce-1", projectCode: "project", environmentCode: "env",
+      serverCode: "commerce", assignmentCode: "approved" }, modules: ["profile"], permissions: ["profile.enterprise.reference.read"] };
+  SERVICE.DefaultServiceTokenService = require("../../../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
   const persistenceAuth = { userGroups: ["owner-persistence"] };
   let records = [{ code: "issuer", active: true, name: "Issuer", privateField: "not-returned" }], reads = 0;
   CONFIG.get = key => key === "profileReferenceRead" ? settings : undefined;

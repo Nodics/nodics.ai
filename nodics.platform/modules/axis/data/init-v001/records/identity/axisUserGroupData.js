@@ -18,9 +18,7 @@ module.exports = {
       "employeeUserGroup"
     ],
     "permissions": [
-      "axis.view",
       "axis.dashboard.view",
-      "axis.application.read",
       "axis.documentation.read",
       "backoffice.registry.view",
       "backoffice.bootstrap.view",
@@ -35,7 +33,6 @@ module.exports = {
       "profile.backoffice.view",
       "profile.enterprise.search",
       "profile.enterpriseAccess.search",
-      "profile.enterpriseAccess.assign",
       "cms.backoffice.view",
       "publish.lifecycle.view",
       "publish.operations.view",
@@ -53,11 +50,9 @@ module.exports = {
       "engagement.resilience.read",
       "engagement.compatibility.read",
       "communication.customer.read",
-      "commerce.backoffice.view",
       "commerce.store.read",
       "commerce.product.read",
       "commerce.search.read",
-      "commerce.catalog.read",
       "commerce.pricing.read",
       "commerce.tax.read",
       "commerce.promotion.read",
@@ -68,7 +63,6 @@ module.exports = {
       "commerce.payment.read",
       "commerce.fulfillment.read",
       "waste.backoffice.view",
-      "storefront.backoffice.read",
       "media.context.view",
       "media.storage.policy.view",
       "media.cleanup.view",
@@ -79,12 +73,7 @@ module.exports = {
       "import.history.detail.view",
       "discovery.config.read",
       "dynamo.class.view",
-      "dynamo.class.snapshot.view",
-      "ai.knowledge.read",
-      "ai.assistant.read",
-      "ai.assistant.operations.read",
-      "ai.ledger.read",
-      "ai.usage.readOwn"
+      "dynamo.class.snapshot.view"
     ]
   },
   "record1": {
@@ -95,7 +84,6 @@ module.exports = {
       "employeeUserGroup"
     ],
     "permissions": [
-      "axis.view",
       "axis.dashboard.view",
       "backoffice.registry.view",
       "backoffice.bootstrap.view",

@@ -72,8 +72,7 @@ module.exports = {
         const settings = configuration.knowledge?.workflowRefresh;
         if (
             settings?.enabled !== true ||
-            !Array.isArray(settings.assignments) ||
-            settings.assignments.length > 100
+            !require("../utils/utils").hasRefreshEntries(settings.assignments)
         )
             this.fail();
         const assignments = settings.assignments.filter(
@@ -141,6 +140,7 @@ module.exports = {
                 environmentCode: context.environment,
             };
             const response = await SERVICE.DefaultModuleService.invokeModule({
+                requireInternalAuth: true,
                 moduleName: 'workflow',
                 connectionName: target.connectionName,
                 targetAuthority: target.authority || { publication: target.publication },

@@ -76,7 +76,8 @@ module.exports = {
   },
   /** Builds service credentials for owner-bounded operational lifecycle persistence. @param {Object} request Request. @returns {Object} Service auth data. */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
+      tenant: request.tenant ?? request.authData?.tenant,
       enterpriseCode: request.enterpriseCode,
       principalId: "commerceOrderLifecycleOperationService",
       code: "commerceOrderLifecycleOperationService",
@@ -84,7 +85,7 @@ module.exports = {
       principalType: "service",
       userGroups: ["serviceAccountUserGroup"],
       groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
   /** Adds operational persistence fields expected by generated schemas. @param {Object} model Lifecycle model. @returns {Object} Persistable model. */
   persistenceModel: function (model) {

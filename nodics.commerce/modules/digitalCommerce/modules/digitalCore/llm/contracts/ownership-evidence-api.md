@@ -22,8 +22,7 @@ Select only after reviewing actual signed deployment evidence:
 - Current adopted `digitalCore/ownershipEvidence` approval, DMS local `digitalCore` ownership, and explicit `runtimeRole.publication: OPERATIONAL`. Physical role labels/membership do not grant authority; the obsolete local `ownershipEvidence.runtimeRole` selection is removed. Revalidate local ownership before/after generated reads. Product pointer reads independently require local Product serving ownership with ONLINE or OPERATIONAL publication.
 - Qualified Logger private request capture with capture disabled, as required by all private owner APIs.
 - Explicit false for the existing evidence or binding enablement disables the
-  operation. Existing deployments using the legacy lists must enable the
-  relevant branch explicitly.
+  operation. Enabling it cannot supply a missing caller decision.
 - One exact adopted approval entry per permitted operation kind and tenant/business
   enterprise and service deployment. Required fields are `tenant`,
   `principalEnterpriseCode`, `enterpriseCode`, `serviceId`, `projectCode`,
@@ -37,9 +36,8 @@ Select only after reviewing actual signed deployment evidence:
   append service groups to real claims or broaden generated schema ACLs.
 - Binding admission requires the exact adopted owner decision for `ADMIT_BINDING`.
   The standard adopted path inherits the binding descriptor without a project
-  enablement override. With legacy caller-list fallback, both
-  `ownershipEvidence.enabled` and `ownershipEvidence.bindingAdmission.enabled`
-  must be true. An explicit denial still takes precedence.
+  enablement override. Missing optional settings still require owner approval.
+  Explicit disablement of either level denies binding admission.
   The selected integration supplies the module, fixed API and Operational
   publication. Digital resolves the unique declared receiver and adds its exact
   server to the request authority. Deployment overrides may select an existing

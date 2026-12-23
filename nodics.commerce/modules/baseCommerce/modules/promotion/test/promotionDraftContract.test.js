@@ -174,7 +174,7 @@ function fixture(t, level = 'edit') {
     const hydrated = { ...structuredClone(actualGroup), parentGroups: [{ ...structuredClone(axis), parentGroups: [{ code: 'employeeUserGroup', active: true }] }] };
     const request = { tenant: 'tenant-a', entCode: 'enterprise-a', moduleName: 'promotion',
         authData: { tenant: 'tenant-a', entCode: 'enterprise-a', principalId: 'employee-a', principalType: 'human', tokenType: 'access',
-            userGroups: [hydrated], permissions: [] }, httpRequest: { body: {}, params: {} } };
+            userGroups: [hydrated], permissions: UTILS.getUserGroupPermissions([hydrated]) }, httpRequest: { body: {}, params: {} } };
     const seed = (changes = {}) => { const row = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', code: 'root-a', name: 'Promotion A',
         conditions: {}, actions: {}, active: false, priority: 0, status: 'DRAFT', versionId: 0, revision: 0, ...changes }; history.push(row); return row; };
     return { request, config, raw, wrapper, history, calls, inserted, pipelines, interceptors, seed, actualGroup, role,
@@ -655,7 +655,9 @@ test('original signed scope and owner permission are mandatory before canonical 
         r => { r.authData.principalType = 'service'; }, r => { r.authData.tokenType = 'service'; },
         r => { r.authData.isSystem = true; }, r => { r.authData.runtimeScope = true; },
         r => { r.authData.userGroups = []; }, r => { r.transactionContext = {}; },
-        r => { r.authData.userGroups = [{ code: 'employeeUserGroup', permissions: ['commerce.promotion.read', 'commerce.promotion.manage'] }]; }];
+        r => { r.authData.permissions = []; },
+        r => { r.authData.permissions = ['commerce.promotion.read', 'commerce.promotion.manage'];
+            r.authData.userGroups = [{ code: 'employeeUserGroup', permissions: r.authData.permissions }]; }];
     for (const where of ['root', 'authData', 'body', 'query']) for (const field of ['tenant', 'tenantCode', 'entCode', 'enterpriseCode'])
         changes.push(r => { const target = where === 'root' ? r : ['body', 'query'].includes(where) ? (r.httpRequest[where] ||= {}) : r.authData;
             target[field] = 'foreign'; });

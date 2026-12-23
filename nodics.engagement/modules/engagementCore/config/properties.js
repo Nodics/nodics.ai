@@ -15,6 +15,9 @@
  * @layer config
  * @owner engagementCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists engagementCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named engagementCore policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} engagementCore Defines validation, protection and retention of engagement records.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
@@ -135,19 +138,4 @@ module.exports = {
             allowedExportFields: ['domainType', 'domainCode', 'status', 'queueCode', 'priority', 'dueAt', 'projectedAt']
         }
     },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        engagementCore: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue",
-              "accessGroups"
-            ]
-          },
-        },
-      },
-    },
-  },
 };

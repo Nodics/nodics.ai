@@ -319,6 +319,52 @@ async function verifyIdentityLookup(request) {
     const step = (name, args) => new Promise((resolve, reject) => fileIndexer[name](args, {}, {
         nextSuccess: () => resolve(), error: (_request, _response, error) => reject(error)
     }));
+    const casing = ['toUpperCaseFirstChar', 'toLowerCaseFirstChar', 'toUpperCaseEachWord', 'toLowerCaseEachWord'];
+    const original = casing.map(name => Object.getOwnPropertyDescriptor(String.prototype, name));
+    const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, indexer: SERVICE.DefaultIndexerService };
+    try {
+        require('../../../nConfig/config/prescripts').addStringCamelCaseFunction();
+        const scratch = path.join(os.tmpdir(), require('node:crypto').randomUUID());
+        const config = { servers: { default: { storage: {} } }, search: { storage: {} } };
+        global.CONFIG = { get: key => config[key] };
+        global.NODICS = { getServerPath: () => scratch };
+        SERVICE.DefaultIndexerService = { targetModel: () => ({ moduleName: 'catalog' }) };
+        const plan = (overrides = {}, finalizeData = true) => {
+            const job = { indexName: 'products', indexerConfig: { target: overrides, finalizeData } };
+            initializer.buildOptions.call({ ...initializer, LOG: { debug() {} } }, job, {}, {
+                nextSuccess() {}, error(_job, _response, error) { throw error; }
+            });
+            return job.target;
+        };
+        const first = plan();
+        assert.equal(path.dirname(first.rootPath), path.join(scratch, 'runtimeData/search'));
+        assert.equal(first.dataPath, path.join(first.rootPath, 'products'));
+        assert.notEqual(first.rootPath, plan().rootPath);
+        config.servers.default.storage.root = 'working';
+        assert.equal(path.dirname(plan().rootPath), path.join(scratch, 'working/search'));
+        const selected = plan({ tempRootPath: 'index-jobs', successPath: 'accepted', errorPath: path.join(scratch, 'failed') });
+        assert.equal(path.dirname(selected.rootPath), path.join(scratch, 'working/index-jobs'));
+        assert.equal(selected.successPath, path.join(scratch, 'working/accepted'));
+        assert.equal(selected.errorPath, path.join(scratch, 'failed'));
+        config.search.storage.directory = path.join(scratch, 'catalogues');
+        assert.equal(path.dirname(plan().rootPath), path.join(scratch, 'catalogues'));
+        config.search.storage.directory = 'catalogues';
+        assert.equal(path.dirname(plan().rootPath), path.join(scratch, 'working/catalogues'));
+        config.servers.default.storage.root = '..';
+        assert.equal(plan({}, false).rootPath, undefined);
+        assert.throws(() => plan());
+        assert.throws(() => plan({ tempRootPath: '../outside' }));
+        assert.throws(() => plan({ tempRootPath: 'out', indexName: '../other' }));
+        assert.equal(fs.existsSync(scratch), false);
+    } finally {
+        casing.forEach((name, index) => {
+            if (original[index]) Object.defineProperty(String.prototype, name, original[index]);
+            else delete String.prototype[name];
+        });
+        global.CONFIG = previous.CONFIG;
+        global.NODICS = previous.NODICS;
+        SERVICE.DefaultIndexerService = previous.indexer;
+    }
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-file-indexer-'));
     try {
         const inputRoot = path.join(scratch, 'input');

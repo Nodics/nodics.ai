@@ -200,10 +200,14 @@ compatibility convention requires otherwise.
 - `kind`: the module role such as `group`, `capability`, `project`, `server`,
   or `node`. Concrete environment modules use `group` because they contain
   server modules.
-- `runtimeModule` and `loadableByNodicsModuleLoader`: runtime participation.
-- `runtime`: the package’s router, publish and web capability flags.
+- `runtimeModule` records runtime participation.
+- `displayName` supplies the human-facing label.
 - `owns`: the schemas, routers, services, configuration, data, tests, topology,
-  or generated artifacts owned by the module.
+  or other authored capabilities owned by the module.
+
+Only declare `runtime` for explicit ownership or enabled surfaces.
+The loader supplies false for absent router, publish and web flags.
+Follow the [structure matrix](nodics-structure-matrix.md) for compact metadata.
 
 Keep the numeric `index` at the top level of `package.json`. The loader derives
 physical parentage from the package hierarchy. Declare functional dependencies

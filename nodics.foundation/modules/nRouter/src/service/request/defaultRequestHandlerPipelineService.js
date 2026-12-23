@@ -123,7 +123,7 @@ module.exports = {
   validateApiExposure: function (request, response, process) {
     const category = this.getApiExposureCategory(request.router);
     const requireAdmission = request.router?.apiExposure?.requireAdmission === true;
-    if (category ? this.isApiExposureEnabled(category, { requireAdmission }) : !requireAdmission) {
+    if (category ? this.isApiExposureEnabled(category, { requireAdmission, route: request.router }) : !requireAdmission) {
       process.nextSuccess(request, response);
       return;
     }
@@ -161,10 +161,11 @@ module.exports = {
    * @param {string} category Exposure category.
    * @param {Object} [options] Route admission contract.
    * @param {boolean} [options.requireAdmission] Requires exact enablement or receiver selection, with no broad default.
+   * @param {Object} [options.route] Effective owner route when checking normal inherited exposure.
    * @param {Object} [configuration] Effective receiver configuration or an isolated source projection.
    * @returns {boolean} True when the category is exposed.
    */
-  isApiExposureEnabled: function (category, { requireAdmission = false } = {}, configuration = CONFIG) {
+  isApiExposureEnabled: function (category, { requireAdmission = false, route } = {}, configuration = CONFIG) {
     let exposure = configuration.get("apiExposure") || {};
     let defaultConfig = exposure.default || {};
     if (
@@ -172,6 +173,9 @@ module.exports = {
       !Object.prototype.hasOwnProperty.call(exposure.categories, category)
     ) {
       if (requireAdmission) return false;
+      // Only an explicitly default-inheriting owner route may replace an empty category registration.
+      if (route?.apiExposure?.category === category && route.apiExposure.requireAdmission === false &&
+          route.secured === true && route.active !== false) return defaultConfig.enabled === true;
       if (
         exposure.unknown &&
         Object.prototype.hasOwnProperty.call(exposure.unknown, "enabled")

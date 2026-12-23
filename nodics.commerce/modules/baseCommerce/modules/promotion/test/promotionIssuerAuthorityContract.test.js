@@ -46,7 +46,7 @@ function fixture(t) {
       state.calls.push(command);
       if (command.apiName !== "/identity/scopes/me") {
         assert.deepEqual(command, {
-          local: false, moduleName: "profile", connectionName: "profile",
+          requireInternalAuth: true, local: false, moduleName: "profile", connectionName: "profile",
           targetAuthority: { publication: "OPERATIONAL" },
           secureTransport: { required: true }, followRedirects: false,
           tenant: "tenantA", request: { tenant: "tenantA" },

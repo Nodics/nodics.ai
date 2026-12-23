@@ -15,6 +15,8 @@
  * @layer config
  * @owner export
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataExport Defines supported export formats and the storage and execution limits for generated output.
+ * @property {Object} apiExposure Defines route categories for export. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   dataExport: {

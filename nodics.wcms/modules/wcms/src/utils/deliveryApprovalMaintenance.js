@@ -20,6 +20,7 @@
  */
 const { isDeepStrictEqual } = require('node:util');
 const installer = 'RUNTIME_RECEIVER_APPROVALS';
+const payloadName = 'runtimeReceiverApprovals.json';
 const policies = [
     { moduleName: 'cms', scopeCode: 'immutableDelivery', entries: ['IMMUTABLE'] },
     { moduleName: 'media', scopeCode: 'retainedPublication', entries: ['RETAINED'] },
@@ -28,6 +29,11 @@ const policies = [
 const receiverMaintenanceAccess = Symbol('receiverMaintenanceAccess');
 
 module.exports = {
+    /** Resolve only a declared receiver snapshot in the nImport catalogue without private input. */
+    sourceSelection: function (releaseCode) {
+        const [moduleName, sectionCode] = releaseCode.split(':');
+        return { moduleName, sectionCode, dataType: 'sample', installer, payloadName };
+    },
     /** Refuses an ambiguous source, receiver, decision or receipt with a credential-free diagnostic. */
     requireEvidence: function (condition, stage) {
         if (!condition) throw new CLASSES.NodicsError('ERR_IMP_00003', 'WCMS delivery maintenance held at ' + stage);
@@ -62,6 +68,7 @@ module.exports = {
         entry.entCode = selection.enterpriseCode;
         SERVICE.DefaultRuntimeReceiverApprovalService.operator(entry);
         const tenant = await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(selection.enterpriseCode, entry);
+        SERVICE.DefaultLoggerService.assertSensitiveRequest(entry);
         if (actor.tenant !== tenant || entry.tenant !== tenant || entry.entCode !== selection.enterpriseCode ||
             !isDeepStrictEqual(entry.authData, actor)) throw new CLASSES.NodicsError('ERR_AUTH_00003');
     },
@@ -80,7 +87,7 @@ module.exports = {
             release.installer === installer && release.lifecycle === 'REFERENCE' && release.selectionPolicy === 'EXPLICIT' &&
             release.destinationRole === CONFIG.get('runtimeRole').code &&
             release.declaredFiles?.length === 1 && release.prerequisites?.length === 0, 'release');
-        const payload = await releases.readContributionPayload(release, installer, 'runtimeReceiverApprovals.json');
+        const payload = await releases.readContributionPayload(release, installer, payloadName);
         const selected = approvals.sourcePolicies(payload, request.tenant, this.verifyReceiver(selection), releases, release.destinationRole);
         this.requireEvidence(Array.isArray(selected) && selected.length === policies.length, 'selection');
         for (const policy of policies) {

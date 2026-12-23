@@ -10,8 +10,7 @@
     "kind": "capability",
     "displayName": "Commercial Agreements",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": ["configuration", "schema", "router", "controller", "facade", "service", "interceptor", "utility", "test", "llm", "data"],
-    "runtime": { "router": true, "publish": false, "web": false }
+    "runtime": { "router": true }
   }
 }

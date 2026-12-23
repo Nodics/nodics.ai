@@ -17,6 +17,9 @@
  * @layer config
  * @owner nexus.web
  * @override A deployment may replace the local provider coordinates without changing CMS content records.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} cms Configures site design, content delivery and publication for registered CMS applications.
+ * @property {Object} media Defines the folders available to the Nexus site.
  */
 module.exports = {
     tooling: {
@@ -30,8 +33,6 @@ module.exports = {
             "releaseCode": "nexus.web:nexusCorporateSite",
             "releaseVersion": require("../data/manifest.json").sections.nexusCorporateSite.version,
             "dataType": "sample",
-            "rootType": "site",
-            "rootCode": "nexusCorporateSite",
             "sourceVersion": "0"
           }
         } },

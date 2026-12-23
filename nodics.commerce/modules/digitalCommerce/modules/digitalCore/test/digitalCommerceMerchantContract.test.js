@@ -539,7 +539,9 @@ test("governed redemption rechecks Profile placement and the original signed Ent
     assertCurrent: async proof => require("node:util").isDeepStrictEqual(proof.entries, rows),
   };
   const lookedUp = [];
-  SERVICE.DefaultEnterpriseProviderService = { resolveEnterpriseTenant: async code => {
+  let expectedEmployee;
+  SERVICE.DefaultEnterpriseProviderService = { resolveEnterpriseTenant: async (code, original) => {
+    assert.equal(original, expectedEmployee);
     lookedUp.push(code);
     afterLookup?.();
     return placement;
@@ -547,6 +549,7 @@ test("governed redemption rechecks Profile placement and the original signed Ent
   for (const principalType of ["human", "customer"]) {
     const request = employee();
     request.authData = { ...request.authData, tenant: request.tenant, principalType };
+    expectedEmployee = principalType === "human" ? request : undefined;
     assert.deepEqual(await merchant.redemptionDecision(request), { storeRequired: true });
     placement = "other";
     await assert.rejects(merchant.redemptionDecision(request), { code: "ERR_DIGITAL_MERCHANT_INVALID" });
@@ -558,6 +561,7 @@ test("governed redemption rechecks Profile placement and the original signed Ent
   assert(lookedUp.every(code => code === "partition"));
   const historical = employee();
   historical.authData.tenant = historical.tenant;
+  expectedEmployee = historical;
   rows = [{ ...entry, tenant: historical.tenant }];
   assert.deepEqual(await merchant.redemptionDecision(historical), { storeRequired: true });
   placement = "other";

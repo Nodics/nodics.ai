@@ -15,6 +15,7 @@
  * @layer config
  * @owner otp
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} token Sets the numeric range and generation options for one-time passwords.
  */
 module.exports = {
 

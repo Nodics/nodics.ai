@@ -7,11 +7,9 @@
   "version": "0.0.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
-  "dependencies": {},
   "nodics": {
     "kind": "capability",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "interceptor",
@@ -26,9 +24,7 @@
       "data"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     },
     "displayName": "Workflow"
   }

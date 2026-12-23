@@ -28,19 +28,22 @@ module.exports = {
     const actorId = auth.principalId || auth.code || auth.loginId;
     if (!["commerce.lifecycle.read", "commerce.lifecycle.act", "commerce.order.read", "commerce.dispute.review"].includes(permission) ||
         auth.tokenType !== "access" || auth.principalType !== "human" || auth.isSystem ||
-        !Array.isArray(auth.userGroups) || !auth.userGroups.includes("employeeUserGroup") || typeof actorId !== "string" || !actorId ||
+        auth.runtimeScope || !security?.getEffectiveUserGroupCodes?.(auth.userGroups).includes("employeeUserGroup") || typeof actorId !== "string" || !actorId ||
         typeof auth.tenant !== "string" || !auth.tenant || request.tenant !== auth.tenant ||
         [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
         typeof enterpriseCode !== "string" || !enterpriseCode ||
         [auth.entCode, auth.enterpriseCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode) ||
         request.actorId !== undefined && request.actorId !== actorId ||
-        !security?.getGrantedPermissions || !security.isPermissionGranted ||
-        !security.isPermissionGranted(permission, security.getGrantedPermissions(request), {})) {
+        !security?.getGrantedPermissions || !security.isPermissionGranted) {
+      throw new Error("Authenticated Order employee scope and permission are required");
+    }
+    const permissions = security.getGrantedPermissions(request);
+    if (!security.isPermissionGranted(permission, permissions, {})) {
       throw new Error("Authenticated Order employee scope and permission are required");
     }
     return { tenant: auth.tenant, enterpriseCode, actorId, permission,
       identity: structuredClone({ authVersion: auth.authVersion, sessionId: auth.sessionId,
-        jti: auth.jti, userGroups: auth.userGroups, permissions: security.getGrantedPermissions(request) }) };
+        jti: auth.jti, userGroups: auth.userGroups, permissions }) };
   },
   /** Detects authority changes across awaited owner reads and before writes. */
   assertCurrent: function (request, context) {

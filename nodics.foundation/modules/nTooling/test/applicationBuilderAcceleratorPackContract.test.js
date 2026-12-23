@@ -21,6 +21,113 @@ const planningService = require('../src/service/applicationBuilder/defaultApplic
 const workspace = require('./helpers/applicationBuilderWorkspace')();
 const input = { framework: path.resolve(__dirname, '../../../..'), frontend: workspace.frontend, customer: workspace.customer };
 const catalogue = catalogueService.discover(input);
+const manifestFile = path.join(workspace.customer, 'package.json');
+const originalManifest = fs.readFileSync(manifestFile, 'utf8');
+try {
+  const project = JSON.parse(originalManifest);
+  const builder = project.nodics.applicationBuilder;
+  const frontend = builder.frontends[0];
+  frontend.stores = ['shared'];
+  delete builder.defaultPreset;
+  builder.presets = {
+    base: { storefront: frontend.code }, sibling: { storefront: frontend.code },
+    override: { storefront: frontend.code, stores: [] }, independent: { storefront: 'other' }
+  };
+  fs.writeFileSync(manifestFile, JSON.stringify(project));
+  const presets = catalogueService.readBuilderMetadata(workspace.customer).presets;
+  assert.deepEqual(presets.base.stores, ['shared']);
+  presets.base.stores.push('extra');
+  assert.deepEqual(presets.sibling.stores, ['shared']);
+  assert.deepEqual(presets.override.stores, []);
+  assert.equal(presets.independent.stores, undefined);
+} finally {
+  fs.writeFileSync(manifestFile, originalManifest);
+}
+// A new customer has a repository but no reference composition. Standard plans have no implicit Sample or CORS.
+const generation = require('../src/service/applicationBuilder/defaultApplicationBuilderGenerationService');
+const unselected = path.join(workspace.customer, 'modules/optional.reference');
+const previousDomains = process.env.NODICS_AGORA_DOMAINS;
+try {
+  fs.mkdirSync(path.join(unselected, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(unselected, 'package.json'), JSON.stringify({
+    name: 'optional.reference', nodics: { kind: 'content-pack', referenceDemo: true, extends: ['agora'] },
+  }));
+  fs.writeFileSync(path.join(unselected, 'data/manifest.json'), JSON.stringify({ sections: { sample: {} } }));
+  fs.writeFileSync(manifestFile, JSON.stringify({ name: 'independent.customer', nodics: { kind: 'application' } }));
+  process.env.NODICS_AGORA_DOMAINS = 'none';
+  const standard = catalogueService.discover(input);
+  const unsupported = { ...catalogueService, readOwnerComposition: () => ({ domains: [] }) };
+  assert.throws(() => unsupported.discover(input), /Unsupported Builder preset domain: apparel/,
+    'A planning preset must not invent support when the owner stops declaring the domain');
+  assert.equal(standard.defaultPreset, 'commerce');
+  assert.deepEqual(standard.customerDataPacks.map(pack => pack.code), ['agora.apparel']);
+  assert.deepEqual(standard.frameworkDataPacks.map(pack => pack.code), ['nexus.web']);
+  assert(standard.frontendCompositions.every(item => item.evidence === 'DECLARED_FRAMEWORK_COMPOSITION'));
+  assert.deepEqual(standard.capabilities.find(item => item.code === 'agora').domains, ['apparel']);
+  assert.equal(guidedService.createAnswersTemplate({}, standard).preset, 'commerce');
+  for (const preset of ['commerce', 'apparel']) {
+    const answers = guidedService.createAnswersTemplate({ preset }, standard);
+    const { solution, plan } = guidedService.guide(answers, standard);
+    assert.equal(plan.approval.state, 'PENDING');
+    assert.deepEqual(solution.security.corsOrigins, []);
+    assert.deepEqual(solution.data.packs, []);
+    assert.deepEqual(solution.experience.routes, preset === 'commerce' ? ['/', '/products'] : ['/', '/apparel']);
+    assert.equal(plan.backendGraph.nodes.includes('agora'), preset === 'apparel');
+    const reviewed = generation.approvePlan(plan, 'template-review', plan.createdAt);
+    const output = path.join(workspace.root, 'starter-' + preset);
+    const generated = generation.generate(reviewed, solution, standard, output, {
+      now: plan.createdAt, protectedRoots: Object.values(input),
+    });
+    assert.equal(generated.generated, true);
+    const handoff = JSON.parse(fs.readFileSync(path.join(output, 'builder-handoff.json'), 'utf8'));
+    assert.deepEqual(handoff.selected.frontends, ['STOREFRONT']);
+    assert.deepEqual(handoff.selected.activeDomains, preset === 'commerce' ? [] : ['APPAREL']);
+    assert.deepEqual(handoff.selected.dataPacks, []);
+    assert.equal(handoff.builder.qualificationState, 'NOT_RUN');
+    assert.equal(generation.validateApprovedPlan(reviewed, solution, catalogue, plan.createdAt).valid, false);
+  }
+  const custom = JSON.parse(originalManifest);
+  const choices = custom.nodics.applicationBuilder;
+  delete choices.defaultPreset;
+  for (const preset of Object.values(choices.presets)) {
+    for (const key of ['selected', 'domains', 'composition', 'routes', 'packs']) delete preset[key];
+  }
+  for (const composition of choices.compositions) delete composition.domains;
+  choices.compositions[0].evidence = 'DECLARED_FRAMEWORK_COMPOSITION';
+  choices.compositions[1].rendererKeys = ['retail.style.card'];
+  choices.presets.apparel.renderers = ['retail.style.card'];
+  choices.presets.apparel.rendererByDomain = { apparel: 'retail.style.card' };
+  choices.presets.apparel.stores = ['anotherStore'];
+  choices.presets.apparel.market = { country: 'GB', locale: 'en-GB', currency: 'GBP' };
+  fs.writeFileSync(manifestFile, JSON.stringify(custom));
+  const selected = catalogueService.discover(input);
+  assert.equal(selected.defaultPreset, 'commerce');
+  assert(selected.frontendCompositions.every(item => item.evidence === 'DECLARED_CUSTOMER_COMPOSITION'));
+  const apparel = guidedService.guide(guidedService.createAnswersTemplate({ preset: 'apparel' }, selected), selected);
+  assert.deepEqual(apparel.solution.commerce.stores, ['anotherStore']);
+  assert.deepEqual(apparel.solution.commerce.currencies, ['GBP']);
+  assert.deepEqual(apparel.solution.commerce.catalogs, choices.presets.apparel.catalogs);
+  assert.deepEqual(apparel.solution.experience.rendererKeys, choices.presets.apparel.renderers);
+  assert.deepEqual(apparel.solution.data.packs, ['agora.apparel']);
+  delete choices.presets.apparel;
+  choices.compositions = [choices.compositions[0]];
+  fs.writeFileSync(manifestFile, JSON.stringify(custom));
+  assert.deepEqual(Object.keys(catalogueService.discover(input).presets), ['commerce']);
+  fs.writeFileSync(manifestFile, JSON.stringify({ name: 'malformed', nodics: { applicationBuilder: null } }));
+  assert.throws(() => catalogueService.discover(input), /Invalid nodics.applicationBuilder/);
+  const owner = { name: 'group', nodics: { kind: 'group', applicationBuilder: { presets: { example: {} } } } };
+  assert.throws(() => catalogueService.builderGroups([owner], () => ({
+    domains: [{ code: 'example', frameworkGroup: 'other' }],
+  })), /Unsupported Builder preset domain/);
+  assert.throws(() => catalogueService.resolveBuilderPresets(undefined, [
+    { name: 'first', presets: { example: {} } }, { name: 'second', presets: { example: {} } },
+  ]), /Ambiguous Builder preset owner/);
+} finally {
+  if (previousDomains === undefined) delete process.env.NODICS_AGORA_DOMAINS;
+  else process.env.NODICS_AGORA_DOMAINS = previousDomains;
+  fs.rmSync(unselected, { recursive: true, force: true });
+  fs.writeFileSync(manifestFile, originalManifest);
+}
 const reference = catalogue.customerDataPacks.find(item => item.code === 'agora.apparel');
 assert(reference);
 assert.equal(reference.moduleRoot, 'modules/agora.apparel');

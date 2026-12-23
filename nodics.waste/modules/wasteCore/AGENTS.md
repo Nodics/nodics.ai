@@ -142,11 +142,8 @@ Preserve original bearer for participant reads and internal authentication for
 settlement/evidence. See the relocatable transport contract; do not infer grants
 from cohosting or rewrite persisted transaction evidence.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteCore.accessDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
+Explicit receiver selections and exclusions take precedence. Keep normal release admission, destination and operator checks. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 Keep [employee scope continuity](llm/contracts/README.md#employee-scope-continuity)

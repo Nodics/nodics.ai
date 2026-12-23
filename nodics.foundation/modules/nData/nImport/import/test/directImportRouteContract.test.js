@@ -33,7 +33,7 @@ const expectedImportRoutes = [
 const importRoutes = assertRouteContracts(importRouterConfig, expectedImportRoutes);
 expectedImportRoutes.forEach((expectedRoute) => {
     const route = importRoutes.find(item => item.key === expectedRoute.key && item.method === expectedRoute.method);
-    assert.strictEqual(route.apiExposure, 'dataImport', expectedRoute.key + ' must remain dataImport exposed');
+    assert.strictEqual(route.apiExposure.category, 'dataImport', expectedRoute.key + ' must remain dataImport exposed');
 });
 
 const mediaImportRoute = importRoutes.find(route => route.key === '/media' && route.method === 'POST');

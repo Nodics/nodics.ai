@@ -13,6 +13,8 @@
 
 const { isDeepStrictEqual } = require('node:util');
 const ownerModule = 'copilotKnowledge';
+const groupSelections = new WeakSet();
+const claimedIngestions = new WeakMap();
 const approvalScope = 'workflowSourceRefresh';
 const managePermission = 'copilot.knowledge.source.manage';
 
@@ -182,9 +184,15 @@ module.exports = {
         if (!assignments.length) this.fail();
         return assignments;
     },
-    /** Supplies internal automation authority only after matching the receiver proof. */
-    ingestionContext: function (context) {
-        return { ...context, permissions: [...new Set([...context.permissions, managePermission])] };
+    /** Group selection is confined to the exact source evaluation, without changing the actor's permissions. */
+    selectingAssignedSource: function (context) {
+        return groupSelections.has(context);
+    },
+    /** Consume a single claimed input by object identity. Copied fields cannot create a duty. */
+    consumeClaimedIngestion: function (input) {
+        const digest = claimedIngestions.get(input);
+        claimedIngestions.delete(input);
+        return digest;
     },
     /** Validates approved source/definition scope and fresh source visibility, independently of Process start permission. @param {Object} execution Claimed authoritative execution. @param {Object} context Verified service context. @returns {Object} Current source. */
     source: function (execution, context, configuration = CONFIG.get('copilot', context.tenant) || {}, moduleName = 'copilotApi', ownerAssignments) {
@@ -195,8 +203,7 @@ module.exports = {
         if (
             (moduleName === 'copilotApi' && (configuration.api?.enabled !== true || settings?.enabled !== true)) ||
             this.actionModule(instance?.definitionCode) !== moduleName ||
-            !Array.isArray(assignments) ||
-            assignments.length > 100 ||
+            !require('../utils/utils').hasRefreshEntries(assignments) ||
             !input
         )
             this.fail();
@@ -220,18 +227,18 @@ module.exports = {
         const runtime = SERVICE.DefaultCopilotKnowledgeRuntimeService;
         const registry = runtime.registry(configuration);
         const groups = configuration.knowledge.groups;
-        const scope =
-            groups?.enabled === true
-                ? SERVICE.DefaultCopilotKnowledgeGroupService.resolve(
-                      registry,
-                      groups,
-                      moduleName === ownerModule ? this.ingestionContext(context) : context,
-                      SERVICE.DefaultCopilotPolicyService,
-                      configuration.policy,
-                      undefined,
-                      true,
-                  ).registry
-                : registry;
+        let scope = registry;
+        if (groups?.enabled === true) {
+            if (moduleName === ownerModule) groupSelections.add(context);
+            try {
+                scope = SERVICE.DefaultCopilotKnowledgeGroupService.resolve(
+                    registry, groups, context, SERVICE.DefaultCopilotPolicyService,
+                    configuration.policy, undefined, true,
+                ).registry;
+            } finally {
+                groupSelections.delete(context);
+            }
+        }
         const source = scope.sources.find(
             (item) => item.code === input.sourceCode && item.enabled,
         );
@@ -290,6 +297,7 @@ module.exports = {
             }
             const actionKey = moduleName + '.refreshKnowledge';
             const response = await SERVICE.DefaultModuleService.invokeModule({
+                requireInternalAuth: true,
                 moduleName: 'workflow',
                 connectionName: target.connectionName,
                 targetAuthority: target.authority || { publication: target.publication },
@@ -298,10 +306,8 @@ module.exports = {
                 tenant: request.tenant,
                 header: { tenant: request.tenant },
                 methodName: 'POST',
-                apiName:
-                    '/instances/' +
-                    encodeURIComponent(input.instanceCode) +
-                    '/actions/claim',
+                apiName: require('../../../../../nodics.process/modules/workflow/src/utils/utils').workflowActionClaim()
+                    .apiName.replace(':instanceCode', encodeURIComponent(input.instanceCode)),
                 requestBody: {
                     executionCode: input.executionCode,
                     actionKey,
@@ -333,20 +339,25 @@ module.exports = {
                 return this.source(execution, current.context, configuration, moduleName, assignments);
             };
             const source = await sourceFor();
-            // The verified owner proof delegates only this internal ingest. The original signed
-            // permissions are still used for source access, and no management authority is exported.
-            const ingestContext = owned
-                ? this.ingestionContext(context)
-                : context;
-            const report =
-                await SERVICE.DefaultCopilotKnowledgeRuntimeService.ingest({
-                    sourceCode: source.code,
-                    indexTenant: context.tenant,
-                    indexVersion: source.version,
-                    securityContext: ingestContext,
-                    authData: request.authData,
-                    assertCurrent: sourceFor,
-                });
+            const instruction = {
+                sourceCode: source.code,
+                indexTenant: context.tenant,
+                indexVersion: source.version,
+                securityContext: context,
+                authData: request.authData,
+                assertCurrent: async () => {
+                    const current = await sourceFor();
+                    if (current.code !== source.code || current.version !== source.version ||
+                        current.sourcePolicyDigest !== source.sourcePolicyDigest) this.fail();
+                },
+            };
+            if (owned) claimedIngestions.set(instruction, source.sourcePolicyDigest);
+            let report;
+            try {
+                report = await SERVICE.DefaultCopilotKnowledgeRuntimeService.ingest(instruction);
+            } finally {
+                claimedIngestions.delete(instruction);
+            }
             if (
                 (await sourceFor()).sourcePolicyDigest !==
                     source.sourcePolicyDigest ||

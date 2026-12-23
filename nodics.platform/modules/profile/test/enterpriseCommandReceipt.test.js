@@ -92,6 +92,12 @@ function fixture(t) {
   global.SERVICE = {
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
     DefaultEnterpriseManagementService: profile,
+    DefaultEnterpriseMembershipService: {
+      verifyEnterpriseOperator: async (_, code, permission) => {
+        assert.equal(permission, "profile.enterpriseAccess.search");
+        assert(code);
+      },
+    },
     DefaultEnterpriseCommandReceiptService: owner,
     DefaultModelCommandReceiptService: protocol,
     DefaultSchemaUtilityService: {
@@ -104,6 +110,9 @@ function fixture(t) {
       isPermissionGranted: () => state.grants,
     },
     DefaultEnterpriseAdministrationConsentService: {
+      invitationConsent: async () => {
+        if (!state.consent) throw new Error("consent revoked");
+      },
       authorizeInvitation: async () => {
         if (!state.consent) throw new Error("consent revoked");
       },
@@ -212,6 +221,7 @@ test("invitation body fallback preserves internal native target and inspection r
     ...f.request,
     body: { command: f.request.body, idempotencyKey: "invite-key" },
   };
+  SERVICE.DefaultEnterpriseAdministrationConsentService.authorizeInvitation = () => assert.fail("unexpected invitation");
   assert.equal((await owner.inspectInvitation(request)).state, "COMPLETED");
   assert.equal(f.state.calls, 1);
   f.state.consent = false;

@@ -25,10 +25,7 @@ module.exports = {
                 request,
                 configuration,
             ) &&
-            Array.isArray(request.authData?.permissions) &&
-            request.authData.permissions.some((value) =>
-                ['*', 'copilot.activity.content.search'].includes(value),
-            )
+            SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.activity.content.search')
         );
     },
     /** Requires a canonical instant for a bounded query window. @param {*} value Candidate. @returns {boolean} Valid. */

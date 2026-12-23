@@ -15,6 +15,8 @@
  * @layer config
  * @owner locationCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists locationCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named locationCore policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
@@ -35,20 +37,6 @@ module.exports = {
           adminGroup: 10,
           serviceAccountUserGroup: 10,
           employeeUserGroup: 10,
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        locationCore: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

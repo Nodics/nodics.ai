@@ -15,6 +15,8 @@
  * @layer config
  * @owner token
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists token resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} token Sets the numeric range and generation options for one-time passwords.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

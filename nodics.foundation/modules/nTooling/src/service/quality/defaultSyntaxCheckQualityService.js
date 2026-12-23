@@ -29,7 +29,8 @@ module.exports = {
         'dist',
         'coverage',
         'logs',
-        'temp',
+        '.nodics', 'temp',
+        require('../../../../nConfig/config/properties').servers.default.storage.root,
         'tmp',
         'local-archive'
     ]),
@@ -65,21 +66,75 @@ module.exports = {
     },
 
     /**
+     * Reads only authored deployment layers without executing project JavaScript.
+     * Preserve every declared storage location, including an overridden earlier root.
+     * @param {string} home Source tree root.
+     * @returns {Set<string>} Paths to prune before enumerating private output.
+     */
+    storageBoundaries: function (home) {
+        const project = fs.realpathSync(home), exclusions = new Set();
+        const utils = require('../../../../nConfig/src/utils/utils');
+        const properties = require('./defaultDesignPrincipleAuditService');
+        const bindings = require('../../../../nConfig/src/service/defaultConfigurationBindingService');
+        const directories = parent => fs.lstatSync(parent, { throwIfNoEntry: false })?.isDirectory()
+            ? fs.readdirSync(parent, { withFileTypes: true }).filter(entry => entry.isDirectory() &&
+                this.shouldVisitDirectory(entry) && entry.name !== 'generated').map(entry => path.join(parent, entry.name)) : [];
+        const layers = new Map();
+        const collect = (layer, server, environment) => {
+            const file = path.join(layer, 'config', 'properties.js');
+            if (!layers.has(file)) {
+                if (!utils.isUnlinkedOwnedPath(project, file) || !fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return;
+                const text = fs.readFileSync(file, 'utf8');
+                layers.set(file, /\b(storage|stagingDirectory|directory)\b/.test(text) ? properties.readPropertySource(file, project) : null);
+            }
+            const values = layers.get(file);
+            if (!values) return;
+            const roots = { project, environment, server, file: path.dirname(file) };
+            for (const selected of utils.privateStoragePaths(server, key => {
+                const value = key.split('.').reduce((value, part) => value?.[part], values);
+                return value?.$config ? bindings.resolve(value, {}, { roots }) : value;
+            })) {
+                const directory = fs.existsSync(selected) ? fs.realpathSync(selected) : selected;
+                if (utils.isProjectDirectoryOrAncestor(directory, server) || utils.isProjectDirectoryOrAncestor(directory, project)) {
+                    throw new Error('Storage cannot contain a source root');
+                }
+                if (utils.isProjectDirectoryOrAncestor(project, directory)) exclusions.add(path.resolve(home, path.relative(project, directory)));
+            }
+        };
+        const envs = path.join(project, 'envs'), modules = path.join(project, 'modules');
+        const shared = [project, envs, modules, ...directories(modules)];
+        for (const environment of directories(envs)) {
+            for (const server of directories(environment)) {
+                const metadata = utils.readInstalledSourceMetadata(server, { root: project });
+                if (metadata?.nodics?.kind !== 'server') continue;
+                for (const layer of [...shared, environment, server, ...directories(path.join(server, 'nodes'))]) {
+                    collect(layer, server, environment);
+                }
+            }
+        }
+        return exclusions;
+    },
+
+    /**
      * Recursively collects JavaScript-family source files for syntax validation.
      * @param {string} directory Directory to scan.
      * @param {string[]} files Mutable result list.
      * @returns {string[]} Files to check.
      */
-    collectFiles: function (directory, files = []) {
+    collectFiles: function (directory, files = [], storage) {
         if (!fs.existsSync(directory)) {
             return files;
         }
+        const selected = storage ? path.resolve(directory) : fs.realpathSync(directory);
+        if (require('../defaultToolingCommandService').isPrivateOutput(selected)) return files;
+        storage ||= this.storageBoundaries(directory);
         fs.readdirSync(directory, { withFileTypes: true })
             .sort((left, right) => left.name.localeCompare(right.name))
             .forEach(entry => {
                 const entryPath = path.join(directory, entry.name);
+                if (storage.has(path.resolve(entryPath))) return;
                 if (this.shouldVisitDirectory(entry)) {
-                    this.collectFiles(entryPath, files);
+                    this.collectFiles(entryPath, files, storage);
                     return;
                 }
                 if (entry.isFile() && this.shouldCheckFile(entryPath)) {

@@ -24,15 +24,17 @@ module.exports = {
   /** Maps trusted transport context and invokes the selected media operation. */
   invoke: function (operation, request, callback) {
     const http = request.httpRequest || {};
-    const encodedUpload = operation === "uploadEncoded" || operation === "uploadInternalEncoded";
+    const submissionUpload = operation === "uploadSubmission";
+    const encodedUpload = submissionUpload || operation === "uploadEncoded";
     const encodedPayload = http.body || request.body || request.payload;
     const promise = SERVICE.DefaultCustomerMediaService[
-      operation === "readInternal" ? "read" : operation
+      operation === "readInternal" ? "read" : encodedUpload ? "uploadEncoded" : operation
     ]({
       authData: request.authData,
       authorization: (http.headers || {}).authorization,
       tenant: request.tenant,
       files: http.files || [],
+      submissionUpload,
       payload: encodedUpload ? encodedPayload : undefined,
       internalEvidenceRead: operation === "readInternal",
       code: (http.params || {}).code,
@@ -48,9 +50,9 @@ module.exports = {
   uploadEncoded: function (request, callback) {
     return this.invoke("uploadEncoded", request, callback);
   },
-  /** Ingests encoded customer bytes from a trusted domain service. */
-  uploadInternalEncoded: function (request, callback) {
-    return this.invoke("uploadInternalEncoded", request, callback);
+  /** A submission still carries the customer's session. Only this route selects submission intake. */
+  uploadSubmission: function (request, callback) {
+    return this.invoke("uploadSubmission", request, callback);
   },
   /** Reads evidence only on the service-authorized internal route. */
   readInternal: function (request, callback) {

@@ -10,7 +10,6 @@
     "kind": "group",
     "displayName": "Nexus",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "storefrontCors": {
       "endpointCodes": ["nexus"],
       "receivers": [
@@ -27,16 +26,10 @@
       "configuration",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       { "functionalModule": "wcms" }
     ]
   },
-  "scripts": {},
   "requiredModules": [
     "nexusCore"
   ]

@@ -11,9 +11,16 @@
 "use strict";
 
 const settings = require('./defaultCopilotKnowledgeSettingsService');
+// Only the owner lifecycle can mint one ingestion duty. No serialized flag authorizes a build.
+const startupInputs = new WeakMap();
+const admittedIngestions = new WeakSet();
 
 /** @module copilotKnowledge/src/service/defaultCopilotKnowledgeRuntimeService @description Exposes loader-visible governed ingestion and authorization-scoped Discovery retrieval over runtime-managed sources. @layer service @owner copilotKnowledge @override Deployment layers may customize transport and limits; source selection uses runtime governance without bypassing policy or Discovery. */
 module.exports = {
+  /** Consume a single, process-private startup or claimed Workflow instruction before source access. */
+  consumeOwnerIngestion: function (input) {
+    return admittedIngestions.delete(input);
+  },
   state: { reports: new Map(), lastRefreshAt: null },
   startupState: null,
   startupPromise: null,
@@ -223,12 +230,12 @@ module.exports = {
         policy.decideSourceAccess(source, context, configuration.policy || {})
           .allowed,
     );
+    const canInspectMaintenance = policy.hasPermission(context, "copilot.knowledge.maintenance.read");
+    const canManageSources = policy.hasPermission(context, "copilot.knowledge.source.manage");
+    const canQueryData = policy.hasPermission(context, "copilot.data.query");
     const inventory = {
       legacyMigration: SERVICE.DefaultCopilotKnowledgeMigrationService?.inventory(request, configuration) || null,
-      maintenancePresentation: policy.hasPermission(
-        context,
-        "copilot.knowledge.maintenance.read",
-      )
+      maintenancePresentation: canInspectMaintenance
         ? settings.current().presentation("maintenancePresentation", studio.maintenancePresentation)
         : null,
       recoveryPresentation:
@@ -243,7 +250,7 @@ module.exports = {
       contractVersion: 1,
       sourceSchedules:
         studio.sourceScheduleDraftsEnabled === true &&
-        policy.hasPermission(context, "copilot.knowledge.source.manage")
+        canManageSources
           ? { ownerModule: "cronjob", enabled: true }
           : null,
       observedAt: new Date().toISOString(),
@@ -280,10 +287,7 @@ module.exports = {
         runtimeBinding: source.runtimeBinding || null,
         allowedExtensions: source.allowedExtensions,
         secretScanRequired: true,
-        canInspectMaintenance: policy.hasPermission(
-          context,
-          "copilot.knowledge.maintenance.read",
-        ),
+        canInspectMaintenance,
         status: this.sourceStatus(source, context.tenant),
         canInspectHistory: (() => {
           try {
@@ -303,7 +307,7 @@ module.exports = {
           try {
             if (
               configuration.knowledge.workflowRefresh?.manualEnabled !== true ||
-              !policy.hasPermission(context, "copilot.knowledge.source.manage")
+              !canManageSources
             )
               return false;
             SERVICE.DefaultCopilotKnowledgeHistoryService.selection(
@@ -319,11 +323,11 @@ module.exports = {
         canQuery:
           source.enabled &&
           source.sourceType === "DATABASE" &&
-          policy.hasPermission(context, "copilot.data.query"),
+          canQueryData,
         canPreview:
           source.enabled &&
           !["EXTERNAL_LOG", "DATABASE"].includes(source.sourceType) &&
-          policy.hasPermission(context, "copilot.knowledge.source.manage"),
+          canManageSources,
       })),
     };
     return configuration.knowledge.generationPublication?.enabled === true
@@ -411,18 +415,8 @@ module.exports = {
       assertCurrent: () => this.withConfiguration(
         request, fresh => this.authorizeManagement(request, fresh),
       ),
-      securityContext: {
-        channel: "SYSTEM",
-        actor: "copilot-knowledge-preview",
-        principalType: "SERVICE",
-        permissions: ["copilot.knowledge.source.manage"],
-      },
-      authData: {
-        isSystem: true,
-        serviceId: "copilot-knowledge-preview",
-        requestedBy: request.authData && request.authData.loginId,
-        permissions: ["copilot.knowledge.source.manage"],
-      },
+      securityContext: this.securityContext(request, configuration),
+      authData: request.authData,
     }).catch(() => {
       throw new CLASSES.NodicsError("ERR_CPK_00012");
     });
@@ -473,7 +467,7 @@ module.exports = {
     );
     const reports = [];
     for (const source of sources) {
-      const report = await this.ingest({
+      const input = {
         sourceCode: source.code,
         indexTenant: ingestion.indexTenant,
         indexVersion: source.version,
@@ -482,15 +476,13 @@ module.exports = {
           channel: "SYSTEM",
           actor: startup.serviceId,
           principalType: "SERVICE",
-          permissions: ["copilot.knowledge.source.manage"],
+          tenant: ingestion.indexTenant,
           environment: startup.environment,
         },
-        authData: {
-          isSystem: true,
-          serviceId: startup.serviceId,
-          permissions: ["copilot.knowledge.source.manage"],
-        },
-      });
+        authData: { serviceId: startup.serviceId, tenant: ingestion.indexTenant },
+      };
+      startupInputs.set(input, source.sourcePolicyDigest);
+      const report = await this.ingest(input);
       reports.push(report);
       if (startup.failOnRejectedFiles && report.filesRejected) {
         throw new CLASSES.NodicsError({
@@ -514,6 +506,10 @@ module.exports = {
   },
   /** Ingests one configured source by code. @param {Object} request System ingestion request. @returns {Promise<Object>} Safe ingestion report. */
   ingest: async function (request) {
+    const claimedDigest = SERVICE.DefaultCopilotKnowledgeWorkflowService?.consumeClaimedIngestion?.(request);
+    const fromStartup = startupInputs.has(request);
+    const expectedDigest = startupInputs.get(request);
+    startupInputs.delete(request);
     const configuration = await this.withConfiguration(request, value => value);
     const knowledge = configuration.knowledge || {};
     const registry = this.registry(configuration);
@@ -528,8 +524,7 @@ module.exports = {
         new Error("COPILOT_KNOWLEDGE_SOURCE_NOT_REGISTERED"),
       );
     try {
-      const report =
-        await SERVICE.DefaultCopilotKnowledgeIngestionService.ingestSource({
+      const instruction = {
           source: source,
           securityContext: this.securityContext(request, configuration),
           policyConfiguration: configuration.policy || {},
@@ -553,7 +548,25 @@ module.exports = {
             const original = request.assertCurrent?.();
             return original?.then ? original.then(verify) : verify();
           },
-        });
+        };
+      if (fromStartup) {
+        const policy = knowledge.ingestion;
+        if (!policy.enabled || policy.ingestOnStart !== true || policy.indexTenant !== request.indexTenant ||
+            policy.startup?.serviceId !== request.authData.serviceId || policy.startup.environment !== request.securityContext.environment ||
+            !source.enabled || source.version !== request.indexVersion || source.sourcePolicyDigest !== expectedDigest ||
+            (policy.startup.sourceProject !== null && source.project !== policy.startup.sourceProject) ||
+            ["EXTERNAL_LOG", "DATABASE"].includes(source.sourceType)) throw new CLASSES.NodicsError("ERR_CPK_00014");
+        admittedIngestions.add(instruction);
+      }
+      if (claimedDigest !== undefined) {
+        if (!claimedDigest || claimedDigest !== source.sourcePolicyDigest || source.version !== request.indexVersion ||
+            request.indexTenant !== request.authData?.tenant || instruction.securityContext.channel !== 'SYSTEM' ||
+            !source.enabled || ["EXTERNAL_LOG", "DATABASE"].includes(source.sourceType))
+          throw new CLASSES.NodicsError("ERR_CPK_00014");
+        await instruction.assertCurrent();
+        admittedIngestions.add(instruction);
+      }
+      const report = await SERVICE.DefaultCopilotKnowledgeIngestionService.ingestSource(instruction);
       if (request.dryRun !== true) {
         this.state.reports.set(
           this.reportKey(request.indexTenant, source.code),
@@ -864,19 +877,8 @@ module.exports = {
       assertCurrent: () => this.withConfiguration(
         request, fresh => this.authorizeManagement(request, fresh),
       ),
-      securityContext: {
-        channel: "SYSTEM",
-        actor: "copilot-knowledge-refresh",
-        principalType: "SERVICE",
-        permissions: ["copilot.knowledge.source.manage"],
-        environment: configuration.core && configuration.core.environment,
-      },
-      authData: {
-        isSystem: true,
-        serviceId: "copilot-knowledge-refresh",
-        requestedBy: request.authData && request.authData.loginId,
-        permissions: ["copilot.knowledge.source.manage"],
-      },
+      securityContext: this.securityContext(request, configuration),
+      authData: request.authData,
     }).catch(() => {
       throw new CLASSES.NodicsError("ERR_CPK_00012");
     });

@@ -93,7 +93,10 @@ test('cleanup preserves approval and previous recovery fields while dropping raw
     fixture(t);
     const stored = [];
     global.SERVICE.DefaultMediaLifecycleCoordinationService = require('../src/service/storage/defaultMediaLifecycleCoordinationService');
-    const cleanupRequest = { ...request, now: '2026-01-03T00:00:00Z' };
+    const configReader = global.CONFIG.get;
+    global.CONFIG.get = key => key === 'authSecurity' ? {internalToken:{routePermission:'internal.run'}} : configReader(key);
+    global.SERVICE.DefaultMediaLibraryService = {permitted:(_,p)=>p==='internal.run'};
+    const cleanupRequest = { ...request, authData:{tenant:request.tenant,tokenType:'service'}, now: '2026-01-03T00:00:00Z' };
     const candidate = { code: 'candidate', mediaCode: asset.code, mediaChecksum: asset.checksum, status: 'PASSIVE', active: true,
         purgeEligibleAt: '2026-01-01T00:00:00Z',
         evidence: { failureCode: 'EACCES', failureMessage: privateText, review: 'previous-review' } };
@@ -111,7 +114,9 @@ test('cleanup preserves approval and previous recovery fields while dropping raw
         }
     };
     global.SERVICE.DefaultMediaService = { update: async () => assert.fail('A failed provider cannot mark the asset deleted') };
-    const owner = { ...cleanup, cleanupLocations: async () => [{ providerCode: 'local', storageKey: 'private-object' }] };
+    SERVICE.DefaultMediaLifecycleCoordinationService = { ...SERVICE.DefaultMediaLifecycleCoordinationService, load:async()=>asset };
+    const owner = { ...cleanup, hasActiveReferences:async()=>false, assertExclusiveLocation:async()=>{},
+        cleanupLocations: async () => ({media:asset, locations:[{ providerCode: 'local', storageKey: 'private-object' }]}) };
     let attempts = 0;
     global.SERVICE.DefaultMediaStorageProviderRegistryService = { remove: async () => {
         attempts++;

@@ -17,17 +17,10 @@
         "kind": "group",
         "displayName": "Copilot Providers",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "composition",
             "configuration",
             "llm"
-        ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        }
-    },
-    "scripts": {}
+        ]
+    }
 }

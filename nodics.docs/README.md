@@ -130,6 +130,17 @@ separately from coverage triage. `test/semanticReviewContract.test.mjs` covers
 stale content/source, scope drift, foreign owners, missing anchors and fabricated
 status strings. This check validates evidence, not prose or deployment.
 
+The 9 October 2026 frozen source and Axis setup reviews record two historical
+files stored in Git. To reproduce those checks, read each file at commit
+`3f5ab7b57dbae30e804f991aaac37a664bd5f404` from the Framework repository
+and compare its SHA-256 with the original review. Current tests and data
+imports do not require either file in the working tree.
+
+```sh
+git show 3f5ab7b57dbae30e804f991aaac37a664bd5f404:nodics.docs/test/evidence/cms-data-migration-preservation.json | shasum -a 256
+git show 3f5ab7b57dbae30e804f991aaac37a664bd5f404:nodics.docs/test/evidence/documentation-publication-receipts-2026-10-07.json | shasum -a 256
+```
+
 Framework documentation Release 0 selects the latest eWaste guides and source citations.
 The CMS import header selects a record family by schema and file prefix. Page
 records bind the component slots and template. Route records bind a Site path,

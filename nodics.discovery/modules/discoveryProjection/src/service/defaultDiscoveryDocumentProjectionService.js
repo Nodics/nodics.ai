@@ -40,8 +40,31 @@ module.exports = {
     invoke: async function (operation, request) {
         const paths = {doDescribeIndex: 'binding', doSave: 'save', doSearch: 'search', doRefresh: 'refresh', doRemoveByQuery: 'remove-generation'};
         if (!Object.hasOwn(paths, operation)) throw new Error('Unsupported Discovery projection operation');
-        const body = SERVICE.DefaultDiscoveryProjectionTransportService.body(operation, request);
+        const adapter = SERVICE.DefaultDiscoveryProjectionTransportService;
+        const body = adapter.body(operation, request);
+        const auth = request.authData;
+        const actor = structuredClone(auth);
+        const guard = request.assertCurrent;
+        const effect = ['doSave', 'doRefresh', 'doRemoveByQuery'].includes(operation);
+        if (effect && typeof guard !== 'function') throw new Error('Discovery projection owner decision required');
+        if (auth && (auth.tenant !== body.tenant || !(auth.loginId || auth.serviceId || auth.principalId) ||
+            auth.accessRestriction || auth.isSystem)) throw new Error('Invalid Discovery projection actor');
+        if (effect && await guard() === false) throw new Error('Discovery projection owner decision withdrawn');
+        const same = require('node:util').isDeepStrictEqual;
+        if (!same(auth, actor) || request.authData !== auth || !same(body, adapter.body(operation, request)))
+            throw new Error('Discovery projection instruction changed');
+        // Bind one local execution to the exact operation admitted above. The wire model
+        // contains neither this closure nor the initiating credential.
+        const local = { ...structuredClone(body), authData: auth };
+        let pending = true;
+        local.confirmOwner = (action, input, command) => {
+            if (!pending || action !== operation || input !== local || !same(command, body) ||
+                !same(input.authData, actor)) return false;
+            pending = false;
+            return true;
+        };
         return SERVICE.DefaultModuleService.invokeModule({
+            requireInternalAuth: true,
             secureTransport: { required: true },
             followRedirects: false,
             // Actorless domain reads (for example public delivery) must enter the
@@ -51,7 +74,7 @@ module.exports = {
             moduleName: 'discoveryProjection', targetAuthority: this.targetAuthority(request.targetAuthority, request.tenant),
             serviceName: 'DefaultDiscoveryProjectionTransportService', operationName: operation,
             apiName: '/internal/projection/' + paths[operation], methodName: 'POST', tenant: request.tenant,
-            request: {...body, authData: request.authData}, requestBody: body
+            request: local, requestBody: body
         });
     },
     /** Describes a qualified model without exporting provider handles. @param {Object} request Logical index. @returns {Promise<Object>} Physical name and opaque binding identity. @throws {Error} Owner denial. */

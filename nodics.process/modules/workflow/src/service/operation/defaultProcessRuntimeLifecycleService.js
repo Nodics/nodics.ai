@@ -718,7 +718,6 @@ module.exports = {
       !permissions.isPermissionGranted(
         configured.permission,
         permissions.getGrantedPermissions(request),
-        permissions.getRouteActionAuthorizationConfig(),
       )
     )
       fail();
@@ -779,10 +778,15 @@ module.exports = {
       );
     }
     if (override && policy.emergencyOverridePermission) {
-      let permissions = [].concat(
-        (request && request.authData && request.authData.permissions) || [],
-      );
-      if (!permissions.includes(policy.emergencyOverridePermission)) {
+      const security = SERVICE.DefaultSecuredRequestPipelineService;
+      const auth = request.authData;
+      if (
+        !auth?.loginId || auth.principalType !== "human" || auth.tokenType !== "access" ||
+        auth.isSystem || auth.runtimeScope || !request.tenant || auth.tenant !== request.tenant ||
+        !auth.entCode || [auth.enterpriseCode, request.enterpriseCode, request.entCode, instance.context?.enterpriseCode]
+          .some(code => code !== undefined && code !== auth.entCode) ||
+        !security?.isPermissionGranted(policy.emergencyOverridePermission, security.getGrantedPermissions(request))
+      ) {
         throw new CLASSES.NodicsError(
           "ERR_PROCESS_00012",
           "Emergency override permission is required for this task",
@@ -1869,6 +1873,89 @@ module.exports = {
     return result.result[0];
   },
 
+  /** Require the same published owner and version evidence for discovery and selection. */
+  publishedStart: function (definition, row) {
+    return definition?.status === "PUBLISHED" && definition.active !== false && this.isCode(definition.ownerModule) &&
+      row?.status === "PUBLISHED" && row.active !== false && row.definitionCode === definition.code &&
+      /^[a-f0-9]{64}$/.test(row.checksum || "") &&
+      row.checksum === SERVICE.DefaultProcessDefinitionLifecycleService.checksum({
+        code: definition.code, currentVersion: row.version, graph: row.graph,
+      });
+  },
+
+  /** Only a review declared by the original contributing owner is eligible for first use. */
+  serviceReview: function (version, sourceModule) {
+    const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+    const actions = version.graph?.nodes?.filter(node => node.type === "ACTION");
+    return actions?.length === 1 && actions[0].action?.moduleName === sourceModule &&
+      version.policy?.actorPolicy?.enterpriseContextField === "enterpriseCode" &&
+      version.policy?.actorPolicy?.requesterContextField === "requestedBy" &&
+      Boolean(registry.declaredBusinessReview(actions[0].action));
+  },
+
+  /** A retained selection bounds both the picker and the individual command, even when it is empty. */
+  retainedDelegations: function (entries, enabled, validCode, fail) {
+    if (!Array.isArray(entries) || entries.length > 100 || !entries.every(validCode) ||
+        new Set(entries).size !== entries.length) fail();
+    return entries.length > 0 || enabled === true;
+  },
+
+  /** Verify a bounded page of visible definition references. Choices convey no permission to start or edit. */
+  serviceStartOptions: async function (request, input) {
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const { scope, candidates } = input;
+    const fail = () => { throw new CLASSES.NodicsError("ERR_PROCESS_00028"); };
+    if (scope !== "ownedStarts" || Object.keys(input).length !== 2 || !Array.isArray(candidates) ||
+        !candidates.length || candidates.length > 100) fail();
+    const access = this.delegationAccess(request, scope, false);
+    const requested = new Map();
+    for (const item of candidates) {
+      if (!this.isCode(item?.code) || Object.keys(item).length !== 2 || requested.has(item.code) ||
+          !Number.isSafeInteger(item.version) || item.version < 1) fail();
+      requested.set(item.code, item.version);
+    }
+    const selection = () => CONFIG.get("process")?.runtime?.internalStarts?.enabled;
+    const enabled = selection();
+    if (enabled !== undefined && enabled !== true) fail();
+    const proof = await owner.open(request, "workflow", scope);
+    const { entries } = proof;
+    const retained = this.retainedDelegations(entries, enabled, code => this.isCode(code), fail);
+    const eligible = candidates.filter(item => !retained || entries.includes(item.code));
+    const read = async (service, query) => {
+      const response = await service.get(this.serviceRequest(request, {
+        query, options: { recursive: false, skipItemCache: true },
+        searchOptions: { pageSize: eligible.length + 1, pageNumber: 1 },
+      }));
+      if (!isCompleteGeneratedFind(response, eligible.length) ||
+          response.result.some(row => row.tenant !== undefined && row.tenant !== request.tenant)) fail();
+      return response.result;
+    };
+    const starts = [];
+    if (eligible.length) {
+      const codes = eligible.map(item => item.code);
+      const definitions = await read(this.definitionService(), { code: { $in: codes } });
+      const versions = await read(this.versionService(), { $or: eligible.map(({ code, version }) =>
+        ({ definitionCode: code, version })) });
+      const byCode = new Map(versions.map(row => [row.definitionCode, row]));
+      if (byCode.size !== versions.length || versions.some(row =>
+          !codes.includes(row.definitionCode) || row.version !== requested.get(row.definitionCode))) fail();
+      for (const definition of definitions) {
+        const { code, currentVersion, ownerModule } = definition;
+        if (!codes.includes(code)) fail();
+        const row = byCode.get(code);
+        if (currentVersion !== requested.get(code) || !this.publishedStart(definition, row)) continue;
+        if (!retained && (!this.serviceReview(row, ownerModule) ||
+            !SERVICE.DefaultProcessActionAdapterRegistryService.matchesOwnerContribution(row, ownerModule))) continue;
+        starts.push({ code, version: currentVersion });
+      }
+    }
+    const equal = require("node:util").isDeepStrictEqual;
+    if (await owner.assertCurrent(proof, request, "workflow", scope) !== true || selection() !== enabled ||
+        owner !== SERVICE.DefaultRuntimeReceiverApprovalService || !equal(input, this.bodyOf(request)) ||
+        !equal(access, this.delegationAccess(request, scope, false))) fail();
+    return { code: "SUC_PROCESS_00000", data: { starts } };
+  },
+
   /**
    * Pins a single delegation to its authenticated receiver and operation. A retained
    * approval bounds the selection. Absence requires an explicit Workflow decision.
@@ -1877,10 +1964,10 @@ module.exports = {
    * @param {string} code Exact published definition or business Enterprise.
    * @param {Object} [version] Published immutable version for an owned start.
    * @param {string} [sourceModule] Verified owner of that definition.
-   * @param {boolean} [manage] Allow inspection of a disabled target by an administrator.
+   * @param {"inspect"|"change"} [management] Recheck the owner action even for a currently disabled target.
    * @returns {Promise<Object>} Private control and repeated authority check.
    */
-  workflowDelegation: async function (request, scope, code, version, sourceModule, manage = false) {
+  workflowDelegation: async function (request, scope, code, version, sourceModule, management) {
     const start = scope === "ownedStarts";
     const fail = () => { throw new CLASSES.NodicsError(start ? "ERR_PROCESS_00028" : "ERR_PROCESS_00019",
       "Process runtime credential belongs to another deployment or enterprise"); };
@@ -1888,7 +1975,10 @@ module.exports = {
       typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(value);
     if ((!start && scope !== "remoteActionEnterprises") || !validCode(code)) fail();
     const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
-    if (manage) owner.operator(request);
+    const manage = management !== undefined;
+    const change = management === "change";
+    if (manage && !change && management !== "inspect") fail();
+    const admin = manage && this.delegationAccess(request, scope, change, code);
     const selection = () => start ? CONFIG.get("process")?.runtime?.internalStarts?.enabled :
       CONFIG.get("process")?.remoteActions?.runtimeEnterpriseScope?.enabled;
     const enabled = selection();
@@ -1900,60 +1990,83 @@ module.exports = {
     const actor = structuredClone(request.authData);
     const control = await owner.operationControl(...args);
     const proof = await owner.open(request, "workflow", scope, {
-      requireAdopted: enabled !== true && !manage && control.enabled !== true,
+      requireAdopted: !manage && control.enabled !== true,
     });
     const entries = proof.entries;
-    if (!Array.isArray(entries) || entries.length > 100 || !entries.every(validCode) ||
-        new Set(entries).size !== entries.length) fail();
-    const retained = entries.length > 0 || enabled === true;
+    const retained = this.retainedDelegations(entries, enabled, validCode, fail);
     if (retained && !entries.includes(code)) fail();
-    if (entries.length && enabled !== true && (manage || control.enabled === true)) {
-      // A dormant compatibility list cannot become a grant when an operator changes the control.
-      const adopted = await owner.open(request, "workflow", scope, { requireAdopted: true });
-      if (!require("node:util").isDeepStrictEqual(adopted.entries, entries)) fail();
-      await owner.assertCurrent(adopted, request, "workflow", scope);
-    }
-    const admitted = control.enabled ?? retained;
+    const authorized = control.enabled ?? retained;
+    // Only the service decision can authorize dispatch. A local pause is
+    // independent of that decision and cannot reopen a disabled assignment.
+    const localArgs = [request, "workflow", scope, { enterpriseCode: code, participation: true }];
+    const local = !start && authorized ? await owner.operationControl(...localArgs) : undefined;
+    const admitted = authorized && local?.enabled !== false;
     if (!manage && !admitted) fail();
     const verifyTarget = () => {
+      if (manage && !require("node:util").isDeepStrictEqual(admin, this.delegationAccess(request, scope, change, code))) fail();
       if (selection() !== enabled || owner !== SERVICE.DefaultRuntimeReceiverApprovalService ||
           tenant !== request.tenant || !require("node:util").isDeepStrictEqual(actor, request.authData)) fail();
       if (start && !retained) {
         const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
         registry.verifyOwnerContribution(version, sourceModule);
-        const actions = version.graph.nodes.filter(node => node.type === "ACTION");
-        if (actions.length !== 1 || actions[0].action?.moduleName !== sourceModule ||
-            !registry.declaredBusinessReview(actions[0].action) ||
-            version.policy?.actorPolicy?.enterpriseContextField !== "enterpriseCode" ||
-            version.policy?.actorPolicy?.requesterContextField !== "requestedBy") fail();
+        if (!this.serviceReview(version, sourceModule)) fail();
       }
-      if (!start && (!retained || manage) &&
+      if (!start &&
           (!NODICS.getActiveEnterprises().includes(code) || NODICS.getTenantForEnterprise(code) !== request.tenant)) fail();
     };
     verifyTarget();
     const verify = async () => {
       if (await owner.assertCurrent(proof, request, "workflow", scope) !== true ||
-          !require("node:util").isDeepStrictEqual(control, await owner.operationControl(...args))) fail();
+          !require("node:util").isDeepStrictEqual(control, await owner.operationControl(...args)) ||
+          (local && !require("node:util").isDeepStrictEqual(local, await owner.operationControl(...localArgs)))) fail();
       verifyTarget();
     };
-    return { args, proof, verify, admitted, control, retained };
+    return { args, proof, verify, admitted, authorized, control, retained, localArgs, local };
   },
 
   /** Lists active Profile placements only within the administrator's signed partition. */
   workflowDelegationOptions: async function (request) {
-    SERVICE.DefaultRuntimeReceiverApprovalService.operator(request);
-    const enterprises = NODICS.getActiveEnterprises()
-      .filter(code => NODICS.getTenantForEnterprise(code) === request.tenant).sort();
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const scope = "remoteActionEnterprises";
+    const access = this.delegationAccess(request, scope, false);
+    const selection = () => CONFIG.get("process")?.remoteActions?.runtimeEnterpriseScope?.enabled;
+    const enabled = selection();
+    if (enabled !== undefined && enabled !== true) owner.fail();
+    const proof = await owner.open(request, "workflow", scope);
+    const retained = enabled === true || proof.entries.length > 0;
+    const enterprises = NODICS.getActiveEnterprises().filter(code =>
+      owner.visibleEnterprise(access, code) && (!retained || proof.entries.includes(code))).sort();
+    if (await owner.assertCurrent(proof, request, "workflow", scope) !== true || selection() !== enabled ||
+        owner !== SERVICE.DefaultRuntimeReceiverApprovalService ||
+        !require("node:util").isDeepStrictEqual(access, this.delegationAccess(request, scope, false)) ||
+        !enterprises.every(code => owner.visibleEnterprise(access, code))) owner.fail();
     return { code: "SUC_PROCESS_00000", data: { enterprises } };
+  },
+
+  /** Enforce the exact side of the shared inspection route even for a local service call. */
+  delegationAccess: function (request, scope, change, code) {
+    const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+    const start = scope === "ownedStarts";
+    if (!start && scope !== "remoteActionEnterprises") owner.fail();
+    const permission = change ? "process.definition.publish" : start ? "process.definition.read" : "profile.enterpriseAccess.search";
+    const access = owner.administration(request, "processManagement", permission, change,
+      { moduleName: "workflow", scopeCode: scope }, {
+        ...(!start && { enterprise: "profile.enterpriseAccess.search" }),
+        change: "process.definition.publish",
+      });
+    if ((start && !access.receiver) || (!start && code !== undefined && !owner.visibleEnterprise(access, code))) owner.fail();
+    return access;
   },
 
   /** Inspects or changes one delegation. The owner derives its receiver, partition and published version identity. */
   manageWorkflowDelegation: async function (request, change) {
     const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
-    const actor = owner.operator(request);
     const input = structuredClone(this.bodyOf(request));
     const { scope, code, version, expectedCode, enabled, expectedRevision, reason } = input;
     const start = scope === "ownedStarts";
+    if (start && change === false && Object.hasOwn(input, "candidates"))
+      return this.serviceStartOptions(request, input);
+    const access = this.delegationAccess(request, scope, change, code);
     const fail = () => { throw new CLASSES.NodicsError("ERR_PROCESS_00028"); };
     const fields = ["scope", "code", ...(start ? ["version"] : []),
       ...(change ? ["expectedCode", "enabled", "expectedRevision", "reason"] : [])];
@@ -1963,25 +2076,31 @@ module.exports = {
       if (!this.isCode(code) || !Number.isSafeInteger(version) || version < 1) fail();
       const definition = await this.readOwnedStartRecord(request, this.definitionService(), { code });
       const row = await this.readOwnedStartRecord(request, this.versionService(), { definitionCode: code, version });
-      if (definition.status !== "PUBLISHED" || definition.active === false || !this.isCode(definition.ownerModule) ||
-          row.status !== "PUBLISHED" || row.active === false || !/^[a-f0-9]{64}$/.test(row.checksum || "")) fail();
+      // New enrollment follows the current version. An older exact grant must still be withdrawable.
+      if (!this.publishedStart(definition, row) || (change && enabled === true && definition.currentVersion !== version)) fail();
       return [row, definition.ownerModule];
     };
     const [row, moduleName] = await resolve();
-    const state = await this.workflowDelegation(request, scope, code, row, moduleName, true);
+    const state = await this.workflowDelegation(request, scope, code, row, moduleName, change ? "change" : "inspect");
     const verify = async () => {
       const equal = require("node:util").isDeepStrictEqual;
       if (start && !equal([row, moduleName], await resolve())) fail();
       await state.verify();
-      if (!equal(actor, owner.operator(request)) || !equal(input, this.bodyOf(request))) fail();
+      if (owner !== SERVICE.DefaultRuntimeReceiverApprovalService || !equal(input, this.bodyOf(request)) ||
+          !equal(access, this.delegationAccess(request, scope, change, code))) fail();
     };
-    if (change && (expectedCode !== state.control.code || enabled === state.admitted)) fail();
+    const own = !start && !access.platform;
+    const canChange = access.canChange && (!own || state.authorized);
+    const current = own && state.local ? state.local : state.control;
+    const selected = own ? state.admitted : state.authorized;
+    const receipt = own ? "operation-" + owner.digest([state.control, current.code]) : current.code;
+    if (change && (!canChange || expectedCode !== receipt || enabled === selected)) fail();
     if (!change) await verify();
-    const result = change ? await owner.changeOperationControl(...state.args, { enabled, expectedRevision, reason }, verify)
-      : state.control;
+    const result = change ? await owner.changeOperationControl(...(own ? state.localArgs : state.args),
+      { enabled, expectedRevision, reason }, verify, access) : current;
     return { code: "SUC_PROCESS_00000", data: {
-      code, scope, ...(start ? { version, moduleName } : {}), expectedCode: result.code,
-      revision: result.revision, enabled: result.enabled ?? state.admitted,
+      code, scope, canChange, ...(own && { participation: true }), ...(start ? { version, moduleName } : {}), expectedCode: receipt,
+      revision: result.revision, enabled: change ? result.enabled : selected,
     } };
   },
 
@@ -2724,34 +2843,54 @@ module.exports = {
     const unavailable = () => new CLASSES.NodicsError("ERR_PROCESS_00023", "Process dead-letter requeue is unavailable");
     if (!owner) throw unavailable();
     const scope = "operatorDeadLetterRequeue";
+    const actor = structuredClone(request.authData);
     const policy = CONFIG.get("process")?.runtime?.deadLetterRequeue;
     const enabled = policy?.enabled;
     const maximumRequeues = Number(policy?.maximumRequeues);
     if (![true, false, null, undefined].includes(enabled) ||
         !Number.isSafeInteger(maximumRequeues) || maximumRequeues < 1 || maximumRequeues > 10) throw unavailable();
+    // Reuse the effective retry route for operator status. Internal retries already verify the exact incident.
+    const authorize = async () => {
+      if (forRetry) {
+        if (change) throw unavailable();
+        return;
+      }
+      const routes = SERVICE.DefaultProcessCommandCapabilityService;
+      const security = SERVICE.DefaultSecuredRequestPipelineService;
+      const groups = security.getEffectiveUserGroupCodes(actor.userGroups || []);
+      if (actor.accessRestriction !== undefined || actor.apiKeyScopes !== undefined ||
+          groups.includes(CONFIG.get("identityGovernance")?.principalPolicy?.serviceGroup) ||
+          await routes.routeAuthorization(request, "retryInstance") !== "AUTHORIZED") throw unavailable();
+      if (enabled !== false && security.hasPlatformFullAccess(request) &&
+          await routes.routeAuthorization(request, "changeRequeueAdmission") === "AUTHORIZED")
+        return owner.administration(request, "processManagement", "process.instance.retry", change,
+          { moduleName: "workflow", scopeCode: scope });
+      if (change) throw unavailable();
+    };
+    const access = await authorize();
+    const mayManage = access?.receiver === true && access.canChange === true;
+    if (change && !mayManage) throw unavailable();
     const proof = await owner.open(request, "workflow", scope);
     const approved = proof.entries.length === 1 && proof.entries[0] === "deadLetterRequeue";
     if (!approved && proof.entries.length) throw unavailable();
     const args = [request, "workflow", scope, {}];
     const verify = async () => {
-      await owner.assertCurrent(proof, request, "workflow", scope);
+      const equal = require("node:util").isDeepStrictEqual;
+      if (await owner.assertCurrent(proof, request, "workflow", scope) !== true ||
+          !equal(access, await authorize()) || !equal(actor, request.authData) ||
+          owner !== SERVICE.DefaultRuntimeReceiverApprovalService) throw unavailable();
       this.assertDeadLetterRequeueOperator(request);
       const current = CONFIG.get("process")?.runtime?.deadLetterRequeue;
       if (current?.enabled !== enabled || Number(current?.maximumRequeues) !== maximumRequeues) throw unavailable();
     };
-    let mayManage = false;
-    if (!forRetry) {
-      try { owner.operator(request); mayManage = enabled !== false; } catch { /* A retry never grants administrator access. */ }
-    }
-    if (change && !mayManage) throw unavailable();
     const control = change
-      ? await owner.changeOperationControl(...args, this.bodyOf(request), verify)
+      ? await owner.changeOperationControl(...args, this.bodyOf(request), verify, access)
       : await owner.operationControl(...args);
     if (forRetry && control.revision !== (await owner.operationControl(...args)).revision) throw unavailable();
     await verify();
     return { code: "SUC_PROCESS_00000", data: {
       enabled: enabled !== false && (control.enabled ?? (approved || enabled === true)),
-      mayManage, maximumRequeues, revision: control.revision,
+      mayManage, maximumRequeues, ...(mayManage && { revision: control.revision }),
     } };
   },
 
@@ -3880,7 +4019,10 @@ module.exports = {
       request,
       request.triggerCode || body.triggerCode,
     );
-    if (scheduled && (trigger.triggerType !== "CRON" || trigger.cronJobCode !== body.context.cronJobCode ||
+    if (scheduled && (trigger.triggerType !== "CRON" || body.context?.source !== "cronjob" ||
+        !body.context.cronJobCode || body.context.cronJobTenant !== request.tenant ||
+        (body.context.enterpriseCode !== undefined && body.context.enterpriseCode !== request.authData?.entCode) ||
+        trigger.cronJobCode !== body.context.cronJobCode ||
         (body.version !== undefined && body.version !== trigger.version))) {
       throw new CLASSES.NodicsError("ERR_PROCESS_00020", "Scheduled trigger binding differs");
     }

@@ -554,9 +554,14 @@ commands from the named application project, for example:
 ```bash
 npm run topology:status
 npm run topology:stop
-npm run topology:start:all
-npm run acceptance:guided-initialization
+npm run topology:preflight
+npm run topology:start
 ```
+
+Once the backends are ready, use a separate project terminal for acceptance.
+Guided initialization installs data and can approve publication. Only with
+authorization for both operations, run
+`npm run acceptance:guided-initialization -- --execute --approve-publications`.
 
 For users who already created the repositories manually, a later project shortcut
 such as `npm run setup:local` may delegate to the same setup-plan logic. That
@@ -605,9 +610,7 @@ The current standard module groups are:
 
 The repository root follows the standard Nodics module-group file shape so
 developers, tooling, and AI agents can navigate it consistently. Its
-`package.json` still declares `runtimeModule: false` and
-`loadableByNodicsModuleLoader: false`; the root is not a runtime functional
-module. Root `config/` files are reserved for framework-repository governance
+`package.json` declares `nodics.runtimeModule: false` to exclude the repository root from runtime loading. Root `config/` files are reserved for framework-repository governance
 metadata only. Runtime defaults belong in the owning functional module, such as
 `nodics.foundation`, `nodics.platform`, `nodics.wcms`, `nodics.docs`,
 `nodics.process`, `nodics.commerce`, `nodics.communication`, or
@@ -757,7 +760,7 @@ Process owns Cron and workflow. The other receivers are Commerce, Commerce
 Staged and Waste. For an individually managed server with stale generated
 inputs, rebuild that server before its normal launch command, for example
 `npm run nodics:build -- --environment=kickoffLocal --server=wcmsStagedServer`
-followed by `npm run start:wcms:staged`.
+followed by `npm exec -- nodics start --environment=kickoffLocal --server=wcmsStagedServer`.
 
 ## Start Axis
 

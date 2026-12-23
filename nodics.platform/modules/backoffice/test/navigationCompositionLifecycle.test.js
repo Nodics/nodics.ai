@@ -25,11 +25,17 @@ const owner = require('../src/service/registry/defaultBackofficeRegistryService'
 let service, request, baseline, audits;
 beforeEach(() => {
     global.NODICS = {};
-    global.SERVICE = { DefaultBackofficeContractService: require('../src/service/contract/defaultBackofficeContractService') };
+    global._ = require('lodash');
+    global.CONFIG = { get: key => key === 'apiExposure' ? { default: { enabled: true } } : undefined };
+    global.SERVICE = {
+        DefaultRequestHandlerPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService'),
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+        DefaultBackofficeContractService: require('../src/service/contract/defaultBackofficeContractService'),
+    };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     baseline = { groups: [], navigation: [{ moduleName: 'records', id: 'list', label: 'Records', route: '/records', order: 1, availability: 'UP', featureState: 'PREVIEW' }] };
     audits = [];
-    request = { tenant: 'one', _projectCode: 'project', authData: { enterpriseCode: 'business', userName: 'tester' } };
+    request = { tenant: 'one', _projectCode: 'project', authData: { enterpriseCode: 'business', userName: 'tester', tenant: 'one', principalType: 'human', tokenType: 'access', userGroups: ['userGroup'] } };
     service = { ...owner, _navigationCompositionState: {}, audit: async event => { audits.push(event); },
         effectiveNavigationComposition: async function (input) {
             const state = this.getNavigationCompositionState(input);
@@ -92,13 +98,16 @@ test('revalidates original owner routing before publication and retains an appro
 });
 
 test('authoring operation hints follow current prepared route permissions and inactive declarations', () => {
-    const route = (operation, permission, active = true) => ({ controller: 'DefaultBackofficeRegistryController', operation, permission, active });
+    const route = (operation, permission, active = true) => ({ ...require('../src/router/routers').backoffice.registryDiscovery[operation], moduleName: 'backoffice', permission, active });
     NODICS.getRouters = () => ({ read: route('getNavigationCompositionSnapshot', 'navigation.read'),
         approve: route('approveNavigationCompositionDraft', 'navigation.approve'),
         publish: route('publishNavigationCompositionDraft', 'navigation.publish', false) });
-    request.authData.permissions = ['navigation.read'];
+    request.authData.permissions = ['backoffice.bootstrap.view', 'navigation.read'];
     assert.deepEqual(service.navigationCompositionAllowedOperations(request), ['export']);
-    request.authData.permissions = ['*'];
+    request.authData.permissions.push('backoffice.axis.policy.update', 'navigation.approve', 'navigation.publish');
+    request.authData.apiKeyScopes = ['navigation.read'];
+    assert.deepEqual(service.navigationCompositionAllowedOperations(request), []);
+    delete request.authData.apiKeyScopes;
     assert.deepEqual(service.navigationCompositionAllowedOperations(request), ['export', 'approve']);
 });
 
@@ -166,7 +175,8 @@ test('one prepared route snapshot drives both operation lists and respects plura
     let reads = 0;
     NODICS.getRouters = () => {
         reads++;
-        return { preview: { controller: 'DefaultBackofficeRegistryController', operation: 'previewNavigationComposition',
+        return { preview: { ...require('../src/router/routers').backoffice.registryDiscovery.previewNavigationComposition,
+            moduleName: 'backoffice', active: true,
             permission: 'read', permissions: ['inspect'] } };
     };
     request.authData.permissions = ['read'];
@@ -174,6 +184,8 @@ test('one prepared route snapshot drives both operation lists and respects plura
     assert.equal(reads, 1);
     assert.ok(reply.data.blockedOperations.includes('preview'));
     assert.deepEqual(reply.data.availableOperations, []);
-    request.authData.permissions.push('inspect');
+    request.authData.permissions.push('backoffice.bootstrap.view');
+    assert.deepEqual(service.navigationCompositionAllowedOperations(request), ['preview']);
+    request.authData.permissions = ['backoffice.bootstrap.view', 'inspect'];
     assert.deepEqual(service.navigationCompositionAllowedOperations(request), ['preview']);
 });

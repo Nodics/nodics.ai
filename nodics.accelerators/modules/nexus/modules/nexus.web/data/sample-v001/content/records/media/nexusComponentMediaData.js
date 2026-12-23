@@ -17,8 +17,8 @@
  * @owner nexus.web
  * @override Select a separately reviewed nexus.web release to change the authored values while preserving previous installation receipts.
  */
-module.exports = Object.freeze({
-  "record0": {
+module.exports = {
+  "nexusMicroservicesBanner-background-1": {
     "active": true,
     "code": "nexusMicroservicesBanner-background-1",
     "tenant": "default",
@@ -36,7 +36,7 @@ module.exports = Object.freeze({
     "position": 10,
     "altText": "Connected services representing the Nodics microservices architecture"
   },
-  "record1": {
+  "nexusModularBanner-background-2": {
     "active": true,
     "code": "nexusModularBanner-background-2",
     "tenant": "default",
@@ -54,7 +54,7 @@ module.exports = Object.freeze({
     "position": 20,
     "altText": "Composable modules representing the Nodics modular framework"
   },
-  "record2": {
+  "nexusSecureBanner-background-3": {
     "active": true,
     "code": "nexusSecureBanner-background-3",
     "tenant": "default",
@@ -72,7 +72,7 @@ module.exports = Object.freeze({
     "position": 30,
     "altText": "Protected enterprise data flows representing Nodics security"
   },
-  "record3": {
+  "nexusHomeAbout-background-4": {
     "active": true,
     "code": "nexusHomeAbout-background-4",
     "tenant": "default",
@@ -90,7 +90,7 @@ module.exports = Object.freeze({
     "position": 40,
     "altText": "Enterprise engineers collaborating around connected modular Nodics capabilities and a governed AI module"
   },
-  "record4": {
+  "nexusHomeWhy-background-5": {
     "active": true,
     "code": "nexusHomeWhy-background-5",
     "tenant": "default",
@@ -108,7 +108,7 @@ module.exports = Object.freeze({
     "position": 50,
     "altText": "A gold service module completing an interconnected Nodics enterprise capability system"
   },
-  "record5": {
+  "nexusHomeProducts-background-6": {
     "active": true,
     "code": "nexusHomeProducts-background-6",
     "tenant": "default",
@@ -126,7 +126,7 @@ module.exports = Object.freeze({
     "position": 60,
     "altText": "Waste Management reference storefront on desktop"
   },
-  "record6": {
+  "nexusHomeProducts-background-7": {
     "active": true,
     "code": "nexusHomeProducts-background-7",
     "tenant": "default",
@@ -144,7 +144,7 @@ module.exports = Object.freeze({
     "position": 70,
     "altText": "Waste Management reference storefront on mobile"
   },
-  "record7": {
+  "nexusHomeProducts-background-8": {
     "active": true,
     "code": "nexusHomeProducts-background-8",
     "tenant": "default",
@@ -162,7 +162,7 @@ module.exports = Object.freeze({
     "position": 80,
     "altText": "Agora Apparel reference storefront on desktop"
   },
-  "record8": {
+  "nexusHomeProducts-background-9": {
     "active": true,
     "code": "nexusHomeProducts-background-9",
     "tenant": "default",
@@ -180,7 +180,7 @@ module.exports = Object.freeze({
     "position": 90,
     "altText": "Agora Apparel reference storefront on mobile"
   },
-  "record13": {
+  "nexusHomePlatform-background-14": {
     "active": true,
     "code": "nexusHomePlatform-background-14",
     "tenant": "default",
@@ -198,7 +198,7 @@ module.exports = Object.freeze({
     "position": 140,
     "altText": "Team collaborating around a table"
   },
-  "record14": {
+  "nexusHomeTechnology-background-15": {
     "active": true,
     "code": "nexusHomeTechnology-background-15",
     "tenant": "default",
@@ -216,7 +216,7 @@ module.exports = Object.freeze({
     "position": 150,
     "altText": "Enterprise architects collaboratively mapping a governed technology journey"
   },
-  "record15": {
+  "nexusHomeDevelopers-background-16": {
     "active": true,
     "code": "nexusHomeDevelopers-background-16",
     "tenant": "default",
@@ -234,7 +234,7 @@ module.exports = Object.freeze({
     "position": 160,
     "altText": "Enterprise software engineer working with a connected modular application architecture"
   },
-  "record16": {
+  "nexusHomeGithub-background-17": {
     "active": true,
     "code": "nexusHomeGithub-background-17",
     "tenant": "default",
@@ -252,7 +252,7 @@ module.exports = Object.freeze({
     "position": 170,
     "altText": "Enterprise software engineer working with a connected modular application architecture"
   },
-  "record20": {
+  "nexusHomeNews-background-21": {
     "active": true,
     "code": "nexusHomeNews-background-21",
     "tenant": "default",
@@ -270,7 +270,7 @@ module.exports = Object.freeze({
     "position": 210,
     "altText": "Governed public Nexus experience connected to backend content"
   },
-  "record21": {
+  "nexusHomeNews-background-22": {
     "active": true,
     "code": "nexusHomeNews-background-22",
     "tenant": "default",
@@ -288,7 +288,7 @@ module.exports = Object.freeze({
     "position": 220,
     "altText": "Axis BackOffice capability connected to registered runtime modules"
   },
-  "record22": {
+  "nexusHomeNews-background-23": {
     "active": true,
     "code": "nexusHomeNews-background-23",
     "tenant": "default",
@@ -306,7 +306,7 @@ module.exports = Object.freeze({
     "position": 230,
     "altText": "Engagement public APIs connecting Nexus contact and testimonial journeys"
   },
-  "record23": {
+  "nexusHomeNews-background-24": {
     "active": true,
     "code": "nexusHomeNews-background-24",
     "tenant": "default",
@@ -324,7 +324,7 @@ module.exports = Object.freeze({
     "position": 240,
     "altText": "Governed editorial release flow for news and blog publishing"
   },
-  "record24": {
+  "nexusHomeBlogs-background-25": {
     "active": true,
     "code": "nexusHomeBlogs-background-25",
     "tenant": "default",
@@ -342,7 +342,7 @@ module.exports = Object.freeze({
     "position": 250,
     "altText": "Customer engagement capability connected to governed Nexus public journeys"
   },
-  "record25": {
+  "nexusHomeBlogs-background-26": {
     "active": true,
     "code": "nexusHomeBlogs-background-26",
     "tenant": "default",
@@ -360,7 +360,7 @@ module.exports = Object.freeze({
     "position": 260,
     "altText": "Governed editorial publication delivered through Nodics CMS"
   },
-  "record26": {
+  "nexusHomeBlogs-background-27": {
     "active": true,
     "code": "nexusHomeBlogs-background-27",
     "tenant": "default",
@@ -378,7 +378,7 @@ module.exports = Object.freeze({
     "position": 270,
     "altText": "Runtime service discovery for portable Nodics frontend applications"
   },
-  "record27": {
+  "nexusHomeBlogs-background-28": {
     "active": true,
     "code": "nexusHomeBlogs-background-28",
     "tenant": "default",
@@ -396,7 +396,7 @@ module.exports = Object.freeze({
     "position": 280,
     "altText": "Axis business operations composed through clean framework capability"
   },
-  "record28": {
+  "nexusHomeContact-background-29": {
     "active": true,
     "code": "nexusHomeContact-background-29",
     "tenant": "default",
@@ -414,7 +414,7 @@ module.exports = Object.freeze({
     "position": 290,
     "altText": "Modern enterprise innovation center with connected golden modular light nodes"
   },
-  "record29": {
+  "nexusAboutHero-background-30": {
     "active": true,
     "code": "nexusAboutHero-background-30",
     "tenant": "default",
@@ -432,7 +432,7 @@ module.exports = Object.freeze({
     "position": 300,
     "altText": "Enterprise architects shaping a connected modular Nodics platform"
   },
-  "record30": {
+  "nexusFeaturesHero-background-31": {
     "active": true,
     "code": "nexusFeaturesHero-background-31",
     "tenant": "default",
@@ -450,7 +450,7 @@ module.exports = Object.freeze({
     "position": 310,
     "altText": "A golden service module completing an interconnected Nodics enterprise capability system"
   },
-  "record31": {
+  "nexusProductsHero-background-32": {
     "active": true,
     "code": "nexusProductsHero-background-32",
     "tenant": "default",
@@ -468,7 +468,7 @@ module.exports = Object.freeze({
     "position": 320,
     "altText": "Nodics product operating model visual"
   },
-  "record32": {
+  "nexusSupportHero-background-33": {
     "active": true,
     "code": "nexusSupportHero-background-33",
     "tenant": "default",
@@ -486,7 +486,7 @@ module.exports = Object.freeze({
     "position": 330,
     "altText": "Governed enterprise support and operational controls"
   },
-  "record33": {
+  "nexusInvestorsHero-background-34": {
     "active": true,
     "code": "nexusInvestorsHero-background-34",
     "tenant": "default",
@@ -504,7 +504,7 @@ module.exports = Object.freeze({
     "position": 340,
     "altText": "Enterprise architects shaping a connected platform strategy"
   },
-  "record34": {
+  "nexusDonateHero-background-35": {
     "active": true,
     "code": "nexusDonateHero-background-35",
     "tenant": "default",
@@ -522,7 +522,7 @@ module.exports = Object.freeze({
     "position": 350,
     "altText": "Enterprise team collaborating around Nodics platform evolution"
   },
-  "record35": {
+  "nexusPlatformHero-background-36": {
     "active": true,
     "code": "nexusPlatformHero-background-36",
     "tenant": "default",
@@ -540,7 +540,7 @@ module.exports = Object.freeze({
     "position": 360,
     "altText": "Connected services representing the Nodics platform foundation"
   },
-  "record36": {
+  "nexusDevelopersHero-background-37": {
     "active": true,
     "code": "nexusDevelopersHero-background-37",
     "tenant": "default",
@@ -558,7 +558,7 @@ module.exports = Object.freeze({
     "position": 370,
     "altText": "Enterprise software engineer working with a connected modular application architecture"
   },
-  "record37": {
+  "nexusEcosystemHero-background-38": {
     "active": true,
     "code": "nexusEcosystemHero-background-38",
     "tenant": "default",
@@ -576,7 +576,7 @@ module.exports = Object.freeze({
     "position": 380,
     "altText": "Enterprise collaborators working across a connected Nodics ecosystem"
   },
-  "record38": {
+  "nexusContactHero-background-39": {
     "active": true,
     "code": "nexusContactHero-background-39",
     "tenant": "default",
@@ -594,7 +594,7 @@ module.exports = Object.freeze({
     "position": 390,
     "altText": "Modern enterprise innovation center with connected golden modular light nodes"
   },
-  "record39": {
+  "nexusPrivacyHero-background-40": {
     "active": true,
     "code": "nexusPrivacyHero-background-40",
     "tenant": "default",
@@ -612,7 +612,7 @@ module.exports = Object.freeze({
     "position": 400,
     "altText": "Secure enterprise controls representing Nodics privacy governance"
   },
-  "record40": {
+  "nexusTermsHero-background-41": {
     "active": true,
     "code": "nexusTermsHero-background-41",
     "tenant": "default",
@@ -630,7 +630,7 @@ module.exports = Object.freeze({
     "position": 410,
     "altText": "Secure enterprise controls representing Nodics terms governance"
   },
-  "record41": {
+  "nexusCookiesHero-background-42": {
     "active": true,
     "code": "nexusCookiesHero-background-42",
     "tenant": "default",
@@ -648,7 +648,7 @@ module.exports = Object.freeze({
     "position": 420,
     "altText": "Secure enterprise controls representing Nodics cookie governance"
   },
-  "record42": {
+  "nexusEditorialListingHero-background-43": {
     "active": true,
     "code": "nexusEditorialListingHero-background-43",
     "tenant": "default",
@@ -666,7 +666,7 @@ module.exports = Object.freeze({
     "position": 430,
     "altText": "Enterprise architects preparing a connected documentation and editorial gateway"
   },
-  "record43": {
+  "nexusEditorialDetailHero-background-44": {
     "active": true,
     "code": "nexusEditorialDetailHero-background-44",
     "tenant": "default",
@@ -684,7 +684,7 @@ module.exports = Object.freeze({
     "position": 440,
     "altText": "A modular enterprise capability completing a connected architecture"
   },
-  "record44": {
+  "nexusAboutContent-background-45": {
     "active": true,
     "code": "nexusAboutContent-background-45",
     "tenant": "default",
@@ -702,7 +702,7 @@ module.exports = Object.freeze({
     "position": 450,
     "altText": "Enterprise architects working with a vertical golden modular Nodics framework map"
   },
-  "record45": {
+  "nexusAboutPromise-background-46": {
     "active": true,
     "code": "nexusAboutPromise-background-46",
     "tenant": "default",
@@ -720,7 +720,7 @@ module.exports = Object.freeze({
     "position": 460,
     "altText": "Enterprise operator reviewing a vertical Nodics journey from local setup to governed live operation"
   },
-  "record47": {
+  "nexusDevelopersContent-background-48": {
     "active": true,
     "code": "nexusDevelopersContent-background-48",
     "tenant": "default",
@@ -738,7 +738,7 @@ module.exports = Object.freeze({
     "position": 480,
     "altText": "Developers planning governed Nodics project contracts in an enterprise workspace"
   },
-  "record48": {
+  "nexusContactContent-background-49": {
     "active": true,
     "code": "nexusContactContent-background-49",
     "tenant": "default",
@@ -756,7 +756,7 @@ module.exports = Object.freeze({
     "position": 490,
     "altText": "Modern enterprise innovation center with connected golden modular light nodes"
   },
-  "record49": {
+  "nexusFeaturesArchitecture-background-50": {
     "active": true,
     "code": "nexusFeaturesArchitecture-background-50",
     "tenant": "default",
@@ -774,7 +774,7 @@ module.exports = Object.freeze({
     "position": 500,
     "altText": "Connected enterprise services representing Nodics capability ownership"
   },
-  "record50": {
+  "nexusFeaturesJourney-background-51": {
     "active": true,
     "code": "nexusFeaturesJourney-background-51",
     "tenant": "default",
@@ -792,7 +792,7 @@ module.exports = Object.freeze({
     "position": 510,
     "altText": "Developer working with a governed Nodics reference workspace"
   },
-  "record51": {
+  "nexusSupportRequestChecklist-background-52": {
     "active": true,
     "code": "nexusSupportRequestChecklist-background-52",
     "tenant": "default",
@@ -810,7 +810,7 @@ module.exports = Object.freeze({
     "position": 520,
     "altText": "Developer preparing reproducible support evidence for a Nodics request"
   },
-  "record52": {
+  "nexusNewsListingHero-background-53": {
     "active": true,
     "code": "nexusNewsListingHero-background-53",
     "tenant": "default",
@@ -828,7 +828,7 @@ module.exports = Object.freeze({
     "position": 530,
     "altText": "Enterprise team reviewing Nodics news and platform updates"
   },
-  "record53": {
+  "nexusNewsListing-background-54": {
     "active": true,
     "code": "nexusNewsListing-background-54",
     "tenant": "default",
@@ -846,7 +846,7 @@ module.exports = Object.freeze({
     "position": 540,
     "altText": "Governed public Nexus experience connected to backend content"
   },
-  "record54": {
+  "nexusNewsListing-background-55": {
     "active": true,
     "code": "nexusNewsListing-background-55",
     "tenant": "default",
@@ -864,7 +864,7 @@ module.exports = Object.freeze({
     "position": 550,
     "altText": "Axis BackOffice capability connected to registered runtime modules"
   },
-  "record55": {
+  "nexusNewsListing-background-56": {
     "active": true,
     "code": "nexusNewsListing-background-56",
     "tenant": "default",
@@ -882,7 +882,7 @@ module.exports = Object.freeze({
     "position": 560,
     "altText": "Engagement public APIs connecting Nexus contact and testimonial journeys"
   },
-  "record56": {
+  "nexusNewsListing-background-57": {
     "active": true,
     "code": "nexusNewsListing-background-57",
     "tenant": "default",
@@ -900,7 +900,7 @@ module.exports = Object.freeze({
     "position": 570,
     "altText": "Governed editorial release flow for news and blog publishing"
   },
-  "record57": {
+  "nexusNewsPublicExperienceHero-background-58": {
     "active": true,
     "code": "nexusNewsPublicExperienceHero-background-58",
     "tenant": "default",
@@ -918,7 +918,7 @@ module.exports = Object.freeze({
     "position": 580,
     "altText": "Governed public Nexus experience connected to backend content"
   },
-  "record58": {
+  "nexusNewsPublicExperienceDetail-background-59": {
     "active": true,
     "code": "nexusNewsPublicExperienceDetail-background-59",
     "tenant": "default",
@@ -936,7 +936,7 @@ module.exports = Object.freeze({
     "position": 590,
     "altText": "Governed public Nexus experience connected to backend content"
   },
-  "record59": {
+  "nexusNewsAxisBusinessJourneyHero-background-60": {
     "active": true,
     "code": "nexusNewsAxisBusinessJourneyHero-background-60",
     "tenant": "default",
@@ -954,7 +954,7 @@ module.exports = Object.freeze({
     "position": 600,
     "altText": "Axis BackOffice capability connected to registered runtime modules"
   },
-  "record60": {
+  "nexusNewsAxisBusinessJourneyDetail-background-61": {
     "active": true,
     "code": "nexusNewsAxisBusinessJourneyDetail-background-61",
     "tenant": "default",
@@ -972,7 +972,7 @@ module.exports = Object.freeze({
     "position": 610,
     "altText": "Axis BackOffice capability connected to registered runtime modules"
   },
-  "record61": {
+  "nexusNewsEngagementPublicApiHero-background-62": {
     "active": true,
     "code": "nexusNewsEngagementPublicApiHero-background-62",
     "tenant": "default",
@@ -990,7 +990,7 @@ module.exports = Object.freeze({
     "position": 620,
     "altText": "Engagement public APIs connecting Nexus contact and testimonial journeys"
   },
-  "record62": {
+  "nexusNewsEngagementPublicApiDetail-background-63": {
     "active": true,
     "code": "nexusNewsEngagementPublicApiDetail-background-63",
     "tenant": "default",
@@ -1008,7 +1008,7 @@ module.exports = Object.freeze({
     "position": 630,
     "altText": "Engagement public APIs connecting Nexus contact and testimonial journeys"
   },
-  "record63": {
+  "nexusNewsEditorialReleaseFlowHero-background-64": {
     "active": true,
     "code": "nexusNewsEditorialReleaseFlowHero-background-64",
     "tenant": "default",
@@ -1026,7 +1026,7 @@ module.exports = Object.freeze({
     "position": 640,
     "altText": "Governed editorial release flow for news and blog publishing"
   },
-  "record64": {
+  "nexusNewsEditorialReleaseFlowDetail-background-65": {
     "active": true,
     "code": "nexusNewsEditorialReleaseFlowDetail-background-65",
     "tenant": "default",
@@ -1044,7 +1044,7 @@ module.exports = Object.freeze({
     "position": 650,
     "altText": "Governed editorial release flow for news and blog publishing"
   },
-  "record65": {
+  "nexusBlogListingHero-background-66": {
     "active": true,
     "code": "nexusBlogListingHero-background-66",
     "tenant": "default",
@@ -1062,7 +1062,7 @@ module.exports = Object.freeze({
     "position": 660,
     "altText": "Enterprise architects preparing governed Nodics blog insights"
   },
-  "record66": {
+  "nexusBlogListing-background-67": {
     "active": true,
     "code": "nexusBlogListing-background-67",
     "tenant": "default",
@@ -1080,7 +1080,7 @@ module.exports = Object.freeze({
     "position": 670,
     "altText": "Customer engagement capability connected to governed Nexus public journeys"
   },
-  "record67": {
+  "nexusBlogListing-background-68": {
     "active": true,
     "code": "nexusBlogListing-background-68",
     "tenant": "default",
@@ -1098,7 +1098,7 @@ module.exports = Object.freeze({
     "position": 680,
     "altText": "Governed editorial publication delivered through Nodics CMS"
   },
-  "record68": {
+  "nexusBlogListing-background-69": {
     "active": true,
     "code": "nexusBlogListing-background-69",
     "tenant": "default",
@@ -1116,7 +1116,7 @@ module.exports = Object.freeze({
     "position": 690,
     "altText": "Runtime service discovery for portable Nodics frontend applications"
   },
-  "record69": {
+  "nexusBlogListing-background-70": {
     "active": true,
     "code": "nexusBlogListing-background-70",
     "tenant": "default",
@@ -1134,7 +1134,7 @@ module.exports = Object.freeze({
     "position": 700,
     "altText": "Axis business operations composed through clean framework capability"
   },
-  "record70": {
+  "nexusBlogEngagementFrameworkHero-background-71": {
     "active": true,
     "code": "nexusBlogEngagementFrameworkHero-background-71",
     "tenant": "default",
@@ -1152,7 +1152,7 @@ module.exports = Object.freeze({
     "position": 710,
     "altText": "Customer engagement capability connected to governed Nexus public journeys"
   },
-  "record71": {
+  "nexusBlogEngagementFrameworkDetail-background-72": {
     "active": true,
     "code": "nexusBlogEngagementFrameworkDetail-background-72",
     "tenant": "default",
@@ -1170,7 +1170,7 @@ module.exports = Object.freeze({
     "position": 720,
     "altText": "Customer engagement capability connected to governed Nexus public journeys"
   },
-  "record72": {
+  "nexusBlogEditorialPublicationHero-background-73": {
     "active": true,
     "code": "nexusBlogEditorialPublicationHero-background-73",
     "tenant": "default",
@@ -1188,7 +1188,7 @@ module.exports = Object.freeze({
     "position": 730,
     "altText": "Governed editorial publication delivered through Nodics CMS"
   },
-  "record73": {
+  "nexusBlogEditorialPublicationDetail-background-74": {
     "active": true,
     "code": "nexusBlogEditorialPublicationDetail-background-74",
     "tenant": "default",
@@ -1206,7 +1206,7 @@ module.exports = Object.freeze({
     "position": 740,
     "altText": "Governed editorial publication delivered through Nodics CMS"
   },
-  "record74": {
+  "nexusBlogRuntimeDiscoveryHero-background-75": {
     "active": true,
     "code": "nexusBlogRuntimeDiscoveryHero-background-75",
     "tenant": "default",
@@ -1224,7 +1224,7 @@ module.exports = Object.freeze({
     "position": 750,
     "altText": "Runtime service discovery for portable Nodics frontend applications"
   },
-  "record75": {
+  "nexusBlogRuntimeDiscoveryDetail-background-76": {
     "active": true,
     "code": "nexusBlogRuntimeDiscoveryDetail-background-76",
     "tenant": "default",
@@ -1242,7 +1242,7 @@ module.exports = Object.freeze({
     "position": 760,
     "altText": "Runtime service discovery for portable Nodics frontend applications"
   },
-  "record76": {
+  "nexusBlogAxisBusinessOperationsHero-background-77": {
     "active": true,
     "code": "nexusBlogAxisBusinessOperationsHero-background-77",
     "tenant": "default",
@@ -1260,7 +1260,7 @@ module.exports = Object.freeze({
     "position": 770,
     "altText": "Axis business operations composed through clean framework capability"
   },
-  "record77": {
+  "nexusBlogAxisBusinessOperationsDetail-background-78": {
     "active": true,
     "code": "nexusBlogAxisBusinessOperationsDetail-background-78",
     "tenant": "default",
@@ -1278,7 +1278,7 @@ module.exports = Object.freeze({
     "position": 780,
     "altText": "Axis business operations composed through clean framework capability"
   },
-  "record78": {
+  "nexusProductsDashboard-background-79": {
     "active": true,
     "code": "nexusProductsDashboard-background-79",
     "tenant": "default",
@@ -1296,7 +1296,7 @@ module.exports = Object.freeze({
     "position": 790,
     "altText": "Waste Management reference storefront on desktop"
   },
-  "record79": {
+  "nexusProductsDashboard-background-80": {
     "active": true,
     "code": "nexusProductsDashboard-background-80",
     "tenant": "default",
@@ -1314,7 +1314,7 @@ module.exports = Object.freeze({
     "position": 800,
     "altText": "Waste Management reference storefront on mobile"
   },
-  "record80": {
+  "nexusProductsDashboard-background-81": {
     "active": true,
     "code": "nexusProductsDashboard-background-81",
     "tenant": "default",
@@ -1332,7 +1332,7 @@ module.exports = Object.freeze({
     "position": 810,
     "altText": "Agora Apparel reference storefront on desktop"
   },
-  "record81": {
+  "nexusProductsDashboard-background-82": {
     "active": true,
     "code": "nexusProductsDashboard-background-82",
     "tenant": "default",
@@ -1350,7 +1350,7 @@ module.exports = Object.freeze({
     "position": 820,
     "altText": "Agora Apparel reference storefront on mobile"
   },
-  "record86": {
+  "nexusProductWasteHero-background-87": {
     "active": true,
     "code": "nexusProductWasteHero-background-87",
     "tenant": "default",
@@ -1368,7 +1368,7 @@ module.exports = Object.freeze({
     "position": 870,
     "altText": "Waste Management reference storefront"
   },
-  "record87": {
+  "nexusProductWasteStory-background-88": {
     "active": true,
     "code": "nexusProductWasteStory-background-88",
     "tenant": "default",
@@ -1386,7 +1386,7 @@ module.exports = Object.freeze({
     "position": 880,
     "altText": "Waste Management desktop home screen"
   },
-  "record88": {
+  "nexusProductWasteStory-background-89": {
     "active": true,
     "code": "nexusProductWasteStory-background-89",
     "tenant": "default",
@@ -1404,7 +1404,7 @@ module.exports = Object.freeze({
     "position": 890,
     "altText": "Waste Management circular marketplace"
   },
-  "record89": {
+  "nexusProductWasteStory-background-90": {
     "active": true,
     "code": "nexusProductWasteStory-background-90",
     "tenant": "default",
@@ -1422,7 +1422,7 @@ module.exports = Object.freeze({
     "position": 900,
     "altText": "Waste Management mobile storefront"
   },
-  "record90": {
+  "nexusProductApparelHero-background-91": {
     "active": true,
     "code": "nexusProductApparelHero-background-91",
     "tenant": "default",
@@ -1440,7 +1440,7 @@ module.exports = Object.freeze({
     "position": 910,
     "altText": "Agora Apparel reference storefront"
   },
-  "record91": {
+  "nexusProductApparelStory-background-92": {
     "active": true,
     "code": "nexusProductApparelStory-background-92",
     "tenant": "default",
@@ -1458,7 +1458,7 @@ module.exports = Object.freeze({
     "position": 920,
     "altText": "Agora Apparel desktop home screen"
   },
-  "record92": {
+  "nexusProductApparelStory-background-93": {
     "active": true,
     "code": "nexusProductApparelStory-background-93",
     "tenant": "default",
@@ -1476,7 +1476,7 @@ module.exports = Object.freeze({
     "position": 930,
     "altText": "Agora Apparel shop & collections"
   },
-  "record93": {
+  "nexusProductApparelStory-background-94": {
     "active": true,
     "code": "nexusProductApparelStory-background-94",
     "tenant": "default",
@@ -1494,7 +1494,7 @@ module.exports = Object.freeze({
     "position": 940,
     "altText": "Agora Apparel Shop mega menu with clothing, bags and accessories beneath a five-link header"
   },
-  "record94": {
+  "nexusProductApparelStory-background-95": {
     "active": true,
     "code": "nexusProductApparelStory-background-95",
     "tenant": "default",
@@ -1512,7 +1512,7 @@ module.exports = Object.freeze({
     "position": 950,
     "altText": "Agora Apparel mobile storefront"
   },
-  "record103": {
+  "nexusSolutionsHero-background-104": {
     "active": true,
     "code": "nexusSolutionsHero-background-104",
     "tenant": "default",
@@ -1530,4 +1530,4 @@ module.exports = Object.freeze({
     "position": 1040,
     "altText": "Composable enterprise capabilities"
   }
-});
+};

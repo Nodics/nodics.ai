@@ -175,9 +175,8 @@ function fixture(t, kind = "claim") {
     DefaultSchemaUtilityService: { getIdempotencyKey: (r) => r.idempotencyKey },
     DefaultLoggerService: { inheritRequestPrivacy: () => {} },
     DefaultSecuredRequestPipelineService: {
-      getGrantedPermissions: (r) => r.authData.permissions,
+      ...require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
       getRouteActionAuthorizationConfig: () => ({}),
-      isPermissionGranted: (permission, grants) => grants.includes(permission),
     },
     DefaultCopilotActionService: {
       save: async (r) => {
@@ -238,7 +237,7 @@ function fixture(t, kind = "claim") {
             taskCode: "task-one",
             command: kind,
             httpRequest: undefined,
-            runtimeOperation: r.request,
+            runtimeOperation: r.requestBody,
           });
         assert.equal(r.apiName, "/tasks/task-one/" + kind);
         const response = await native.execute(

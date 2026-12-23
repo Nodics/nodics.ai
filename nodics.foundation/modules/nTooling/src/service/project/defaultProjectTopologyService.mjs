@@ -29,10 +29,10 @@ import {
   readProjectEnvironmentConfiguration,
 } from './defaultProjectEnvironmentConfigurationService.mjs';
 import tooling from '../defaultToolingCommandService.js';
-import { resolveTemplate } from './defaultProjectContainerConfigurationService.mjs';
+import { runtimeLaunch, runtimeLaunchEnvironment, runtimeDependencyViolations, checkRuntimeReadiness, waitUntilReady } from './defaultProjectRuntimeLaunchService.mjs';
+export { runtimeDependencyViolations, checkRuntimeReadiness, waitUntilReady };
 
 const require = createRequire(import.meta.url);
-const localRuntimeCredentials = require('./defaultProjectLocalRuntimeCredentialService');
 const artifacts = require('../../../../nConfig/src/utils/utils');
 const runtimeStart = require('./defaultProjectRuntimeStartService');
 
@@ -50,76 +50,17 @@ function readTopology() {
   const profile = readProjectEnvironmentConfiguration(projectRoot, process.env.ENV || '');
   const topology = profile.topology || {};
   const { environment, stateDirectory } = profile;
-  const backendRuntimes = Object.freeze([].concat((topology.groups || {}).backends || []).map(normalizeRuntime));
+  const backendRuntimes = Object.freeze([].concat((topology.groups || {}).backends || []).map(runtime => runtimeLaunch(projectRoot, runtime)));
   return { manifest: profile, topology, environment, stateDirectory, statePath: path.join(stateDirectory, 'processes.json'), backendRuntimes };
 }
 
-function normalizeRuntime(runtime) {
-  return {
-    ...runtime,
-    args: runtime.args?.map(value => String(value).replaceAll('{port}', String(runtime.port))),
-    cwd: runtime.cwd ? path.resolve(resolveTemplate(projectRoot, runtime.cwd)) : projectRoot,
-    readyPath: runtime.readyPath || '/nodics/system/v0/health/ready',
-    dependsOn: normalizeRuntimeDependencies(runtime.dependsOn),
-    readinessChecks: normalizeReadinessChecks(runtime.readinessChecks),
-    readinessTimeoutMs: normalizeReadinessTimeout(runtime.readinessTimeoutMs),
-    env: normalizeRuntimeEnvironment(runtime.env)
-  };
-}
-
-function normalizeReadinessTimeout(value = 90000) {
-  if (!Number.isSafeInteger(value) || value <= 0) throw new Error('Runtime readiness timeout must be a positive safe integer');
-  return value;
-}
-
-function normalizeRuntimeEnvironment(environment) {
-  if (!environment || typeof environment !== 'object' || Array.isArray(environment)) return {};
-  return Object.fromEntries(Object.entries(environment)
-    .filter(([, value]) => value !== undefined && value !== null)
-    .map(([key, value]) => [key, resolveTemplate(projectRoot, value)]));
-}
-
-function normalizeRuntimeDependencies(dependencies) {
-  return Object.freeze([].concat(dependencies || [])
-    .filter(value => typeof value === 'string' && value.trim())
-    .map(value => value.trim()));
-}
-
-function normalizeReadinessChecks(checks) {
-  return Object.freeze([].concat(checks || [])
-    .filter(check => check && typeof check === 'object' && !Array.isArray(check))
-    .map(check => Object.freeze({
-      label: String(check.label || check.path || check.url || 'readiness check'),
-      method: String(check.method || 'GET').toUpperCase(),
-      path: check.path ? String(check.path) : undefined,
-      url: check.url ? resolveTemplate(projectRoot, String(check.url)) : undefined,
-      headers: normalizeRuntimeEnvironment(check.headers),
-      expectedStatuses: Object.freeze([].concat(check.expectedStatuses || [])
-        .map(status => Number(status))
-        .filter(status => Number.isInteger(status) && status >= 100 && status <= 599))
-    })));
-}
-
 function runtimeEnvironment(runtime) {
-  return localRuntimeCredentials.mergeEnvironment(projectRoot, readTopology().environment, Object.assign({}, process.env, runtime.env || {}));
+  return runtimeLaunchEnvironment(projectRoot, readTopology().environment, runtime);
 }
 
-export const backendRuntimes = Object.freeze(readTopology().backendRuntimes);
+export const backendRuntimes = readTopology().backendRuntimes;
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-const healthUrl = runtime => `http://127.0.0.1:${String(runtime.port)}${runtime.readyPath || '/nodics/system/v0/health/ready'}`;
-const readinessCheckUrl = (runtime, check) => check.url || `http://127.0.0.1:${String(runtime.port)}${check.path || runtime.readyPath || '/nodics/system/v0/health/ready'}`;
-
-/** Returns dependency-order violations for an environment-owned topology. */
-export function runtimeDependencyViolations(runtimes) {
-  const order = new Map(runtimes.map((runtime, index) => [runtime.code, index]));
-  return runtimes.flatMap((runtime, index) => (runtime.dependsOn || []).map(dependency => {
-    if (!order.has(dependency)) return `${runtime.code} depends on unknown runtime ${dependency}`;
-    if (order.get(dependency) >= index) return `${runtime.code} must be declared after dependency ${dependency}`;
-    return undefined;
-  }).filter(Boolean));
-}
-
 function signalRuntimeProcess(pid, signal) {
   if (!Number.isInteger(pid)) return false;
   try {
@@ -305,20 +246,6 @@ export async function preflight() {
     ready: checks.every(check => !['FAILED', 'BUSY'].includes(check.state)) };
 }
 
-/** Checks nSystem readiness and declared supplemental probes without process operations. */
-export async function checkRuntimeReadiness(runtime, { fetchResponse = fetch } = {}) {
-  const response = await fetchResponse(healthUrl(runtime), { redirect: 'error', signal: AbortSignal.timeout(5000) });
-  const body = await runtimeStart.assertSystemReadinessResponse(response, runtime.label || runtime.code);
-  for (const check of runtime.readinessChecks || []) {
-    const result = await fetchResponse(readinessCheckUrl(runtime, check), {
-      method: check.method || 'GET', headers: check.headers || {}, redirect: 'error', signal: AbortSignal.timeout(5000),
-    });
-    const expected = check.expectedStatuses?.length ? check.expectedStatuses.includes(result.status) : result.ok;
-    if (!expected) throw new Error(`${check.label} HTTP ${result.status}`);
-  }
-  return body;
-}
-
 /** Read-only smoke for explicit selections already owned by this topology supervisor.
  * Rejects unknown selections, omitted dependencies and external/exited processes before probing.
  * Injectable dependencies permit offline tests; defaults use canonical topology operations.
@@ -368,26 +295,6 @@ export async function smokeSelectedTopology(mode, selectors, {
   return { environment: topology.environment, mode, scope: 'SUPERVISED_RUNTIME_READINESS', runtimeCodes: codes };
 }
 
-/** Waits through transient readiness failures; only the exact required registration repair outcome is terminal. */
-export async function waitUntilReady(runtime, timeoutMs = normalizeReadinessTimeout(runtime.readinessTimeoutMs), child, { probe = checkRuntimeReadiness, pause = sleep } = {}) {
-  const startedAt = Date.now();
-  let lastError = 'not reachable';
-  while (Date.now() - startedAt < timeoutMs) {
-    if (child && (child.exitCode !== null || child.signalCode !== null)) {
-      throw new Error(`${runtime.label} exited before readiness`);
-    }
-    try {
-      await probe(runtime);
-      return;
-    } catch (error) {
-      if (error.code === 'BACKOFFICE_REGISTRATION_REPAIR_REQUIRED') throw error;
-      lastError = error.message;
-    }
-    await pause(1000);
-  }
-  throw new Error(`${runtime.label} readiness timed out: ${lastError}`);
-}
-
 async function inspect(runtimes) {
   const topology = readTopology();
   const state = readState();
@@ -408,6 +315,35 @@ async function inspect(runtimes) {
   return { environment: topology.environment, supervisor: owned ? 'RUNNING' : 'NOT_RUNNING', supervisorPid: owned ? state.supervisorPid : null, runtimes: entries };
 }
 
+/**
+ * Opens only this supervisor's console output after the stopped-state and port checks.
+ * Closed rotations use a separate namespace from build logs, receipts and older evidence.
+ * @param {Object} runtime Selected launch metadata with diagnostic limits.
+ * @param {Object} topology Environment output and supervisor state paths.
+ * @returns {number} Append-only descriptor for the new child's stdout and stderr.
+ */
+export function openRuntimeConsole(runtime, topology) {
+  const { code, consoleLimits: limits } = runtime;
+  if (typeof code !== 'string' || !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(code)) throw new Error('Invalid console log identity');
+  const directory = topology.stateDirectory;
+  const file = path.join(directory, code + '.log');
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Invalid supervisor log destination');
+  if (stat && Number.isSafeInteger(limits?.bytes) && limits.bytes > 0 && stat.size >= limits.bytes &&
+      Number.isSafeInteger(limits.files) && limits.files > 0 && !fs.lstatSync(topology.statePath, { throwIfNoEntry: false })) {
+    const prefix = code + '.console-';
+    const closed = fs.readdirSync(directory).filter(name => name.startsWith(prefix) &&
+      /^\d{13}-[0-9a-f-]{36}\.log$/.test(name.slice(prefix.length))).sort().reverse();
+    fs.renameSync(file, path.join(directory, prefix + Date.now() + '-' + crypto.randomUUID() + '.log'));
+    for (const name of closed.slice(limits.files - 1)) {
+      const old = path.join(directory, name);
+      const entry = fs.lstatSync(old, { throwIfNoEntry: false });
+      if (entry?.isFile() && entry.nlink === 1) fs.unlinkSync(old);
+    }
+  }
+  return fs.openSync(file, fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_WRONLY | fs.constants.O_NOFOLLOW, 0o600);
+}
+
 async function start() {
   const topology = readTopology();
   const runtimes = selectRuntimes();
@@ -422,6 +358,7 @@ async function start() {
   fs.mkdirSync(topology.stateDirectory, { recursive: true });
   const builds = new Map(runtimes.map(runtime => [runtime.code, buildSelectedRuntime(runtime, topology)]));
   const children = [];
+  const consoles = new Map();
   let shutdown;
   let started = false;
   const persist = () => fs.writeFileSync(topology.statePath, JSON.stringify({ contractVersion: 0, environment: topology.environment, projectRoot,
@@ -455,15 +392,16 @@ async function start() {
   process.on('SIGTERM', () => stopAndExit('SIGTERM', 0));
 
   try {
+    for (const runtime of runtimes) consoles.set(runtime, openRuntimeConsole(runtime, topology));
     for (const runtime of runtimes) {
       if (shutdown) return shutdown;
       const cwd = runtime.cwd || projectRoot;
       if (!fs.existsSync(path.join(cwd, 'package.json'))) throw new Error(`${runtime.label} project is unavailable at ${cwd}`);
-      const command = runtime.command || 'npm';
-      const args = runtime.args || ['run', runtime.script];
+      const { command, args } = runtime;
       const logPath = path.join(topology.stateDirectory, `${runtime.code}.log`);
-      const log = fs.openSync(logPath, 'a');
+      const log = consoles.get(runtime);
       const child = spawn(command, args, { cwd, env: runtimeEnvironment(runtime), stdio: ['ignore', log, log], detached: true });
+      consoles.delete(runtime);
       fs.closeSync(log);
       children.push({ runtime, child });
       persist();
@@ -489,6 +427,8 @@ async function start() {
   } catch (error) {
     await stop('startup failure');
     throw error;
+  } finally {
+    for (const fd of consoles.values()) fs.closeSync(fd);
   }
 }
 

@@ -150,7 +150,7 @@ async function fixture(t, enterpriseSeller = false, options = {}) {
       assert.equal(moduleName, "loyaltyWallet");
       assert.equal(scopeCode, "readEvidence");
       assert.deepEqual(request.authData, loyalty.state.evidenceAuth);
-      const proof = { entries: clone(loyalty.state.evidencePolicy.callers) };
+      const proof = { entries: clone(loyalty.state.evidenceCallers) };
       approvals.set(proof, request);
       return proof;
     },
@@ -158,7 +158,7 @@ async function fixture(t, enterpriseSeller = false, options = {}) {
       if (componentProofs.has(proof)) return componentApprovals.assertCurrent(proof, ...scope);
       assert(approvals.has(proof));
       assert.deepEqual(approvals.get(proof).authData, loyalty.state.evidenceAuth);
-      assert.deepEqual(proof.entries, loyalty.state.evidencePolicy.callers);
+      assert.deepEqual(proof.entries, loyalty.state.evidenceCallers);
     }
   };
   const seedCapture = async unit => {

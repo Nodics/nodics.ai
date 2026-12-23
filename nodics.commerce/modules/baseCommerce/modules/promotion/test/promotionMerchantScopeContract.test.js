@@ -88,13 +88,17 @@ test.beforeEach(() => {
         } },
         DefaultCouponSecureIssuanceService: { ...secureOwner, persistence: async () => { if (!persistenceReady) throw Error('installed persistence missing'); } },
         DefaultPromotionPublicationService: { fingerprint, deliveryEnabled: () => true, deliveryRoots: () => ['root'] },
-        DefaultCouponService: { get: async r => { assert.equal(r.authData.isSystem, true); return success(equal(r.query, coupon) ? [coupon] : []); } },
+        DefaultCouponService: { get: async r => {
+            assert.equal(r.authData.principalType, 'service');
+            assert.equal(r.authData.isSystem, undefined);
+            assert.equal(r.authData.tokenType, undefined);
+            return success(equal(r.query, coupon) ? [coupon] : []); } },
         DefaultCouponBatchService: { get: async r => success(equal(r.query, batch) ? [batch] : []) },
         DefaultPromotionService: { get: async () => success([campaign]) },
         DefaultDigitalEntitlementService: {
             get: async r => success(equal(r.query, item) ? [item] : []),
             update: async r => {
-                assert.equal(r.authData.enterpriseCode, 'vendor'); assert.equal(r.authData.isSystem, true);
+                assert.equal(r.authData.enterpriseCode, 'vendor'); storageActor(r, 'digitalCommerceEntitlementService');
                 assert.equal(r.query.enterpriseCode, 'vendor'); assert.equal(r.query.revision, item.revision);
                 item = { ...item, ...clone(r.model) }; writes++;
                 return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
@@ -112,6 +116,16 @@ async function validated() {
     const result = await merchant.validate(employee({ couponToken: 'CUSTOMER-CODE' }));
     return employee({ expectedRevision: result.revision, validationCode: result.validationCode, validationExpiresAt: result.validationExpiresAt });
 }
+// The verified operation has already been selected. A storage actor cannot inherit
+// the caller's session, wildcard privileges or the general system marker.
+function storageActor(request, expected) {
+    assert.equal(request.authData.principalType, 'service');
+    assert.equal(request.authData.code, expected);
+    assert.equal(request.authData.tokenType, undefined);
+    assert.equal(request.authData.permissions, undefined);
+    assert.equal(request.authData.isSystem, undefined);
+}
+
 test('receipt-bound merchant read checks live Distribution readiness when seller switches are absent', async () => {
     const get = CONFIG.get;
     CONFIG.get = name => name === 'promotion' ? { sellerAuthorization: { maximumSellers: 100 } } :
@@ -215,14 +229,14 @@ function participantRecording(actor = 'partner') {
             count: equal(r.query, coupon) ? 1 : 0 };
     };
     SERVICE.DefaultCouponService.update = async r => {
-        if (actor !== 'issuer') assert.equal(r.authData.isSystem, true);
+        if (actor !== 'issuer') storageActor(r, 'promotionOperationService');
         assert.equal(r.query.enterpriseCode, 'issuer');
         assert.equal(r.query.code, coupon.code); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
         return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
     };
     SERVICE.DefaultDigitalEntitlementService.update = async r => {
-        if (actor !== 'issuer') assert.equal(r.authData.isSystem, true);
+        if (actor !== 'issuer') storageActor(r, 'digitalCommerceEntitlementService');
         assert.equal(r.query.enterpriseCode, 'issuer');
         assert.equal(r.query.code, item.code); assert.equal(r.query.revision, item.revision);
         item = { ...item, ...clone(r.model) }; writes++;
@@ -690,7 +704,7 @@ test('actual Promotion validation and lifecycle receive only the exact private i
         redeemClaimedCouponCode: operation.redeemClaimedCouponCode,
     });
     SERVICE.DefaultCouponService.update = async r => {
-        assert.equal(r.authData.isSystem, true); assert.equal(r.query.enterpriseCode, 'vendor');
+        storageActor(r, 'promotionOperationService'); assert.equal(r.query.enterpriseCode, 'vendor');
         assert.equal(r.query.code, coupon.code); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
         return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
@@ -723,7 +737,7 @@ function actualMerchantLifecycle() {
         redeemClaimedCouponCode: operation.redeemClaimedCouponCode,
     });
     SERVICE.DefaultCouponService.update = async r => {
-        assert.equal(r.authData.isSystem, true); assert.equal(r.query.enterpriseCode, 'vendor');
+        storageActor(r, 'promotionOperationService'); assert.equal(r.query.enterpriseCode, 'vendor');
         assert.equal(r.query.code, coupon.code); assert.equal(r.query.revision, coupon.revision);
         coupon = { ...coupon, ...clone(r.model) }; writes++;
         return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };

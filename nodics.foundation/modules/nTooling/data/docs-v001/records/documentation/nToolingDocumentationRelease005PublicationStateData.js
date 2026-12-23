@@ -1284,13 +1284,13 @@ module.exports = {
     "lifecycleState": "STAGED",
     "publicationCode": "nodicsDocumentation",
     "workflowReference": "nodicsDocumentationReviewWorkflow",
-    "stagedVersion": "0.0.5",
+    "stagedVersion": "0.0.0",
     "validationResult": {
       "sourceAuthority": "data/docs-v001/records/documentation",
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "42ee159540569a1b012e773c384f67d781c513d14d69e297c12a3f41b6904eb6",
+    "checksum": "a5e2b45e966b237c70c6b5cc4fb5b0602dacb0807ad2e4fe9f4bf6593baf9d69",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.draft.update"
@@ -1319,13 +1319,13 @@ module.exports = {
     "lifecycleState": "STAGED",
     "publicationCode": "nodicsDocumentation",
     "workflowReference": "nodicsDocumentationReviewWorkflow",
-    "stagedVersion": "0.0.4",
+    "stagedVersion": "0.0.0",
     "validationResult": {
       "sourceAuthority": "data/docs-v001/records/documentation",
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "6d41fb8acb33f27284f38e41a79e064ae08bd9425d37711306ed789106b09350",
+    "checksum": "b808b6ca8f703f6018f23c2db1b5b054076a79f6151040f6b49f980a6f3b02b6",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.search.preview"
@@ -1352,13 +1352,13 @@ module.exports = {
     "lifecycleState": "STAGED",
     "publicationCode": "nodicsDocumentation",
     "workflowReference": "nodicsDocumentationReviewWorkflow",
-    "stagedVersion": "0.0.4",
+    "stagedVersion": "0.0.0",
     "validationResult": {
       "sourceAuthority": "data/docs-v001/records/documentation",
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "20223450d7171f436dd9c060e18cbfa20b99390aba5806049b3921c08817bf60",
+    "checksum": "0395c7af1b1b53990ebebd0315851aebd457ecd97ac758e9f87150c1e4435a5f",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.search.preview"

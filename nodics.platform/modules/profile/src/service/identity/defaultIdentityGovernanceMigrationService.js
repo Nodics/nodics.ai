@@ -10,7 +10,7 @@
  */
 
 
-const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+const { canonicalScopeCodes, excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
 
 /**
  * @module profile/service/identity/DefaultIdentityGovernanceMigrationService
@@ -88,11 +88,8 @@ module.exports = {
       Object.keys(request.httpRequest?.query || {}).length
     )
       throw new CLASSES.NodicsError("ERR_AUTH_00003");
-    m.permission(
-      request,
-      inspection ? "identity.migration.preview" : "identity.migration.apply",
-    );
-    await m.administrator(request, auth.entCode);
+    await m.verifyEnterpriseOperator(request, auth.entCode,
+      inspection ? "identity.migration.preview" : "identity.migration.apply");
     await m.credential(await m.actor(request));
     const rows =
       await SERVICE.DefaultPrincipalSecurityStampGovernanceService.inventory(
@@ -442,10 +439,8 @@ module.exports = {
     const auth = request.authData || {};
     const tenant =
       SERVICE.DefaultEnterpriseManagementService.assignmentTenant();
-    const groups = [].concat(
-      auth.userGroups || [],
-      auth.allUserGroupCodes || [],
-    );
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const groups = security?.getEffectiveUserGroupCodes?.(auth.userGroups);
     if (
       policy.enabled !== true ||
       auth.tokenType !== "access" ||
@@ -455,10 +450,11 @@ module.exports = {
       auth.tenant !== tenant ||
       request.tenant !== tenant ||
       auth.entCode !== CONFIG.get("defaultEnterprise") ||
-      !groups.includes("runtimeConfigAdminUserGroup") ||
-      excludesHumanEligibilityByServiceGroup(groups) ||
-      !Array.isArray(auth.permissions) ||
-      !auth.permissions.includes("identity.migration.preview")
+      auth.runtimeScope ||
+      (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
+      !groups?.includes("runtimeConfigAdminUserGroup") ||
+      excludesHumanEligibilityByServiceGroup(groups.concat(auth.allUserGroupCodes || [])) ||
+      !security.hasRoutePermission?.({ ...request, router: { permission: "identity.migration.preview" } })
     ) {
       this.rejectAssessment();
     }
@@ -1812,9 +1808,8 @@ module.exports = {
       Object.keys(request.httpRequest?.query || {}).length
     )
       throw new CLASSES.NodicsError("ERR_AUTH_00003");
-    await SERVICE.DefaultEnterpriseMembershipService.administrator(
-      request,
-      auth.entCode,
+    await SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator(
+      request, auth.entCode, "identity.migration.rollback",
     );
     const audits =
       await SERVICE.DefaultPrincipalSecurityStampGovernanceService.inventory(
@@ -1932,15 +1927,18 @@ module.exports = {
       stage = "TARGET";
       const principal = await read();
       stage = "CURRENT_STATE";
-      if (principal.authVersion !== command.expectedAuthVersion || !isDeepStrictEqual(principal.apiKeyScopes, command.expectedScopeCodes)) fail();
+      // Compare permission membership. Keep the submitted command and the observed CAS row intact.
+      const expected = canonicalScopeCodes(command.expectedScopeCodes);
+      const desired = canonicalScopeCodes(command.scopeCodes);
+      if (principal.authVersion !== command.expectedAuthVersion || !isDeepStrictEqual(canonicalScopeCodes(principal.apiKeyScopes), expected)) fail();
       stage = "VOCABULARY";
       await SERVICE.DefaultIdentityCatalogueService.requirePermissions([...new Set([...command.expectedScopeCodes, ...command.scopeCodes])]);
       await authorize();
-      if (isDeepStrictEqual(command.expectedScopeCodes, command.scopeCodes)) {
+      if (isDeepStrictEqual(expected, desired)) {
         stage = "READBACK";
         const current = await read();
         if (String(current._id) !== String(principal._id) || current.authVersion !== command.expectedAuthVersion ||
-          !isDeepStrictEqual(current.apiKeyScopes, command.expectedScopeCodes)) fail();
+          !isDeepStrictEqual(canonicalScopeCodes(current.apiKeyScopes), expected)) fail();
         return { code: "SUC_SYS_00000", data: { principalCode: current.code, loginId: current.loginId,
           authVersion: current.authVersion, scopeCodes: [...current.apiKeyScopes], status: "NO_CHANGES" } };
       }
@@ -1964,7 +1962,7 @@ module.exports = {
       const updated = await employee.update(this.systemRequest(request, {
         query: { _id: principal._id, code: principal.code, loginId: principal.loginId, active: true,
           principalType: "service", userGroups: principal.userGroups, apiKeyStatus: "active",
-          authVersion: command.expectedAuthVersion, apiKeyScopes: command.expectedScopeCodes },
+          authVersion: command.expectedAuthVersion, apiKeyScopes: principal.apiKeyScopes },
         model: { apiKeyScopes: [...command.scopeCodes] }, options: { returnModified: true },
       }));
       bound();
@@ -1972,7 +1970,7 @@ module.exports = {
       if (!isConfirmedGeneratedRevisionUpdate(updated)) fail();
       stage = "READBACK";
       const saved = await read();
-      if (!isDeepStrictEqual(saved.apiKeyScopes, command.scopeCodes) || saved.authVersion <= command.expectedAuthVersion ||
+      if (!isDeepStrictEqual(canonicalScopeCodes(saved.apiKeyScopes), desired) || saved.authVersion <= command.expectedAuthVersion ||
         !isDeepStrictEqual(structuredClone(protectedState(saved)), preserved)) fail();
       stage = "AUDIT_FINALIZE";
       await this.updateAudit(request, auditCode, "APPLYING", { status: "APPLIED", result: { ...result, authVersion: saved.authVersion } });

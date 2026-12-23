@@ -58,28 +58,16 @@ module.exports = {
     const tenant = request.tenant || request.authData.tenant || CONFIG.get("defaultTenant");
     return {
       tenant,
-      authData: Object.assign({}, request.authData, {
+      authData: {
         tenant,
-        tokenType: "service",
+        entCode: request.authData?.entCode,
         principalType: "service",
         code: "customerMediaService",
         loginId: "customerMediaService",
         userGroups: ["serviceAccountUserGroup"],
         groups: ["serviceAccountUserGroup"],
-      }),
+      },
     };
-  },
-  /** Returns an owner pre-authorized by a trusted domain service. */
-  internalOwner: function (request) {
-    const auth = request.authData || {}, owner = (request.payload || {}).owner;
-    const serviceIdentity = auth.tokenType === "service" && (auth.principalType === "service" || !!auth.serviceId);
-    if (!serviceIdentity)
-      throw new CLASSES.NodicsError("ERR_MED_00007", "A trusted service identity is required");
-    if (!owner || owner.principalType !== "customer" || !owner.loginId || !owner.code || !owner.tenant)
-      throw new CLASSES.NodicsError("ERR_MED_00007", "A trusted customer owner is required");
-    if (request.tenant && request.tenant !== owner.tenant)
-      throw new CLASSES.NodicsError("ERR_MED_00007", "Customer owner tenant must match the request tenant");
-    return owner.code;
   },
   /** Copies safe descriptor fields; physical storage addresses stay private. */
   project: function (item) {
@@ -95,13 +83,10 @@ module.exports = {
   },
   /** Accepts bounded encoded bytes for service-orchestrated customer uploads after domain preparation. Storage remains Media-owned. */
   uploadEncoded: async function (request) {
-    const owner = await this.owner(request), input = request.payload || {};
-    return this.uploadEncodedForOwner(request, owner, input);
-  },
-  /** Accepts encoded bytes from a trusted internal domain service. */
-  uploadInternalEncoded: async function (request) {
     const input = request.payload || {};
-    return this.uploadEncodedForOwner(request, this.internalOwner(request), input);
+    if (Object.hasOwn(input, "owner")) throw new CLASSES.NodicsError("ERR_MED_00007", "The signed customer owns the upload");
+    const owner = await this.owner(request);
+    return this.uploadEncodedForOwner(request, owner, input);
   },
   /** Stores bounded encoded bytes for an already-authorized owner. */
   uploadEncodedForOwner: async function (request, owner, input) {
@@ -120,6 +105,7 @@ module.exports = {
     if (existing) {
       const checksum = crypto.createHash(existing.checksumAlgorithm || "sha256").update(buffer).digest("hex");
       if (existing.code !== code || existing.ownerType !== "CUSTOMER" || existing.ownerReference !== owner ||
+          (existing.enterpriseCode && existing.enterpriseCode !== request.authData.entCode) ||
           existing.mimeType !== input.mimeType || existing.checksum !== checksum)
         throw new CLASSES.NodicsError("ERR_MED_00007", "The upload reference is already in use");
       return this.project(existing);
@@ -168,16 +154,15 @@ module.exports = {
   /** Inspect or change one path under the original administrator and its observed receiver revision. */
   manageIntake: async function (request, change) {
     const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
-    const security = SERVICE.DefaultSecuredRequestPipelineService;
-    const actor = owner.operator(request);
     const scopeCode = request.httpRequest?.params?.scopeCode;
+    const authorize = () => owner.administration(request, "mediaManagement", "media.folder.policy.manage", change,
+      { moduleName: "media", scopeCode, enterpriseCode: request.authData?.entCode });
+    const access = authorize();
     const command = structuredClone(request.httpRequest?.body);
     const fail = () => { throw new CLASSES.NodicsError("ERR_MED_00007", "Customer upload access could not be confirmed"); };
     const check = () => {
-      if (!isDeepStrictEqual(actor, owner.operator(request)) || scopeCode !== request.httpRequest?.params?.scopeCode ||
-          !isDeepStrictEqual(command, request.httpRequest?.body) ||
-          CONFIG.get("apiExposure")?.categories?.mediaManagement?.enabled !== true ||
-          !security.isPermissionGranted("media.folder.policy.manage", security.getGrantedPermissions(request))) fail();
+      if (owner !== SERVICE.DefaultRuntimeReceiverApprovalService || !isDeepStrictEqual(access, authorize()) ||
+          scopeCode !== request.httpRequest?.params?.scopeCode || !isDeepStrictEqual(command, request.httpRequest?.body)) fail();
     };
     check();
     let decision = await this.intakeDecision(request, scopeCode);
@@ -187,13 +172,13 @@ module.exports = {
           command.expectedCode !== decision.control.code || command.enabled === decision.enabled) fail();
       const { enabled, expectedRevision, reason } = command;
       const saved = await owner.changeOperationControl(request, "media", scopeCode, decision.target,
-        { enabled, expectedRevision, reason }, async () => { await decision.verify(); check(); });
+        { enabled, expectedRevision, reason }, async () => { await decision.verify(); check(); }, access);
       check();
       decision = await this.intakeDecision(request, scopeCode);
       if (!isDeepStrictEqual(saved, decision.control) || decision.enabled !== enabled) fail();
       check();
     }
-    return { ...decision.target, scopeCode, enabled: decision.enabled,
+    return { ...decision.target, scopeCode, enabled: decision.enabled, canChange: access.canChange,
       expectedCode: decision.control.code, revision: decision.control.revision };
   },
   /** The verified route identity selects the path. No payload can opt into delegation. */
@@ -201,10 +186,9 @@ module.exports = {
     if (legacySelection === false) return false;
     if (typeof NODICS === "undefined" || !NODICS.getModule?.("media")) return legacySelection === true;
     const auth = request.authData;
-    const delegated = auth?.tokenType === "service" && (auth.principalType === "service" || !!auth.serviceId);
-    if (!delegated && (auth?.tokenType !== "access" || auth.principalType !== "customer" || auth.isSystem)) return false;
+    if (auth?.tokenType !== "access" || auth.principalType !== "customer" || auth.isSystem || auth.runtimeScope) return false;
     try {
-      const decision = await this.intakeDecision(request, delegated ? "delegatedCustomerUpload" : "customerUpload");
+      const decision = await this.intakeDecision(request, request.submissionUpload === true ? "delegatedCustomerUpload" : "customerUpload");
       return decision.enabled;
     } catch (_) {
       return false;
@@ -242,6 +226,7 @@ module.exports = {
         folderCode: policy.folderCode,
         formatCode: "original",
         ownerType: "CUSTOMER",
+        enterpriseCode: request.authData.entCode,
         ownerReference: owner,
         businessPurpose: "CUSTOMER_SUBMISSION",
         reusable: false,
@@ -251,16 +236,20 @@ module.exports = {
   },
   /** Reads one bounded photo for its owner or an authorized staff reviewer. */
   read: async function (request) {
-    const auth = request.authData || {},
-      groups = (auth.userGroups || auth.groups || []).map((g) =>
-        typeof g === "string" ? g : g.code,
-      );
-    const internalServiceRead =
-      request.internalEvidenceRead === true && auth.tokenType === "service";
-    const staff =
-      (auth.principalType !== "customer" &&
-        groups.some((g) => ["adminGroup", "employeeUserGroup"].includes(g))) ||
-      internalServiceRead;
+    const auth = request.authData || {};
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const internalServiceRead = request.internalEvidenceRead === true;
+    if (internalServiceRead) {
+      SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "media");
+      if (!Array.isArray(auth.permissions) || !auth.permissions.includes("media.evidence.read"))
+        throw new CLASSES.NodicsError("ERR_MED_00008", "Photo was not found");
+    }
+    const staff = internalServiceRead || (auth.principalType === "human" && auth.tokenType === "access" &&
+      !auth.runtimeScope && !auth.isSystem && auth.tenant === request.tenant && !!auth.entCode &&
+      security?.getEffectiveUserGroupCodes?.(auth.userGroups).some(g => ["adminGroup", "employeeUserGroup"].includes(g)) &&
+      security.hasRoutePermission({
+        ...request, router: { permission: "media.customer.read" },
+      }));
     const owner = staff ? undefined : await this.owner(request);
     const context = this.context(request);
     const item = await SERVICE.DefaultMediaReferenceLookupService.loadReference(
@@ -269,13 +258,17 @@ module.exports = {
       request.code,
     );
     const policy = (CONFIG.get("media", context.tenant) || {}).evidenceRead || {};
+    if (item.code !== request.code || (item.tenant !== undefined && item.tenant !== context.tenant) ||
+        (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
+        (item.enterpriseCode && item.enterpriseCode !== auth.entCode))
+      throw new CLASSES.NodicsError("ERR_MED_00008", "Photo was not found");
     const publicPreview =
-      internalServiceRead &&
+      (staff || (owner && auth.tokenType === "access" && auth.principalType === "customer")) &&
       item.ownerType !== "CUSTOMER" &&
       item.access === "PUBLIC" &&
       (policy.publicPreviewMimeTypes || []).includes(item.mimeType);
     if (!publicPreview && (
-      item.ownerType !== "CUSTOMER" ||
+      item.ownerType !== "CUSTOMER" || !auth.entCode || item.enterpriseCode !== auth.entCode ||
       (!staff && item.ownerReference !== owner)
     ))
       throw new CLASSES.NodicsError("ERR_MED_00008", "Photo was not found");

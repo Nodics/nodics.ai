@@ -73,6 +73,8 @@ function fixture(t) {
       return true;
     } },
     DefaultSecuredRequestPipelineService: {
+      getAuthorizationView: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService").getAuthorizationView,
+      getEffectiveUserGroupCodes: groups => groups,
       hasPlatformFullAccess: selected =>
         state.platform && selected.tenant === authorityTenant && selected.authData === authData,
       getGrantedPermissions: selected => selected.authData.permissions,

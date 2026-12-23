@@ -156,6 +156,33 @@ export function assertRegisteredScopeCoverage(receipt, scopes) {
   }
 }
 
+/**
+ * Return the unchanged physical parent only for a retired, source-only duplicate.
+ * The stored module and all channel proofs still travel to the provider for verification.
+ * @param {Object} registry Loaded runtime module registry.
+ * @param {Object} snapshot Current deployment projection.
+ * @param {string} name Retained module identity.
+ * @param {Object} stored Registered bindings for this tenant and server.
+ * @param {Object} current Fresh bindings for the same scope.
+ * @returns {string} Existing owner of exactly the same physical destinations.
+ */
+function retiredDuplicateParent(registry, snapshot, name, stored, current) {
+  const child = registry?.getRawModule?.(name);
+  const meta = child?.metaData?.nodics;
+  const parentKey = child?.parentKey || child?.parent;
+  const parent = parentKey && registry?.getRawModule?.(parentKey);
+  const group = parent?.name;
+  if (child?.name !== name || !snapshot.modules.includes(name) || Object.hasOwn(current, name) ||
+      meta?.kind !== 'content-pack' || meta.runtime?.ownership !== 'sourceOnly' ||
+      !group || group === name || parent.metaData?.nodics?.kind !== 'group' ||
+      !snapshot.modules.includes(group) || !isDeepStrictEqual(meta.extends, [group]) ||
+      snapshot.properties.database[group]?.inheritToMembers !== true ||
+      !Object.hasOwn(stored, group) || !Object.hasOwn(current, group) ||
+      !isDeepStrictEqual(stored[name], stored[group]) || !isDeepStrictEqual(stored[group], current[group]))
+    throw refusal('RESET_TENANT_PIN_CHANGED');
+  return group;
+}
+
 /** Uses actual database/cache configuration consumers in serial, restoring globals even after partial discovery failure. No provider initialization is called. */
 export async function consumeRuntime(snapshot, registration, searchBindings) {
   const previous = { CONFIG: global.CONFIG, NODICS: global.NODICS, CLASSES: global.CLASSES };
@@ -218,7 +245,14 @@ export async function consumeRuntime(snapshot, registration, searchBindings) {
       } catch { throw refusal('RESET_TENANT_PIN_CHANGED'); }
       if (!stale) selectedOwner.assertTenantNamespaceBinding(tenant.code);
       for (const [moduleName, binding] of Object.entries(candidate.binding.modules)) {
-        const base = selectedOwner.resolveTenantDatabaseConfiguration(moduleName, snapshot.properties.defaultTenant || 'default');
+        const defaultTenant = snapshot.properties.defaultTenant || 'default';
+        let base = selectedOwner.resolveTenantDatabaseConfiguration(moduleName, defaultTenant);
+        if (stale && registration.options.retireStaleRegisteredBindings === true &&
+            binding.channels.master.base.databaseName !== base.master?.databaseName) {
+          const parent = retiredDuplicateParent(previous.NODICS, snapshot, moduleName,
+            storedBinding.modules, current.binding.modules);
+          base = selectedOwner.resolveTenantDatabaseConfiguration(parent, defaultTenant);
+        }
         if (binding.databaseType !== 'mongodb' || binding.connectionHandler !== 'DefaultMongodbDatabaseConnectionHandlerService' ||
             base.slaves && Object.keys(base.slaves).length)
           throw refusal('RESET_TENANT_PROVIDER_UNSUPPORTED');

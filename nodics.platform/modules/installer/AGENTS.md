@@ -16,6 +16,10 @@
 - Keep the public first-machine bootstrap package in the separate
   `nodics.installer` repository. Do not move or delete that repository just
   because this runtime module exists.
+- Use the nTooling owner templates when the project omits Builder metadata.
+  A declared project selection limits eligible choices. Match the supported
+  domain independently of deployment activation. Preserve Local launch,
+  workspace, preset and human build permission checks.
 - This module may expose secured backend APIs for status, inventory,
   preflight, support-bundle, repair, and other governed local-workspace
   operations after Nodics already exists locally.

@@ -400,14 +400,12 @@ module.exports = {
       });
     }
     const groups = configuration.knowledge?.groups;
+    const canManageSources = scope.superadmin &&
+      SERVICE.DefaultCopilotPolicyService.hasPermission(scope, "copilot.knowledge.source.manage");
     if (
-      scope.superadmin &&
       scope.environment &&
       scope.customerProject &&
-      SERVICE.DefaultCopilotPolicyService.hasPermission(
-        scope,
-        "copilot.knowledge.source.manage",
-      ) &&
+      canManageSources &&
       SERVICE.DefaultCopilotPolicyService.hasPermission(
         scope,
         "copilot.knowledge.restricted.read",
@@ -592,11 +590,7 @@ module.exports = {
         ],
       });
     if (
-      scope.superadmin &&
-      SERVICE.DefaultCopilotPolicyService.hasPermission(
-        scope,
-        "copilot.knowledge.source.manage",
-      ) &&
+      canManageSources &&
       configuration.knowledge?.sourceRegistry?.enabled
     ) {
       const registry =

@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/publishPermissionHeader.js": "a027966ba1080aee58e83e30f992006745b79d54d117b31d8f295023ef312eb8",
-        "init-v001/records/identity/publishPermissionData.js": "f545f0b4ebae15b46b2c23665713183bd400f926a5c2848ad0cf85c87e12d14f"
+        "init-v001/records/identity/publishPermissionData.js": "de68afd5d294e6437a235a05bd21338afb9a58fca00b7003f39390b69d00d6d7"
       }
     },
     "accessGroups": {
@@ -54,13 +54,13 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "workflow",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
+          "checksum": "ad94357c949654d7c9605e0c2810fc23bb80e5bcbfb31c41e963fd7b7121cb6e",
           "partition": "DEFAULT"
         }
       ]

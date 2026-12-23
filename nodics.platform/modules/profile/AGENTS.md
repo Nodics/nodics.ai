@@ -621,7 +621,16 @@ proof in the requested tenant and enterprise. nConfig derives exact placement
 and active/remote module scope from installed topology. Keep named permissions,
 empty JWT groups, security stamps, namespace pins and domain caller checks.
 The signed assignmentCode is a stable placement identifier for existing caller
-pins. Startup and renewal do not consult per-runtime assignment rows. Profile
+pins. Issuance and renewal require one effective direct Profile assignment.
+Only first-use Profile Init seeds startup access and standard owner operations
+for a new service Employee. Active callers must identify the exact receiver
+and service route. Check owner Init permissions and the credential ceiling.
+Never widen a retained assignment or require a second Sample for standard calls.
+Recompute current duties on every issuance and renewal, including when all
+integrations disappear. An unmatched old grant proves no independent duty.
+Only a reviewed Axis change records an independent permission within the
+assignment. Exclude this provenance from token claims and imported defaults.
+Use the signed Axis operator path for subsequent changes. Profile
 Init includes admin, apiAdmin and the existing authority-tenant guest Customer.
 
 Shared-tenant Employee reads must retain signed Enterprise isolation. Keep

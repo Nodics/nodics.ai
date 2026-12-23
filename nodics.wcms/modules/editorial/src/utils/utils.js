@@ -16,6 +16,12 @@
  * @owner editorial
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
-module.exports = {
+const { serviceClient } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
 
+module.exports = {
+    /** Consume only the matching action claim, independently of Workflow start authority. */
+    editorialActionClaim: serviceClient(() => require("../../../../../nodics.process/modules/workflow/src/utils/utils").workflowActionClaim(), {
+        on: 'STAGED', authority: 'editorial.workflow.actionAuthority',
+        when: d => d.callback('editorial'),
+    }),
 };

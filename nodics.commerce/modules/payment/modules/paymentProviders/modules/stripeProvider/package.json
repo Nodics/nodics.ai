@@ -10,17 +10,11 @@
     "kind": "capability",
     "displayName": "Stripe Provider",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "service",
       "llm",
       "test"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
+    ]
   }
 }

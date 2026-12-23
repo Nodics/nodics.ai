@@ -22,6 +22,8 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import properties from '../../../config/properties.js';
+import exact from '../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount.js';
+import { isVerifiedNativeAcceptanceEndpoint } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 const defaults = properties.tooling.acceptance.wasteCarbonHttp;
 export const same = isDeepStrictEqual;
 /** Rejects with bounded diagnostics; never includes responses or credentials. */
@@ -94,6 +96,54 @@ export function transport(selection, authorization, fetchRequest = globalThis.fe
         check(false, 'Owner envelope nesting exceeded');
     };
 }
+/**
+ * Check a participant's selected lots through the private read API before a coordinated write.
+ * The caller supplies an explicitly approved Native Local selection and the original bearer.
+ * A matching holding proves neither current reservation eligibility nor provider qualification.
+ */
+export async function inspectRealizedHoldings({ execute, selection, authorization, fetch }) {
+    check(execute === true, 'Explicit holdings read required');
+    const s = base(selection, ['ownerRef', 'lots']);
+    check(isVerifiedNativeAcceptanceEndpoint(new URL(s.baseUrl)), 'Secure Native Local receiver required');
+    owner(s.ownerRef);
+    check(Array.isArray(s.lots) && s.lots.length > 0 && new Set(s.lots.map(lot => lot.lotCode)).size === s.lots.length,
+        'Distinct selected lots required');
+    for (const lot of s.lots) {
+        keys(lot, ['lotCode', 'revision', 'quantity', 'unitOfMeasure']);
+        id(lot.lotCode); decimal(lot.quantity);
+        check(Number.isSafeInteger(lot.revision) && lot.revision >= 0 &&
+            typeof lot.unitOfMeasure === 'string' && lot.unitOfMeasure.trim(), 'Exact lot terms required');
+    }
+    const post = transport(s, authorization, fetch);
+    const rows = new Map();
+    let total, remaining = defaults.maximumResponseBytes;
+    for (let page = 1; total === undefined || rows.size < total; page++) {
+        // The receiver derives the owner from the original participant. Never ask a service to impersonate one.
+        const projection = await post('/carbon/holdings', { page });
+        remaining -= Buffer.byteLength(JSON.stringify(projection));
+        total ??= projection.total;
+        check(remaining >= 0 && same(projection.ownerRef, s.ownerRef) && projection.page === page &&
+            Number.isSafeInteger(total) && projection.total === total && total >= s.lots.length &&
+            Array.isArray(projection.items) && projection.items.length && rows.size + projection.items.length <= total,
+            'Complete bounded participant projection required');
+        for (const row of projection.items) {
+            id(row.lotCode);
+            check(!rows.has(row.lotCode), 'Ambiguous holding');
+            rows.set(row.lotCode, row);
+        }
+    }
+    for (const lot of s.lots) {
+        const row = rows.get(lot.lotCode);
+        check(row?.state === 'REALIZED' && row.synthetic === false && row.revision === lot.revision &&
+            row.unitOfMeasure === lot.unitOfMeasure && Number.isSafeInteger(row.scale) && row.scale >= 0 &&
+            row.scale <= properties.wasteCarbon.validation.quantityScale.maximum, 'Current realized holding required');
+        decimal(row.available);
+        check(exact.parse(lot.quantity).scale <= row.scale && exact.parse(row.available).scale <= row.scale &&
+            exact.compare(row.available, lot.quantity) >= 0, 'Insufficient available realized quantity');
+    }
+    return { realizedCarbonRecordCount: s.lots.length, registryQualified: false };
+}
+
 /** CLI reads only reviewed JSON. Plan mode never resolves credentials or touches HTTP/runtime configuration. */
 export async function main(args = process.argv.slice(2), options = {}) {
     if (same(args, ['--help'])) return { usage: 'acceptance:waste-carbon --selection=<reviewed.json> [--execute]', authorizationEnvironment: defaults.authorizationEnvironment };

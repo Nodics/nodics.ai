@@ -76,6 +76,7 @@ function fixture(t) {
   const request = {
     tenant: "default",
     authData: {
+      tenant: "default", tokenType: "access", principalType: "human",
       loginId: "employee",
       enterpriseCode: "acme",
       permissions: [
@@ -120,6 +121,7 @@ function fixture(t) {
     },
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotProcessInspectionService: service,
     DefaultCopilotOrchestrationService: implementation,
     DefaultCopilotPolicyService: policy,

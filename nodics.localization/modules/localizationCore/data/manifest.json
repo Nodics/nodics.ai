@@ -2,6 +2,30 @@
   "contractVersion": 2,
   "module": "localizationCore",
   "sections": {
+    "permissionCatalogue": {
+      "kind": "DATA_RELEASE",
+      "dataType": "init",
+      "version": "0.0.0",
+      "displayName": "localizationCore permissions",
+      "description": "Register action names for localizationCore without assigning access.",
+      "owningDomain": "localizationCore",
+      "lifecycle": "REFERENCE",
+      "destinationRole": "PLATFORM",
+      "environmentScope": [
+        "ALL"
+      ],
+      "sensitivity": "RESTRICTED",
+      "versioningPolicy": "NONE",
+      "publicationPolicy": "NONE",
+      "initialPublicationPolicy": "NONE",
+      "removalPolicy": "RETAIN",
+      "selectionPolicy": "EXPLICIT",
+      "sourceRoot": "init-v001",
+      "files": {
+        "init-v001/headers/identity/localizationCorePermissionHeader.js": "30d6251b45dae9f4cef0ac258c6b726eccca92687185df787fd3a1a03207393e",
+        "init-v001/records/identity/localizationCorePermissionData.js": "f957b911d0db1a38cf63a1084f700b7e2119c83e9759be3a7c8eeaf9ff5bfa64"
+      }
+    },
     "localizationSource": {
       "kind": "SOURCE_CONTRIBUTION",
       "version": "0.0.0",

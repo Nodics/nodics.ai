@@ -15,6 +15,9 @@
  * @layer config
  * @owner wcmsExperience
  * @override Project, environment, server, node, or tenant layers may tune limits and provider choices.
+ * @property {Object} search Configures search participation for the wcmsExperience module.
+ * @property {Object} wcmsExperience Controls authoring, preview, indexing and resolution of published experiences.
+ * @property {Object} data Describes the release sections that other modules can select for wcmsExperience.
  */
 module.exports = {
   // Search participation follows this capability, independently of runtime role labels.

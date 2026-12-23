@@ -15,6 +15,12 @@
  * @layer config
  * @owner locationMap
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists locationMap resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} data Registers locationMap installation handlers and selectable release sections.
+ * @property {Object} locationMapConfiguration Resolves map providers and public map settings from application and project selections.
+ * @property {Object} schemaPolicies Supplies named locationMap policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for locationMap. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies locationMap releases used by guided preparation before application activation.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
@@ -129,8 +135,7 @@ module.exports = {
         "locationMap:core-map-reference": {
           "kind": "Map styles and layers",
           "required": true,
-          "trigger": "USER",
-          "dataType": "core"
+          "trigger": "USER"
         }
       },
     },

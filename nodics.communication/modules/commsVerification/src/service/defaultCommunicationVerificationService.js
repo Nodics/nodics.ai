@@ -109,17 +109,13 @@ module.exports = {
     this.text(request.tenant);
     if (!command || typeof command !== "object" || Array.isArray(command)) this.fail("ERR_COMMS_VERIFY_INPUT");
     for (const key of ["sourceModule", "purpose", "subjectReference", "channel", "destination", "bindingReference"]) this.text(command[key]);
-    const policy = this.storedPolicy(auth.tenant);
+    this.storedPolicy(auth.tenant);
     const context = { tenant: request.tenant, authData: auth };
-    const owner = typeof SERVICE !== "undefined" && SERVICE.DefaultCommunicationRuntimeService;
     try {
-      if (owner?.sourceApproval) {
-        const confirm = await owner.sourceApproval(request, command.sourceModule, "verificationSources");
-        if (confirm) admissions.set(context, confirm);
-      } else if ((typeof NODICS !== "undefined" && typeof NODICS.getModule === "function") ||
-          !Array.isArray(policy.stored.trustedSourceModules) || !policy.stored.trustedSourceModules.includes(command.sourceModule)) {
-        this.fail("ERR_COMMS_VERIFY_POLICY");
-      }
+      const confirm = await SERVICE.DefaultCommunicationRuntimeService.sourceApproval(
+        request, command.sourceModule, "verificationSources");
+      if (typeof confirm !== "function") this.fail("ERR_COMMS_VERIFY_POLICY");
+      admissions.set(context, confirm);
     } catch {
       this.fail("ERR_COMMS_VERIFY_POLICY");
     }
@@ -128,7 +124,7 @@ module.exports = {
   /** Rechecks an admitted stored-operation snapshot before reads and effects. */
   assertAdmission: async function (context) {
     try {
-      await admissions.get(context)?.();
+      await admissions.get(context)();
     } catch {
       this.fail("ERR_COMMS_VERIFY_POLICY");
     }

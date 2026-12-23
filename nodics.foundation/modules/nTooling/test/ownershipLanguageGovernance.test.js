@@ -76,3 +76,8 @@ for (const expected of ['reviewReceiver/src/controller/handwritten.js', 'reviewR
 }
 
 console.log('Ownership-language governance validated');
+
+const scannerFile = require.resolve('../src/service/quality/defaultOwnershipLanguageQualityService');
+const scannerLiteral = ownershipLanguage.ownershipRules.find(rule => rule.code === 'frontend-backend-data-owner').pattern.toString() + ',';
+assert.deepStrictEqual(ownershipLanguage.inspectLine(scannerFile, __dirname, scannerLiteral, 1), []);
+assert(ownershipLanguage.inspectLine('example.md', __dirname, scannerLiteral, 1).length > 0);

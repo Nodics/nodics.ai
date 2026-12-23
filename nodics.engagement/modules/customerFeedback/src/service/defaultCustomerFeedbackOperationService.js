@@ -9,6 +9,7 @@
 
  */
 /** @module customerFeedback/src/service/defaultCustomerFeedbackOperationService @description Implements bounded public, customer, and operator feedback use cases. @layer service @owner customerFeedback @override Later modules may extend actions through secured engagement gateway contracts. */
+const engagement = require('../../../engagementCore/src/utils/utils');
 const ownerPolicy = require('../../config/properties').customerFeedback;
 const policyValues = require('../../../engagementCore/src/utils/engagementPolicyValues');
 
@@ -38,7 +39,7 @@ module.exports = {
         const anonymous = request.payload.anonymous === true || !principal;
         const customerFields = Object.fromEntries(inputFields.filter(field => Object.hasOwn(request.payload, field)).map(field => [field, request.payload[field]]));
         const input = Object.assign(customerFields, {
-            tenant: request.tenant, ownerId: anonymous ? undefined : principal, anonymous,
+            tenant: request.tenant, enterpriseCode: engagement.enterpriseCode(request), ownerId: anonymous ? undefined : principal, anonymous,
             retentionPolicyCode: policyValues.text(configuration.retention?.policyCode, ownerPolicy.retention.policyCode, 'retention.policyCode'),
             correlationId: request.correlationId || request.requestId,
         });
@@ -75,7 +76,28 @@ module.exports = {
         if (value.status === 'CLOSED') changes.closedAt = new Date();
         return repository.updateFeedback(request, current, { $set: changes });
     },
-    /** Records a manual or advisory classification with correction evidence. */ classify: async function (request) { await this.assertEnabled(request); let repository = SERVICE.DefaultCustomerFeedbackRepositoryService; let feedback = await repository.get('customerFeedback', request.tenant, request.feedbackCode, request.authData); if (!feedback) throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found'); let value = Object.assign({}, request.payload, { tenant: request.tenant, feedbackCode: feedback.code, source: request.payload.source || 'OPERATOR', confidence: policyValues.fraction(request.payload.confidence, 1, 'confidence'), policyVersion: request.payload.policyVersion || '1', correctedBy: this.principal(request), classifiedAt: new Date(), correlationId: feedback.correlationId }); return repository.save('customerFeedbackClassification', request.tenant, value, request.authData); },
+    /** Corrections can reference only a classification on the same case and Enterprise. */
+    classify: async function (request) {
+        await this.assertEnabled(request);
+        const repository = SERVICE.DefaultCustomerFeedbackRepositoryService;
+        const { tenant, authData, feedbackCode, payload } = request;
+        const feedback = await repository.get('customerFeedback', tenant, feedbackCode, authData);
+        const fields = ['category', 'topic', 'sentiment', 'priority', 'severity', 'source',
+            'confidence', 'policyVersion', 'modelReference', 'correctedFromCode', 'evidence'];
+        if (!feedback || !payload || Object.keys(payload).some(key => !fields.includes(key)))
+            throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback or classification unavailable');
+        if (payload.correctedFromCode !== undefined) {
+            const prior = await repository.get('customerFeedbackClassification', tenant, payload.correctedFromCode, authData);
+            if (!prior || prior.feedbackCode !== feedbackCode)
+                throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'classification unavailable');
+        }
+        return repository.save('customerFeedbackClassification', tenant, {
+            ...payload, tenant, feedbackCode, source: payload.source || 'OPERATOR',
+            confidence: policyValues.fraction(payload.confidence, 1, 'confidence'),
+            policyVersion: payload.policyVersion || '1', correctedBy: this.principal(request),
+            classifiedAt: new Date(), correlationId: feedback.correlationId,
+        }, authData);
+    },
     /** Uses the complete signed set of visible, same-tenant sources for a new advisory insight. */
     deriveInsight: async function (request) {
         await this.assertEnabled(request);
@@ -103,7 +125,7 @@ module.exports = {
     privacy: async function (request) {
         const repository = SERVICE.DefaultCustomerFeedbackRepositoryService;
         const record = await repository.get('customerFeedback', request.tenant, request.domainCode, request.authData);
-        if (!record || record.tenant !== request.tenant)
+        if (!record || record.tenant !== request.tenant || record.enterpriseCode !== engagement.enterpriseCode(request))
             throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00001', 'feedback not found');
         if (!['EXPORT', 'ANONYMIZE'].includes(request.payload.operation))
             throw SERVICE.DefaultCustomerFeedbackGovernanceService.error('ERR_FEEDBACK_00002', 'unsupported privacy operation');

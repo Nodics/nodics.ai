@@ -32,7 +32,7 @@
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "checksum": "0945c5fe781421dbdd1c61fd629f85b4a98e20218c34b6806b0cde840b2a380d",
           "partition": "DEFAULT"
         },
         {
@@ -145,7 +145,7 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451",
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5",
           "partition": "DEFAULT"
         },
         {
@@ -178,7 +178,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/digitalCorePermissionHeader.js": "0651a0f19a442c4052e40d13358e51b6123a6d5bb33ade62ea874e8df5b49852",
-        "init-v001/records/identity/digitalCorePermissionData.js": "eb3276b54ea3cec613bec4088be28b5aaba056904c338b930ab357b7feb9490e"
+        "init-v001/records/identity/digitalCorePermissionData.js": "c33e41c24b868c274b73b264e2d426274b1a4423e987fb7daa250d69921d0f2b"
       }
     },
     "accessGroups": {
@@ -202,34 +202,34 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/digitalCoreUserGroupHeader.js": "d56d8f6161c106b2c650ffef671baef3f670370e87326ab4e9000e874aef7855",
-        "init-v001/records/identity/digitalCoreUserGroupData.js": "53ce2b277514871beb8d8edcc6da33043b3655bfb8d52cb39a6eeba24a3ae210"
+        "init-v001/records/identity/digitalCoreUserGroupData.js": "b2cf828a40840586acb5ad8a95218c6d0c14e0d5f889be9704b846ca7d88c2e0"
       },
       "prerequisites": [
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "checksum": "0945c5fe781421dbdd1c61fd629f85b4a98e20218c34b6806b0cde840b2a380d",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
+          "checksum": "50d934925bbf47fb76eacd10aef0877155ee56044bd4fdd52b3aeff37577cc70",
           "partition": "DEFAULT"
         }
       ]
@@ -262,7 +262,7 @@
           "moduleName": "digitalCore",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "243ef34f117681f4312669ba89f3f69cc9e7b8ccbe4a36fe82fb041bac412da4"
+          "checksum": "ececb5b56f8eda9c5473e0e2689967bc3baf7ef2b338cde96d1be97291539503"
         }
       ]
     },
@@ -320,7 +320,7 @@
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "checksum": "0945c5fe781421dbdd1c61fd629f85b4a98e20218c34b6806b0cde840b2a380d",
           "partition": "DEFAULT"
         },
         {
@@ -334,7 +334,7 @@
           "moduleName": "digitalCore",
           "sectionCode": "participantTransactionAccess",
           "version": "0.0.0",
-          "checksum": "f10a093165d9ffe275c2327d34d76014be6ac6f97d2ff26b8a7eb5e03ee0a763",
+          "checksum": "19097152cf83c147671534c9d97aa07496d109097de00c298de84e2645b1d914",
           "partition": "DEFAULT"
         },
         {

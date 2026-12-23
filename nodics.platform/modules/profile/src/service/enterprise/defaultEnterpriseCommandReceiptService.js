@@ -30,13 +30,12 @@ module.exports = {
       !security?.isPermissionGranted(
         permission,
         security.getGrantedPermissions(request),
-        security.getRouteActionAuthorizationConfig(),
       )
     )
       SERVICE.DefaultModelCommandReceiptService.fail();
   },
   /** Rechecks native authority for the exact original command without performing a write. @param {Object} request Trusted request. @param {string} kind Fixed owner operation. @returns {Promise<void>} Authorized. */
-  authorize: async function (request, kind) {
+  authorize: async function (request, kind, inspecting) {
     const owner = SERVICE.DefaultEnterpriseManagementService;
     owner.authorize(request);
     if (kind === "CREATE") {
@@ -52,26 +51,27 @@ module.exports = {
       if (!descriptor?.operations?.includes("create"))
         SERVICE.DefaultModelCommandReceiptService.fail();
     } else if (kind === "INVITE") {
-      this.permission(request, "profile.enterpriseAccess.assign");
       const enterprise = this.enterprise(request);
+      if (inspecting) {
+        await SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator(
+          request, owner.actorEnterprise(request.authData), "profile.enterpriseAccess.search");
+      } else this.permission(request, "profile.enterpriseAccess.assign");
       if (typeof enterprise !== "string" || !enterprise)
         SERVICE.DefaultModelCommandReceiptService.fail();
       if (
-        request.authData.entCode !== enterprise &&
+        owner.actorEnterprise(request.authData) !== enterprise &&
         !owner.isPlatformAdministrator(request.authData)
-      )
-        await SERVICE.DefaultEnterpriseAdministrationConsentService.authorizeInvitation(
-          request,
-          enterprise,
-          request.body.roleCode,
-          request.body.email,
-        );
-      else owner.authorizeEnterpriseAccess(request, enterprise);
+      ) {
+        const consent = SERVICE.DefaultEnterpriseAdministrationConsentService;
+        const args = [request, enterprise, request.body.roleCode, request.body.email];
+        if (inspecting) await consent.invitationConsent(...args);
+        else await consent.authorizeInvitation(...args);
+      } else owner.authorizeEnterpriseAccess(request, enterprise);
       await owner.rolePolicy(String(request.body.roleCode || "").trim());
     } else SERVICE.DefaultModelCommandReceiptService.fail();
   },
   /** Builds exact private native receipt evidence. @param {Object} request Trusted request. @param {string} kind Fixed native operation. @param {string} key Original key. @returns {Object} Declaration. */
-  command: function (request, kind, key) {
+  command: function (request, kind, key, inspecting = false) {
     const owner = SERVICE.DefaultModelCommandReceiptService;
     const input = structuredClone(
       kind === "CREATE"
@@ -87,7 +87,7 @@ module.exports = {
           : "enterpriseAccessAssignment.invite",
       input,
       key,
-      authorize: () => this.authorize(request, kind),
+      authorize: () => this.authorize(request, kind, inspecting),
       resultIdentity: (result) => {
         owner.result({ code: "SUC_PRFL_00000", result });
         if (
@@ -143,7 +143,7 @@ module.exports = {
     const original = { ...request, body: body.command };
     return SERVICE.DefaultModelCommandReceiptService.inspect(
       original,
-      this.command(original, "INVITE", body.idempotencyKey),
+      this.command(original, "INVITE", body.idempotencyKey, true),
     );
   },
 };

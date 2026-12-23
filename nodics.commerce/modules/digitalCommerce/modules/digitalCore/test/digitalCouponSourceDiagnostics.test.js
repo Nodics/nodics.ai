@@ -42,10 +42,10 @@ async function prepared(t) {
 const secret = 'PRIVATE_PAYLOAD_TOKEN_MUST_NOT_ESCAPE';
 const fail = () => { throw Object.assign(Error(secret), { code: 'ERR_FOREIGN', stage: 'READBACK', metadata: { token: secret } }); };
 for (const [stage, inject] of [
-  ['GATES', f => { f.config.couponAcquisition.sourceProof.enabled = false; }],
+  ['GATES', f => { f.config.couponAcquisition.sourceProof = { enabled: false }; }],
   ['AUTH', () => { SERVICE.DefaultServiceTokenService.requireRuntimePrincipal = fail; }],
   ['ALLOCATION', () => { SERVICE.DefaultCouponAcquisitionPersistenceService.acquisitionByCommand = fail; }],
-  ['GRANT', f => { f.config.couponAcquisition.sourceProof.callers[0].enterpriseCode = 'foreign'; }],
+  ['GRANT', f => { f.decisions.couponAcquisitionSource[0].enterpriseCode = 'foreign'; }],
   ['COUPON', () => { SERVICE.DefaultPromotionOperationService.readLifecycleCoupon = fail; }],
   ['ALLOCATION_BINDING', () => { SERVICE.DefaultCouponAcquisitionPersistenceService.read = fail; }],
   ['COMMAND', f => { f.body.certificateCodes = ['foreign']; }],
@@ -75,8 +75,8 @@ for (const [stage, inject] of [
 });
 
 test('source proof without an override requires adopted exact phase authority', async t => {
-  const f = await prepared(t), policy = f.config.couponAcquisition.sourceProof;
-  delete policy.enabled;
+  const f = await prepared(t);
+  assert.equal(f.config.couponAcquisition.sourceProof, undefined);
   let adopted = false;
   const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
   SERVICE.DefaultRuntimeReceiverApprovalService = { ...approvals,
@@ -90,7 +90,12 @@ test('source proof without an override requires adopted exact phase authority', 
   adopted = true;
   const proof = await acquisition.sourceProof(f.sourceRequest, f.body);
   assert.equal(proof.allowed, true);
-  policy.enabled = false;
+  for (const malformed of [{ enabled: false }, null, [], "on"]) {
+    f.config.couponAcquisition.sourceProof = malformed;
+    await assert.rejects(acquisition.sourceProof(f.sourceRequest, f.body));
+  }
+  f.config.couponAcquisition.sourceProof = { enabled: true, callers: f.decisions.couponAcquisitionSource };
+  adopted = false;
   await assert.rejects(acquisition.sourceProof(f.sourceRequest, f.body));
 });
 

@@ -132,6 +132,7 @@ async function fixture() {
       "Assessment/review must never mutate identities, credentials, indexes or import data; explicit audit is separate",
     );
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultIdentityGovernanceMigrationService: migrationOwner,
     DefaultProfileBootstrapIdentityAssessmentService: owner,
     DefaultEnterpriseManagementService: { ...management },

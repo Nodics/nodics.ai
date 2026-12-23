@@ -63,6 +63,19 @@ test('a confirmed canonical Local plan generates once and reverses only its unch
     await assert.rejects(call('prepare', prepare, { ...authority, permissions: ['installer.workspace.plan'] }),
         { code: 'INSTALLER_PERMISSION_DENIED' });
     assert.equal(owner.available({ authData: authority }), true);
+    const manifest = path.join(source.customer, 'package.json');
+    const originalManifest = fs.readFileSync(manifest, 'utf8');
+    try {
+        fs.writeFileSync(manifest, JSON.stringify({ name: 'independent.project', nodics: { kind: 'application' } }));
+        assert.equal(owner.available({ authData: authority }), true);
+        assert.equal(owner.available({ authData: { ...authority, permissions: ['installer.workspace.plan'] } }), false);
+        const review = await call('prepare', { ...prepare, runId: randomUUID() });
+        assert.equal(review.state, 'REVIEWED');
+        assert.equal(review.accelerator, 'apparel');
+        assert.equal(fs.existsSync(path.join(root, review.runId, 'project')), false);
+    } finally {
+        fs.writeFileSync(manifest, originalManifest);
+    }
     const controller = require('../src/controller/defaultInstallerApplicationBuilderController');
     const request = { tenant: 'default', authData: { ...authority, permissions: [...authority.permissions, 'installer.workspace.view'] },
         httpRequest: { params: { command: 'inspect' }, body: { runId } } };

@@ -16,6 +16,8 @@
  * @owner profile
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
+const { canonicalScopeCodes } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+const { isDeepStrictEqual } = require("node:util");
 const platformAdoptionWrites = new WeakMap();
 const { confirmedGeneratedInsertRow, isAcknowledgedGeneratedFind, isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 module.exports = {
@@ -170,18 +172,17 @@ module.exports = {
           person.principalType !== "service" || person.authenticationIdentity || person.apiKey ||
           !person.apiKeyHash || person.apiKeyStatus !== "active" ||
           !Array.isArray(person.userGroups) || !person.userGroups.includes(serviceGroup) ||
-          !Array.isArray(person.apiKeyScopes) || new Set(person.apiKeyScopes).size !== person.apiKeyScopes.length ||
+          !codes(person.apiKeyScopes) ||
           !Number.isInteger(person.authVersion) || person.authVersion < 1) fail();
       return person;
     };
     const prepared = [];
     for (const instruction of instructions) {
       const person = await read(instruction);
-      const current = JSON.stringify(person.apiKeyScopes);
-      const expected = JSON.stringify(instruction.expectedScopeCodes);
-      const desired = JSON.stringify(instruction.scopeCodes);
-      if (current !== expected && current !== desired) fail();
-      prepared.push({ instruction, person, changed: current !== desired });
+      const current = canonicalScopeCodes(person.apiKeyScopes);
+      const changed = !isDeepStrictEqual(current, canonicalScopeCodes(instruction.scopeCodes));
+      if (changed && !isDeepStrictEqual(current, canonicalScopeCodes(instruction.expectedScopeCodes))) fail();
+      prepared.push({ instruction, person, changed });
     }
     const result = [];
     for (const { instruction, person, changed } of prepared) {
@@ -194,7 +195,7 @@ module.exports = {
         if (!isConfirmedGeneratedRevisionUpdate(updated)) fail();
         const current = await read(instruction);
         if (String(current._id) !== String(person._id) ||
-            JSON.stringify(current.apiKeyScopes) !== JSON.stringify(instruction.scopeCodes) ||
+            !isDeepStrictEqual(canonicalScopeCodes(current.apiKeyScopes), canonicalScopeCodes(instruction.scopeCodes)) ||
             JSON.stringify(current.userGroups) !== JSON.stringify(person.userGroups) ||
             String(current.apiKeyHash) !== String(person.apiKeyHash) ||
             current.authVersion <= person.authVersion) fail();

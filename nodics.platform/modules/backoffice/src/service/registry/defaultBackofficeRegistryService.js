@@ -32,26 +32,26 @@ const bootstrapTimingPhases = new Set([
 
 
 module.exports = {
-    /** Measures one owner operation using numeric counters and preserves its original outcome. */
-    measureOwnerPhase: function (phases, phase, operation) {
-  const metric = phases[phase] ||= { active: 0, completed: 0, rejected: 0,
-    lastDurationMs: 0, maxDurationMs: 0, totalDurationMs: 0 };
-  const started = performance.now();
-  metric.active++;
-  const finish = (rejected) => {
-    const elapsed = Math.max(0, Math.round(performance.now() - started));
-    metric.active--;
-    metric.completed++;
-    if (rejected) metric.rejected++;
-    metric.lastDurationMs = elapsed;
-    metric.maxDurationMs = Math.max(metric.maxDurationMs, elapsed);
-    metric.totalDurationMs += elapsed;
-  };
-  let result;
-  try { result = operation(); } catch (error) { finish(true); throw error; }
-  return Promise.resolve(result).then(value => { finish(false); return value; },
-    error => { finish(true); throw error; });
-},
+  /** Measures one owner operation using numeric counters and preserves its original outcome. */
+  measureOwnerPhase: function (phases, phase, operation) {
+    const metric = phases[phase] ||= { active: 0, completed: 0, rejected: 0,
+      lastDurationMs: 0, maxDurationMs: 0, totalDurationMs: 0 };
+    const started = performance.now();
+    metric.active++;
+    const finish = (rejected) => {
+      const elapsed = Math.max(0, Math.round(performance.now() - started));
+      metric.active--;
+      metric.completed++;
+      if (rejected) metric.rejected++;
+      metric.lastDurationMs = elapsed;
+      metric.maxDurationMs = Math.max(metric.maxDurationMs, elapsed);
+      metric.totalDurationMs += elapsed;
+    };
+    let result;
+    try { result = operation(); } catch (error) { finish(true); throw error; }
+    return Promise.resolve(result).then(value => { finish(false); return value; },
+      error => { finish(true); throw error; });
+  },
 
   _sweepTimer: null,
   _singletonMemory: null,
@@ -727,14 +727,10 @@ module.exports = {
       let instance = entry.value;
       // Capture private evidence from the same authorized snapshot without adding it to the client catalogue.
       if (Array.isArray(systemLeases) && instance.moduleName === "system" &&
-          this.isModuleAuthorized(instance.moduleName, request?.authData, instance)) systemLeases.push(instance);
+          this.canDiscoverCapability(request?.authData, instance)) systemLeases.push(instance);
       if (
         !this.isClientDiscoverable(instance) ||
-        !this.isModuleAuthorized(
-          instance.moduleName,
-          request && request.authData,
-          instance,
-        )
+        !this.canDiscoverCapability(request?.authData, instance)
       )
         return;
       modules[instance.moduleName] = modules[instance.moduleName] || [];
@@ -754,11 +750,7 @@ module.exports = {
         !Number.isFinite(instance.expiresAt) ||
         instance.expiresAt <= now ||
         !this.isClientDiscoverable(instance) ||
-        !this.isModuleAuthorized(
-          instance.moduleName,
-          request && request.authData,
-          instance,
-        )
+        !this.canDiscoverCapability(request?.authData, instance)
       )
         continue;
       const availabilityOwner = SERVICE.DefaultBackofficeAvailabilityService;
@@ -821,19 +813,20 @@ module.exports = {
   },
 
   /** Determines whether the caller may discover a configured module capability. */
-  isModuleAuthorized: function (moduleName, authData, instance) {
-    let required =
-      (this.getConfiguration().modulePermissions || {})[moduleName] ||
-      (instance &&
-        instance.backoffice &&
-        instance.backoffice.requiredPermissions);
-    if (!required) return true;
-    let permissions = (authData && authData.permissions) || [];
-    return (
-      permissions.includes("*") ||
-      []
-        .concat(required)
-        .every((permission) => permissions.includes(permission))
+  canDiscoverCapability: function (authData, instance) {
+    return this.allowsPermissions(authData, instance?.backoffice?.requiredPermissions);
+  },
+
+  /** Each declared visibility requirement must survive the principal's current restrictions. */
+  allowsPermissions: function (authData, required) {
+    if (required === undefined) return true;
+    return [].concat(required).every((permission) =>
+      typeof permission === "string" && permission.trim() &&
+      SERVICE.DefaultSecuredRequestPipelineService.hasRoutePermission({
+        tenant: authData?.tenant,
+        authData,
+        router: { permission },
+      }),
     );
   },
 
@@ -1033,18 +1026,13 @@ module.exports = {
 
   /** Aggregates permission-filtered module-owned documentation sources into one client-safe ordered registry. */
   buildDocumentationSources: function (catalogue, authData) {
-    let permissions = (authData && authData.permissions) || [];
     let sources = [];
     Object.keys(catalogue)
       .sort()
       .forEach((moduleName) => {
         let metadata = catalogue[moduleName];
         (metadata.documentation || []).forEach((source) => {
-          let required = [].concat(source.requiredPermissions || []);
-          if (
-            !permissions.includes("*") &&
-            !required.every((permission) => permissions.includes(permission))
-          )
+          if (!this.allowsPermissions(authData, source.requiredPermissions))
             return;
           sources.push(Object.assign({}, source, { ownerModule: moduleName }));
         });
@@ -1179,7 +1167,6 @@ module.exports = {
 
   /** Produces the current effective Axis navigation composition from module defaults plus governed fallback metadata. */
   buildEffectiveNavigationComposition: function (catalogue, availability, authData, request, documentationPublication) {
-    let permissions = (authData && authData.permissions) || [];
     let warnings = [];
     let routeOwners = {};
     let parentKeys = new Set();
@@ -1191,11 +1178,7 @@ module.exports = {
           ? availability[moduleName].state
           : "UNKNOWN";
       (metadata.navigation || []).forEach((item, index) => {
-        let required = [].concat(item.requiredPermissions || []);
-        if (
-          !permissions.includes("*") &&
-          !required.every((permission) => permissions.includes(permission))
-        ) {
+        if (!this.allowsPermissions(authData, item.requiredPermissions)) {
           return;
         }
         let route = String(item.route || "");
@@ -1294,8 +1277,7 @@ module.exports = {
       // remains authoritative for routes, target schemas and available actions.
       items = (published.navigation || []).flatMap(item => {
         const source = moduleDefaultsByIdentity[item.moduleName + ":" + item.id];
-        if (!source || (!permissions.includes("*") &&
-            ![].concat(item.requiredPermissions || []).every(permission => permissions.includes(permission)))) return [];
+        if (!source || !this.allowsPermissions(authData, item.requiredPermissions)) return [];
         const next = { ...source, sourceTrace: { ...source.sourceTrace,
           sourceType: "governedOverride", overrideApplied: true, editable: true } };
         for (const key of ["label", "labelKey", "order", "group", "help"]) {
@@ -1767,8 +1749,7 @@ module.exports = {
   /** Returns the authorized module catalogue and compatibility metadata required to bootstrap a BackOffice client. */
   /** Reads only baseline admission for bootstrap users without detailed setup rights; never initiates or returns publication history. */
   axisInitializationAdmission: async function (request) {
-    const permissions = request?.authData?.permissions || [];
-    if (permissions.includes("*") || permissions.includes("backoffice.axis.initialization.view")) return undefined;
+    if (this.allowsPermissions(request?.authData, "backoffice.axis.initialization.view")) return undefined;
     try {
       const owner = SERVICE.DefaultAxisInitializationService;
       if (!owner || typeof owner.status !== "function") return "UNAVAILABLE";
@@ -1801,13 +1782,17 @@ module.exports = {
   projectAxisBootstrap: function (data) {
     if (!Array.isArray(data.effectiveNavigationComposition?.navigation))
       throw new CLASSES.NodicsError("ERR_BOF_00000", "Axis navigation projection is unavailable");
+    const { catalogue, ...retained } = data;
+    return { ...retained, modules: this.clientConnections(data.modules), projection: "axis-client-v1" };
+  },
+
+  /** Return only the connection fields used by Axis. Never send raw capability leases to a workspace reader. */
+  clientConnections: function (modules) {
     const fields = ["displayName", "parentModule", "canonicalIdentity", "moduleKind", "environment",
       "clientCallable", "endpoint", "server", "runtimeRole", "instanceId", "state"];
-    const modules = Object.fromEntries(Object.entries(data.modules).map(([name, instances]) => [name,
+    return Object.fromEntries(Object.entries(modules).map(([name, instances]) => [name,
       instances.map(instance => Object.fromEntries(fields.filter(key => instance[key] !== undefined)
         .map(key => [key, instance[key]])))]));
-    const { catalogue, ...retained } = data;
-    return { ...retained, modules, projection: "axis-client-v1" };
   },
 
   /** Builds the permission-filtered Axis bootstrap from current registry and presentation eligibility. @param {Object} request Authenticated client contract and runtime scope. @returns {Promise<Object>} Authorized catalogue, availability and initialization summary. */
@@ -1935,6 +1920,8 @@ module.exports = {
       },
     };
     if (projection) response.data = this.projectAxisBootstrap(response.data);
+    else if (!this.allowsPermissions(request.authData, "backoffice.registry.view"))
+      response.data.modules = this.clientConnections(effectiveModules);
     return response;
   },
 
@@ -2015,10 +2002,10 @@ module.exports = {
       createDraft: 'createNavigationCompositionDraft', submit: 'submitNavigationCompositionDraft',
       approve: 'approveNavigationCompositionDraft', publish: 'publishNavigationCompositionDraft', rollback: 'rollbackNavigationComposition' };
     const routes = Object.values(typeof NODICS !== 'undefined' && NODICS.getRouters ? NODICS.getRouters('backoffice') || {} : {});
-    const permissions = request?.authData?.permissions || [];
+    const definitions = require("../../router/routers").backoffice.registryDiscovery;
     return Object.keys(operations).filter(operation => routes.some(route =>
-      route.controller === 'DefaultBackofficeRegistryController' && route.operation === operations[operation] && route.active !== false &&
-      (permissions.includes('*') || [].concat(route.permission || [], route.permissions || []).every(permission => permissions.includes(permission)))));
+      route.moduleName === "backoffice" && route.operation === operations[operation] && route.active === true &&
+      SERVICE.DefaultSecuredRequestPipelineService?.allowsHumanCommand?.(request, definitions[route.operation], route)));
   },
 
   /** Validates a candidate composition using the current effective navigation as authority, without persistence. */
@@ -2100,7 +2087,7 @@ module.exports = {
         // labels/order are presentation. A submitted source trace grants no authority.
         let baseline = (effective.navigation || []).filter((item) => item && item.route === route);
         let baselineOwners = Array.from(new Set(baseline.map((item) => String(item.moduleName) + ":" + String(item.id))));
-        let protectedFields = ["requiredPermissions", "featureState", "availability", "workbenchTarget", "backendWorkspace", "lifecycleActions", "routeOwner", "parentId", "parentModuleName"];
+        let protectedFields = ["requiredPermissions", "featureState", "availability", "workbenchTarget", "backendWorkspace", "lifecycleActions", "eligibleServers", "receiverOperation", "routeOwner", "parentId", "parentModuleName"];
         let protectedMetadata = (item) => Object.fromEntries(protectedFields.map((key) => [key, item[key]]));
         let inherited = baselineOwners.length === owners.length && owners.every((owner) => baselineOwners.includes(owner)) &&
           navigation.filter((item) => item && item.route === route).every((item) => {

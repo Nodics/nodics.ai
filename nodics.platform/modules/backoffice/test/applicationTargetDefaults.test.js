@@ -36,7 +36,7 @@ test('shared presentation defaults apply to unrelated projects while explicit ch
     assert.equal(documentation.presentation.category, 'documentation');
     const partnerGuides = service.resolveProfile({ type: 'DOCUMENTATION_BUNDLE', presentation: { category: 'operator-guides' } });
     assert.equal(partnerGuides.presentation.category, 'operator-guides');
-    assert.deepEqual(documentation.presentation.requiredServers, ['Platform', 'WCMS Staged', 'WCMS Online', 'Process']);
+    assert.equal(documentation.presentation.requiredServers, undefined);
     const overridden = service.resolveProfile({ ...authored, presentation: { ...authored.presentation,
         kind: 'EXTENSION', requiredServers: ['Customer Runtime'], activationPolicy: { sampleDataTrigger: 'ADMIN', requiredDataTrigger: 'USER' } } });
     assert.equal(overridden.presentation.kind, 'EXTENSION');

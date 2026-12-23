@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Localization Foundation",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "schema",
@@ -23,12 +22,7 @@
             "utility",
             "test",
             "llm"
-        ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        }
+        ]
     },
     "scripts": {
         "check:syntax": "find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n 50 node --check",

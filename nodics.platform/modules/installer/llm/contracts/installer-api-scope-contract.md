@@ -292,7 +292,12 @@ workspace for validation and the requested application and preset.
 Installer owns the launch bindings for `NODICS_BUILDER_EXECUTION_ENABLED`,
 `NODICS_BUILDER_EXPERIENCE_ROOT`, `NODICS_BUILDER_ALLOWED_PRESETS` and optional
 `NODICS_BUILDER_FRONTEND_CODE`. Execution starts disabled. The allowed presets
-select a deliberate scope from the project's existing Builder catalogue.
+select a deliberate scope from the effective Builder catalogue. Without
+project metadata, nTooling supplies the installed groups' standard templates.
+The accelerator planner requires a matching nonempty domain, so it offers
+Apparel while the catalogue defaults to Commerce. A project selection or
+deployment restriction can narrow the choices to none. Planning leaves the
+execution allowlist, permissions and enabled state unchanged.
 nTooling resolves a single installed storefront automatically. Multiple
 installed storefronts require an explicit source selection. Project and
 runtime properties may still narrow or supply these values through the

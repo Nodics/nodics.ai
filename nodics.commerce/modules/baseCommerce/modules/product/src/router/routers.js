@@ -65,7 +65,7 @@ module.exports = {
                 key: '/products/publication', method: 'POST',
                 controller: 'DefaultProductPublicationController', operation: 'createGoverned' },
             applyPublicationDecision: { active: true, secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'],
-                permission: 'commerce.product.publish', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
+                permissionConfig: 'authSecurity.internalToken.routePermission', apiExposure: { category: 'productPublicationSource', requireAdmission: true },
                 key: '/workflow/actions/applyPublicationDecision', method: 'POST',
                 controller: 'DefaultProductPublicationController', operation: 'applyPublicationDecision' },
             createListing:{secured:true,authTokenTypes:['service'],accessGroups:['serviceAccountUserGroup'],permission:'commerce.product.publish',apiExposure:'commerceManagement',requestPrivacy:{sensitive:true},cache:{enabled:false},key:'/internal/products/listings',method:'POST',controller:'DefaultProductListingAuthoringController',operation:'create'},

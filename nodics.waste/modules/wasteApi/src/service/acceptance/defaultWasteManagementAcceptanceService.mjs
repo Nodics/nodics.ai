@@ -115,7 +115,7 @@ export async function main(args = process.argv.slice(2), options = {}) {
   if (args.includes('--help')) return { usage: 'acceptance:waste-management [--execute]; uses wasteManagement.fixture from the project acceptance inputs; NODICS_WASTE_IMPACT_SERVICE_TOKEN for service-only impact. Does not install data or prove persistence.' };
   if (args.some(arg => arg !== '--execute')) throw new Error('Unknown Waste management option');
   const context = await createAcceptanceContext(options);
-  const config = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'WASTE' }, context.environment).wasteManagement;
+  const config = projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'WASTE' }, context.environment, ['wasteManagement']).wasteManagement;
   const token = context.environment.NODICS_WASTE_IMPACT_SERVICE_TOKEN;
   const fixture = resolveWasteFixture({ fixture: config?.fixture,
     modules: commands.collectModules(context.projectRoot, commands.collectModules(frameworkRoot, [])) });

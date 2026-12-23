@@ -10,6 +10,7 @@
  */
 
 import path from 'node:path';
+import projectTooling from '../defaultToolingCommandService.js';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const frameworkRoot = fileURLToPath(new URL('../../../../../../', import.meta.url));
@@ -119,7 +120,7 @@ async function main() {
   const recoveryComparison = evidence.recoveryComparison(before, after, localResults, environmentName);
   const report = createReport(plan, localResults, { environmentName, sourceCommits: after.commits, recoveryComparison });
   if (executeLocal) {
-    const outputPath = path.join(projectRoot, 'envs', environmentName, 'generated', 'deployment-qualification', 'latest.json');
+    const outputPath = path.join(projectRoot, projectTooling.environmentOutput(environmentName, 'deployment-qualification', 'latest.json'));
     writeReport(report, outputPath);
     console.log('Deployment qualification evidence: ' + outputPath);
   } else {

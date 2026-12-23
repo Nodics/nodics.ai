@@ -88,7 +88,9 @@ test('literal API categories declare policy in the owning capability, a required
                       : null;
             if (!value || typeof value.value !== 'string') return;
             count++;
-            const policy = policies[value.value];
+            const inherited = node.value.type === 'ObjectExpression' && node.value.properties.some(item =>
+                (item.key.name || item.key.value) === 'requireAdmission' && item.value.value === false);
+            const policy = policies[value.value] ?? (inherited ? {} : undefined);
             if (!policy || typeof policy !== 'object' || Array.isArray(policy) || (Object.prototype.hasOwnProperty.call(policy, 'enabled') && typeof policy.enabled !== 'boolean') || (Object.prototype.hasOwnProperty.call(policy, 'inheritUnknown') && typeof policy.inheritUnknown !== 'boolean'))
                 violations.push(path.relative(root, file) + ': ' + value.value);
         });
@@ -120,11 +122,21 @@ test('owner declarations inherit actual router defaults without granting public 
     const original = global.CONFIG;
     t.after(() => { if (original === undefined) delete global.CONFIG; else global.CONFIG = original; });
     const defaults = require('../config/properties').apiExposure;
-    const owner = require('../../nData/nImport/import/config/properties').apiExposure.categories;
-    const exposure = { ...defaults, categories: { ...defaults.categories, ...owner } };
+    const exposure = { ...defaults, categories: { ...defaults.categories }, unknown: { enabled: false } };
     global.CONFIG = { get: () => exposure };
-    assert.ok(Object.hasOwn(owner, 'dataImport'), 'nImport declares its own category');
-    assert.equal(pipeline.isApiExposureEnabled('dataImport'), true);
+    assert.equal(pipeline.isApiExposureEnabled('dataImport'), false);
+    for (const routes of [require('../../nData/nImport/import/src/router/routers'), require('../../nSystem/src/router/routers')]) {
+        const selected = Object.values(routes).flatMap(groups => Object.values(groups).flatMap(group => Object.values(group)))
+            .filter(route => route.apiExposure?.category === 'dataImport');
+        assert.ok(selected.length);
+        for (const route of selected) {
+            assert.equal(pipeline.isApiExposureEnabled('dataImport', { route }), true);
+            assert.equal(pipeline.isApiExposureEnabled('dataImport', { route, requireAdmission: true }), false);
+            exposure.categories.dataImport = { enabled: false };
+            assert.equal(pipeline.isApiExposureEnabled('dataImport', { route }), false);
+            delete exposure.categories.dataImport;
+        }
+    }
     exposure.categories.dataExport = require('../../nData/nExport/export/config/properties').apiExposure.categories.dataExport;
     assert.equal(pipeline.isApiExposureEnabled('dataExport'), false, 'unselected export stays closed under the broad default');
     const originalLodash = global._;

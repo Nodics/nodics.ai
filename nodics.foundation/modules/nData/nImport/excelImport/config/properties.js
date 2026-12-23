@@ -15,6 +15,7 @@
  * @layer config
  * @owner excelImport
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} data Supplies spreadsheet parser options and maps supported files to their processor.
  */
 module.exports = {
     data: {

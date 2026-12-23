@@ -146,7 +146,7 @@ After adoption, each affected employee signs in again to obtain the new grants.
 
 Both groups inherit only `employeeUserGroup`. They add exactly
 `backoffice.application.initialization.view`,
-`backoffice.application.initialization.initiate`, `axis.view`,
+`backoffice.application.initialization.initiate`,
 `axis.dashboard.view` and `backoffice.bootstrap.view` for setup visibility and
 the bounded owner action. They do not inherit Viewer, Administrator or runtime
 configuration groups. A permission does not bypass a route's group gate or its

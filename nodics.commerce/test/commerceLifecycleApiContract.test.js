@@ -36,10 +36,8 @@ const api = require(path.join(orderRoot, 'src/service/defaultOrderLifecycleOpera
     SERVICE.DefaultOrderBusinessAccessService = require(path.join(orderRoot, 'src/service/defaultOrderBusinessAccessService'));
     SERVICE.DefaultOrderLifecycleRepositoryService = require(path.join(orderRoot, 'src/service/defaultOrderLifecycleRepositoryService'));
     SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ testPersistenceAuthority: true }) };
-    SERVICE.DefaultSecuredRequestPipelineService = {
-        getGrantedPermissions: request => request.authData.permissions,
-        isPermissionGranted: (permission, granted) => granted.includes(permission)
-    };
+    SERVICE.DefaultSecuredRequestPipelineService =
+        require('../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
     SERVICE.DefaultOrderLifecycleRequestService = { get: async request => ({ code: 'SUC_FIND_00000', result:
         saved.filter(row => Object.entries(request.query).every(([key, value]) => row[key] === value)) }) };
     const staff = (actorId, tenant = 't1') => ({ tokenType: 'access', principalType: 'human', principalId: actorId,

@@ -53,7 +53,6 @@ module.exports = {
       "waste.materialValue.read",
       "commerce.dispute.review",
       "commerce.refund.execute",
-      "commerce.backoffice.view",
       "commerce.coupon.pos.redeem",
       "commerce.order.read",
       "commerce.product.read",
@@ -121,7 +120,6 @@ module.exports = {
       "axisOperationalUserGroup"
     ],
     "permissions": [
-      "commerce.backoffice.view",
       "commerce.promotion.read",
       "commerce.promotion.manage",
       "profile.scope.read",
@@ -142,7 +140,6 @@ module.exports = {
       "profile.scope.read",
       "waste.review.queue.read",
       "waste.marketplace.moderate",
-      "commerce.backoffice.view",
       "commerce.product.read",
       "commerce.order.read"
     ]

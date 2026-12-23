@@ -20,13 +20,24 @@ const importDefaults = require('../../config/properties').data;
 const sizeOf = require('object-sizeof');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const dataWorkspace = require('../../../../dataCore/src/utils/utils');
+const { resolveRuntimeDirectory, resolveServerDirectory } = require('../../../../../nConfig/src/utils/utils');
 const bootstrapDefaults = require('../../../../../nConfig/config/properties');
 module.exports = {
+    /**
+     * Resolves the import owner's physical directory from deployment configuration.
+     * Internal children stay beneath it even for a separately mounted import volume.
+     * @param {...string} children Owner-selected subdirectories.
+     * @returns {string} Absolute path without allocating a run.
+     */
+    importWorkspacePath: function (...children) {
+        const directory = global.CONFIG?.get?.('data')?.import?.directory;
+        const root = resolveRuntimeDirectory(directory === undefined ? importDefaults.import.directory : directory);
+        return children.reduce((parent, child) => resolveServerDirectory(parent, child), root);
+    },
     /** Selects a private output namespace for a single initializer invocation, including validation and same-tenant overlaps. */
     createImportOutputRoot: function (dataType) {
         if (!['init', 'core', 'sample', 'local'].includes(dataType)) throw new Error('Unknown initializer output type');
-        return path.join(NODICS.getServerPath(), dataWorkspace.dataDirectoryName(), 'import', dataType, randomUUID());
+        return module.exports.importWorkspacePath(dataType, randomUUID());
     },
     /** Resolves only the original initializer output; the processor never rediscovers a shared location. */
     finalizedImportInput: function (output, dataType) {

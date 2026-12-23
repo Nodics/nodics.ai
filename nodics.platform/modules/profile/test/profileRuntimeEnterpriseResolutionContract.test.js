@@ -65,7 +65,7 @@ function fixture(t) {
     global.CONFIG = { get: key => settings[key] };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     global.UTILS = { isBlank: value => !value || typeof value === 'object' && !Object.keys(value).length };
-    global.NODICS = { isModuleActive: name => state.localProfile && name === 'profile',
+    global.NODICS = { getEnvironmentName: () => placement.projectCode, isModuleActive: name => state.localProfile && name === 'profile',
         getSelectedEnvironmentName: () => placement.environmentCode, getServerState: () => 'started',
         getInternalAuthToken: selected => { assert.equal(selected, 'default'); return 'isolated-runtime-token'; } };
     global.SERVICE = { DefaultModuleService: { ...moduleService },
@@ -311,18 +311,22 @@ test('Profile Sample installers insert missing operation-specific approvals and 
             dataType: 'sample', selectionPolicy: 'EXPLICIT', installer,
         } };
         SERVICE.DefaultIdentityCatalogueGovernanceService = {
-            authorize: async request => { assert.equal(request.authData, operator); },
-        };
-        SERVICE.DefaultEnterpriseMembershipService = { ...SERVICE.DefaultEnterpriseMembershipService,
-            permission: (request, code) => {
+            authorize: async (request, options) => {
                 assert.equal(request.authData, operator);
-                assert.equal(code, 'profile.enterpriseAccess.assign');
+                assert.deepEqual(options, { fullAccess: true });
             },
         };
         SERVICE.DefaultIdentityCatalogueService = { tenant: () => 'default',
             requirePermissions: async permissions => { assert.deepEqual(permissions, [permission]); },
         };
         SERVICE.DefaultDeploymentModuleOwnershipService = {
+            operationCaller: (target, operation, publication) => {
+                assert.equal(target, 'profile');
+                assert.equal(operation.permission, permission);
+                assert.equal(operation.key, '/internal/customer-evidence');
+                assert.equal(publication, 'OPERATIONAL');
+                return { caller: callerModule, placement: f.placement };
+            },
             functionalModuleReceiver: (module, publication) => {
                 assert.equal(module, callerModule);
                 assert.equal(publication, 'OPERATIONAL');
@@ -355,6 +359,13 @@ test('Profile Sample installers insert missing operation-specific approvals and 
         await assert.rejects(approvalsOwner.installContribution({ ...request, authData: { principalType: 'service' } }));
         await assert.rejects(scopeGovernance.prepareScopeSave({ tenant: 'default', authData: {}, model: f.grant }));
         if (scopeType === 'RUNTIME_CUSTOMER_EVIDENCE') {
+            const graph = SERVICE.DefaultDeploymentModuleOwnershipService;
+            const original = graph.operationCaller;
+            graph.operationCaller = () => undefined;
+            await assert.rejects(approvalsOwner.preflightContribution(request), { code: 'ERR_AUTH_00003' });
+            graph.operationCaller = () => ({ caller: callerModule, placement: { ...f.placement, serverCode: 'other' } });
+            await assert.rejects(approvalsOwner.preflightContribution(request), { code: 'ERR_AUTH_00003' });
+            graph.operationCaller = original;
             f.tenant.code = 'dedicated-tenant';
             f.enterprise.tenant.code = 'dedicated-tenant';
             await assert.rejects(approvalsOwner.preflightContribution(request), { code: 'ERR_AUTH_00003' });
@@ -397,6 +408,7 @@ test('Profile Sample installers insert missing operation-specific approvals and 
                 Object.assign(created, input.model.$set);
                 return { code: 'SUC_UPD_00000', result: { matchedCount: 1, modifiedCount: 1 } };
             };
+            SERVICE.DefaultDeploymentModuleOwnershipService.operationCaller = () => undefined;
             const { preview } = await command('disable');
             assert.match(preview, /^[a-f0-9]{64}$/);
             assert.deepEqual(await command('disable', preview), { saved: true });

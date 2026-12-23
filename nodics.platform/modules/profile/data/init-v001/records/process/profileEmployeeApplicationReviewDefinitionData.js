@@ -21,7 +21,7 @@ module.exports = {
         description: 'Reviews an immutable mailbox-proven application without creating credentials or login access.',
         category: 'enterprise-access', ownerModule: 'profile',
         policy: {
-            taskPermission: 'profile.enterpriseAccess.assign', assignmentPolicy: 'QUEUE',
+            assignmentPolicy: 'QUEUE',
             requiredApprovals: 1, requireReasonOnReject: true, maximumContextBytes: 16384,
             contextAllowlist: ['applicationCode', 'requestHash', 'enterpriseCode', 'requestedBy'],
             actorPolicy: { permission: 'profile.enterpriseAccess.assign',

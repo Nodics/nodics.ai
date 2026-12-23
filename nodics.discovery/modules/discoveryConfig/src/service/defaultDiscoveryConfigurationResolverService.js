@@ -75,6 +75,7 @@ module.exports = {
         const targetAuthority = this.targetAuthority(request.tenant);
         const body = {tenant: request.tenant, query, pageSize: 1};
         const response = await SERVICE.DefaultModuleService.invokeModule({
+            requireInternalAuth: true,
             secureTransport: { required: true },
             followRedirects: false,
             moduleName: 'discoveryConfig', targetAuthority,

@@ -15,21 +15,21 @@
  * @layer config
  * @owner copilotKnowledge
  * @override Extend technical defaults for the deployment. Knowledge definitions, approvals and active revisions belong to governed owner data.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} runtimePropertyGovernance Identifies Knowledge metadata literals safe to present in configuration views.
+ * @property {Object} copilot Configures ingestion and retrieval of approved knowledge sources.
  */
 module.exports = {
   process: {
     actionAdapters: {
       definitions: {
         "copilotKnowledge.refreshKnowledge": {
-          moduleName: "copilotKnowledge",
-          operation: "refreshKnowledge",
           remote: {
-            moduleName: "copilotKnowledge",
             governedOnly: true,
-            callerModule: "workflow",
+            callerModule: require("../src/router/routers").copilotKnowledge.workflowActions.refreshKnowledge.runtimeCallerModule,
             target: "copilotKnowledge",
             targetAuthority: { publication: "OPERATIONAL" },
-            apiName: "/workflow/actions/refreshKnowledge",
+            apiName: require("../src/router/routers").copilotKnowledge.workflowActions.refreshKnowledge.key,
             recordAttempts: true,
           },
         },
@@ -146,7 +146,9 @@ module.exports = {
           "coverage",
           "dist",
           "build",
+          ".nodics",
           "temp",
+          require("../../../../nodics.foundation/modules/nConfig/config/properties").servers.default.storage.root,
           "llm/generated",
           "src/service/gen",
           "src/controller/gen",

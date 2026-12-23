@@ -657,7 +657,7 @@ module.exports = {
             const current = await this.current(selection.mediaCode, request);
             verify();
             if (!available(current) || ['versionId', 'checksum', 'enterpriseCode', 'ownerReference', 'ownerType', 'ownerModule',
-                'reusable', 'legalHold'].some(key => current[key] !== asset[key])) this.fail();
+                'reusable'].some(key => current[key] !== asset[key])) this.fail();
             const confirmed = await this.approvedUse(current, selection, request);
             verify();
             return permitted && confirmed;

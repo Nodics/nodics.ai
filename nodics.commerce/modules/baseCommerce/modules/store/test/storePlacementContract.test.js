@@ -60,8 +60,7 @@ const dispatcher = require(
 const clone = (value) => structuredClone(value);
 
 test("Store placement defaults do not select a physical runtime role", () => {
-  assert.deepEqual(properties.store.placementRead, { callers: [] });
-  assert.equal(properties.store.runtimeRoleProfiles, undefined);
+  assert.equal(properties.store, undefined);
 });
 
 /** Compiles the real service generator template without changing generated source. */
@@ -158,12 +157,7 @@ function fixture(t) {
     placements: [{ storeCode: "store-a", enterpriseCode: "store-enterprise" }],
   };
   const config = {
-    store: {
-      placementRead: {
-        enabled: true,
-        callers: [caller],
-      },
-    },
+    store: { placementRead: { enabled: true } },
     runtimeRole: { code: "COMMERCE", publication: "OPERATIONAL" },
     schemaPolicies: properties.schemaPolicies,
     identityGovernance: { systemAccessGroups: ["serviceAccountUserGroup"] },
@@ -188,6 +182,7 @@ function fixture(t) {
   const state = {
     config,
     caller,
+    approvedEntries: [caller],
     finds: 0,
     counts: 0,
     contexts: [],
@@ -244,6 +239,7 @@ function fixture(t) {
   const generated = generatedStore();
   global.SERVICE = { DefaultModuleService: { isLocalModuleActive: moduleName => ["store"].includes(moduleName), },
     DefaultRuntimeReceiverApprovalService: {
+      operationControl: async () => ({ revision: 0 }),
       /** Simulate the existing receiver decision before any individual change. */
       selectionDecision: async function (...args) {
         const proof = await this.open(...args);
@@ -253,11 +249,11 @@ function fixture(t) {
         assert.equal(moduleName, "store");
         assert.equal(scopeCode, "placementRead");
         if (options?.requireAdopted && !state.approvedEntries) throw new Error("No adopted placement");
-        return { entries: clone(state.approvedEntries ?? config.store.placementRead.callers) };
+        return { entries: clone(state.approvedEntries ?? []) };
       },
       assertCurrent: async proof => {
         if (state.approvalRevoked) throw new Error("Store placement approval revoked");
-        assert.deepEqual(proof.entries, state.approvedEntries ?? config.store.placementRead.callers);
+        assert.deepEqual(proof.entries, state.approvedEntries ?? []);
       },
     },
     DefaultStorePlacementService: owner,
@@ -493,9 +489,9 @@ for (const [name, mutate] of [
     },
   ],
   [
-    "missing policy",
+    "missing owner approval",
     (f) => {
-      delete f.config.store.placementRead;
+      delete f.approvedEntries;
     },
   ],
   [
@@ -568,7 +564,7 @@ for (const [name, mutate] of [
   [
     "duplicate caller",
     (f) => {
-      f.config.store.placementRead.callers.push(clone(f.caller));
+      f.approvedEntries.push(clone(f.caller));
     },
   ],
   [
@@ -580,7 +576,7 @@ for (const [name, mutate] of [
   [
     "unbounded callers",
     (f) => {
-      f.config.store.placementRead.callers = Array(101).fill(f.caller);
+      f.approvedEntries = Array(101).fill(f.caller);
     },
   ],
   [
@@ -793,10 +789,7 @@ test("original caller/config drift during generated I/O fails readback and recov
 
 test("confirmed Store approval is authoritative and revocation during a private read withholds placement", async (t) => {
   const f = fixture(t);
-  f.approvedEntries = clone(f.config.store.placementRead.callers);
-  f.config.store.placementRead.callers = [];
   assert.equal((await owner.placement(f.request)).store.enterpriseCode, "store-enterprise");
-  f.config.store.placementRead.callers = [f.caller];
   f.duringRead = () => { f.approvalRevoked = true; };
   await assert.rejects(owner.placement(f.request), /approval revoked/);
   f.duringRead = undefined;
@@ -825,19 +818,18 @@ test("copied/mutated fixed query is denied before driver I/O, simultaneous origi
 
 test("the default private placement reader requires adopted evidence", async t => {
   const f = fixture(t);
-  delete f.config.store.placementRead.enabled;
+  delete f.config.store.placementRead;
+  delete f.approvedEntries;
   await assert.rejects(owner.placement(f.request), /Store placement is not bound to this deployment/);
   assert.equal(f.finds, 0);
-  f.approvedEntries = f.config.store.placementRead.callers;
+  f.approvedEntries = [f.caller];
   const result = await owner.placement(f.request);
   assert.equal(result.contractVersion, 1);
   assert.equal(f.finds, 2);
 });
 
 test("inert owner defaults and route do not expose generic schema or write authority", () => {
-  assert.equal(properties.store.placementRead.enabled, undefined);
-  assert.equal(properties.store.placementRead.runtimeRole, undefined);
-  assert.deepEqual(properties.store.placementRead.callers, []);
+  assert.equal(properties.store?.placementRead, undefined);
   assert.deepEqual(properties.apiExposure.categories.storePlacementRead, { receiverSelectable: true });
   assert.deepEqual(route.apiExposure, { category: "storePlacementRead", requireAdmission: true });
   assert.equal(route.permission, "commerce.store.read");

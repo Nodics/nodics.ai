@@ -321,8 +321,6 @@ module.exports = {
             [row.tenant, row.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
             Object.entries(owner).some(([key, value]) => row[key] !== value))
             throw new CLASSES.NodicsError('ERR_MED_00015', 'Online Media ownership conflict');
-        if (row.checksum !== asset.checksum && row.legalHold === true)
-            throw new CLASSES.NodicsError('ERR_MED_00019', 'Media legal hold blocks re-upload');
         return row;
     },
     /** Imports path-free assets idempotently; Online generates its own provider locator. */
@@ -591,7 +589,7 @@ module.exports = {
         else if (result.queued) result.status = 'MEDIA_REPLICATION_RETRY_SCHEDULED';
         return result;
     },
-    /** Deletes only expired Online copies owned by publication and absent from the CMS protected reference set. */
+    /** Submits expired Online copies for Media review. This operation never unlinks files. */
     collectGarbage: async function (request) {
         if (SERVICE.DefaultMediaLifecycleCoordinationService) await SERVICE.DefaultMediaLifecycleCoordinationService.assertPhysicalCleanup(request);
         let policy = this.policy();
@@ -602,21 +600,17 @@ module.exports = {
         const rows = response?.result;
         if (!mediaPolicy.mediaPageConfirmed(response, rows, maximum, true)) throw new CLASSES.NodicsError('ERR_MED_00020', 'Published media garbage collection batch boundary exceeded');
         const now = new Date(mediaPolicy.mediaRetentionClock(request.now));
-        let result = { scanned: rows.length, protected: 0, retained: 0, deleted: 0, deletedMediaCodes: [] };
+        let result = { scanned: rows.length, protected: 0, retained: 0, queued: 0, deleted: 0, deletedMediaCodes: [] };
         for (let media of rows) {
             if (protectedCodes.has(media.code)) { result.protected += 1; continue; }
             const elapsed = mediaPolicy.mediaTimestamp(media.retentionUntil) <= now.getTime();
-            if (media.legalHold === true || !elapsed) {
-                result.retained += 1; continue;
-            }
-            if (request.dryRun === true) { result.retained += 1; continue; }
-            const receipt = await SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired({ tenant: request.tenant,
-                authData: request.authData, mediaCode: media.code, now: now, businessPurpose: 'CMS_PUBLICATION',
-                version: media.version, checksum: media.checksum });
-            if (receipt?.deleted !== true || receipt.mediaCode !== media.code || receipt.error || receipt.success === false)
-                throw new CLASSES.NodicsError('ERR_MED_00019', 'Published Media removal was not confirmed for the selected asset.');
-            result.deleted += 1;
-            result.deletedMediaCodes.push(media.code);
+            if (!elapsed || request.dryRun !== false) { result.retained += 1; continue; }
+            const review = await SERVICE.DefaultMediaCleanupLifecycleService.scanCandidates({
+                tenant: request.tenant, authData: request.authData, mediaCode: media.code,
+                now, source: 'CMS_PUBLICATION'
+            }, media);
+            if (review.saved === 1) result.queued += 1;
+            else result.retained += 1;
         }
         return result;
     }

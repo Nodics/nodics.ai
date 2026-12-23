@@ -1,5 +1,25 @@
 # nTooling AI Contracts
 
+## Source checks
+
+Run `structure:audit --fail` from the Framework or add `--include-root` for a
+customer project. The installation root owns npm dependencies. A child manifest
+must omit both dependency keys even when empty. Metadata normalization removes
+empty child maps only. Resolve real dependency ownership explicitly.
+
+Run `docs:coverage --scope=all --include-tests --fail` with the same command
+home. Check the file JSDoc and document each exported method immediately above
+its key, including adjacent members in compact objects. Generated context uses
+the same method inspection. Explain inputs, returns, mutations, callback and
+error behavior where applicable. Restating a method name does not explain it.
+
+Framework `ai:principle-audit` and customer `project:validate` inspect loadable
+source from package metadata. A module's nodics.js is a lifecycle contribution.
+A constructor in bin is a separate command or bootstrap artifact. Keep runtime
+behavior in named, mergeable function members. Preserve the existing src/lib
+compatibility review. Format source and update the associated manifest whenever
+a documentation edit changes the exact bytes of an import member.
+
 ## Choose the operation
 
 | Goal | Entry point |
@@ -260,9 +280,41 @@ The selected server contributes project schemas, common templates and lifecycle
 hooks. No default all-server mutation is implied.
 
 Framework builds derive loadable groups from workspace package metadata. Their
-tooling-owned server lives under `.nodics/tmp/repository-build` so generated
-output survives between build, documentation and test commands. Customer builds
+tooling-owned server lives under `nodics.foundation/modules/nTooling/generated/repository-build`.
+Use `persistentCoordinates` for build, governance, OpenAPI and test consumers.
+The private workspace retains its validation identity across commands. Before
+the first build on an older checkout, move the complete repository-build directory
+from `.nodics/tmp` with its private configuration, never merging two identities.
+Do not include this workspace or environment-private output in source walks.
+Customer builds
 never use this validation server. Temporary test compositions are still removed.
+Resolve short-lived composition scratch from `NODICS_REPOSITORY_BUILD_TMPDIR`,
+then `NODICS_TOOLING_TMPDIR`, then the operating system. Selecting a project
+never selects its root as scratch.
+
+### Environment outputs and storage boundaries
+
+Use `environmentOutput` with the selected environment for the default topology,
+credential, qualification and acceptance locations below `envs/<environment>/generated`.
+Preserve explicit destinations and the existing supervisor state path. Share
+server build paths through nConfig's generated artifact map. Keep the Builder
+delivery graph and frontend composition in its output plan.
+
+Before starting children after a clean stop, rotate oversized console logs
+using the selected runtime diagnostic file limits. Retention applies only to
+the supervisor's own closed console rotations. A remaining supervisor state
+file prevents rotation. Do not modify open logs, build logs with receipt offsets,
+historical evidence, Media or active imports during workspace cleanup.
+
+Exclude private `.nodics` and deployed storage from source walks.
+Keep build manifests, generated server code and tests, tooling output,
+`runtimeData/`, credentials and process state out of Git. Apply the same
+exclusions to generated partner projects while keeping their authored
+composition inputs visible. If overriding storage inside a checkout, ignore
+the chosen directory before starting the server.
+Keep generated code checks explicit. Do not execute project configuration to
+discover syntax inputs. Relative storage starts at the selected server and
+absolute mounts may also fall inside the checkout.
 
 ## Complete export governance
 
@@ -312,6 +364,54 @@ exact directory name under `envs/`. The gate still checks project and module
 configuration, command ownership, and reference demo data. It checks deployment
 configuration only for the selected environment. Pass the same option to
 `project:run topology:preflight` to preflight that deployment.
+
+### Remote module review
+
+Run the following from the project root, substituting the configured environment name.
+
+```sh
+npm exec -- nodics project:validate --environment=qa --remote-modules
+```
+
+The optional report uses the isolated nConfig projection for each enabled server
+and node. It reads the current launch environment. Normal validation without
+this flag keeps its existing output. The report contains no tokens, headers,
+connection URLs or raw configuration.
+
+- `declared` preserves the deployment's effective ordered `runtimeIdentity.remoteModules`
+  after active caller and publication resolution. Compare these codes to
+  Profile placements using sorted copies. A missing, extra or duplicate code
+  fails comparison. This report does not read persisted grants.
+  Each entry shows the remote owners and their publication roles. A module
+  with no matching peer has an empty owner list. Check deployment composition
+  before relying on it. Multiple owners remain visible for role-specific routing.
+- `sources` identifies the configured Profile and enabled BackOffice registration
+  targets, and actions from the active Workflow registry. An `integration` entry
+  follows the additional caller and receiver contracts. Review its actual caller before changing it.
+- `unrequested` shows discovered targets outside the caller's selection. An
+  entry may be intentionally withheld. Check the owner route, caller identity
+  and permissions before proposing a change. Never copy this list into a grant.
+
+Discovery supplies eligibility only. Profile retains placement, permission,
+tenant and revocation checks. A passing source review makes no assertion about
+installed approvals, live availability or action execution.
+
+### Project release checks
+
+From a downstream project, `release:check` prints the selected checkout for
+each step. The Framework gate comes from the Framework command registry and
+executes there. The project runs `tooling.commands.release:check.projectSteps`
+in its own checkout after Framework success. The default project steps install
+from the lockfile, audit production dependencies and run `npm test`. Preserve
+the execution flag and fail-fast ordering for custom gates. Use `project:run`
+for Framework qualification contracts so they receive the Framework home.
+
+Container shortcuts require a unique available container profile. A missing
+or ambiguous selection never substitutes a Native deployment. The supervisor
+and managed BackOffice startup use the same nTooling runtime launch,
+environment and readiness helpers. Server metadata may supply an explicit
+npm script or trusted command override. Otherwise the selected environment
+and server determine the installed CLI launch.
 
 The Framework `release:check --execute --project-qualification` runs the
 clean install, dependency audit, build, governance, and project-boundary tests.
@@ -690,6 +790,15 @@ a missing approval or prerequisite blocks the scenario without starting earlier
 writes. Do not retry failed commands automatically or treat source inspection as
 installed-state evidence. Topology restart uses the existing owner stop/start and
 readiness checks, with bounded failure handling.
+
+Use `inspectAcceptanceProfile` for a single named input on its selected
+receiver. The owner still checks the full selection and current authority.
+Use `acceptanceProjectFile` and `readAcceptanceSelection` for contained
+adapters and bounded JSON. Fixed source assertions are rejected. When
+scenarios share an operation, any preflight refusal blocks all connected
+operations before dispatch, independently of selection order. Unrelated
+scenarios can still run. A report entry with no operations cannot pass.
+Forward recovery approvals only when the operator supplies them.
 
 `DefaultProjectDataManifestService.readReleasePayloads` reads only the explicitly
 selected aggregate DATA_RELEASE. It admits exact bytes through nImport before

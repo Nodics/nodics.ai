@@ -105,7 +105,14 @@ try {
     fs.writeFileSync(path.join(toolingRoot, 'src', 'service', 'toolService.js'), 'module.exports = {};');
     fs.mkdirSync(path.join(runtimeRoot, 'src', 'service', 'gen'));
     fs.writeFileSync(path.join(runtimeRoot, 'src', 'service', 'gen', 'generatedService.js'), 'module.exports = {};');
+    fs.mkdirSync(path.join(runtimeRoot, 'bin'));
+    fs.writeFileSync(path.join(runtimeRoot, 'bin/nodics.js'), 'module.exports = function Runtime() {};');
     assert.deepStrictEqual(designPrincipleAuditService.getServiceExportStyleGovernancePaths(fixtureRoot), ['newCapability/src/service/newOwnerService.js']);
+    fs.writeFileSync(path.join(runtimeRoot, 'nodics.js'), 'module.exports = function () {};');
+    const projectFailures = [];
+    designPrincipleAuditService.auditServiceExportStyle(projectFailures, undefined, fixtureRoot);
+    assert.strictEqual(projectFailures.length, 1);
+    assert.match(projectFailures[0], /newCapability\/nodics\.js:1 uses bare function export/);
 } finally { fs.rmSync(fixtureRoot, { recursive: true, force: true }); }
 
 console.log('Service export style governance contract validated');
@@ -125,3 +132,13 @@ designPrincipleAuditService.auditServiceExportStyle.call({
     fail: function (target, message) { target.push(message); }
 }, duplicateFailures, ['duplicateService.js']);
 assert.strictEqual(duplicateFailures.filter(value => value.includes('duplicate object member')).length, 2);
+
+const bare = [];
+designPrincipleAuditService.auditServiceExportStyle.call({
+    ...designPrincipleAuditService,
+    readSourceForStyleGovernance: file => file === 'arrow.js'
+        ? 'module.exports = rows => rows;'
+        : 'module.exports = function heads(rows) { return rows; };'
+}, bare, ['arrow.js', 'heads.js']);
+assert.strictEqual(bare.length, 2);
+assert(bare.every(message => message.includes('bare function export')));

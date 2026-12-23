@@ -44,9 +44,9 @@ assert.strictEqual(groupPackage.name, 'nodics.waste');
 assert.strictEqual(groupPackage.index, '82.99');
 assert.deepStrictEqual(groupPackage.requiredModules, expectedModules.map(function (item) { return item[0]; }));
 assert.deepStrictEqual(groupPackage.nodics.extends, ['foundation']);
-assert.strictEqual(groupPackage.nodics.functionalModule.identity, 'nodics.waste');
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupPackage).functionalModule.identity, 'nodics.waste');
 assert.strictEqual(groupPackage.nodics.kind, 'group');
-assert.strictEqual(groupPackage.nodics.runtime.router, false);
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupPackage).runtime.router, false);
 assert(!fs.existsSync(path.join(groupRoot, 'src')), 'Waste group must remain composition-only');
 assert(!fs.existsSync(path.join(groupRoot, 'data')), 'Waste group must not own partner seed data');
 

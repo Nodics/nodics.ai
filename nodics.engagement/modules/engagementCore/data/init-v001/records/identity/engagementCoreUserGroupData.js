@@ -32,7 +32,6 @@ module.exports = {
       "engagement.review.moderate",
       "engagement.review.respond",
       "engagement.review.abuse.resolve",
-      "engagement.review.appeal.resolve",
       "engagement.review.migrate",
       "engagement.feedback.read",
       "engagement.feedback.act",

@@ -9,7 +9,10 @@
 
  */
 
-/** @module nexusCore/config/properties @description Owns inert Nexus initialization and acceptance descriptors. @layer config @owner nexusCore @override Customer modules may override application or deployment choices. */
+/** @module nexusCore/config/properties @description Owns inert Nexus initialization and acceptance descriptors. @layer config @owner nexusCore @override Customer modules may override application or deployment choices.
+ * @property {Object} backofficeApplicationInitialization Contributes preparation steps and selections for guided application setup.
+ * @property {Object} tooling Defines the checks used to verify this module during acceptance.
+ */
 module.exports = {
   backofficeApplicationInitialization: {
     profiles: {
@@ -46,24 +49,18 @@ module.exports = {
               kind: "Corporate site content",
               required: true,
               trigger: "ACTIVATION",
-              dataType: "sample",
-              targetRuntimeRole: "WCMS_STAGED",
             },
             {
               code: "nexus.web:nexusCorporateMediaReferences",
               kind: "Corporate media references",
               required: true,
               trigger: "ACTIVATION",
-              dataType: "sample",
-              targetRuntimeRole: "WCMS_STAGED",
             },
             {
               code: "nexus.web:nexusEditorialSource",
               kind: "News and blog source",
               required: true,
               trigger: "ACTIVATION",
-              dataType: "sample",
-              targetRuntimeRole: "WCMS_STAGED",
             },
             {
               code: "nexus.web:nexusCorporateMediaAssets",
@@ -82,7 +79,6 @@ module.exports = {
               kind: "Contact and testimonial experience",
               required: true,
               trigger: "ACTIVATION",
-              dataType: "sample",
               targetAuthority: { publication: "OPERATIONAL" },
             },
           ],

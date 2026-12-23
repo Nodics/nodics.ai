@@ -40,13 +40,7 @@ module.exports = {
     },
     /** Requires a dedicated trusted activity grant before inspecting storage. @param {Object} request Trusted request. @returns {Object} Current scope. */
     scope: function (request) {
-        const auth = request.authData || {};
-        if (
-            !Array.isArray(auth.permissions) ||
-            !auth.permissions.some((permission) =>
-                ['*', 'copilot.activity.read'].includes(permission),
-            )
-        )
+        if (!SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.activity.read'))
             throw new CLASSES.NodicsError('ERR_CPC_00001');
         const identity =
             SERVICE.DefaultCopilotConversationService.identity(request);
@@ -125,7 +119,7 @@ module.exports = {
             filters: selected,
             mayHaveMore: records.length >= limit,
             presentation: { ...configuration.activity.presentation },
-            lifecycle: request.authData.permissions?.some(value => ['*', 'copilot.activity.lifecycle.read'].includes(value)) && configuration.lifecycle?.presentation ? { presentation: configuration.lifecycle.presentation,
+            lifecycle: SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.activity.lifecycle.read') && configuration.lifecycle?.presentation ? { presentation: configuration.lifecycle.presentation,
                 execution: SERVICE.DefaultCopilotRetentionExecutionService?.capability(request, configuration),
             } : undefined,
             items: records.map((item) => ({

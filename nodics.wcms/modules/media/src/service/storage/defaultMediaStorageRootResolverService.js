@@ -10,6 +10,10 @@
  */
 
 const path = require('path');
+const fs = require('node:fs');
+const runtimeDefaults = require('../../../../../../nodics.foundation/modules/nConfig/config/properties').servers.default.storage;
+const mediaDefaults = require('../../../config/properties').media.storage.providers.local;
+const { isUnlinkedOwnedPath, resolveRuntimeDirectory } = require('../../../../../../nodics.foundation/modules/nConfig/src/utils/utils');
 
 /**
  * @module nodics.wcms/media/src/service/storage/defaultMediaStorageRootResolverService
@@ -36,46 +40,58 @@ module.exports = {
      * Resolves the configured or fallback local-provider root path.
      *
      * Absolute configured paths are used as deployment-owned paths. Relative
-     * configured paths and empty fallback paths resolve under the active server
-     * path because uploaded bytes are runtime state for the running server.
+     * paths resolve under the shared runtime storage root. Only the original
+     * default placement can resolve previously stored Media keys.
      *
      * @param {Object} request Root resolution request.
      * @param {Object} request.provider Provider configuration.
      * @param {string} [request.configuredPath] Optional explicit base path.
+     * @param {string} [request.storageKey] Exact provider key for a stored object.
+     * @param {boolean} [request.writing] Refuse shadowing a previously retained key.
      * @returns {string} Absolute local storage root.
      */
     resolveLocalRoot: function (request) {
-        request = request || {};
-        let provider = request.provider || {};
-        let configuredPath = request.configuredPath !== undefined ? request.configuredPath : provider.basePath;
+        const provider = request?.provider || {};
         const local = global.CONFIG?.get?.('media')?.storage?.providers?.local;
-        const defaults = require('../../../config/properties').media.storage.providers.local;
-        const { fallbackRelativeBasePath: fallback = local?.fallbackRelativeBasePath ?? defaults.fallbackRelativeBasePath } = provider;
-        if (!configuredPath && (typeof fallback !== 'string' || !fallback.trim() || path.isAbsolute(fallback) ||
-            path.normalize(fallback).split(path.sep)[0] === '..')) {
+        const configured = request?.configuredPath ?? provider.basePath ?? local?.basePath;
+        const fallback = provider.fallbackRelativeBasePath ?? local?.fallbackRelativeBasePath;
+        if (!configured && fallback !== undefined &&
+            (typeof fallback !== 'string' || !fallback.trim() || path.isAbsolute(fallback))) {
             throw new Error('Invalid local Media fallback directory');
         }
-        let rawPath = configuredPath || fallback;
-        if (path.isAbsolute(rawPath)) {
-            return path.resolve(rawPath);
-        }
-        const serverRoot = path.resolve(this.resolveServerRoot());
-        const resolved = path.resolve(serverRoot, rawPath);
-        const relative = path.relative(serverRoot, resolved);
-        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
-            throw new Error('Relative local Media root must stay inside the active server directory');
-        return resolved;
+        const server = this.resolveServerRoot();
+        const root = resolveRuntimeDirectory(configured || fallback || mediaDefaults.basePath, server);
+        if (!request?.storageKey || !server || root !== path.join(server, runtimeDefaults.root, mediaDefaults.basePath)) return root;
+        return this.resolveStoredRoot(root, request.storageKey, request.writing);
     },
 
     /**
-     * Resolves the active server path with a safe local fallback for isolated tests.
-     *
-     * @returns {string} Active server path or current process directory.
+     * Keeps existing local objects addressable by their original key, including held
+     * assets and retained exports. Never search another server or a custom mount.
+     * @param {string} root Current default Media root.
+     * @param {string} key Validated provider-relative key.
+     * @param {boolean} writing Whether this is a new placement.
+     * @returns {string} Unique root for the requested key.
      */
-    resolveServerRoot: function () {
-        if (typeof NODICS !== 'undefined' && NODICS.getServerPath) {
-            return NODICS.getServerPath();
+    resolveStoredRoot: function (root, key, writing) {
+        const server = this.resolveServerRoot();
+        const previous = path.join(server, 'temp', 'media');
+        const currentFile = path.resolve(root, key);
+        const previousFile = path.resolve(previous, key);
+        if (!isUnlinkedOwnedPath(root, currentFile) || !isUnlinkedOwnedPath(server, previous) ||
+            !isUnlinkedOwnedPath(previous, previousFile)) {
+            throw new CLASSES.NodicsError('ERR_MED_00004', 'Unsafe local Media path');
         }
-        return process.cwd();
+        const retained = fs.lstatSync(previousFile, { throwIfNoEntry: false });
+        if (!retained) return root;
+        if (!retained.isFile() || writing || fs.existsSync(currentFile)) {
+            throw new CLASSES.NodicsError('ERR_MED_00004', 'Conflicting local Media placement');
+        }
+        return previous;
+    },
+
+    /** Resolves the active server for relative storage paths. */
+    resolveServerRoot: function () {
+        return global.NODICS?.getServerPath?.();
     }
 };

@@ -36,9 +36,10 @@ permission names still reject.
 ## Private receiver approval sources
 
 Declare the operation in its owner's private `runtimeReceiverApprovalScopes`.
-A configuration path identifies an existing legacy source. A `null` mapping
-has no legacy entries. It says nothing about which of these paths the owner
-supports. See [employee access and receiver selection](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
+Each key has the value `null`. It registers the operation and cannot contain a
+configuration path or grant. A confirmed missing record supplies an empty set.
+Use only the owner mechanisms supported for that operation.
+See [employee access and receiver selection](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
 
 - **Ordinary action.** Use the existing exposed command, verified actor and
   resource checks. Do not introduce an approval record for an operation that
@@ -63,12 +64,113 @@ nAuth declares the native administrator identity in `src/utils/enums.js`.
 
 ### Selection access and effects
 
-The current `operator` check requires a human access token for the same
-tenant and Enterprise, native administrator membership (including active
-inheritance) or full Platform access, and **both** `import.sample.run` and
-`profile.enterpriseAccess.assign`. It protects snapshot changes and both
-branches of `manageSelection`. Keep it in force. Neither operation assigns
-groups to the employee. Never add these grants to a role for convenience.
+The signed operator must be a human administrator in the exact tenant and
+Enterprise or hold verified Platform access. Inspection checks the owner action.
+Use `profile.enterpriseAccess.assign` only for changes to a person's Enterprise
+access. The signed administrator and owner operation authorize an exact
+Enterprise resource such as a Media intake path or Knowledge source. Verify
+active placement and any stronger owner proof, including the fresh Platform
+check for Loyalty test credits.
+
+First reuse the signed user's current owner rights and the target the owner
+can verify. Never use a receiver group, a module name or a new permission
+as a substitute for the decision. For example, publication participation
+can use the user's existing activation and withdrawal permissions on their
+own active Enterprise. Limit direct resource changes to the verified owner
+subject. Editing deployment trust, enabling tenant-wide behavior or
+authorizing future service calls without an equivalent scoped owner action
+requires existing verified Platform full access in that tenant. Keep the
+specific owner check wherever one exists.
+
+The reserved `*` requirement refers to Profile's existing Platform full access.
+It supplies no grant. nRouter checks the native human session, direct active
+Platform group, current grant, default tenant and Enterprise. Retain the same
+checks on direct calls. Reject empty effective permissions, expired authority,
+revocation and foreign placement. Do not give a user full access just to
+unlock one operation. Reserve `runtime.config.update` for actual
+configuration schema writes. Reading, retrying, inviting employees or editing
+configuration does not authorize future service access. Disclosure of candidate callers and unredacted
+grant details requires the same authority as confirmation and withdrawal.
+Use the signed control subject from the service. Never accept permission,
+owner, scope or authority mode from a request body. The private proof binds
+the original request, module, scope and permission. The writer consumes it
+once, checks the original actor and rechecks authorization before persistence.
+Axis uses the returned `canChange` for presentation only.
+
+Require verified Platform full access and `import.sample.run` for signed receiver
+snapshot adoption and revocation, including scoped WCMS maintenance. Keep
+general Online import closed. Preserve the
+approved receiver, release and owner evidence, snapshot checksums, current
+revocations and exact signed execution scopes independent of this permission.
+
+Use `administration` for the current human administrator, exposed category
+and existing owner permission. Check the signed Enterprise and active Profile
+placement on lists, direct requests and changes. Only verified Platform full
+access can inspect another Enterprise within the same tenant. Receiver-wide
+summaries may remain visible to human administrators with the existing
+configuration administrator designation and the owner permission. This
+read path cannot authorize a change or expand Enterprise scope. A restricted
+session cannot enter these views.
+
+For participation in an existing effect, verify the owner-resolved Enterprise
+against the signed employee and use [employee placement](../../../nService/llm/contracts/README.md#runtime-enterprise-placement).
+Recheck the signed actor and existing effect on confirmation. Keep a new
+standing service delegation on the separate service lookup and Platform
+authorization path, even when its target matches the administrator.
+
+Derive the inspection audience from actions on this receiver. When every
+action needs receiver inspection or verified Platform authority, send the least
+restrictive applicable audience with the workspace registration. Preserve mixed
+workspaces for their Enterprise actions. This hint only narrows navigation.
+Resolve the current human scope again for every list, read and write.
+
+For a shared delegation, distinguish the exact menu and single-action read
+from a proposed change. Filter the menu, then enforce the same scope on direct
+requests and withdrawals. Split the grant into individual effects. Match its
+caller, Enterprise and exact permission, phase or kind. Return only the selected
+effect and hide assignment details for read-only users. Retain the full signed
+source digest and revision internally. Preserve hidden entries on changes and
+verify the actor and evidence again. Custom resolver workspaces exposing grant
+details require the authority to change that selection. Check Store grants against the authorized
+Enterprise and exact deployed caller where applicable. A Store resolver returns
+the proposed entry separately from its owner revision. Bind that revision and
+the signed Enterprise to the preview, keeping the persistent grant unchanged.
+The user must preview again if the evidence changes. Knowledge sources stay
+in the current Enterprise. Workflow adapter selection and trusted sender
+management require verified Platform full access.
+
+Use the current action read and confirmed result to present additions. A fixed
+principal or exact caller already admitted has no duplicate add action.
+For sender modules, subtract existing grants from the owner's eligible names.
+An empty list removes only the add control. Preserve the ability to withdraw
+an admitted sender even after discovery stops listing it. A single remaining
+choice still requires review. Recheck the exact scope, authority, duplicate
+status and revision on the server. Display hints never authorize a command.
+
+### Enterprise participation in approved services
+
+For an existing Enterprise effect or a resolved Store inspection, check the
+signed human administrator, the workspace permission and current Profile
+placement. Resolve the caller and action from the owner's declaration.
+Return only that Enterprise's business fields and an opaque effect identifier.
+A narrower choice permission applies to both menu discovery and direct calls.
+Do not return service credentials or accept caller details from Axis.
+
+For a pause or resumption, bind the direction, exact effect, actor, source,
+revision and current owner evidence to the preview. Require a reason and
+check them again at confirmation. Keep the paused effect identifiers in the
+owner's private delegation control. Use one conditional revision for concurrent
+edits. The first edit of an adopted snapshot takes its complete signed selection
+from the receiver. Later participation edits preserve that selection. Validate
+the decision digest on read. Filter individual effects before use. If the last
+effect is paused, refuse the call without falling through to an older default.
+Preserve pauses through withdrawal and reappointment of the identical grant.
+
+Store placement and Workflow dispatch already support per-target controls.
+Bind the business decision to the exact authorized target and verify both
+decisions on use. An Enterprise change cannot create a service grant. A service
+grant cannot bypass an Enterprise pause. Keep Platform authority for service
+enrollment, withdrawal and other shared responsibilities.
 
 | Operation | Additional checks and effect |
 | --- | --- |
@@ -92,8 +194,11 @@ allowed values. This step supplies no permission. Historical reads, identical
 adoption replays and revocations continue to use the retained snapshot.
 
 A version 2 contribution may list exact eligible tenants for the same
-reviewed receiver and scope bytes. Each tenant's authorized operator selects
-and adopts it independently. No request header, shared release, or default
+reviewed receiver and scope bytes. Retained decisions and denials remain
+independent per tenant. The current installer requires verified Platform
+access within its own partition. A dedicated tenant outside that authority
+can consume its existing evidence. Its ordinary importers cannot recreate
+or change those approvals. No request header, shared release, or default
 tenant approval supplies authority for another tenant. Preflight reports the retained
 status and digest even after revocation. A request to adopt a revoked scope is
 ineligible. Repeating an already applied adoption or revocation rechecks the
@@ -171,6 +276,15 @@ and checks advertised modules against the selected runtime's installed graph.
 The signed placement label preserves domain caller pins. The service JWT has a
 bounded lifetime, security stamp, named service permissions and empty groups.
 
+For service tokens, use [the scope helpers](../../src/utils/utils.js) to
+sort detached module and permission arrays before signing and comparing
+membership. Compare exact strings in case-sensitive UTF-16 code unit order
+independent of locale. Reject duplicate or malformed members in submitted
+grants. Combine overlapping duties only after their individual checks.
+Preserve all identity fields, assignment constraints, stamps and revocations.
+Do not reorder an existing token, operator proof, receipt or conditional
+write predicate.
+
 
 `DefaultCacheService.putVersioned` atomically rejects a lower principal version.
 A stale issuer cannot roll back a revocation. `reserveVersion` allocates a unique
@@ -208,7 +322,7 @@ classification requires separate review.
 Profile validates the declared source and credentials before inserting missing
 identity records. A project using another private credential provider may extend
 the owner binding. A later restart preserves existing principals, keys and
-revocations. For startup and renewal, Profile verifies the current native service credential and its named permission in the requested tenant and Enterprise. It checks the declared placement and modules against installed topology. A provisioned dedicated tenant with a physical namespace also requires its bound runtime approval.
+revocations. For startup and renewal, Profile verifies the current native service credential and its named permission in the requested tenant and Enterprise. It requires an exact effective Profile assignment and checks its modules against installed topology. A provisioned dedicated tenant with a physical namespace also requires its bound runtime approval.
 
 The shared logical `auth.auth` channel defaults to strict Redis use with no local
 fallback, atomic consume/version writes and non-expiring stamp state. The adapter

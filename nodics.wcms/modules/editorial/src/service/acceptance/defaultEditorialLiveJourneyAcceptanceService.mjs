@@ -36,7 +36,7 @@ export async function runEditorialLiveJourneyAcceptance({
   if (execute !== true || approvePublications !== true) throw new Error('Explicit --execute --approve-publications is required');
   const fetch = (baseUrl, route, options) => fetchAcceptanceReceiver(baseUrl, route, options, fetchRequest);
 const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '', environment);
-const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'PLATFORM' }, environment).editorialLive;
+const config = acceptance || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: 'PLATFORM' }, environment, ['editorialLive']).editorialLive;
 if (!config?.siteCode) throw new Error('Select an Editorial site fixture');
 const requestOrigin = environment.NODICS_ACCEPTANCE_ORIGIN || projectCorsOrigin(environmentProfile, 'axis');
 const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' }, 'backends', 'secure');

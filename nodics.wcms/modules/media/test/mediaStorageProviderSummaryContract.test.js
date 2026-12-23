@@ -63,7 +63,7 @@ global.SERVICE = {
     assert.strictEqual(local.secretsHidden, true);
 
     const serialized = JSON.stringify(response.data);
-    assert(!serialized.includes('temp/media'), 'provider summary must not expose fallback path');
+    assert(!serialized.includes('temp/media') && !serialized.includes('runtimeData/media'), 'provider summary must not expose fallback path');
     assert(!serialized.includes('/mnt/nodics-media'), 'provider summary must not expose NAS path');
     assert(!serialized.includes('bucket'), 'provider summary must not expose bucket fields');
     assert(!serialized.includes('baseUrl'), 'provider summary must not expose provider URL config');

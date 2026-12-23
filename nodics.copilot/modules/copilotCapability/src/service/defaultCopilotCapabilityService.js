@@ -18,23 +18,11 @@ module.exports = {
     policyService: function (options) {
         return (options && options.policyService) || (typeof SERVICE !== 'undefined' && SERVICE.DefaultCopilotPolicyService) || null;
     },
-    /** Returns true when policy decisions must guard this capability operation. */
-    requiresPolicy: function (context, options) {
-        return !!((context && context.channel) || (options && options.policyService));
-    },
-    /** Delegates capability exposure/invocation to the provider-neutral policy boundary when available. */
+    /** Require a classified capability and the channel policy for discovery and dispatch. */
     policyDecision: function (tool, context, options) {
         const policy = this.policyService(options);
-        if (!policy || typeof policy.decideCapabilityAccess !== 'function') {
-            if (this.requiresPolicy(context, options)) throw new Error('COPILOT_CAPABILITY_POLICY_REQUIRED');
-            return null;
-        }
+        if (typeof policy?.decideCapabilityAccess !== 'function') throw new Error('COPILOT_CAPABILITY_POLICY_REQUIRED');
         return policy.decideCapabilityAccess(tool, context);
-    },
-    /** Applies the legacy permission-only rule for callers that have not yet passed a normalized security context. */
-    legacyAllowed: function (tool, context) {
-        const permissions = context && context.permissions || [];
-        return !tool.permission || Array.isArray(permissions) && (permissions.includes('*') || permissions.includes(tool.permission));
     },
     /** Neutralizes values that spreadsheet applications could execute as formulas. */
     exportValue: function (value) {
@@ -45,17 +33,16 @@ module.exports = {
     listAllowed: function (tools, context, options) {
         return (tools || []).filter(tool => {
             const decision = this.policyDecision(tool, context || {}, options || {});
-            return decision ? decision.allowed === true : this.legacyAllowed(tool, context || {});
+            return decision?.allowed === true;
         }).map(tool => Object.assign({}, tool, { handler: undefined }));
     },
     /** Invokes a permissioned tool. @param {Object} tool Tool descriptor. @param {Object} input Tool input. @param {Object} context Actor context. @returns {Promise<*>} Handler result. */
-    invoke: function (tool, input, context, options) {
-        if (!tool || typeof tool.handler !== 'function') return Promise.reject(new Error('COPILOT_CAPABILITY_UNAVAILABLE'));
+    invoke: async function (tool, input, context, options) {
+        if (!tool || typeof tool.handler !== 'function') throw new Error('COPILOT_CAPABILITY_UNAVAILABLE');
         const decision = this.policyDecision(tool, context || {}, options || {});
-        if (decision && decision.allowed !== true) return Promise.reject(new Error('COPILOT_CAPABILITY_FORBIDDEN'));
-        if (!decision && !this.legacyAllowed(tool, context || {})) return Promise.reject(new Error('COPILOT_CAPABILITY_FORBIDDEN'));
-        if (tool.mutates === true) return Promise.reject(new Error('COPILOT_MUTATION_REQUIRES_GOVERNED_EXECUTION'));
-        return Promise.resolve().then(() => tool.handler(input, context));
+        if (decision?.allowed !== true) throw new Error('COPILOT_CAPABILITY_FORBIDDEN');
+        if (tool.mutates === true || decision.context?.mutating === true) throw new Error('COPILOT_MUTATION_REQUIRES_GOVERNED_EXECUTION');
+        return tool.handler(input, context);
     },
     /** Renders rows as CSV or text; XLSX is delegated to nExport. @param {Object[]} rows Result rows. @param {string} format Format. @param {Object} options Limits. @returns {Object} Export payload. */
     renderExport: function (rows, format, options) {

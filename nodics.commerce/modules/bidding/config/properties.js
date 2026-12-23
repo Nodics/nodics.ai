@@ -15,6 +15,13 @@
  * @layer config
  * @owner bidding
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The bidding defaults remain the base.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} communication Contributes dispatch eligibility, message resources or provider settings for communications.
+ * @property {Object} dataResetProvider Lists bidding resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} bidding Bounds auction bids and identifies the services used to verify participants and offers.
+ * @property {Object} schemaPolicies Supplies named bidding policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies bidding releases used by guided preparation before application activation.
+ * @property {Object} data Registers bidding installation handlers and selectable release sections.
  */
 module.exports = {
   tooling: {
@@ -115,14 +122,12 @@ module.exports = {
         "bidding:permissionCatalogue": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "bidding:participantTransactionAccess": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

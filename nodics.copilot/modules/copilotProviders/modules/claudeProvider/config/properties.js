@@ -14,6 +14,7 @@
  * @layer config
  * @owner claudeProvider
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The claudeProvider defaults remain the base.
+ * @property {Object} copilot Supplies model and connection defaults for the claudeProvider adapter.
  */
 module.exports = { copilot: { providers: { adapters: { claude: {
     enabled: false, contractVersion: 1, handler: 'DefaultClaudeCopilotProviderAdapterService', locality: 'EXTERNAL',

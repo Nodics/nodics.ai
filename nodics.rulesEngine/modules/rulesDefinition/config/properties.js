@@ -15,6 +15,9 @@
  * @layer config
  * @owner rulesDefinition
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The rulesDefinition defaults remain the base.
+ * @property {Object} rulesEngine Contributes rule definition limits or approval requirements for publishing rules.
+ * @property {Object} dataResetProvider Lists rulesDefinition resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named rulesDefinition policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   rulesEngine: {

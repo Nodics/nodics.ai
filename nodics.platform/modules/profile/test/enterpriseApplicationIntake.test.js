@@ -1370,7 +1370,9 @@ test("employee application callback declaration resolves through canonical Proce
   const previous = global.NODICS;
   global.NODICS = { getRawModule: name => name === "profile" ? { path: require("node:path").resolve(__dirname, "..") } : undefined };
   try {
-    const definition = registry.ownerDefinition("profile.applyEmployeeApplicationDecision", require("../config/properties").process.actionAdapters.definitions["profile.applyEmployeeApplicationDecision"]);
+    const key = "profile.applyEmployeeApplicationDecision";
+    const definition = registry.ownerDefinition(key, registry.selectedAction(key, require("../package.json").name,
+      require("../config/properties").process.actionAdapters.definitions[key]));
     assert.equal(definition.moduleName, "profile");
     assert.equal(definition.operation, "applyEmployeeApplicationDecision");
     assert.equal(definition.remote.moduleName, "profile");

@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Localization API",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "schema",
@@ -27,9 +26,7 @@
             "llm"
         ],
         "runtime": {
-            "router": true,
-            "publish": false,
-            "web": false
+            "router": true
         }
     },
     "scripts": {

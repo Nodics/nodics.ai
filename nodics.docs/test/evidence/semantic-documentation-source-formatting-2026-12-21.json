@@ -1,0 +1,588 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Source documentation and project metadata only. No publication or environment validation.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "CMS exact source map",
+      "Media operations runbook",
+      "Import/export provider guides",
+      "Documentation publishing runbook",
+      "Service runtime and override precedence",
+      "Release and upgrade compatibility"
+    ],
+    "requalifiedItems": 6,
+    "retainedCurrentItems": 16,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-runtime-storage-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "CMS exact source map",
+      "assessment": "The CMS localization service still resolves the tenant policy for content fields. Separating comments from methods does not change authoring, preview or publication routes.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the CMS manifest contract against the current and previous page manifests. CMS can request review of an expired image. Media alone can retire an object or clean a storage location.",
+        "evidenceFile": "semantic-documentation-runtime-storage-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.wcms/modules/cms/src/service/localization/defaultCmsContentLocalizationService.js": {
+          "before": "a09df05e3ae55938426d1f64cb2ada29521f5af38833e05f374698df7edda6cc",
+          "after": "95dfb7a37bf18acd0f232f3c74a4f60bd222a31f84cd9cdb97b58c5a8283d96f",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Import/export provider guides",
+      "assessment": "The JS, CSV and Excel processors have the same parsing and pipeline operations. The import properties document the same staging and processor choices. Validation and installation remain distinct.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The import workspace default belongs to nImport. Changing its directory leaves provider selection, owner validation and the managed Media sources and exports independent. The import and migration guide covers the distinct locations.",
+        "evidenceFile": "semantic-documentation-runtime-storage-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/jsImport/src/service/init/defaultJsFileDataProcessService.js": {
+          "before": "f11d7cb42dc65048a09f8fbf92070416eba69bd2d145f8d4107c73104954a9f7",
+          "after": "47e47c7f9643dc14b5c49aa79a8caa9058480be7a7edf152c0f539dd76c42b6a",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nData/nImport/csvImport/src/service/init/defaultCsvFileDataProcessService.js": {
+          "before": "aa2194bb5dd1881589f079ec21232f8d81601e6220019afc6a444965dcaa0dcf",
+          "after": "9ede14ca5f9251ee35d542a47bbfad03d0c9938fb0fd1e3ce325897f9ed23d81",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nData/nImport/excelImport/src/service/init/defaultExcelFileDataProcessService.js": {
+          "before": "9d9ca61a6f0b8b4be0c0759731b832a7f90b22d1d934d8147c1b6558ff999927",
+          "after": "076c8ecb0c041724a4ea704e2e7d98c631b743be598ad1d8388080e708aa4210",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js": {
+          "before": "fcf11ddd92fc9b655fad78caf62da7adda1896a8aaf392e211e0739f43d8a352",
+          "after": "9e1c9859edff143866d658cb71db40451b2f1139deaf83b6f1a759ba17d45d9d",
+          "proof": "Only property documentation added"
+        }
+      }
+    },
+    {
+      "item": "Module Registry journey",
+      "assessment": "The BackOffice timing wrapper retains its result and rejection paths. It records operation timing without changing registration, lease lookup or activation.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "BackOffice now scopes peer observations by the authorized module and system lease. A visible registration still needs its own active dependencies and health evidence. A peer observation cannot grant an operator access.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeRegistryService.js": {
+          "before": "575d9cf1248a02b7af08e7b9a6cc6185a68a41b5caa4fbfc5271228f20155bd3",
+          "after": "755061fae7626f50d720dee18d61e6d097407be7275da8ad3c2ee0a49cb911f6",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Commerce Search guide",
+      "assessment": "The module still contributes its own index and ranking options. Documenting that contribution does not authorize a search result or publish a product.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Product discovery filters projection reads by the captured publication selection and tenant. Pricing and availability summaries enrich eligible results separately. Search projection and enrichment preserve the distinction the guide makes between a discoverable Product and an available offer.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-04.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/config/properties.js": {
+          "before": "977c578ba3404728d25d4376d4117acd569c54cd9b5b19359689d7d49e1b2706",
+          "after": "36fb0fc858dca7674d9b0fe540d043c1516d9738b74dedaf2a77d6846d2591ca",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Localization depth",
+      "assessment": "CMS still reads the layered localization policy for the selected tenant. The read and fallback branches match the earlier source.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The additional CMS management receipt and Product variant and authoring fields do not select a fallback translation. Localization still reads an approved locale within the requested namespace and tenant. Duplicate matches fail before pointer use.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.wcms/modules/cms/src/service/localization/defaultCmsContentLocalizationService.js": {
+          "before": "a09df05e3ae55938426d1f64cb2ada29521f5af38833e05f374698df7edda6cc",
+          "after": "95dfb7a37bf18acd0f232f3c74a4f60bd222a31f84cd9cdb97b58c5a8283d96f",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Shopping List Commerce boundary",
+      "assessment": "The customer API settings still live with Shopping List and the same schema fragments apply. The comments do not move shopping intent or user identity to another owner.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Store resolves an active merchant Store within the Enterprise and checks the selected channel. Shopping List keeps the authenticated customer's Store context and purchase intent. A store code alone provides no customer identity.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js": {
+          "before": "2d4ebedf74886170ff04ff7052b5028725160f633332ab2916b474db1655e374",
+          "after": "aa185743af30ceee4d3bf61d8cf6d83a1e255ad3b262bea539bd8a05adbf965b",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "NMS runtime monitoring",
+      "assessment": "Node startup, probe handling, timeout settings, state changes and scheduled work retain the same executable statements and configured values.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The node manager limits outstanding probes and classifies outages before publishing state transitions. The owner still defaults nodePingTimeout to 10000 milliseconds. Stopping a timer does not move or complete business work.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js": {
+          "before": "3fc43ca551717da4f779b77e390c655296d6d2a60b48bf1f42cc43a11a698efd",
+          "after": "b757f2156511c1d085df8695a7c8e6021667b211e0803a8e6570ed8e17becc47",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nNms/src/service/config/defaultNodeConfigurationService.js": {
+          "before": "15aaa90576d82a91444e5d73edbfab5827421652cc77ac30b69bf3eb6ddb51ea",
+          "after": "c0b897639437b69105e76bf6b6ac3b3b7b0af6bc2a267889161ade7ddeb95982",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nNms/config/properties.js": {
+          "before": "dece83b17ca940d633125d9c89e536a9037788f33502064720729bde9cf8782f",
+          "after": "c0f1e8859d8e076118297f2c35d2b8d466dbdb3ccd4628c8d7054d19c3f54b1a",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/nodics.js": {
+          "before": "9699b2a6c1c491d6bb1cd6458b33d0e331fdbb3f59a20e416321fb54428cc682",
+          "after": "5b801b6de065e400a405f0720044daa9d40ae1debe85a3671f45c3741ee0ee6d",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js": {
+          "before": "7ca1f7f4d9c522ddeaaced21b936f729b4f75ad34611eaf5559bd4a5e5499f26",
+          "after": "ceb8ecb49270d2195488dbc8bc856ed50f5e95889bd7e3e6172e4a56d8981881",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.process/modules/cronjob/config/properties.js": {
+          "before": "0be43b3dfec8c6463ea2ea179b192d5c379c333a39fdd44a1de88ea2d5a5eb00",
+          "after": "1007fee9184c48a0d2d99df5953e3918b67d0ece47b73abd4a15b3e6af064170",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "The schema activation pipeline retains its dispatch and ordering. Source formatting does not change which layer provides the effective service.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked runtime directory resolution against the selected server. File logging waits for the effective layers. Relative owner paths follow the runtime root, absolute ones keep their destination. Startup and runtime composition remain distinct from importing data.",
+        "evidenceFile": "semantic-documentation-runtime-storage-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaActivatedPipelineService.js": {
+          "before": "e8008bf4a66fa4067fbe42228f48676bf1ec3a2ae481895d8853fbe5ac5ec257",
+          "after": "4a179b34fc65a35e3648be7f34c5932d6d1598018242403702a064baba4520a6",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Cache provider runbooks",
+      "assessment": "The cache registry and local and Redis service implementations retain the original engine selection, key handling and invalidation operations.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Cache notification registration uses the same storage prefix as actual reads and writes. Redis preserves installed notification flags, adds the event classes needed for admitted events and binds callbacks to their registered physical namespace. Key material is not diagnostic evidence. The guides describe scope, expiry-subscription admission and multi-node failure boundaries without promising unsupported Redis flush subscriptions or tenant recovery from a key. A private standalone Redis gate verified event delivery in the selected namespace and preserved pre-existing flags; cluster failover remains separately qualified.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nCache/cache/src/service/config/defaultCacheConfigurationService.js": {
+          "before": "04222ebc8e17d77c72f872ff5639cefc36dcd647f14dab1fd484bddb03e5fb0f",
+          "after": "3ab004addfb9d3eb0278be7879d765b6cde09d083bb872d405d7b2257e1f3afd",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nCache/cache/src/service/engine/defaultCacheEngineService.js": {
+          "before": "585141870c0161029ff125611d076e2bdfc9044f58534715020820a2613acc97",
+          "after": "e8640e723f64a55938f1ba96c98af0d72ba86985fde0e84806b1da0241edc6b7",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nCache/nodeCache/src/service/cache/defaultLocalCacheService.js": {
+          "before": "68f122069e40923e6e9e6ab612f4d08398b768c90158ef32a4b6e322f033c3bc",
+          "after": "711d32b585fbc624723464d1b2c4c11afc666c77ecbec1b328e55338abf4e543",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nCache/redisCache/src/service/cache/defaultRedisCacheService.js": {
+          "before": "0b338022f3e25696e7eb8e1c63f9dd5374ec87ce9e0a0ca45cdbc699ed703b0b",
+          "after": "95c69348f7518d8c38e15077212967adea5323dc200ee0ece73d51a789deda27",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nCache/redisCache/src/service/engine/defaultRedisCacheEngineService.js": {
+          "before": "b84b553396e3d024043fa541e450faf294a85a91746882e815541c056d45b383",
+          "after": "b7be87b26628366cbf08dbe311b5f1197d4483ba9e7057ff4b52afcf079daca6",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nCache/cache/config/properties.js": {
+          "before": "088c6bc54773603f9d99d17949d75b5f911866dbc63286879d0240c42cb84533",
+          "after": "042009483f69413fe7df3dc03a151038ea837b3d2c425cdff4afe8836b5be7c1",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Database provider boundaries",
+      "assessment": "Connection resolution, including the short-lived observation lookup, is unchanged. MongoDB, Cassandra and Elasticsearch configuration values still come from the same providers.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the eight cited sections in the database provider and persistence articles against the driver 7 changes. The Profile initialization probe now awaits the Enterprise lookup. With existing collections, only a confirmed empty lookup permits initialization and read failure does not. ObjectId conversion uses the driver constructor and the public scalar guard accepts only the exact bounded BSON representation. Neither change alters tenant selection, schema keyword controls, collection creation, session and topology checks or the transaction boundary. Neither article promises a callback or an ObjectId storage format. The articles remain accurate.",
+        "evidenceFile": "semantic-documentation-mongodb-driver-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nDatabase/cassandradb/config/properties.js": {
+          "before": "5b18e0bc424c3977fd62e3cb215350e6df29ebb14b7fc858cbd88fd886697a1c",
+          "after": "abaf3deed28f742739e3a87ec9eb4e30a2ebe598462223b0b4e48fe99621250a",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nDatabase/elasticdb/config/properties.js": {
+          "before": "8e19829dbc51b08ab34766300cda35298632507e733c242f8bcc7f241b2f9db6",
+          "after": "2a2f372a5dc9a3517b5f7827ebc27c6a45de0756a5bd7b9ca37b0ed7acc64810",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService.js": {
+          "before": "ab1235f9388ce813950aa14fd573e04f9421836e74ceb6013bd85c9fb5bae05c",
+          "after": "25f7c9dd9e959738b7ca68a275715665203bce5e67f7c9e7d52aadbd0f80c407",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nDatabase/mongodb/config/properties.js": {
+          "before": "e9f25bf7b063fda54efa4b3017e62e36320a97b8d22c8ab20f9cb41e63da711c",
+          "after": "2fcb9a394d8f876bdd9ed0bbc2fa4b5ab46a433cddbdbcbb79ba166abd6628f5",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "OTP and security flow",
+      "assessment": "Token generation, handling and validation pipelines retain their existing parameters, state checks and failure paths. The numeric OTP settings are unchanged.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "nToken accepts a new OTP only after an acknowledged save establishes the original key, operation, OTP type, applicable tenant, attempts and usable expiry. The original token value remains in the private issue flow. The retained attempt, scope, single-use and adjacent-token boundaries still match the article, independently exercised through Native Mongo.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-11-27.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nOtp/src/service/DefaultOtpService.js": {
+          "before": "2fbd04f9a8ba7eb1338a5fa7ab14bebb8b536f553cafb565cb03c4938c869c45",
+          "after": "41424016d92ef36c70ae14cc797c0d40d5209bcc26192ef95b34e11288789ca0",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nOtp/src/service/handler/defaultOtpHandlerService.js": {
+          "before": "39f96b96dafa2bcede9c32dffd16e93b80f127a63eb3f2bc5d927049ed628584",
+          "after": "e01cd6b7c9b4f34afd534cc00d1d30d64f68564e33df7d0f24e5255c90103a46",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nOtp/config/properties.js": {
+          "before": "181ced6837ea522df41885bbbe1c7bc2ed01d36b1e7c66da0e90a64579d5e414",
+          "after": "fb8faaecd7e8d6f69e935725cef7db8237633031e215687715041ce48ef9d6f2",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nToken/src/service/DefaultTokenService.js": {
+          "before": "ed976436733f33a0218bbd0e7ab554fce0c400568b93aac7ac0f8a16d316fb3b",
+          "after": "1db54b635d64f9609a92f06d5622f2ea616d5cad8316a7943af29541336e5155",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nToken/src/service/pipelines/defaultValidateTokenPipelineService.js": {
+          "before": "d488175abbddd0198f60348ab559d7634df6c38e1afbce9d18502d9569dec3c4",
+          "after": "0a91222c1f29bb21278415fa2f2e55c8af96b5c7a5796193f56b1948018cc44e",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nToken/config/properties.js": {
+          "before": "6ac1535b75d274bb2aaf59c6027f383a3ade00b1bdad308fa4d6454665ad6175",
+          "after": "f9cc5697be9a066eeecb6fd854eb7afae529c4c2a4a4593754005929b580ea25",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nToken/src/service/pipelines/defaultGenerateTokenPipelineService.js": {
+          "before": "837a72a0daaf5865243971fab42fa6480cef69f50bb4eb6be9450b9da20b4527",
+          "after": "5cd7ad6476edb1bf0b689cd776a6f8f9f239c05c2389acf69019cb2052c86473",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Engagement and contact submission",
+      "assessment": "The updated Contact service and facade comments describe the existing submission, validation, operator and recovery paths. The method bodies and their handoff calls are unchanged.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Contact lookup and validation check the definition and version before submission and routing. Testimonial moderation and customer consent use separate Engagement operations. Contact consent alone cannot authorize a testimonial.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.engagement/modules/contactSubmission/src/service/defaultContactSubmissionOperationService.js": {
+          "before": "d7ee186efa404c461cc6829b431bbf29e674c9cfa5f78f356a382fa75e40e30b",
+          "after": "5cb27e682dc46d6a175a8aad6a487d6c1425a8b0655961366272dc446f023190",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.engagement/modules/contactSubmission/src/service/defaultContactHandoffRecoveryService.js": {
+          "before": "01faa867e4c385a8b901831273cb417b4a8397b54054afb76677852696e44c1f",
+          "after": "999bb33e25633345fc673cf25d1306405e33fed22794daa80b3d6ddbf154e998",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.engagement/modules/contactSubmission/src/service/defaultContactOperatorService.js": {
+          "before": "b5889cc447a7090a6850a9a2f3f80a4473d30ae48b7325f6791d4c5b6f27946f",
+          "after": "70c8b5eec6c5e31a75190a4e1803c1bd0f261e7d6f62a7dfef43e0f80a8d9d8f",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.engagement/modules/contactSubmission/src/service/defaultContactValidationService.js": {
+          "before": "c80435a56343ea28e68bc6b3531279aaf996846c7db5c6dc957b6c2789d7c861",
+          "after": "f92f2e91ddbfb8819108681f435f56e019f2799d2aab177d90e15a13e3c7a46d",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.engagement/modules/contactSubmission/src/service/defaultContactHandoffRepositoryService.js": {
+          "before": "fb7b19d276586dead156a3ffe5b8739b2b8d53763dfa4d20acd9922e724e4d5f",
+          "after": "c933ffa76c301160236bee75744d2d13741b04b4a84fb8e32c8731e71d3b9b1d",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.engagement/modules/engagementApi/src/facade/defaultEngagementApiFacade.js": {
+          "before": "13ba22aa416ec2cb589004ed5a50ea197ab0b30d8d9a99c943ac24b737ae1168",
+          "after": "c986f623f5880ab261dff9c17584e19866bc074a5ab580bccd5a653e180927b2",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "The workflow service and configuration retain their original definitions, runtime actions and task transitions.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed process.runtime-lifecycle and process.workflow-bpm-source-map. The task, pinned definition and Process audit stay separate from the callback and publication outcome. An instance cancellation can clean zero or more open tasks. An ambiguous write cannot certify cleanup. The guides confer no governed cancellation authority or all-or-nothing guarantee.",
+        "evidenceFile": "semantic-documentation-func-01-06-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nbpm/src/service/workflow/defaultWorkflowService.js": {
+          "before": "fd346bdf0e177bf3ad908e79949cae2311bb44d0c422c384ca73d659d22170d9",
+          "after": "abbefb96909e77c0c19067ff5cf61f7d49cff6964fab7165fbc195cd9288cee2",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.process/modules/workflow/config/properties.js": {
+          "before": "add7de20730bd9ecb23b4479bf6c33e373b16fc4610394a60d3d4b419d282f29",
+          "after": "68fe768166ab6e167f06ddaadf8f234a4b17b187d1def42c6541de6f07aef549",
+          "proof": "JavaScript syntax tree unchanged"
+        }
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "The manifest planner additionally recognizes a generated project with a nonblank groupName alongside existing application roots. The cited owner planning, Release 0 editing and installed receipt protections are unchanged. nImport settings differ only in their property comments.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The import directory selects a working location. The existing release identity and installed receipt checks remain in force when the location changes.",
+        "evidenceFile": "semantic-documentation-runtime-storage-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": {
+          "before": "9acc91e66c56384d6cee5804bef5812cdd661a8a554a3edb8c7465998c3a40a3",
+          "after": "e26f4840eacdc7722aad85342f047105780ca98e16f9c25317048bad9b3ad079",
+          "proof": "Only the project-root eligibility check changed"
+        },
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js": {
+          "before": "fcf11ddd92fc9b655fad78caf62da7adda1896a8aaf392e211e0739f43d8a352",
+          "after": "9e1c9859edff143866d658cb71db40451b2f1139deaf83b6f1a759ba17d45d9d",
+          "proof": "Only property documentation added"
+        }
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "assessment": "The rules services, facade templates, cache and validator facades and Nexus configuration retain their executable definitions. Removing the empty nSetup dependencies map does not create a provider, route or public capability.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The Stripe sandbox adapter qualifies its own capture mode. It remains an internal Payment implementation behind the documented provider boundary. No live provider qualification follows from this method.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOperatorService.js": {
+          "before": "560721388955427520138a27b385fd8483abbd5c3a1452a48055368a3086351b",
+          "after": "75dd5dcc22987b948dd1224df2d5d86330e7a6649b5d8c893541b3d6ef76895d",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.rulesEngine/modules/rulesCore/src/service/defaultRuleOutcomeRegistryService.js": {
+          "before": "8542ac80bc9fe2d8b4f410bd1d8ffa5fbdabb5333e71d772c05f08ba206f57ea",
+          "after": "9e7f0c496e8b02029231766dad28563e8043d0c90a96393e69ca994b6cc4b794",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.rulesEngine/modules/rulesCore/src/service/defaultRulePropertyCatalogueRegistryService.js": {
+          "before": "d4948901f67baa054adb999082bf7a933f3805527ddc5e81b63f720552e4e3d3",
+          "after": "f15cb09d6b8e6b85b78df00418e871382ef9d1d0dcfd8f62f5a14c0d8ba61e8e",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.accelerators/modules/nexus/modules/nexusCore/config/properties.js": {
+          "before": "6648886a01b8aa423ef16242a9d3548f70f872b754670ebd715ba682c7c00c00",
+          "after": "cb6e3b644b9f557b0b4bee4d4790f2843ddd11ed7edbc4df7d338b558c394a28",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nFacade/src/facade/common.js": {
+          "before": "d668d31bf044739021816a08c829f98fc1a6f7ba7b117b3270cccbe960005c8f",
+          "after": "62a68d47ddfcdec59099d85e8c8b8e1324a69b8c14e22c402ae6d4a480c2b855",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nFacade/src/facade/cache/defaultCacheFacade.js": {
+          "before": "ea9dbdb7c2ed6bae23f2540fbd0b07441819a675824daa87c22958e0c02225ee",
+          "after": "247672d29c50dbdece5f1af86cf5d9a70ae4910672557f39fb301fe62eb1432c",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nFacade/src/facade/validator/defaultValidatorFacade.js": {
+          "before": "ce52a1189e860917671160f56d11fbfb577ba52af1fcb45cfdb5ae8558201052",
+          "after": "2536e64031e06ba5c34fb0aea399f81b021f72b1949ee2288bed5d854e3dbfc2",
+          "proof": "JavaScript syntax tree unchanged"
+        },
+        "nodics.foundation/modules/nSetup/package.json": {
+          "before": "89c196e15dd81342ae20224c57242fa95c915a54a530c6d1a4740e7cf74b9288",
+          "after": "92df457aa977d67e5218a0fc242a2e3a830e302ff1e7d80b042a84c0bb2db5fe",
+          "proof": "Empty dependency map removed"
+        }
+      }
+    }
+  ],
+  "articles": {
+    "wcms.cms-source-map-authoring-contract": {
+      "old": "77a5c937991d719405138c0a10ecf7535f02d0f8a9fd04dafd7bdc3f4379217b",
+      "new": "77a5c937991d719405138c0a10ecf7535f02d0f8a9fd04dafd7bdc3f4379217b"
+    },
+    "data.import-export-provider-guides": {
+      "old": "5b40b922567e06b60e49903fa864b556ee9394c8218af95893121b6504cac529",
+      "new": "5b40b922567e06b60e49903fa864b556ee9394c8218af95893121b6504cac529"
+    },
+    "platform.module-registry-journey": {
+      "old": "4b0598b81d9960520cdfb60ac3edcbab7da008bad578746cda814aa596029245",
+      "new": "4b0598b81d9960520cdfb60ac3edcbab7da008bad578746cda814aa596029245"
+    },
+    "commerce.search-guide": {
+      "old": "3170738781a7af9ebb579988b5549536dca85c53435130dc98872ac457ec3df6",
+      "new": "3170738781a7af9ebb579988b5549536dca85c53435130dc98872ac457ec3df6"
+    },
+    "localization.runtime-authoring": {
+      "old": "768e1f34f14f8ec8b45d7546895f9a29f8786143d2b9c17ceebcdd6ab060ab0e",
+      "new": "768e1f34f14f8ec8b45d7546895f9a29f8786143d2b9c17ceebcdd6ab060ab0e"
+    },
+    "commerce.shopping-list-commerce-boundary": {
+      "old": "723f64b25c87609fd2e5677736b681c7659250e6a6893092a942d0cef166de90",
+      "new": "723f64b25c87609fd2e5677736b681c7659250e6a6893092a942d0cef166de90"
+    },
+    "foundation.nms-runtime-monitoring": {
+      "old": "1acca83ee784d4dc1d73c9099ab6ec0ee0d1c6355d311f94bef854de9d561e84",
+      "new": "1acca83ee784d4dc1d73c9099ab6ec0ee0d1c6355d311f94bef854de9d561e84"
+    },
+    "foundation.service-runtime-overrides": {
+      "old": "9884bdad8db305a9b44d767641ec739693a8eb93ac0b57e227e486f32b6993d7",
+      "new": "9884bdad8db305a9b44d767641ec739693a8eb93ac0b57e227e486f32b6993d7"
+    },
+    "framework.module-loading-service-precedence": {
+      "old": "35331ab136034e25507c5e8c0f82a5309882d2b63c29b601770cbbed54712574",
+      "new": "35331ab136034e25507c5e8c0f82a5309882d2b63c29b601770cbbed54712574"
+    },
+    "configuration.framework-startup-lifecycle": {
+      "old": "6bb8535904f5534dd216dabc479d1270688f2e7663f69f44c6cf7367f81417f6",
+      "new": "6bb8535904f5534dd216dabc479d1270688f2e7663f69f44c6cf7367f81417f6"
+    },
+    "framework.release-upgrade-compatibility": {
+      "old": "92d073a33015c453027684f2b5493d84622661ba1ef19c559d92a7906f26deef",
+      "new": "92d073a33015c453027684f2b5493d84622661ba1ef19c559d92a7906f26deef"
+    },
+    "foundation.cache-provider-runbooks": {
+      "old": "3baa467c2331092b619134530d9ca3efe732ef8292e22c4a4a02bea247ee6cd0",
+      "new": "3baa467c2331092b619134530d9ca3efe732ef8292e22c4a4a02bea247ee6cd0"
+    },
+    "foundation.redis-provider-operations": {
+      "old": "00a9a550d577a8069f4d41f60bbb96830b1bcd813b4e5e2b551aa5dc441e44e6",
+      "new": "00a9a550d577a8069f4d41f60bbb96830b1bcd813b4e5e2b551aa5dc441e44e6"
+    },
+    "foundation.database-provider-boundaries": {
+      "old": "f20833563e7fd09731aebe73132d43884b8a0c6e9bacdbbaf42cdf076852e04c",
+      "new": "f20833563e7fd09731aebe73132d43884b8a0c6e9bacdbbaf42cdf076852e04c"
+    },
+    "persistence.provider-data-access-layer": {
+      "old": "a8fc21ce74c0ceacefb1de8033c26efaa24fd7c19b97c0f21f9e1cb1ba917f21",
+      "new": "a8fc21ce74c0ceacefb1de8033c26efaa24fd7c19b97c0f21f9e1cb1ba917f21"
+    },
+    "security.otp-security-flow": {
+      "old": "40bfe55c3d7bc42c1fe48f682bfa81eb8faa7ce26f52f932775547b2a2b60cf7",
+      "new": "40bfe55c3d7bc42c1fe48f682bfa81eb8faa7ce26f52f932775547b2a2b60cf7"
+    },
+    "engagement.contact-submission-operations": {
+      "old": "9069e9a7902e0213ed8546582096d13058731e96f219a951676a551ea30b3b0c",
+      "new": "9069e9a7902e0213ed8546582096d13058731e96f219a951676a551ea30b3b0c"
+    },
+    "process.workflow-bpm-source-map": {
+      "old": "6970ce36bbf244ff2d48b6e3a7dae6e40d54b4abe2bdb0c426c5c2921393d909",
+      "new": "6970ce36bbf244ff2d48b6e3a7dae6e40d54b4abe2bdb0c426c5c2921393d909"
+    },
+    "process.runtime-lifecycle": {
+      "old": "12a962f27dd555f7ac17bd4f7be7c3c49978b1f8ba2646a8392cbb4b54ef4f48",
+      "new": "12a962f27dd555f7ac17bd4f7be7c3c49978b1f8ba2646a8392cbb4b54ef4f48"
+    },
+    "process.action-adapters": {
+      "old": "684331782340723c2aceb84492be9459448c12693b0c4c1eb7a87a416cc630c3",
+      "new": "684331782340723c2aceb84492be9459448c12693b0c4c1eb7a87a416cc630c3"
+    },
+    "reference.internal-source-boundary-register": {
+      "old": "9f16a0f3292b572f7a9fbda4bd5c8c3134d0aee30ffc1d9859b486157566f7b8",
+      "new": "9f16a0f3292b572f7a9fbda4bd5c8c3134d0aee30ffc1d9859b486157566f7b8"
+    },
+    "discovery.search-indexing": {
+      "old": "27c8f5e8a0b3f591b2f5aa83276449923fde2b3155108f78c048e74006eb6ff7",
+      "new": "27c8f5e8a0b3f591b2f5aa83276449923fde2b3155108f78c048e74006eb6ff7"
+    },
+    "accelerators.circa-operations-rewards": {
+      "old": "1bba40b7ca9186cd83e5489ae4e563ee683ba77012833b26d8161faa8c51c392",
+      "new": "1bba40b7ca9186cd83e5489ae4e563ee683ba77012833b26d8161faa8c51c392"
+    },
+    "loyalty.wallets-rewards-ledger": {
+      "old": "c1225f824ecd9c235f81c5815d7fbca3bba88686add878528ba548bb7ccdb59f",
+      "new": "c1225f824ecd9c235f81c5815d7fbca3bba88686add878528ba548bb7ccdb59f"
+    },
+    "rules.deterministic-evaluation": {
+      "old": "1d820e8005b4d5ee6e42bf86db05d8977adab2c6c3ba462e7539673dba65c444",
+      "new": "1d820e8005b4d5ee6e42bf86db05d8977adab2c6c3ba462e7539673dba65c444"
+    },
+    "wcms.publishing-lifecycle": {
+      "old": "bba5ba479bf791c3c5edbff291d17a4ab2681aba604c46a036e970acfe0fa59b",
+      "new": "bba5ba479bf791c3c5edbff291d17a4ab2681aba604c46a036e970acfe0fa59b"
+    },
+    "communication.overview": {
+      "old": "9e5d3025d880f365c336604ca709e749fd92549bd69bd3e69b5cbeb13f811e88",
+      "new": "9e5d3025d880f365c336604ca709e749fd92549bd69bd3e69b5cbeb13f811e88"
+    },
+    "communication.provider-runbooks": {
+      "old": "11167c640804d5e6ee7d0039724d06d9740418244d9be20de1eaec0e702c0262",
+      "new": "11167c640804d5e6ee7d0039724d06d9740418244d9be20de1eaec0e702c0262"
+    },
+    "copilot.provider-usage-budgets": {
+      "old": "5e369735b4b46600038d083d978a8c822bc647d135eee3f0877386dc3abf86c9",
+      "new": "5e369735b4b46600038d083d978a8c822bc647d135eee3f0877386dc3abf86c9"
+    },
+    "commerce.payment-provider-boundaries": {
+      "old": "67c7fc5849380564673f2b1dd080f57acb8e91fcdbeb51a036afa1e3cb7d0af8",
+      "new": "67c7fc5849380564673f2b1dd080f57acb8e91fcdbeb51a036afa1e3cb7d0af8"
+    },
+    "applications.nexus-data-content-guide": {
+      "old": "e7d19cc6321bb2de3fde6dc536be651055263d55cb76d4f891784991ddea7ef6",
+      "new": "e7d19cc6321bb2de3fde6dc536be651055263d55cb76d4f891784991ddea7ef6"
+    },
+    "foundation.overview": {
+      "old": "2075439784ccd8c3c65ebdfa3a8a9dfd6837e23a55dc328d3640f50ba9bdf22c",
+      "new": "2075439784ccd8c3c65ebdfa3a8a9dfd6837e23a55dc328d3640f50ba9bdf22c"
+    },
+    "reference.source-backed-documentation-coverage-audit": {
+      "old": "a76df9c5d80325cf992f6ee8f35064c7ec486fce46d08844cbc7a7f4508e7ae7",
+      "new": "a76df9c5d80325cf992f6ee8f35064c7ec486fce46d08844cbc7a7f4508e7ae7"
+    },
+    "reference.documentation-gap-backlog": {
+      "old": "95dbacd49cd18542f029e0978657f349dc75a5435408772b4ee1ee96dd913f83",
+      "new": "95dbacd49cd18542f029e0978657f349dc75a5435408772b4ee1ee96dd913f83"
+    },
+    "framework.local-quick-start": {
+      "old": "cc7f8047c910b55d77d5b43ac1d9f3d523442525bfa5369926683b7a321c943a",
+      "new": "cc7f8047c910b55d77d5b43ac1d9f3d523442525bfa5369926683b7a321c943a"
+    }
+  }
+}

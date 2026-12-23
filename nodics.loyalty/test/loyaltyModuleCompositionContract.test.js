@@ -38,9 +38,9 @@ assert.strictEqual(groupPackage.name, 'nodics.loyalty');
 assert.strictEqual(groupPackage.index, '80.99');
 assert.deepStrictEqual(groupPackage.requiredModules, expectedModules.map(item => item[0]));
 assert.deepStrictEqual(groupPackage.nodics.extends, ['foundation']);
-assert.strictEqual(groupPackage.nodics.functionalModule.identity, 'nodics.loyalty');
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupPackage).functionalModule.identity, 'nodics.loyalty');
 assert.strictEqual(groupPackage.nodics.kind, 'group');
-assert.strictEqual(groupPackage.nodics.runtime.router, false);
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupPackage).runtime.router, false);
 assert(!fs.existsSync(path.join(groupRoot, 'src')), 'Pure Loyalty group must not own runtime source');
 assert(!fs.existsSync(path.join(groupRoot, 'data')), 'Pure Loyalty group must not own data');
 

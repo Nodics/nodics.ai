@@ -36,23 +36,15 @@
   "nodics": {
     "kind": "group",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "test",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Nodics Foundation",
     "functionalModule": {
-      "identity": "nodics.foundation",
       "displayName": "Foundation",
-      "type": "STANDARD",
       "protected": true
     }
   },

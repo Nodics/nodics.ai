@@ -80,7 +80,6 @@ function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "
   SERVICE.DefaultCouponSecureRevealService = require("../../../../../baseCommerce/modules/promotion/src/service/defaultCouponSecureRevealService");
   SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ isSystem: true }) };
   SERVICE.DefaultExactAmountService = require("../../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService");
-  SERVICE.DefaultRuntimeReceiverApprovalService = require("./runtimeReceiverApprovalFixture");
   SERVICE.DefaultDigitalCommerceCouponAcquisitionService = acquisition;
   SERVICE.DefaultDigitalCommerceCheckoutService = checkout;
   SERVICE.DefaultDigitalCommerceEntitlementService = digital;
@@ -93,8 +92,9 @@ function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "
   const runtimeScope = { projectCode: "project", environmentCode: "local", serverCode: "waste", instanceCode: "instance", assignmentCode: "assignment" };
   const runtime = { tenant: "t", principalType: "service", entCode: "runtime", serviceId: "waste-service", runtimeInstanceId: "instance",
     runtimeScope, permissions: ["commerce.digital.own.read"] };
-  config.couponAcquisition.sourceProof = { enabled: true, callers: [{ ...runtimeScope, tenant: "t",
+  const decisions = { couponAcquisitionSource: [{ ...runtimeScope, tenant: "t",
     principalEnterpriseCode: "runtime", enterpriseCode: "issuer", serviceId: "waste-service", phases: ["reserve", "consume", "release"] }] };
+  SERVICE.DefaultRuntimeReceiverApprovalService = { ...require("./runtimeReceiverApprovalFixture"), decisions };
   NODICS.getSelectedEnvironmentName = () => "local";
   SERVICE.DefaultServiceTokenService = { requireRuntimePrincipal: input => input.authData };
   const sourceRequest = { tenant: "t", authData: runtime }; privateRequests.add(sourceRequest);
@@ -131,7 +131,7 @@ function setup(t, type = "CERTIFICATES", enterprise = false, buyerEnterprise = "
       evidence: { orderCode: "order", digitalDeliveryCodes: deliveries.map(d => d.code) } });
     return { reservations, sales, deliveries, entitlement: db.DefaultDigitalEntitlementService[0] };
   };
-  return { ...f, r, entry, db, state, config, finish, ownerRef, sourceRequest, privateRequests, participation, permissions };
+  return { ...f, r, entry, db, state, config, decisions, finish, ownerRef, sourceRequest, privateRequests, participation, permissions };
 }
 /** Installs actual Waste coupon and revision owners behind the isolated transport; generated storage remains in memory. */
 function realWaste(f) {

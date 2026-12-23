@@ -545,6 +545,7 @@ module.exports = {
             tenant: request.tenant,
             authData: request.authData,
             indexName: request.indexName,
+            assertCurrent: async () => { await options.assertCurrent?.(); verify(); },
             query: this.query(request, token),
             options: { refresh: true, conflicts: "abort" },
           },

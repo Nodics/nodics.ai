@@ -113,8 +113,7 @@ module.exports = {
         auth.principalType !== "human" || auth.authenticationMethod !== "PASSWORD" || auth.isSystem ||
         auth.sessionContext !== undefined || auth.runtimeScope !== undefined || auth.externalIdentityLinkCode !== undefined ||
         !Number.isSafeInteger(auth.authVersion) || auth.authVersion < 1 ||
-        [...(auth.userGroups || []), ...(auth.allUserGroupCodes || [])].includes("serviceAccountUserGroup") || auth.entCode !== CONFIG.get("defaultEnterprise") ||
-        !SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator(auth) ||
+        auth.entCode !== CONFIG.get("defaultEnterprise") || !SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator(auth) ||
         CONFIG.get("profile")?.tenantProvisioning?.enabled !== true) this.fail();
     const membership = SERVICE.DefaultEnterpriseMembershipService;
     membership.permission(request, "identity.migration.apply");
@@ -126,10 +125,18 @@ module.exports = {
     const enterprise = enterprises[0];
     if (enterprises.length !== 1 || enterprise.code !== provenance.enterpriseCode || enterprise.active !== true || (enterprise.tenant?.code || enterprise.tenant) !== tenantCode ||
         enterprise.setupRequestKey !== provenance.setupRequestKey || enterprise.setupRequestHash !== provenance.setupRequestHash) this.fail();
-    const actor = await membership.verifyAdministrator(request, enterprise.code);
+    const actor = await this.verifiedOperator(request, enterprise.code);
+    return {target, enterprise, actor};
+  },
+  /** Recheck the current employee and existing migration duty after remote grant reads. */
+  verifiedOperator: async function (request, enterpriseCode) {
+    if (!admittedRequests.has(request)) this.fail();
+    const auth = request.authData;
+    const actor = await SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator(request, enterpriseCode, "identity.migration.apply");
     if (actor.person?.active !== true || actor.person.disabled === true || actor.person.registrationSuspended === true ||
         actor.person.loginId !== auth.loginId || actor.person.principalType !== "human" || actor.person.authenticationIdentity) this.fail();
-    return {target, enterprise, actor: {loginId: auth.loginId, tenantCode: tenant, enterpriseCode: auth.entCode}};
+    if (!SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator(auth)) this.fail();
+    return {loginId: auth.loginId, tenantCode: auth.tenant, enterpriseCode: auth.entCode};
   },
   /** Prepares a complete owner-derived target. A reviewed digest is bound to the exact grant versions, owner and both physical descriptors. */
   prepare: async function (request, adopt) {
@@ -156,6 +163,7 @@ module.exports = {
     const originalCeiling = effective.modules;
     const proofNames = [...new Set([CONFIG.get("profileModuleName") || "profile", ...next, ...Object.keys(candidate.binding.modules).filter(name => name !== "default")])];
     const grants = await this.approvals(tenantCode, enterprise.code, grantScope, proofNames);
+    if (!isDeepStrictEqual(actor, await this.verifiedOperator(request, enterprise.code))) this.fail();
     if (latest && latest.decision.group === body.successorGroup && isDeepStrictEqual(latest.decision.candidate,candidate)) {
       if (!isDeepStrictEqual(latest.decision.grants, grants) || !isDeepStrictEqual(latest.decision.changes, changes) ||
           !isDeepStrictEqual(latest.decision.replaced, previous) || !isDeepStrictEqual(latest.decision.replacements, next) ||

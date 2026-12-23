@@ -140,3 +140,7 @@ its ordinary module properties, independent of the hosting runtime role. Schema
 discovery neither enables an identity provider nor supplies credentials or
 permissions. Existing sensitive-field, credential-reference and authorization
 checks remain mandatory; deployment overrides use ordinary nConfig layering.
+
+## Enterprise enrollment status
+
+An Enterprise operator with `profile.enterpriseAccess.search` can inspect Telegram enrollment for the acting Enterprise. Profile verifies the current operator and placement around the owner read. The read-only response contains application and Enterprise codes and an active indicator. Missing and inactive enrollment both appear unavailable. No credential is inspected. Only verified Platform authority can select another Enterprise, view management details or configure enrollment. Sign-in continues to perform its own provider and session checks.

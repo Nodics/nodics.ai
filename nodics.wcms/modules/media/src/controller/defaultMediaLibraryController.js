@@ -30,6 +30,7 @@ module.exports = {
                 ...(http.query?.localeCode !== undefined ? { localeCode: http.query.localeCode } : {}) };
             const result = await FACADE.DefaultMediaLibraryFacade[operation](input, {
                 tenant: request.tenant, authData: request.authData,
+                authorization: http.headers?.authorization || http.headers?.Authorization,
                 requestId: request.requestId, correlationId: request.correlationId });
             return operation === 'reviewImage' ? result : { code: 'SUC_MED_00032', data: result };
         }).catch(() => { throw new CLASSES.NodicsError('ERR_MED_00023', 'Media review evidence is unavailable or invalid'); });

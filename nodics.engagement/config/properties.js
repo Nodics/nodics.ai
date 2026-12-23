@@ -15,6 +15,7 @@
  * @layer config
  * @owner nodics.engagement
  * @override Project, environment, server, node, tenant, or customer layers may refine presentation and feature policy without changing functional identity.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
  */
 module.exports = {
   backofficeFunctionalModuleActivationData: {

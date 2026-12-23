@@ -27,12 +27,7 @@ Communication renders and transports; this domain retains business decisions.
 
 ## Receiver contribution defaults
 
-customerFeedback owns the complete reusable section lists at `data.dataReleases.contributionDefaults.customerFeedback.accessDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers.
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -50,16 +45,9 @@ retention defaults under `customerFeedback`.
 
 ## Reviewed activation
 
-The CustomerFeedback owner separates public and signed operation activation in
-private receiver records. The public reader reuses the current nRouter
-Enterprise and its exact tenant. It never creates an authenticated principal.
-Signed paths retain the original token, tenant, permission and business checks.
-Only an exact `ENABLED` entry in the selected approved scope activates the
-capability. Revoked or invalid records refuse. The neutral Framework default
-leaves first use disabled until a reviewed adoption. Explicit false still
-denies. An explicitly enabled existing deployment can proceed only after
-acknowledged absence until it adopts its exact decisions. Retained records
-and purpose-bound privacy operations preserve their existing ownership.
+Feedback separates public and signed access. The receiver starts closed when there is no approved selection or explicit deployment activation. A shared revocation or explicit denial always wins. Only verified Platform authority can expand shared access.
+
+An Enterprise administrator with `engagement.feedback.act` can pause or resume their own participation within that limit. Reuse [the shared participation checks](../../../engagementCore/llm/contracts/README.md#enterprise-participation-in-reviews-and-feedback). Anonymous submissions retain their routed Enterprise even without a customer identifier. Classification corrections, insight sources and privacy recovery must remain within the original case scope. Individual requests retain their existing permissions, ownership and privacy checks.
 
 ## Complaint ownership
 

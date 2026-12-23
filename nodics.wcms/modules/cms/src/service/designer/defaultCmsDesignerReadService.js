@@ -20,7 +20,7 @@
  */
 const crypto = require('crypto');
 const _ = require('lodash');
-const currentRecordHeads = require('../../utils/currentRecordHeads');
+const cmsUtilities = require('../../utils/utils');
 
 module.exports = {
     /** Initializes this owner service. */
@@ -227,7 +227,13 @@ module.exports = {
 
     /** Chooses current heads without resurrecting inactive history or accepting tied/malformed versions. */
     heads: function (rows) {
-        try { return currentRecordHeads(rows); } catch (_) { this.access().deny(); }
+        try {
+            // Standalone validation can run before the module loader builds UTILS.
+            const registry = typeof UTILS !== 'undefined' && 'cmsCurrentRecordHeads' in UTILS ? UTILS : cmsUtilities;
+            return registry.cmsCurrentRecordHeads(rows);
+        } catch (_) {
+            this.access().deny();
+        }
     },
 
     /** Canonicalizes source records for an opaque preflight stamp; it is not a transaction or write lock. */

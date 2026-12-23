@@ -14,7 +14,6 @@
     "authorityContextOwner": "commerce",
     "displayName": "Commerce Search Core",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -30,9 +29,7 @@
       "utility"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

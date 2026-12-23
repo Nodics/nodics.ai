@@ -15,6 +15,15 @@
  * @layer config
  * @owner cms
  * @override Project modules may provide later property contributions for CMS rendering, data, and integration settings.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} tooling Registers module commands and checks available to the tooling runner.
+ * @property {Object} dataResetProvider Lists cms resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} bodyParserHandler Registers parsers that convert supported request bodies into route input.
+ * @property {Object} cms Configures site design, content delivery and publication for registered CMS applications.
+ * @property {Object} publish Registers cms adapters and version readers with the publication service.
+ * @property {Object} apiExposure Defines route categories for cms. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies cms releases used by guided preparation before application activation.
+ * @property {Object} data Lists CMS access definitions for eligible Profile receivers.
  */
 module.exports = {
   process: {
@@ -241,20 +250,17 @@ module.exports = {
         "cms:accessGroups": {
           "kind": "Content management access definitions",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "cms:enterpriseRoles": {
           "kind": "Content management access definitions",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "cms:businessAccessRoles": {
           "kind": "Content management access definitions",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },
@@ -274,12 +280,6 @@ module.exports = {
               "publicationReviewPermissions",
               "publicationReviewGroups",
               "publicationReviewRoles"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "cmsPublicationApproval"
             ]
           },
         },

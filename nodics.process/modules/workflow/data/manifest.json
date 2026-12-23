@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/workflowPermissionHeader.js": "77c23e21da186497c968cb03b2123c29e85887c34927e4a571cffc4caa73c4a8",
-        "init-v001/records/identity/workflowPermissionData.js": "2961d1d472d82384c492b05dc036fe37b4656d59c37840929211c0f5f1aaf064"
+        "init-v001/records/identity/workflowPermissionData.js": "c978b7f8ccfc1436bc7dc32848050e3ccbc397ed37a60a04ff70e6e5fe669f48"
       }
     },
     "documentation": {

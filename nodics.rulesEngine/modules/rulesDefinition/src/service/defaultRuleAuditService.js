@@ -21,22 +21,40 @@ const { confirmedRuleWrite } = require('../utils/utils');
  * @override A later active module can extend DefaultRuleAuditService through the service loader using the same artifact name.
  */
 module.exports = {
-    /** Implements actor as an overrideable service operation. */
+    /**
+     * Read the authenticated actor for the audit event.
+     * @param {Object} request Caller context with authData.
+     * @returns {string|undefined}
+     */
     actor: function (request) {
-        let auth = request && request.authData || {};
+        let auth = (request && request.authData) || {};
         return auth.loginId || auth.code || auth.userId || auth.serviceId;
     },
 
-    /** Implements serviceRequest as an overrideable service operation. */
+    /**
+     * Carry request identity into the audit write.
+     * @param {Object} request Caller context with tenant, authData.
+     * @param {Object} additions Fields to overlay on the delegated request.
+     * @returns {Object}
+     */
     serviceRequest: function (request, additions) {
-        return Object.assign({
-            tenant: request && request.tenant,
-            authData: request && request.authData,
-            options: { recursive: false }
-        }, additions || {});
+        return Object.assign(
+            {
+                tenant: request && request.tenant,
+                authData: request && request.authData,
+                options: { recursive: false },
+            },
+            additions || {}
+        );
     },
 
-    /** Implements record as an overrideable service operation. */
+    /**
+     * Persist and verify the rule event against the supplied actor and scope.
+     * @param {Object} request Caller context with correlationId, requestId, tenant.
+     * @param {*} event Lifecycle event to persist.
+     * @returns {Promise}
+     * @throws {Error} Rules audit event type is required or Rules audit persistence could not be confirmed.
+     */
     record: async function (request, event) {
         event = event || {};
         let model = {
@@ -47,21 +65,30 @@ module.exports = {
             eventType: event.eventType,
             outcome: event.outcome || 'SUCCESS',
             actor: event.actor || this.actor(request),
-            correlationId: event.correlationId || request && (request.correlationId || request.requestId),
+            correlationId: event.correlationId || (request && (request.correlationId || request.requestId)),
             reason: event.reason,
             metadata: event.metadata || {},
-            createdAt: new Date()
+            createdAt: new Date(),
         };
         Object.keys(model).forEach(key => model[key] === undefined && delete model[key]);
         if (!model.eventType) throw new Error('Rules audit event type is required');
-        const response = await SERVICE.DefaultRuleAuditEventService?.save?.(
-            this.serviceRequest(request, { model })
-        );
+        const response = await SERVICE.DefaultRuleAuditEventService?.save?.(this.serviceRequest(request, { model }));
         const saved = confirmedRuleWrite(response, 'SUC_SAVE_00000');
-        if (!saved || (saved.tenant !== undefined && saved.tenant !== request?.tenant) ||
-            ['ruleSetCode', 'bandSetCode', 'version', 'draftRevision', 'eventType', 'outcome', 'actor',
-                'correlationId'].some(key => saved[key] !== model[key]))
+        if (
+            !saved ||
+            (saved.tenant !== undefined && saved.tenant !== request?.tenant) ||
+            [
+                'ruleSetCode',
+                'bandSetCode',
+                'version',
+                'draftRevision',
+                'eventType',
+                'outcome',
+                'actor',
+                'correlationId',
+            ].some(key => saved[key] !== model[key])
+        )
             throw new Error('Rules audit persistence could not be confirmed');
         return saved;
-    }
+    },
 };

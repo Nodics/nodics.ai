@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Communication Verification",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "data",
@@ -18,11 +17,6 @@
       "utility",
       "test",
       "llm"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
+    ]
   }
 }

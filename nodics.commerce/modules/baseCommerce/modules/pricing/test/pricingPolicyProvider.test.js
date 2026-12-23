@@ -827,13 +827,12 @@ test('service observation retains original default-enterprise identity and exact
 const request = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', authData: { principalId: 'publisher' } };
 
 function installReceiverApprovals(f) {
-    const records = { publicationSource: () => f.target.publicationSettings().sourceAuthority?.callers,
-        publicationTarget: () => f.source.publicationSettings().target?.callers };
+    const records = f.pricingReceiverScopes;
     SERVICE.DefaultRuntimeReceiverApprovalService = {
         open: async (_, owner, scope) => {
             assert.equal(owner, 'pricing');
             assert.ok(Object.hasOwn(records, scope));
-            return { entries: structuredClone(records[scope]() ?? []) };
+            return { entries: structuredClone(records[scope] ?? []) };
         },
         assertCurrent: async () => {}
     };
@@ -849,9 +848,10 @@ function publicationCallerFixture(f, extra = {}) {
     for (const [service, key, publication] of [[f.source, 'target', 'OPERATIONAL'], [f.target, 'sourceAuthority', 'STAGED']]) {
         const settings = service.publicationSettings();
         service.publicationSettings = () => ({ ...settings, [key]: { moduleName: 'pricing', connectionName: 'publication-peer',
-            publication, callers: [structuredClone(caller)] } });
+            publication } });
     }
     global.CONFIG = { get: key => key === 'authSecurity' ? { internalToken: { routePermission: 'auth.internal.token.read' } } : undefined };
+    f.pricingReceiverScopes = { publicationSource: [caller], publicationTarget: [caller] };
     installReceiverApprovals(f);
     return auth;
 }

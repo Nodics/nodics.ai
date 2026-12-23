@@ -19,26 +19,42 @@
  * @override A later active module can extend DefaultRuleConditionEvaluationService through the service loader using the same artifact name.
  */
 module.exports = {
-    /** Implements resolutionService as an overrideable service operation. */
+    /**
+     * Resolve the rule property evidence service.
+     * @returns {Object}
+     */
     resolutionService: function () {
         return typeof SERVICE !== 'undefined' && SERVICE.DefaultRulePropertyResolutionService
             ? SERVICE.DefaultRulePropertyResolutionService
             : require('./defaultRulePropertyResolutionService');
     },
 
-    /** Implements operatorService as an overrideable service operation. */
+    /**
+     * Resolve the supported comparison operations.
+     * @returns {Object}
+     */
     operatorService: function () {
         return typeof SERVICE !== 'undefined' && SERVICE.DefaultRuleOperatorService
             ? SERVICE.DefaultRuleOperatorService
             : require('../../../rulesCore/src/service/defaultRuleOperatorService');
     },
 
-    /** Implements availabilityOperator as an overrideable service operation. */
+    /**
+     * Identify operators that explicitly test value availability.
+     * @param {string} operatorCode Comparison identifier.
+     * @returns {boolean}
+     */
     availabilityOperator: function (operatorCode) {
         return operatorCode === 'IS_AVAILABLE' || operatorCode === 'IS_NOT_AVAILABLE';
     },
 
-    /** Implements evaluate as an overrideable service operation. */
+    /**
+     * Resolve the condition input, apply the comparison and return evidence of the result.
+     * @param {*} condition Predicate or rule under validation.
+     * @param {Object} evaluationContext Scoped facts and evidence for this evaluation.
+     * @returns {Object}
+     * @throws {Error} Rule condition property and operator are required.
+     */
     evaluate: function (condition, evaluationContext) {
         if (!condition || !condition.propertyCode || !condition.operatorCode) {
             throw new Error('Rule condition property and operator are required');
@@ -64,7 +80,7 @@ module.exports = {
                 matched: availabilityMatch,
                 applicable: true,
                 fallbackUsed: resolved.fallbackUsed,
-                resolution: resolution
+                resolution: resolution,
             };
         }
 
@@ -78,7 +94,7 @@ module.exports = {
                     applicable: false,
                     reason: 'INPUT_UNAVAILABLE_OR_BELOW_QUALITY',
                     fallbackUsed: resolved.fallbackUsed,
-                    resolution: resolution
+                    resolution: resolution,
                 };
             }
             return {
@@ -89,7 +105,7 @@ module.exports = {
                 applicable: true,
                 reason: 'INPUT_UNAVAILABLE_OR_BELOW_QUALITY',
                 fallbackUsed: resolved.fallbackUsed,
-                resolution: resolution
+                resolution: resolution,
             };
         }
 
@@ -109,7 +125,7 @@ module.exports = {
             matched: matched,
             applicable: true,
             fallbackUsed: resolved.fallbackUsed,
-            resolution: resolution
+            resolution: resolution,
         };
-    }
+    },
 };

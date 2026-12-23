@@ -23,6 +23,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const projectTooling = require('../defaultToolingCommandService');
 
 const insecureBootstrapValues = new Set(['admin', 'adminpassword', 'password', 'changeme', 'change-me']);
 
@@ -43,7 +44,7 @@ module.exports = {
 
     /** Returns the generated local credential file for one selected environment. */
     credentialPath: function (projectRoot, environmentCode) {
-        return path.join(projectRoot, 'envs', environmentCode, 'generated', 'local-runtime', 'credentials.json');
+        return path.join(projectRoot, projectTooling.environmentOutput(environmentCode, 'local-runtime', 'credentials.json'));
     },
 
     /** Reads existing native-Local credentials without creating, normalizing, chmodding or rotating storage. Invalid storage refuses even with environment overrides. */

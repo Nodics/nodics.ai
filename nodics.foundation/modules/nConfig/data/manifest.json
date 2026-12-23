@@ -47,21 +47,21 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/configUserGroupHeader.js": "6dd42e7dd606ddc7e563ccf9cf2dfcff077fc54e23fc193d8f357ccb5ccec6e1",
-        "init-v001/records/identity/configUserGroupData.js": "6eeab72ff25b1916d14c353cb4d8d40fe61793def1c09435c4ed8c14f4d45491"
+        "init-v001/records/identity/configUserGroupData.js": "0aa54ddb3e4db0b67fdda9277435e69de3a6f840fea51c6fd9e98c3754de838d"
       },
       "prerequisites": [
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
+          "checksum": "57c1fcf91ad01aac2b654bb4e5eca6b82a8709e6d0fb246ff369f8ee22dc713a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
+          "checksum": "5f105fff8891d6cc462520f74affbbb17d9beda45a521d45b364d663d88f6527",
           "partition": "DEFAULT"
         },
         {
@@ -75,7 +75,7 @@
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "checksum": "6e1f53e7f1af235e90602990f740c2064a87a2ca0b4a9874f8197379b441fe78",
           "partition": "DEFAULT"
         },
         {
@@ -96,14 +96,14 @@
           "moduleName": "copilotCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "c4d459186950e05493a5348233674a61f4c5cddf5b444a61eaabdb6b3dd40ed1",
+          "checksum": "81a01dc4301f99c0eef2a40563b33e80650e5179d274d04c3f4fcd4af4ad8d43",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotKnowledge",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "dd36db1ba809193dae71ea5d51dfc3d2897fdf8ab80d0b67bd39300bfd4446b4",
+          "checksum": "3a38c9d2438f718e0094b5a95e65ee2b593f23462943750fd55d68aac4114261",
           "partition": "DEFAULT"
         },
         {
@@ -117,7 +117,7 @@
           "moduleName": "discoveryConfig",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "2b8b05f5ca1c5dc1e38df3319261db2e7ab613d84e5349053a36bd82eafa0038",
+          "checksum": "60539953fd9705637de88f48c1c09481b89a8a51adb255c8c59d2e8c412f7ad8",
           "partition": "DEFAULT"
         },
         {
@@ -166,27 +166,27 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
+          "checksum": "7797ae323265007a9972209738db91330a6ed127709bc2b2b8e0214ad12f9c5c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "rulesApi",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "625207a9f8fa737db46265bc2f622b3b317299b597eb0f985460608af623e945",
+          "checksum": "a48571541bd34993526b0f4c546ba557b8bc341addc9173341eddd8c0a2e9e7c",
           "partition": "DEFAULT"
         },
         {
@@ -197,17 +197,10 @@
           "partition": "DEFAULT"
         },
         {
-          "moduleName": "wcmsExperience",
-          "sectionCode": "permissionCatalogue",
-          "version": "0.0.0",
-          "checksum": "aa47c1a6b1d1031406ddb62a8bea39d94e55c7ad89499eda8b4e7b9fc27c320a",
-          "partition": "DEFAULT"
-        },
-        {
           "moduleName": "workflow",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
+          "checksum": "ad94357c949654d7c9605e0c2810fc23bb80e5bcbfb31c41e963fd7b7121cb6e",
           "partition": "DEFAULT"
         }
       ]
@@ -238,13 +231,13 @@
       "pages": 5,
       "components": 5,
       "routes": 5,
-      "releaseChecksum": "19d3b6acd3b5019bf057a3507b67e8e64482758edebdda0e2be6feaf7d2df70b",
+      "releaseChecksum": "050de7767d507bd7599773594329e344f8685689184d677519e5ededba61bd74",
       "generatedHashes": {
         "docs-v001/records/documentation/configDocumentationNodeData.js": "2b92377f174fd379764043cb81d34e7e566923b16a99847d32e6c080fba81073",
-        "docs-v001/records/documentation/configDocumentationRelease003PageMetadataData.js": "26d5b9cbcd92110094fbc297c6b63c751aca0edba3270fa4e716e123187bfcb2",
-        "docs-v001/records/documentation/configDocumentationRelease003PublicationStateData.js": "b3bd7941ceacf59db83a2ce6561d60b1f31fe3ead2fc3f186c44ca4c916c2d7b",
-        "docs-v001/records/documentation/configDocumentationRelease003SearchMetadataData.js": "90dd0dcfeb242e7160fadca80f42987abf33c787d3ccf048fc73665ff6913b14",
-        "docs-v001/records/documentation/configDocumentationRelease003ComponentData.js": "629999a2c8651641dfc2acc96335ef492ff212d908f40c8af0ef6727be97d910",
+        "docs-v001/records/documentation/configDocumentationRelease003PageMetadataData.js": "1a31c92fd0233c96ce47bf8eb8f6560a723043ed75883559b4eb0631da52dd99",
+        "docs-v001/records/documentation/configDocumentationRelease003PublicationStateData.js": "3c0074dd9d1900d7b316c9cc3e38194f79c18ad7274dfcf2eaa21e141dea0d0b",
+        "docs-v001/records/documentation/configDocumentationRelease003SearchMetadataData.js": "e7690602c01bad1d207e4672d24f40aad57563869116ce64c7ee2cf338712387",
+        "docs-v001/records/documentation/configDocumentationRelease003ComponentData.js": "07bafabe9eb2e36da8aa06acc8c905b50499de50470d1efb40bd337bac610973",
         "docs-v001/records/documentation/configDocumentationPageData.js": "18fe473c480af4d302a19dc8670910cc0237435e93d2124d7e47f42a6d6372d5",
         "docs-v001/records/documentation/configDocumentationRouteData.js": "c551cb62d48545d2c46bef8f92e2ddacc04a7a488ce0c78da1fd8ac4694dad25",
         "docs-v001/headers/100_configDocumentationRelease003ContentPackHeader.js": "032c978937e4b8aedd66a11d32a451ca72b621c7dcdc3c33674b9c12526be4fe"

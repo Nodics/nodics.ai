@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Cart",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "utility",
@@ -25,9 +24,7 @@
       "llm"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

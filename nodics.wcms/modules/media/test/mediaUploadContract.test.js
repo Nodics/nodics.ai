@@ -122,12 +122,12 @@ class NodicsError extends Error {
     assert.strictEqual(savedMedia.originalFileName, 'tenant.csv');
     assert.strictEqual(savedMedia.storageKey.endsWith('.csv'), true);
     assert.strictEqual(savedMedia.relativePath, savedMedia.storageKey);
-    assert.strictEqual(savedMedia.storageKey.startsWith('data/import/default/default/tenant/'), true);
-    assert.strictEqual(savedMedia.fullPath, path.join(NODICS.getServerPath(), 'temp/media', savedMedia.storageKey));
+    assert.strictEqual(savedMedia.storageKey.startsWith('import/default/default/tenant/'), true);
+    assert.strictEqual(savedMedia.fullPath, path.join(NODICS.getServerPath(), 'runtimeData/media', savedMedia.storageKey));
     assert.strictEqual(savedMedia.accessUrl, '/nodics/media/v0/content/' + savedMedia.code);
     assert.strictEqual(savedMedia.accessUrl, savedMedia.url);
     assert.strictEqual(
-        fs.existsSync(path.join(NODICS.getServerPath(), 'temp/media', savedMedia.storageKey)),
+        fs.existsSync(path.join(NODICS.getServerPath(), 'runtimeData/media', savedMedia.storageKey)),
         true
     );
 

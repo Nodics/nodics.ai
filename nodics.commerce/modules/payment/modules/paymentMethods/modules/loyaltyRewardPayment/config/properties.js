@@ -15,5 +15,6 @@
  * @layer config
  * @owner loyaltyRewardPayment
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyRewardPayment defaults remain the base.
+ * @property {Object} loyaltyRewardPayment Sets the reward program and reward type used for loyalty payments.
  */
 module.exports = { loyaltyRewardPayment: { enabled: true, defaultProgramCode: 'default', defaultRewardTypeCode: 'points' } };

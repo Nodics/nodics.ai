@@ -15,6 +15,9 @@
  * @layer config
  * @owner nTest
  * @override Project, environment, server, or node layers may override test activation and discovery paths.
+ * @property {Object} apiExposure Defines route categories for nTest. The router checks exposure separately from caller permissions.
+ * @property {Object} test Selects test discovery and execution behavior for module suites.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
  */
 module.exports = {
     apiExposure: {

@@ -50,13 +50,10 @@ permissions and installed provenance unchanged; routing does not select an
 EXPLICIT release or grant access. Projects override only genuine deployment
 differences. See [activation routing](llm/contracts/README.md#activation-routing).
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.editorial.accessDefinitions` and `data.dataReleases.contributionDefaults.editorial.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Workflow discovers the two optional Editorial releases through their owner routes and checks every definition against the selected callbacks. Both releases remain user-triggered.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 Keep acceptance scenarios and retained evidence in project testing inputs.
 The existing projectRuntimeAcceptance API supplies them only when the owner

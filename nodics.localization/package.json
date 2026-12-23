@@ -10,25 +10,17 @@
     "kind": "group",
     "displayName": "Nodics Localization",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "test",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       "foundation"
     ],
     "functionalModule": {
-      "identity": "nodics.localization",
       "displayName": "Localization",
-      "type": "STANDARD",
       "protected": false
     }
   },

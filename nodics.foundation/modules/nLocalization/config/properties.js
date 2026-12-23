@@ -15,6 +15,7 @@
  * @layer config
  * @owner nLocalization
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} localization Defines locale selection and translation handling for localized content.
  */
 module.exports = {
     localization: {

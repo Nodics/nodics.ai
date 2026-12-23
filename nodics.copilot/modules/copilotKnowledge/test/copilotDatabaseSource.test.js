@@ -215,7 +215,7 @@ test('live search uses owner-advertised operation and employee authorization, ne
     assert.equal(f.calls[1].apiName, '/employee/safe-search');
     assert.equal(f.calls[1].maxAttempts, 1);
     assert.equal(f.calls[1].local, false);
-    assert.deepEqual(f.calls[1].request, {
+    assert.deepEqual(f.calls[1].requestBody, {
         query: { search: 'Alice', pageSize: 25, pageNumber: 1 },
     });
     assert.deepEqual(result.records, [{ code: 'employee-one', name: 'Alice' }]);
@@ -469,7 +469,7 @@ for (const kind of ['schema', 'capabilities']) {
                 'Bearer employee-token',
             );
             assert.equal(f.calls[1].header['x-enterprise-code'], 'enterprise');
-            assert.equal(f.calls[1].request, undefined);
+            assert.equal(f.calls[1].requestBody, undefined);
             assert.equal(f.calls[1].maxAttempts, 1);
             assert.deepEqual(
                 result.items.map((x) => x.name),
@@ -503,7 +503,7 @@ test('deletion impact requires independent preparation admission and exact nativ
         'deleteImpact',
     );
     assert.equal(f.calls[1].apiName, '/employee/delete-impact');
-    assert.deepEqual(f.calls[1].request, {
+    assert.deepEqual(f.calls[1].requestBody, {
         identity: { code: 'one', revision: 2 },
     });
     assert.deepEqual(result.items, [{ targetCount: 1, blocked: true }]);

@@ -100,7 +100,12 @@ test('project build and clean select project gates while framework authoring kee
     const customer = await run(false, commands.build), framework = await run(true, commands.build);
     assert.deepEqual(customer, commands.build.projectSteps);
     assert(customer.some(step => step.tool && step.tool[0] === 'project:validate'));
-    assert(customer.some(step => step.tool && step.tool[0] === 'docs:coverage'));
+    const beforeBuild = steps => steps.slice(0, steps.findIndex(step => step.nodicsMethod === 'buildAll'));
+    for (const steps of [customer, framework]) {
+        assert(beforeBuild(steps).some(step => step.tool?.[0] === 'structure:audit' && step.tool.includes('--fail')));
+    }
+    assert(beforeBuild(customer).some(step => step.tool?.[0] === 'docs:coverage' &&
+        ['--scope=all', '--include-tests', '--fail'].every(option => step.tool.includes(option))));
     assert(framework.some(step => step.tool && step.tool[0] === 'ai:validate'));
     assert(framework.some(step => step.tool && step.tool[0] === 'ai:principle-audit'));
     assert.deepEqual(await run(false, commands.clean), [{ nodicsMethod: 'cleanAll' }]);

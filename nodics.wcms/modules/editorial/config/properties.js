@@ -15,6 +15,14 @@
  * @layer config
  * @owner editorial
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists editorial resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named editorial policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} editorial Defines the review, publication, delivery and syndication of editorial content.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} publish Registers editorial adapters and version readers with the publication service.
+ * @property {Object} apiExposure Defines route categories for editorial. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
  */
 module.exports = {
   tooling: {
@@ -113,11 +121,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "editorial.applyDecision": {
-          moduleName: "editorial",
-          operation: "applyDecision",
           remote: {
             target: "editorial",
-            moduleName: "editorial",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyDecision",
             reviewedOwnerRecord: true,
@@ -125,13 +130,10 @@ module.exports = {
           },
         },
         "editorial.publishApproved": {
-          moduleName: "editorial",
-          operation: "publishApproved",
           requiresScheduledTrigger: true,
           scheduledSubjectPermission: "editorial.publish.schedule",
           remote: {
             target: "editorial",
-            moduleName: "editorial",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/publishApproved",
           },
@@ -193,25 +195,5 @@ module.exports = {
         }
       }
     }
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        editorial: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "editorialWorkflows", "employeeArticleReview"
-            ]
-          },
-        },
-      },
-    },
   },
 };

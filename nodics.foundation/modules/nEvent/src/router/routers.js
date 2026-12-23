@@ -21,7 +21,9 @@ module.exports = {
         moduleEventRouters: {
             eventTriggered: {
                 secured: true,
-                accessGroups: ['userGroup'],
+                authTokenTypes: ['service'],
+                accessGroups: ['serviceAccountUserGroup'],
+                permissionConfig: 'authSecurity.internalToken.routePermission',
                 key: '/event/handle',
                 method: 'POST',
                 controller: 'DefaultEventController',

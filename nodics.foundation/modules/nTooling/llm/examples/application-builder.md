@@ -114,9 +114,9 @@ node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:plan \
   --solution=/workspace/solutions/acme-apparel.json
 ```
 
-The `apparel` customer preset selects the registered `agora` backend.
-Discovery follows its Commerce and Foundation dependencies. Its declared composition
-and customer data pack must also exist. The plan lists proposed relative
+The `apparel` template selects the registered `agora` backend.
+Discovery follows its Commerce and Foundation dependencies. The composition
+and any explicitly selected data packs must exist. The plan lists proposed relative
 operations and writes nothing. Save that JSON, then bind an external approval
 reference:
 
@@ -214,19 +214,28 @@ executor would perform.
 
 ## Customer declarations
 
-The commands above assume the selected customer has declared its presets. The
-following fields belong under the existing customer `package.json` `nodics`
-property. This example intentionally chooses its own frontend and pack codes.
+An existing project without a Builder declaration can use the standard
+Commerce preset or explicitly select Apparel. Both require real source roots.
+
+```bash
+node nodics.foundation/modules/nTooling/bin/nodics-tool.js builder:answers-template \
+  --frontend=/workspace/customer-frontend --customer=/workspace/customer-backend \
+  --preset=apparel --dry-run=true
+```
+
+Expect a pending Apparel plan with an empty pack list. Omitting `--preset`
+selects Commerce. To supply different choices, declare the following under
+the customer `package.json` `nodics` property. This example selects its own
+frontend, renderer and pack while inheriting the capabilities and domains.
 
 ```json
 {
   "applicationBuilder": {
     "frontends": [{"code":"STOREFRONT","role":"Retail"},{"code":"ADMIN","role":"Operations"}],
-    "compositions": [{"code":"clothing","frontend":"STOREFRONT","domains":["apparel"],"rendererKeys":["retail.clothing.card"],"dataPacks":["clothingData"]}],
+    "compositions": [{"code":"clothing","frontend":"STOREFRONT","rendererKeys":["retail.clothing.card"],"dataPacks":["clothingData"]}],
     "presets": {
       "apparel": {
         "label":"Clothing retail", "explanation":"A customer-selected clothing retail starter.",
-        "selected":["commerce","agora"], "domains":["APPAREL"], "excluded":[],
         "storefront":"STOREFRONT", "frontends":["STOREFRONT","ADMIN"], "composition":"clothing",
         "routes":["/","/clothing"], "renderers":["retail.clothing.card"],
         "rendererByDomain":{"apparel":"retail.clothing.card"},

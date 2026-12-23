@@ -186,7 +186,7 @@ module.exports.publish.publishRuntimeReceiverApproval = {
     model: true,
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
-        runtimeEnterprises: ['publish', 'approvalWorkflow', 'runtimeEnterpriseScope', 'enterpriseCodes'],
+        runtimeEnterprises: null,
     },
 };
 

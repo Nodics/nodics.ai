@@ -47,8 +47,7 @@ independent requirements. An explicit false continues to deny the operation.
 `enterpriseCode` is a business selector, not authentication. Omission retains the
 legacy signed-enterprise path; an explicit equal selector needs no cross-enterprise
 grant. A different selector requires one exact Pricing caller approval. Derived
-selection requires an adopted owner record. Explicit legacy qualification may
-use its existing compatibility selection. Every caller contains exactly:
+selection also requires an adopted owner record. Every caller contains exactly the following fields.
 
 ```js
 {
@@ -202,8 +201,8 @@ and verifies the adopted Store rollout. Digital checks its adopted merchant
 redemption decision. Promotion’s monetary benefit and priced source and
 Digital’s priced provider each require their own qualification.
 The exact adopted Pricing merchant receipt supplies the delegated business caller
-selection. An explicit `businessCallers.enabled: false` disables the path. Existing
-deployments can explicitly enable compatibility lists for acknowledged absence.
+selection. An explicit `businessCallers.enabled: false` disables the path.
+Enabling a capability cannot replace a missing caller decision.
 Activated roots, runtime
 grants, private capture, canonical records and owner topology require installed
 qualification. No import, grant, sending or activation is performed here.

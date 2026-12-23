@@ -76,21 +76,63 @@ test('declined target command and activation evidence cannot confirm the origina
     }
 });
 
-test('real capability actions use existing secured human routes and BackOffice removes permissions independently', () => {
+test('real capability actions use existing secured human routes and BackOffice removes permissions independently', t => {
+    const saved = { CONFIG: global.CONFIG, SERVICE: global.SERVICE };
+    t.after(() => Object.assign(global, saved));
     const capability = require('../src/service/defaultPublishBackofficeCapabilityService').getCapability();
     const request = capability.navigation.find(item => item.id === 'publishing-requests');
     const contract = require('../../../../nodics.platform/modules/backoffice/src/service/contract/defaultBackofficeContractService');
     assert.equal(contract.validateNavigationLifecycleActions(request.lifecycleActions), true);
+    assert.equal(contract.validateNavigation([request]), true);
+    assert.equal(contract.validateNavigation([{ ...request, receiverOperation: 'not a route' }]), false);
     const registry = require('../../../../nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService');
-    const actions = permissions => registry.authorizeNavigation(capability.navigation, ['cms.backoffice.view', ...permissions]).find(item => item.id === request.id).lifecycleActions;
-    assert.equal(actions([]).length, 0); assert.deepEqual(actions(['publish.lifecycle.retry']).map(item => item.id), ['retry']);
     const routes = require('../src/router/routers').publish.publicationLifecycle;
+    global.CONFIG = { get: key => key === 'routeActionAuthorization' ? { enabled: true, strict: true } : undefined };
+    const nodes = (operation, server) => {
+        const definition = routes[operation];
+        const active = { definition, route: definition, exposure: { default: { enabled: true } } };
+        if (server === 'missing') return [];
+        if (server === 'mixed' && operation === 'retry') return [active, { ...active, route: { ...definition, active: false } }];
+        return [active];
+    };
+    global.SERVICE = {
+        DefaultSecuredRequestPipelineService: require('../../nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+        DefaultRequestHandlerPipelineService: require('../../nRouter/src/service/request/defaultRequestHandlerPipelineService'),
+        DefaultDeploymentModuleOwnershipService: { receiverRoutes: (name, group, operation, server) => {
+            assert.equal(name, 'publish');
+            assert.equal(group, 'publicationLifecycle');
+            return nodes(operation, server);
+        } },
+    };
+    const rights = ['publish.lifecycle.view', ...request.lifecycleActions.map(action => action.permission)];
+    const project = (group, permissions = rights, changes = {}) => registry.authorizeNavigation(
+        capability.navigation, permissions, { principalType: 'human', tokenType: 'access', tenant: 'one', entCode: 'company',
+            loginId: 'employee', permissions, userGroups: [group], ...changes }, 'publish',
+        [
+            ...['first', 'mixed', 'missing'].map(server => ({ server, backoffice: capability })),
+            { server: 'no-registration' },
+            { server: 'disabled', backoffice: { ...capability, enabled: false } },
+            { server: 'another-workspace', backoffice: { ...capability, navigation: [] } },
+        ]
+    ).find(item => item.id === request.id);
+    assert.equal(project('axisViewerUserGroup'), undefined);
+    assert.equal(project('runtimeConfigAdminUserGroup', []), undefined);
+    assert.equal(project('adminGroup', rights, { enterpriseCode: 'other' }), undefined);
+    assert.equal(project('runtimeConfigAdminUserGroup', rights, { tokenType: 'service' }), undefined);
+    assert.deepEqual(project('commerceSetupPublisherUserGroup').lifecycleActions, []);
+    assert.deepEqual(project('adminGroup').lifecycleActions.map(action => action.id), ['rollback']);
+    const operator = project('runtimeConfigAdminUserGroup');
+    assert.deepEqual(operator.eligibleServers, ['first', 'mixed']);
+    assert.deepEqual(operator.lifecycleActions.map(action => action.id), ['retry', 'rollback', 'withdraw']);
+    assert.deepEqual(operator.lifecycleActions[0].eligibleServers, ['first']);
+    assert.deepEqual(operator.lifecycleActions[1].eligibleServers, ['first', 'mixed']);
+    assert.equal(request.eligibleServers, undefined);
     for (const action of request.lifecycleActions) {
         const route = routes[action.id]; assert.equal(route.key, action.operationRoute); assert.equal(route.method, action.httpMethod);
         assert.equal(route.permission, action.permission); assert.equal(route.secured, true); assert.deepEqual(route.authTokenTypes, ['access']);
         assert.deepEqual(route.accessGroups, action.id === 'rollback' ? ['adminGroup', 'runtimeConfigAdminUserGroup'] : ['runtimeConfigAdminUserGroup']);
     }
-    assert.deepEqual(routes.approve.authTokenTypes, ['service']); assert.deepEqual(routes.activate.authTokenTypes, ['service']);
+    assert.equal(routes.approve, undefined); assert.equal(routes.activate, undefined);
 });
 
 test('a historical Online request or unavailable current target never offers rollback while history remains readable', async t => {

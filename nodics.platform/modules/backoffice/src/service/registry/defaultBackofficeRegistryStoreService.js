@@ -25,11 +25,11 @@ const decodedStores = new WeakMap();
 module.exports = {
     /** Recursively freezes decoded lease data without changing provider authority. */
     freezeLease: function (value) {
-    if (value && typeof value === "object" && !Object.isFrozen(value)) {
-        Object.values(value).forEach(value => this.freezeLease(value)); Object.freeze(value);
-    }
-    return value;
-},
+        if (value && typeof value === "object" && !Object.isFrozen(value)) {
+            Object.values(value).forEach(value => this.freezeLease(value)); Object.freeze(value);
+        }
+        return value;
+    },
 
     _instances: new Map(),
     _metrics: { reads: 0, writes: 0, renewals: 0, deletes: 0, conditionalDeletes: 0, conditionalDeleteConflicts: 0,

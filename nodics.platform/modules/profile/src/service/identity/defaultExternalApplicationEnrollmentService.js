@@ -10,9 +10,9 @@
  */
 
 const { confirmedGeneratedInsertRow, isConfirmedGeneratedRevisionUpdate } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { isDeepStrictEqual } = require("node:util");
 const { createHash } = require("node:crypto");
 const { dirname } = require("node:path");
-const permission = "profile.enterpriseAccess.assign";
 const installerCode = "EXTERNAL_APPLICATION_ENROLLMENT";
 const reads = new WeakSet();
 const writes = new WeakSet();
@@ -53,11 +53,10 @@ module.exports = {
         CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") this.deny();
   },
 
-  /** Requires current native Platform authority and named enrollment permission. */
+  /** Require fresh Profile authority and the existing tenant-bound Platform grant. */
   authorize: async function (request) {
     this.requireAuthority();
-    await SERVICE.DefaultIdentityCatalogueGovernanceService.authorize(request);
-    SERVICE.DefaultEnterpriseMembershipService.permission(request, permission);
+    await SERVICE.DefaultIdentityCatalogueGovernanceService.authorize(request, { fullAccess: true });
   },
 
   /** Blocks generic record reads and mutations outside this policy owner. */
@@ -100,11 +99,17 @@ module.exports = {
   descriptor: function (applicationCode) {
     if (!this.identifier(applicationCode) || !NODICS.getActiveModules().includes(applicationCode)) return undefined;
     const candidates = new Set();
-    const kind = NODICS.getRawModule(applicationCode)?.metaData?.nodics?.kind;
+    const metadata = NODICS.getRawModule(applicationCode)?.metaData?.nodics;
+    const kind = metadata?.kind;
     if (kind === "application" || kind === "capability") candidates.add(applicationCode);
-    for (const namespace of Object.values(CONFIG.getProperties() || {})) {
+    for (const [key, namespace] of Object.entries(CONFIG.getProperties() || {})) {
       const application = namespace?.application;
-      if (application?.projectModuleName === applicationCode && Array.isArray(application.requiredScenarioModules)) {
+      if (application?.projectModuleName !== applicationCode) continue;
+      const binding = metadata?.salesChannelApplication;
+      if (kind === "content-pack" && !Object.hasOwn(application, "requiredScenarioModules") &&
+          binding?.applicationCodePath === key + ".application.code" && this.identifier(application.code) &&
+          binding.sourceModule === key) candidates.add(key);
+      if (Array.isArray(application.requiredScenarioModules)) {
         for (const module of application.requiredScenarioModules) {
           if (!this.identifier(module)) this.deny();
           candidates.add(module);
@@ -257,6 +262,8 @@ module.exports = {
 
   /** Projects an approved operator view of enrollment without resolving token material. */
   inspect: async function (request) {
+    if (!SERVICE.DefaultSecuredRequestPipelineService.hasPlatformFullAccess(request))
+      return this.enrollmentStatus(request);
     await this.authorize(request);
     const { applicationCode, enterpriseCode } = request.payload || {};
     const enterprise = await this.enterprise(enterpriseCode);
@@ -268,17 +275,53 @@ module.exports = {
     return { data: row && this.publicRecord(row) };
   },
 
+  /** Show only the acting Enterprise's enrollment. Never read credentials or expose management choices. */
+  enrollmentStatus: async function (request) {
+    const { applicationCode, enterpriseCode, includeChoices } = request.payload || {};
+    const actor = structuredClone(request.authData);
+    const { entCode, tenant } = actor || {};
+    if (!this.identifier(applicationCode) || !this.identifier(entCode) ||
+        (enterpriseCode !== undefined && enterpriseCode !== entCode) ||
+        (includeChoices !== undefined && typeof includeChoices !== "boolean") ||
+        Object.keys(request.payload).some(key => !["applicationCode", "enterpriseCode", "includeChoices"].includes(key)))
+      this.deny();
+    const verify = async () => {
+      this.requireAuthority();
+      await SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator(
+        request, entCode, "profile.enterpriseAccess.search");
+      const enterprise = await this.enterprise(entCode);
+      if (request.tenant !== tenant || enterprise.tenant.code !== tenant ||
+          !isDeepStrictEqual(request.authData, actor)) this.deny();
+      return enterprise;
+    };
+    const enrollment = await this.resolve(applicationCode, await verify());
+    await verify();
+    return { data: { applicationCode, enterpriseCode: entCode, readOnly: true, active: enrollment?.enabled === true } };
+  },
+
   /** Writes new application approval or changes its active state with an exact revision. */
   configure: async function (request) {
+    const actor = structuredClone(request.authData);
+    const input = structuredClone(request.payload || {});
     await this.authorize(request);
-    const input = request.payload || {};
     const { applicationCode, enterpriseCode, credentialReference, active, expectedRevision } = input;
     if (Object.keys(input).some(key => !["applicationCode", "enterpriseCode", "credentialReference", "active", "expectedRevision"].includes(key)) ||
         typeof active !== "boolean" || expectedRevision !== null &&
         (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) this.deny();
     const enterprise = await this.enterprise(enterpriseCode);
+    const tenant = enterprise.tenant.code;
     const current = await this.record(applicationCode, enterprise);
+    // The generated writer uses system credentials. Revalidate the initiating human
+    // and exact destination after asynchronous owner reads, before handing off.
+    const verify = async () => {
+      const placement = await this.enterprise(enterpriseCode);
+      await this.authorize(request);
+      if (placement.code !== enterpriseCode || enterprise.code !== enterpriseCode ||
+          placement.tenant.code !== tenant || enterprise.tenant.code !== tenant ||
+          !isDeepStrictEqual(actor, request.authData) || !isDeepStrictEqual(input, request.payload)) this.deny();
+    };
     if (!current && expectedRevision === null) {
+      await verify();
       const row = await this.insert(applicationCode, enterprise, credentialReference, active);
       return { data: this.publicRecord(row) };
     }
@@ -288,6 +331,7 @@ module.exports = {
     if (active && !this.descriptor(applicationCode)) this.deny();
     if (current.active === active) return { data: this.publicRecord(current) };
 
+    await verify();
     await this.write(enterprise, "update", {
       query: { code: current.code, revision: current.revision },
       model: { code: current.code, revision: current.revision, active },
@@ -331,8 +375,14 @@ module.exports = {
 
   /** Installs a missing sample enrollment once and retains existing activation choices. */
   installContribution: async function (request) {
+    const actor = structuredClone(request.authData);
+    const selected = structuredClone(request.contribution);
     const { applicationCode, enterprise, retained, credentialReference } = await this.contribution(request);
     if (retained) return { data: { added: 0, retained: 1 } };
+    const placement = await this.enterprise(enterprise.code);
+    await this.authorize(request);
+    if (!isDeepStrictEqual(request.authData, actor) || !isDeepStrictEqual(request.contribution, selected) ||
+        placement.tenant.code !== enterprise.tenant.code) this.deny();
     await this.insert(applicationCode, enterprise, credentialReference, true);
     return { data: { added: 1, retained: 0 } };
   },

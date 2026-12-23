@@ -11,6 +11,9 @@
 
 /* Nodics - Copyright (c) 2026. Governed by the root LICENSE. */
 "use strict";
+/** Fixed request identifiers shared by dispatch and service discovery. */
+const { startKnowledgeRefresh } = require("../utils/utils");
+
 /** @module copilotKnowledge/service/DefaultCopilotKnowledgeProcessStartService
  * @description Shared single-dispatch Process start transport for already-authorized source events and employee refresh commands.
  * @layer service @owner copilotKnowledge
@@ -22,15 +25,14 @@ module.exports = {
     if (selected?.target?.publication !== "OPERATIONAL")
       throw new CLASSES.NodicsError("ERR_CPK_00024");
     const response = await SERVICE.DefaultModuleService.invokeModule({
-      moduleName: "workflow",
+      requireInternalAuth: true,
+      ...startKnowledgeRefresh(),
       local: false,
       connectionName: selected.target.connectionName,
       targetAuthority: selected.target.authority || { publication: selected.target.publication },
       secureTransport: { required: true }, followRedirects: false,
       tenant: request.tenant,
       header: { tenant: request.tenant },
-      methodName: "POST",
-      apiName: "/internal/instances",
       timeoutMs: selected.target.timeoutMs,
       maxAttempts: 1,
       requestBody: {

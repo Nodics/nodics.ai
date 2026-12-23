@@ -15,6 +15,10 @@
  * @layer config
  * @owner commercialAgreement
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The commercialAgreement defaults remain the base.
+ * @property {Object} data Describes the release sections that other modules can select for commercialAgreement.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} commercialAgreement Bounds agreement versions, benefit selections and the records returned to authorized readers.
+ * @property {Object} schemaPolicies Supplies named commercialAgreement policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
     data: {

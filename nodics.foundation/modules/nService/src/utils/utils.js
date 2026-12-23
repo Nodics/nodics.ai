@@ -16,7 +16,53 @@
  * @owner nService
  * @override Project modules may add or replace service utilities in later module layers.
  */
+// Only functions created here participate. Never run unrelated utilities or inspect client source text.
+const projection = Symbol('service client projection');
+
 module.exports = {
+    /**
+     * Share a pure request builder with discovery. Runtime callers receive only the request.
+     * @param {Function} build Returns one request or the named methods of a single client.
+     * @param {Object} options Caller publication, reachability and optional startup arguments for dynamic peers.
+     * @returns {Function} The same callable builder, without mutating a shared receiver helper.
+     */
+    serviceClient: function (build, { on = 'OPERATIONAL', when, inputs, authority } = {}) {
+        const client = (...args) => build(...args);
+        Object.defineProperty(client, projection, { value: (publication, discovery) => {
+            if (on !== publication || (when && !when(discovery))) return [];
+            const args = inputs ? inputs(discovery) : [];
+            if (args == null) return [];
+            const selected = client(...args);
+            if (!selected) return [];
+            const requests = selected.moduleName ? [selected] : Object.values(selected);
+            return requests.map(request => ({
+                ...request, ...(authority && { authority })
+            }));
+        } });
+        return client;
+    },
+
+    /** Read only own client exports, without invoking getters, lifecycle hooks or business commands. */
+    clientRequests: function (owner, publication, discovery) {
+        return Object.values(Object.getOwnPropertyDescriptors(owner || {})).flatMap(({ value }) =>
+            typeof value === 'function' && Object.hasOwn(value, projection) ? value[projection](publication, discovery) : []);
+    },
+
+    /**
+     * Bind a known internal POST to its owner's named route. Receiver admission and
+     * effective permissions are checked separately. Never accept a URL from a caller.
+     * @param {string} moduleName Selected logical owner.
+     * @param {Object} route Named owner API definition.
+     * @returns {Object} Transport identity shared by dispatch and first use.
+     */
+    servicePost: function (moduleName, route) {
+        if (!moduleName || route?.method !== 'POST' || route.secured !== true ||
+            !Array.isArray(route.authTokenTypes) || !route.authTokenTypes.includes('service') ||
+            typeof route.key !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route.key))
+            throw new Error('Invalid internal operation for ' + moduleName);
+        return { moduleName, methodName: route.method, apiName: route.key };
+    },
+
     /**
      * Keeps the logical client explicit for lease scoring and cold endpoint selection.
      * @param {string} moduleName Logical receiver fixed by the calling capability.

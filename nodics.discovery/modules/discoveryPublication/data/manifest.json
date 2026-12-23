@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/discoveryPublicationPermissionHeader.js": "cf7ff0155042d74cfaa99293ec1a9334b42dee5a16c68bf3d0a5ccb65b5ce922",
-        "init-v001/records/identity/discoveryPublicationPermissionData.js": "96aaaf7e87bd88d8ca445b96709f2c9a73309d13bdec62372560f2a5fdb6e90f"
+        "init-v001/records/identity/discoveryPublicationPermissionData.js": "54cab45f837aef23a0939ef1e62293c47b8c9000f6e7c65446af251c75ef70e2"
       }
     }
   }

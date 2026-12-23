@@ -118,13 +118,16 @@ See the [exact retained review evidence reference](llm/contracts/media-library-p
 
 ## Cross-owner retained image qualification
 
-`DefaultMediaDependencyReadinessService.inspectAssets` is the read-only owner contract for exact retained image metadata, physical byte integrity and an unchanged activated publication pointer. CMS retains responsibility for selecting assets from its sealed bundle; Editorial retains responsibility for its saved featured-image reference. Both reuse this Media service and the existing inert Media review handoff. Inspection never approves, repairs, activates or releases legal hold. Missing or contradictory evidence remains unqualified.
+`DefaultMediaDependencyReadinessService.inspectAssets` is the read-only owner contract for exact retained image metadata, physical byte integrity and an unchanged activated publication pointer. CMS retains responsibility for selecting assets from its sealed bundle; Editorial retains responsibility for its saved featured-image reference. Both reuse this Media service and the existing inert Media review handoff. Inspection never approves, repairs, activates or retires an asset. Missing or contradictory evidence remains unqualified.
 
 Folder allowedExtensions and allowedMimeTypes are native arrays, matching the storage-policy owner normalization and upload eligibility checks. They remain optional, owner-validated upload policy; saving them grants no public delivery or publication. Existing non-array installed values require explicit owner review before adoption; the Local acceptance baseline contained no folder rows before its disposable fixture.
 New retained uploads record the authenticated creator in the existing audit
 field. Re-uploads preserve the original creator and the existing version check.
 
-Media owns the access and Process sections at `data.dataReleases.contributionDefaults.media.accessDefinitions` and `data.dataReleases.contributionDefaults.media.processDefinitions`. nImport discovers eligible access definitions for the selected Init profile and admitted peer actions for an operational Workflow receiver. Explicit receiver contributions take precedence. nImport enforces EXPLICIT installation, tenant and destination checks. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
 
 Replication and retention receipts carry recognized failure codes and operator-safe messages. Track retries on the queue record. Media logs placement-write failures without exposing provider text, storage paths or signed URLs.
 
@@ -152,3 +155,11 @@ dependencies. A scan alone cannot authorize publication or deletion.
 - [Asset intake and repair review](llm/contracts/README.md#asset-intake-and-repair-review). Keep intake rights checks separate from publication.
 
 - [Staged image inspection and repair](llm/contracts/README.md#staged-image-inspection-and-repair). Keep intake scoped to the exact human, owner, asset, use and current version.
+
+## Local Media storage
+
+[Storage](llm/contracts/media-lifecycle-contracts.md#local-media-storage) defaults to `runtimeData/media/`.
+
+### Retiring an image
+
+[Retirement](llm/contracts/media-lifecycle-contracts.md#object-retirement-and-storage-cleanup) requires `media.cleanup.manage`. Physical cleanup runs separately.

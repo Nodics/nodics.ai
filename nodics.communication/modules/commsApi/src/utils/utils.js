@@ -11,9 +11,20 @@
 
 /**
  * @module commsApi/utils/utils
- * @description Declares the module's utility extension registry without adding defaults.
+ * @description Binds Communication clients to the exact internal delivery and verification methods.
  * @layer module
  * @owner commsApi
  * @override Later layers may contribute values through the standard module merge.
  */
-module.exports = {};
+const { servicePost } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
+module.exports = {
+    /** Select the Communication intent command without enabling a provider. */
+    communicationRequest: function () {
+        return servicePost("commsApi", require("../router/routers").commsApi.internal.requestCommunication);
+    },
+    /** Verification has a separate permission and receiver selection. */
+    verificationRequest: function () {
+        return servicePost("commsApi", require("../router/routers").commsApi.internal.executeVerification);
+    },
+};

@@ -188,7 +188,12 @@ module.exports = {
             auth.tenant !== original.tenantCode || auth.entCode !== original.enterpriseCode ||
             SERVICE.DefaultModuleService?.isLocalModuleActive?.('profile') !== true)
             usage.reject('ERR_CPP_00002');
-        await membership.verifyAdministrator(request, enterpriseCode);
+        const permission = command.target === 'ENTERPRISE' ?
+            'copilot.budget.enterprise.manage' : 'copilot.budget.user.manage';
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        if (!security?.isPermissionGranted(permission, security.getGrantedPermissions(request)))
+            usage.reject('ERR_CPP_00002');
+        await membership.verifyEnterpriseOperator(request, enterpriseCode, permission);
         if (foreign) await SERVICE.DefaultIdentityCatalogueGovernanceService.authorize(request);
         const target = await SERVICE.DefaultEnterpriseTeamAdministrationService.enterpriseForAccess(enterpriseCode);
         if (target?.enterprise?.code !== enterpriseCode || target.enterprise.active !== true ||

@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/copilotCorePermissionHeader.js": "bd28d18792ff1c9f55e141dd95ad17c3336dd98ee2f1765e75fafbc9f9eeb4ff",
-        "init-v001/records/identity/copilotCorePermissionData.js": "3ea5b2074986a8086232be8bfe3e76ed0889cd891850253253255e83f5194681"
+        "init-v001/records/identity/copilotCorePermissionData.js": "68e1058600b514bd4d8a3409d6a018b06151b8318ec8107621842018617a8041"
       }
     }
   }

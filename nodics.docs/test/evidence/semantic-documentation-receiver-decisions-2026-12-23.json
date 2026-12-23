@@ -1,0 +1,101 @@
+{
+  "reviewedAt": "2026-12-23",
+  "reviewer": "Codex",
+  "boundary": "Bounded source editorial review of the authorization changes. No installation, publication, provider, browser or E2E claim.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-23",
+    "reviewer": "Codex",
+    "scope": [
+      "Axis setup and user-safe error contracts",
+      "CMS exact source map",
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Documentation publishing runbook",
+      "Module Registry journey",
+      "Commerce Search guide",
+      "Payment Core and provider split",
+      "NMS runtime monitoring",
+      "Service runtime and override precedence",
+      "Workflow and BPM source map",
+      "Cron job data authoring",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 12,
+    "retainedCurrentItems": 10,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-authorization-and-commands-2026-12-23.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "assessment": "Commerce keeps publication and fulfillment separate from the Digital sale operation. The eWaste adapter requires the current principal and exact delegation when crossing Enterprises. Catalogue, inventory and physical fulfillment evidence confer no right to transfer ownership.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Compared Product listing intent and service routes, Inventory's bounded principal, Order refund recovery, Digital merchant lookup and ownership, eWaste customer evidence and Promotion reversal with the five guides. They continue to distinguish catalogues and published Store selection, authorized sale, physical reservation, shipment and refund evidence. A compensation must match its redemption, allocation and owner. The merchant scope test checks a service actor without inherited caller powers. No guide treats publication as coupon reveal or settlement authority.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService.js": {
+          "before": "f3db1fcff2f5b160fa0f8769227c3cef432471fa0853eebc5d9282d29e7ea46a",
+          "after": "f33d2dfa696033d058b967169c62b3515dddd1d7b6965613f6f463b57811fd80",
+          "proof": "The sale owner opens digitalOwnershipServicePrincipals for the original identity. Delegation adds digitalOwnership for the exact business Enterprise, five runtime coordinates and permission. The snapshot compares the original settings and both proofs before effects."
+        }
+      }
+    },
+    {
+      "item": "Communication providers",
+      "assessment": "The provider guide still requires a current sender decision before delivery. The corrected template guide distinguishes Request messages from Request identity verification. Both are separate from resource selection, provider enablement, retry and delivery evidence.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Communication checks owner settings and channel scope before dispatch. Templates follow the active owner and channel with a bounded file inventory. Retry remains tied to the original intent and cannot turn a preview into delivery evidence.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService.js": {
+          "before": "490c5a3dba985aa40ce651845072b4b1c87f3def7575a82d8b711488db893550",
+          "after": "79476ce9f1d346f2884c8ebba927088e96a2c941b3f3742e8e4ee24ce6bd2f21",
+          "proof": "The sender resolves intentSources through commsSchema and checks the current proof before persisting or dispatching. The guide keeps provider selection, resource selection, identity and delivery evidence separate."
+        }
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Workflow definitions still own the review steps. A signed start or dispatch uses the current owner decision and the exact definition or Enterprise. Removing empty lists leaves human decisions, single-use callbacks, suspension and operator history in their respective owners.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Read the action registry, scheduled Process trigger and both sides of the CMS publication callback. Owner metadata selects the declared action and its exact receiver. Cron-originated starts check job, tenant and Enterprise. CMS start and diagnosis use the same owner API declarations as the callback path. The BPM guides keep the immutable version, claim, decision history and retry separate from a new approval.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js": {
+          "before": "5c9d60ed8a9b5115f68e9eb9950d49a807a169da48bc6d03a69a846438ffc8a5",
+          "after": "72d38e899b2c5176adf241b54a658854e7062267eac1822299b8b73fb8023703",
+          "proof": "The decision binds a published definition and version or one Enterprise to the original actor. Fresh controls require a matching owner contribution or current Profile placement. The verifier rechecks the private decision and suspension before use."
+        },
+        "nodics.process/modules/workflow/config/properties.js": {
+          "before": "3c060994afd04c7ebf96f29a79901bdc4af7cc2ca286642ea4a8d37e561931eb",
+          "after": "9623be1cd43a0a0a3134269bfcf5c834452d55338fc850e57e38e95e4b2714ac",
+          "proof": "The Workflow defaults keep the internal permission, size limits and explicit denial controls. They no longer author the approved start definitions or the dispatch Enterprise list."
+        }
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "assessment": "The internal verifier remains a Communication capability covered by the overview and provider guide. Its challenge permission and receiver selection stay independent of message sending and provider transport.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The Waste API now admits the customer group on its scoped routes. Settlement still uses the named Loyalty wallet and earn operations with internal proof, and the reward payment adapter also requires that proof. The boundary register and linked Circa, Loyalty and Payment sections correctly allocate routing, ledger effects and provider evidence. These internal helpers remain covered by their owners.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.communication/modules/commsVerification/src/service/defaultCommunicationVerificationService.js": {
+          "before": "361204b29ec4c18ee7f36eec88e5e1a2401968fff07aff5bab9a7c08477f95c7",
+          "after": "6b8a53636b8b5628d119ac733d3f7646e97fa6a37538ce0a0d4cc895ab3ffce8",
+          "proof": "Stored challenges require verificationSources on the same tenant and receiver. A missing owner or proof denies operation. The verifier rechecks the selected source before storage and keeps the signed request and purpose checks."
+        }
+      }
+    }
+  ]
+}

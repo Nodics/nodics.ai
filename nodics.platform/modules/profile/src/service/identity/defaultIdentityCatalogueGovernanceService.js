@@ -10,8 +10,6 @@
  */
 
 
-const { excludesHumanEligibilityByServiceGroup } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
-
 /**
  * @module profile/service/identity/DefaultIdentityCatalogueGovernanceService
  * @description Governs generated permission and role CRUD without creating another assignment authority.
@@ -23,12 +21,16 @@ const mutations = new WeakMap();
 const privateReads = new WeakSet();
 const referenceCreates = new WeakMap();
 module.exports = {
-  /** Admits authority-partition administrative operations; enterprise-local administrators cannot edit shared roles. */
-  authorize: async function (request) {
+  /** Administrative grants require both the current signed permission and its direct, active Profile source. */
+  authorize: async function (request, { fullAccess = false } = {}) {
     const owner = SERVICE.DefaultIdentityCatalogueService;
     if (request.tenant !== owner.tenant()) owner.fail();
-    if (privateReads.has(request) || referenceCreates.has(request)) return true;
+    if (!fullAccess && (privateReads.has(request) || referenceCreates.has(request))) return true;
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
     const auth = request.authData || {};
+    if (fullAccess && (!security.hasPlatformFullAccess(request) ||
+        [request.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
+        [request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== auth.entCode))) owner.fail();
     const enterprise = CONFIG.get("defaultEnterprise") || "default";
     if (auth.principalType !== "human" || auth.isSystem || auth.authenticationMethod !== "PASSWORD" ||
         auth.tokenType !== "access" || auth.sessionContext !== undefined || auth.runtimeScope !== undefined ||
@@ -46,11 +48,14 @@ module.exports = {
     const directGroups = (person.userGroups || []).map(group => typeof group === "string" ? group : group?.code);
     if (!directGroups.some(code => ["platformAdministratorUserGroup", "adminGroup", "runtimeConfigAdminUserGroup"].includes(code))) owner.fail();
     const groups = await membership.groups(owner.tenant(), person.userGroups || []);
-    const groupCodes = SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups({ userGroups: groups });
-    if (excludesHumanEligibilityByServiceGroup(groupCodes)) owner.fail();
-    if (!SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator({
-      ...auth, userGroups: groupCodes, allUserGroupCodes: [],
-    })) owner.fail();
+    if (fullAccess) await owner.requirePermissions(["*"]);
+    if (fullAccess && (person.loginId !== auth.loginId || request.authData !== auth ||
+        !directGroups.includes("platformAdministratorUserGroup") ||
+        !groups.some(group => group.code === "platformAdministratorUserGroup" && group.active === true &&
+          Array.isArray(group.permissions) && group.permissions.includes("*")) ||
+        !security.hasPlatformFullAccess(request))) owner.fail();
+    // Check the current appointments and any retained service exclusion together.
+    if (!SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator({ ...auth, userGroups: groups })) owner.fail();
     return true;
   },
   /** Allows fixed internal catalogue reads without exposing a caller-controlled system bypass. */
@@ -62,6 +67,8 @@ module.exports = {
   authorizeSeed: async function (request, service) {
     const owner = SERVICE.DefaultIdentityCatalogueService;
     if (!request.tenant) owner.fail();
+    if (request.tenant === owner.tenant() && service && service === SERVICE.DefaultPrincipalScopeAssignmentService &&
+        SERVICE.DefaultMandatoryIdentityBootstrapService?.isDeploymentSeed?.(request) === true) return true;
     if (request.tenant !== owner.tenant() && (!SERVICE.DefaultUserGroupService || service !== SERVICE.DefaultUserGroupService)) {
       if (service && service === SERVICE.DefaultPrincipalScopeAssignmentService &&
           SERVICE.DefaultDataReleaseService?.isIdentityAuthorityReleaseExecution?.(

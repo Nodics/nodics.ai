@@ -822,7 +822,7 @@ module.exports = {
               variables.offerName = item.purchasePolicy.name;
               variables.validUntil = this.validityPresentation(item, r.tenant);
             }
-            outcome = await this.invoke(r, p, "/internal/communications", {
+            outcome = await this.invoke(r, p, require("../utils/utils").digitalNotification().apiName, {
               sourceModule: "digitalCore",
               sourceType: "DIGITAL_COUPON_" + kind,
               sourceCode: kind === "REFUNDED" ? event.refundCode : item.code,

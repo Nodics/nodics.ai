@@ -18,6 +18,9 @@ const { isDeepStrictEqual: same } = require('node:util');
  * @override Preserve original runtime namespace, exact deployment/business grants and single-use Process claim; no client execution context or recipient authority.
  */
 const configuration = require("../utils/configuration");
+/** Fixed request identifiers shared by dispatch and service discovery. */
+const { digitalCoreActionClaim } = require("../utils/utils");
+
 module.exports = {
   /** Rejects unavailable proof with no private transport or identity details. */
   fail: function () { throw new CLASSES.NodicsError('ERR_DIGITAL_NOTIFICATION_UNCONFIRMED'); },
@@ -84,7 +87,7 @@ module.exports = {
       stage = 'CLAIM_TRANSPORT';
       let result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: 'workflow',
         connectionName: target.connectionName, targetAuthority: structuredClone(target.targetAuthority), tenant: r.tenant,
-        requireInternalAuth: true, methodName: 'POST', apiName: '/instances/' + encodeURIComponent(input.instanceCode) + '/actions/claim',
+        requireInternalAuth: true, methodName: 'POST', apiName: digitalCoreActionClaim().apiName.replace(':instanceCode', encodeURIComponent(input.instanceCode)),
         requestBody: { executionCode: input.executionCode, actionKey: 'digitalCore.couponExpirySweep', sourceRuntimeInstanceId: auth.runtimeInstanceId },
         timeoutMs: target.timeoutMs, maxAttempts: 1, secureTransport: { required: true }, followRedirects: false, maxResponseBytes: target.maxResponseBytes });
       stage = 'CLAIM_PROOF';

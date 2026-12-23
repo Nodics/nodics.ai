@@ -73,6 +73,7 @@ beforeEach(() => {
     getStore: () => ({ values: async () => leases }),
   });
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultFunctionalModuleCatalogueService: catalogue,
     DefaultBackofficeRegistryService: registry,
     DefaultBackofficeCapabilityRegistryService: Object.assign({}, capabilityDefinition),

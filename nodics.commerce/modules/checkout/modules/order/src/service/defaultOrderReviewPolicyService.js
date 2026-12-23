@@ -179,7 +179,7 @@ module.exports = {
   /** Review one Store at a time. Only Operational may approve physical refunds. */
   reviewStore: async function (request, purpose) {
     const operation = purpose === 'refund' ? 'REFUND' : 'DISPUTE';
-    const scope = this.scope(request, [operation]);
+    const scope = this.reviewScope(request, [operation]);
     const input = review.input(request, ['storeCode', 'applicationCode', 'physical']);
     const { storeCode, applicationCode } = input;
     const physical = input.physical === true;
@@ -187,7 +187,22 @@ module.exports = {
         physical && (applicationCode || scope.placement.publication !== 'OPERATIONAL') ||
         !physical && !this.identifier(applicationCode) ||
         operation === 'REFUND' && scope.placement.publication !== 'OPERATIONAL') this.fail();
-    const check = () => { if (!equal(scope, this.scope(request, [operation]))) this.fail(); };
+    const platform = () => SERVICE.DefaultSecuredRequestPipelineService.hasPlatformFullAccess(request) === true;
+    const full = platform();
+    const check = () => {
+      if (!equal(scope, this.reviewScope(request, [operation])) || full !== platform() ||
+          !equal(input, request.httpRequest?.body)) this.fail();
+    };
+    // Scoped administrators must prove the Store on every operation. Platform can still withdraw an inactive Store.
+    const store = !full || input.action === 'enable' ? await storeSelection.resolve(request, storeCode, check) : undefined;
+    const checkStore = () => {
+      check();
+      if (store && (store.code !== storeCode || !store.enterpriseCode || !full &&
+          (store.enterpriseCode !== (scope.auth.enterpriseCode || scope.auth.entCode) ||
+           !NODICS.getActiveEnterprises().includes(store.enterpriseCode) ||
+           NODICS.getTenantForEnterprise(store.enterpriseCode) !== scope.tenant))) this.fail();
+    };
+    checkStore();
     const record = await this.read(request, scope.placement);
     const current = await selections.load(scope.tenant, operation, record);
     const initial = record?.decisions[operation];
@@ -195,9 +210,8 @@ module.exports = {
     const matches = item => item.storeCode === storeCode && (physical ? !item.applicationCode : item.applicationCode === applicationCode);
     const existing = entries.find(matches);
     const next = entries.filter(entry => !matches(entry));
-    let store, source;
+    let source;
     if (input.action === 'enable') {
-      store = await storeSelection.resolve(request, storeCode, check);
       if (physical) {
         if (SERVICE.DefaultModuleService.isLocalModuleActive('fulfillmentCore') !== true ||
             entries.some(row => row.storeCode === storeCode && row.applicationCode)) this.fail();
@@ -211,7 +225,7 @@ module.exports = {
       }
     }
     this.selectedDecision(operation, next);
-    check();
+    checkStore();
     const view = review.check(request, operation, input, { current, store, source },
       { Store: storeCode, Origin: physical ? 'Entire physical Store' : applicationCode,
         ...(store && { Merchant: store.enterpriseCode }), Access: existing ? 'Selected' : 'Not selected' },
@@ -219,7 +233,7 @@ module.exports = {
     if (view) return view;
     if (!equal(record, await this.read(request, scope.placement)) ||
         store && !equal(store, await storeSelection.resolve(request, storeCode, check))) this.fail();
-    return selections.save(current, record, next, scope.auth.loginId, input.action + ' ' + operation + ' ' + storeCode, check);
+    return selections.save(current, record, next, scope.auth.loginId, input.action + ' ' + operation + ' ' + storeCode, checkStore);
   },
 
   /** Projects first-use admission after any individual retained decision. */
@@ -240,25 +254,32 @@ module.exports = {
     return { policy: { ...this.project(record.decisions[operation]), enabled: true }, governed: true };
   },
 
-  /** Confirms the original human, request tenant and independent operation permissions. */
+  /** Only importing or reconciling a signed policy release requires the Sample installer permission. */
   scope: function (request, decisionOperations) {
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    if (!security.isPermissionGranted("import.sample.run", security.getGrantedPermissions(request), {})) this.fail();
+    return this.reviewScope(request, decisionOperations);
+  },
+
+  /** Confirms the original human, request tenant and independent operation permissions. */
+  reviewScope: function (request, decisionOperations) {
     const auth = request.authData || {};
     const role = CONFIG.get("runtimeRole")?.code;
     const security = SERVICE.DefaultSecuredRequestPipelineService;
     const placement = SERVICE.DefaultOrderReviewAdmissionService.placement();
     const ent = auth.enterpriseCode || auth.entCode;
-    const permissions = security.getGrantedPermissions(request);
+    const { permissions, platform } = security.getAuthorizationView(request);
     const dedicatedAdministrator = auth.tenant !== (CONFIG.get("defaultTenant") || "default") &&
       auth.authenticationMethod === "PASSWORD" && !auth.sessionContext && !auth.externalIdentityLinkCode &&
-      security.getEffectiveUserGroupCodes?.(auth.userGroups || []).some(group => NativeHumanAdministratorGroup.definition.includes(group)) &&
-      permissions.includes("profile.enterpriseAccess.assign");
-    if (!this.identifier(role) || !this.identifier(request.tenant) || !this.identifier(ent) ||
+      security.getEffectiveUserGroupCodes?.(auth.userGroups || []).some(group => NativeHumanAdministratorGroup.definition.includes(group));
+    if (auth.accessRestriction !== undefined || auth.apiKeyScopes !== undefined ||
+        !this.identifier(role) || !this.identifier(request.tenant) || !this.identifier(ent) ||
         auth.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope ||
         !this.identifier(auth.loginId) || request.tenant !== auth.tenant ||
         [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
         [auth.enterpriseCode, auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== ent) ||
-        (security.hasPlatformFullAccess?.(request) !== true && !dedicatedAdministrator) ||
-        !["import.sample.run", "commerce.dispute.review", ...(decisionOperations.includes("REFUND") ? ["commerce.refund.execute"] : [])]
+        (!platform && !dedicatedAdministrator) ||
+        !["commerce.dispute.review", ...(decisionOperations.includes("REFUND") ? ["commerce.refund.execute"] : [])]
           .every(permission => security.isPermissionGranted(permission, permissions, {}))) this.fail();
     return { placement, role, tenant: request.tenant, auth: structuredClone(auth) };
   },

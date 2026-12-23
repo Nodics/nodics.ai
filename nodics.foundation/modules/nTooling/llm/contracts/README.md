@@ -140,3 +140,11 @@ temporary fixture files. Source proof is not browser session acceptance.
 
 See [generic testing input boundary](tooling-governance-contracts.md#acceptance-only-project-inputs).
 It preserves existing command APIs and isolates scenario/evidence data from startup properties.
+
+## Source ownership and runtime paths
+
+Follow the [structure matrix](../../../nSetup/llm/standards/nodics-structure-matrix.md).
+Preserve explicit `schemaContribution` when normalizing shared schema source.
+Reject conflicting schema roles and missing registries. Keep generated server
+output separate from authored source. A non-executable `SOURCE_CONTRIBUTION`
+still requires its actual file and digest in the owner manifest.

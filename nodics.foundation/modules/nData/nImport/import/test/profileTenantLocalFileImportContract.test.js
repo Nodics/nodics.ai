@@ -44,7 +44,6 @@ global.CONFIG = {
     get: function (key) {
         if (key === 'data') {
             return {
-                dataDirName: 'temp',
                 readBufferSize: 1,
                 importDataConvertEncoding: 'utf8',
                 csvTypeParserOptions: {

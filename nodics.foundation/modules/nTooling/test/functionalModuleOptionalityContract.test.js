@@ -22,7 +22,7 @@ for (const name of fs.readdirSync(root).filter(name => name.startsWith('nodics.'
     const file = path.join(root, name, 'package.json');
     if (!fs.existsSync(file)) continue;
     const pkg = JSON.parse(fs.readFileSync(file));
-    const identity = pkg.nodics && pkg.nodics.functionalModule;
+    const identity = require('../../nConfig/src/utils/utils').getNodicsMetadata(pkg).functionalModule;
     if (!identity) continue;
     count++;
     assert.equal(identity.protected, protectedRoots.includes(identity.identity), `${name} mandatory boundary differs from principles`);

@@ -70,8 +70,9 @@ global.SERVICE = {
     await assert.rejects(operations.releases({ ...request, scopeCode: 'sample', channel: { $ne: null } }), { code: 'ERR_LOC_00002' });
 
     assert.throws(() => overrides.validate({ tenant: 'tenant-a', scopeType: 'TENANT' }, keys[1]), error => error.code === 'ERR_LOC_00002' || error.code === 'ERR_LOC_00006');
-    assert.deepEqual(overrides.validate({ tenant: 'tenant-a', scopeType: 'TENANT', authData: { groups: ['localizationProtectedAdminUserGroup'] } },
-        Object.assign({}, keys[1], { overrideScopes: ['STANDARD', 'TENANT'] })), { scopeType: 'TENANT', scopeCode: 'tenant-a' });
+    const protectedRequest = { tenant: 'tenant-a', scopeType: 'TENANT', authData: { userGroups: ['localizationProtectedAdminUserGroup'] } };
+    const protectedKey = { ...keys[1], overrideScopes: ['STANDARD', 'TENANT'] };
+    assert.throws(() => overrides.validate(protectedRequest, protectedKey), { code: 'ERR_LOC_00006' });
 
     let suggestion = await machine.suggest({ tenant: 'tenant-a', sourceLocale: 'en', targetLocale: 'ar', sourceMessage: 'Welcome' });
     assert.equal(suggestion.source, 'MEMORY');
@@ -120,12 +121,14 @@ global.SERVICE = {
     const gate = { ...keys[1], overrideScopes: ['TENANT'] };
     const signed = { ...request, scopeType: 'TENANT' };
     SERVICE.DefaultSecuredRequestPipelineService = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
+    assert.deepEqual(overrides.validate(protectedRequest, protectedKey), { scopeType: 'TENANT', scopeCode: 'tenant-a' });
     assert.equal(overrides.validate({ ...signed, authData: { userGroups: [{ code: 'translator', parentGroups: ['localizationProtectedAdminUserGroup'] }] } }, gate).scopeCode, request.tenant);
     for (const authData of [{ userGroups: [], groups: ['localizationProtectedAdminUserGroup'] }, { userGroups: [{ code: 'localizationProtectedAdminUserGroup', active: false }] },
         { groups: 'localizationProtectedAdminUserGroup' }]) {
         assert.throws(() => overrides.validate({ ...signed, authData }, gate), { code: 'ERR_LOC_00006' });
     }
-    assert.equal(overrides.validate({ ...signed, authData: { groups: ['localizationProtectedAdminUserGroup'] } }, gate).scopeCode, request.tenant);
+    assert.throws(() => overrides.validate({ ...signed, authData: { groups: ['localizationProtectedAdminUserGroup'] } }, gate),
+        { code: 'ERR_LOC_00006' });
     for (const method of ['coverage', 'queue', 'sideBySide', 'analytics', 'memory']) {
         await assert.rejects(operations[method]({ namespaces: ['common'], locales: ['en'] }), { code: 'ERR_LOC_00002' });
     }

@@ -35,14 +35,14 @@ module.exports = {
 
     /** Returns service account auth data for internal Inventory reads. @param {Object} request Request. @returns {Object} Auth data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
             tenant: request.tenant,
             enterpriseCode: request.enterpriseCode,
             loginId: 'productSearchPublication',
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
 
     /** Returns bounded Product inputs with unique SKUs. @param {Array} products Products. @returns {Array} Normalized inputs. */

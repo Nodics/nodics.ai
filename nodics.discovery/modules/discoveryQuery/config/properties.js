@@ -15,5 +15,6 @@
  * @layer config
  * @owner discoveryQuery
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryQuery defaults remain the base.
+ * @property {Object} discovery Configures discovery projections, publication, queries and result ranking.
  */
 module.exports = { discovery: { query: { defaultPageSize: 24, maximumPageSize: 100 } } };

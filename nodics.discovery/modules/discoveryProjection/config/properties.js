@@ -15,6 +15,10 @@
  * @layer config
  * @owner discoveryProjection
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryProjection defaults remain the base.
+ * @property {Object} discovery Configures discovery projections, publication, queries and result ranking.
+ * @property {Object} search Configures search participation for the discoveryProjection module.
+ * @property {Object} dataResetProvider Lists discoveryProjection resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named discoveryProjection policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   // Declare ownership without overriding existing unknown-category exposure policy.

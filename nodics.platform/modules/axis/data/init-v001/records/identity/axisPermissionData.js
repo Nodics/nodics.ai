@@ -10,21 +10,9 @@
  */
 /** @module axis/data/permissionCatalogue @description Owns permission seed records administered through Profile and Axis. @layer data @owner axis @override Import explicitly; preserve existing governed records on replay. */
 module.exports = {
-  "record0": {
-    "code": "axis.view",
-    "name": "axis.view",
-    "active": true,
-    "ownerModule": "axis"
-  },
   "record1": {
     "code": "axis.dashboard.view",
     "name": "axis.dashboard.view",
-    "active": true,
-    "ownerModule": "axis"
-  },
-  "record2": {
-    "code": "axis.application.read",
-    "name": "axis.application.read",
     "active": true,
     "ownerModule": "axis"
   },

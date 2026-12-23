@@ -48,12 +48,9 @@ function listing(value, label) {
   return value;
 }
 
-function selectionOf(options) {
-  requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
-  let url;
-  try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
-  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
-  const selected = structuredClone(options.selection);
+/** Validate all six reviewed project cases without resolving sessions or contacting a receiver. */
+export function validateBiddingAuctionSelection(value) {
+  const selected = structuredClone(value);
   const rootKeys = ['contractVersion', 'approvalReference', 'tenant', 'runCode', 'storeCode', 'maximumWaitMs', 'cases'];
   requireEvidence(exactKeys(selected, rootKeys) && selected.contractVersion === 1 &&
     ['approvalReference', 'tenant', 'runCode', 'storeCode'].every(key => identifier(selected[key])) &&
@@ -88,7 +85,29 @@ function selectionOf(options) {
   listing(failed.listing, 'FAILED_AWARD');
   const products = caseKeys.map(key => selected.cases[key].listing.productCode);
   requireEvidence(new Set(products).size === products.length, 'AUCTION_CASE_PRODUCTS_MUST_BE_DISTINCT');
+  return selected;
+}
 
+/** Compare the original wait bound to the receiver's policy without changing auction timing or declaring live readiness. */
+export function inspectBiddingAuctionWindow(selection, bidding) {
+  const { maximumWaitMs } = validateBiddingAuctionSelection(selection);
+  const { graceHours, holdTiming } = bidding?.auction || {};
+  const graceMs = graceHours * 3600000;
+  const evidence = { graceHours, maximumWaitMs, holdTiming };
+  if (holdTiming !== 'RESERVE_ON_BID') return { ready: false, reasonCode: 'AUCTION_RESERVE_ON_BID_REQUIRED', evidence };
+  if (!Number.isFinite(graceHours) || !Number.isSafeInteger(graceMs) ||
+      graceMs <= properties.bidding.acceptance.deadlineSafetyMs || graceMs > maximumWaitMs) {
+    return { ready: false, reasonCode: 'AUCTION_GRACE_OUTSIDE_REVIEWED_WAIT', evidence };
+  }
+  return { ready: true, evidence };
+}
+
+function selectionOf(options) {
+  requireEvidence(options.execute === true, 'EXPLICIT_EXECUTION_REQUIRED');
+  let url;
+  try { url = new URL(options.baseUrl); } catch { requireEvidence(false, 'LOCAL_HTTP_TARGET_REQUIRED'); }
+  requireEvidence(isVerifiedNativeAcceptanceEndpoint(url), 'LOCAL_HTTP_TARGET_REQUIRED');
+  const selected = validateBiddingAuctionSelection(options.selection);
   const sessions = options.sessions;
   const sessionKeys = ['seller', 'bidderA', 'bidderB', 'scheduler'];
   requireEvidence(exactKeys(sessions, sessionKeys), 'EXACT_AUCTION_SESSIONS_REQUIRED');
@@ -154,7 +173,8 @@ export async function runBiddingAuctionAcceptance(options = {}) {
   async function publication(actor, expected) {
     const value = await http(actor, '/auction-publications/' + encoded(expected.productCode) + '?storeCode=' + encoded(s.storeCode));
     requireEvidence(value.productCode === expected.productCode && value.publicationCode === expected.publicationCode &&
-      value.storeCode === s.storeCode && value.participantRole === 'SELLER' && value.allowedActions?.includes('OPEN'),
+      value.storeCode === s.storeCode && Array.isArray(value.variantCodes) && value.variantCodes.includes(expected.variantCode) &&
+      value.participantRole === 'SELLER' && value.allowedActions?.includes('OPEN'),
     'PUBLISHED_AUCTION_CONTEXT_REQUIRED');
     return value;
   }
@@ -201,6 +221,9 @@ export async function runBiddingAuctionAcceptance(options = {}) {
     requireEvidence(false, 'TARGET_AUCTION_NOT_PROCESSED');
   }
 
+  // Refuse missing or stale later listings before opening any auction. Each open
+  // still observes its own current publication, including the replacement.
+  for (const { listing } of Object.values(s.cases)) await publication(sessions.seller, listing);
   const evidence = {};
   {
     const c = s.cases.lifecycle;

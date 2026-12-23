@@ -51,7 +51,7 @@ test("Checkout evidence defaults resolve the concrete router through the real mo
     assert.equal(name, checkoutCore.name);
     return { metaData: { prefix: checkoutCore.name } };
   } };
-  assert.equal(checkout.nodics.runtime.router, false);
+  assert.equal(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(checkout).runtime.router, false);
   assert.equal(checkoutCore.nodics.runtime.router, true);
   assert.equal(target.moduleName, checkoutCore.name);
   const route = routes[target.moduleName].auction.auctionFundsEvidence;

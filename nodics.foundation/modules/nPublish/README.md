@@ -194,3 +194,9 @@ New publication requests take their initial Staged state from the publication re
 When resending an approval request, read the current pending revision first. Only that revision can reach the original workflow provider. A stale request requires a fresh inspection.
 
 - [Ordered setup roots](llm/contracts/README.md#ordered-setup-roots). Resolve dependsOn from earlier roots in the same plan.
+
+## Publishing access in Axis
+
+An authorized administrator can inspect an eligible Enterprise on the selected
+receiver without installing a Sample. The owner checks changes separately.
+See [Enterprise delegation inspection](llm/contracts/README.md#enterprise-delegation-inspection).

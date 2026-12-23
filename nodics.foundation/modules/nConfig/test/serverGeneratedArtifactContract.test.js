@@ -179,7 +179,10 @@ test('server build, clean and node loading preserve other servers and authored o
         assert(fs.existsSync(path.join(source.path, 'src', 'service', 'gen', 'DefaultStaleService.js')), 'no implicit shared-file migration deletes');
         operation = 'build'; select(serverA);
         const failure = new Error('facade generation failed');
-        const failingInfra = Object.assign({}, infra, { buildFacades: async function () { throw failure; } });
+        const failingInfra = Object.assign({}, infra, {
+            /** Fail the facade build to verify error propagation. */
+            buildFacades: async function () { throw failure; },
+        });
         await assert.rejects(failingInfra.buildEntities(), error => error === failure);
         assert(aPaths.every(directory => !fs.existsSync(directory)), 'failed build clears partial server output');
         assert(fs.existsSync(path.join(serverB.path, 'src', 'controller', 'gen', 'DefaultItemController.js')), 'failure cleanup preserves B');

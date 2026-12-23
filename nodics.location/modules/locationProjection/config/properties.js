@@ -15,6 +15,8 @@
  * @layer config
  * @owner locationProjection
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists locationProjection resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named locationProjection policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

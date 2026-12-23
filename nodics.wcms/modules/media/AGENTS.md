@@ -72,13 +72,15 @@ Project, environment, server, node, tenant, or customer layers may override:
 
 Later layers must override only the values they intentionally change. Do not copy the full OOTB provider configuration into server or environment properties as placeholders.
 
-If `media.storage.providers.local.basePath` is empty, local storage must fall
-back to the active server path plus `fallbackRelativeBasePath` such as
-`temp/media`. Do not create a repository-root `runtime/` directory. Provider
+Default local storage resolves to `<server>/runtimeData/media` through
+`servers.default.storage.root` and `media.storage.providers.local.basePath`.
+Relative provider paths use that root. Absolute paths select a separate mount. Only the default placement may resolve
+an existing key in the same server's previous `temp/media` tree. Refuse
+ambiguous keys and preserve retained objects and published references. Provider
 services own storage mechanics only; key strategy services own logical path
 shape such as `{purpose}/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}`.
-The OOTB purpose prefix is folder-policy driven: `data/import` for import
-sources, `data/export` for export files, `media/content` for CMS assets,
+The OOTB purpose prefix is folder-policy driven: `import` for import
+sources, `export` for export files, `media/content` for CMS assets,
 `media/product` for product assets, and `media/utility` for general media.
 
 For import uploads, Axis must collect the business destination first, then the
@@ -175,13 +177,10 @@ installed qualification and approvals remain independently required. Run
 
 Cross-owner image readiness belongs to `DefaultMediaDependencyReadinessService`; do not duplicate its pointer/immutable-version/byte checks in consumers. The legacy `cmsMedia_` publication identity remains unchanged. Consumer selection and source-revision checks remain with their domain owner.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.media.accessDefinitions` and `data.dataReleases.contributionDefaults.media.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 ## Reference rights and the reviewing employee
 
@@ -189,7 +188,7 @@ Use the signed Media operator and the route reference. Recheck the asset and ref
 
 ## Publication and cleanup evidence
 
-Use the [library publication proof](llm/contracts/media-library-publication.md) for exact uses. Preserve actor and destination through verification. Use the shared retention clock for physical cleanup and confirm a matching deletion receipt before claiming success. See [lifecycle controls](llm/contracts/media-lifecycle-contracts.md).
+Use the [library publication proof](llm/contracts/media-library-publication.md) for exact uses. Preserve actor and destination through verification. Use the shared retention clock for physical cleanup and confirm a matching deletion receipt before claiming success. Follow [object retirement and storage cleanup](llm/contracts/media-lifecycle-contracts.md#object-retirement-and-storage-cleanup) for permission checks, protected references and the separate worker.
 
 Follow [ownership across referenced media transfer](llm/contracts/media-library-publication.md#ownership-across-referenced-media-transfer). Both referenced export paths require fresh, acknowledged READY evidence in the selected partition before reading storage.
 

@@ -15,6 +15,16 @@
  * @layer config
  * @owner digitalCore
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The digitalCore defaults remain the base.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} communication Contributes dispatch eligibility, message resources or provider settings for communications.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} dataResetProvider Lists digitalCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} digitalCore Governs entitlement issuance, settlement and access to digital purchases.
+ * @property {Object} schemaPolicies Supplies named digitalCore policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for digitalCore. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies digitalCore releases used by guided preparation before application activation.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
+ * @property {Object} data Describes the release sections that other modules can select for digitalCore.
  */
 module.exports = {
   tooling: {
@@ -65,10 +75,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "digitalCore.couponExpirySweep": {
-          moduleName: "digitalCore",
-          operation: "couponExpirySweep",
           requiresScheduledTrigger: true,
-          remote: { target: "digitalCore", moduleName: "digitalCore", targetAuthority: { publication: "OPERATIONAL" },
+          remote: { target: "digitalCore", targetAuthority: { publication: "OPERATIONAL" },
             apiName: "/workflow/actions/couponExpirySweep" },
         },
       },
@@ -113,9 +121,6 @@ module.exports = {
       leadTimeSeconds: 86400,
       maximumCandidates: 200,
       maximumTriggerAgeSeconds: 300,
-      sourceCallers: [],
-      sweepCallers: [],
-      dispatchCallers: [],
       actionAuthority: { targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 10000, maxResponseBytes: 32768 },
       delivery: {
         validation: { timeoutMs: { minimum: 1, maximum: 60000 }, maximumRecipients: { minimum: 1, maximum: 100 } },
@@ -140,7 +145,6 @@ module.exports = {
       },
     },
     couponAcquisition: {
-      sourceProof: { callers: [] },
       maximumCertificates: 100,
       sourcePageSize: 200,
       maximumSourcePages: 100,
@@ -184,9 +188,6 @@ module.exports = {
       enterpriseReceivingEnabled: true,
     },
     maximumCouponUnitsPerCheckout: 100,
-    ownershipEvidence: {
-      callers: [],
-    },
     digitalOwnership: {
       enabled: null,
       qualified: false,
@@ -268,26 +269,22 @@ module.exports = {
         "digitalCore:bundleParticipantPermissions": {
           "kind": "Digital bundle participant permissions",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "digitalCore:participantAccessGroups": {
           "kind": "Digital bundle customer participation access",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "digitalCore:enterpriseParticipationAccess": {
           "kind": "Internal capability definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "digitalCore:enterpriseRoles": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },
@@ -332,14 +329,6 @@ module.exports = {
               "participantTransactionAccess",
               "enterpriseParticipationPermissions",
               "accessGroups"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "couponReminderWorkflow",
-              "couponReminderTrigger",
-              "couponReminderSchedule"
             ]
           },
         },

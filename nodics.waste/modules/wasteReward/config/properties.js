@@ -15,6 +15,13 @@
  * @layer config
  * @owner wasteReward
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The wasteReward defaults remain the base.
+ * @property {Object} tooling Registers module commands and checks available to the tooling runner.
+ * @property {Object} apiExposure Defines route categories for wasteReward. The router checks exposure separately from caller permissions.
+ * @property {Object} wasteMaterialValue Governs material valuation, acceptable evidence and the link to rewards.
+ * @property {Object} schemaPolicies Supplies named wasteReward policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} dataResetProvider Lists wasteReward resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} backofficeApplicationInitialization Identifies wasteReward releases used by guided preparation before application activation.
+ * @property {Object} data Describes the release sections that other modules can select for wasteReward.
  */
 module.exports = {
     tooling: {
@@ -78,8 +85,7 @@ module.exports = {
           "wasteReward:participantAccessGroups": {
             "kind": "Material-value customer participation access",
             "required": true,
-            "trigger": "USER",
-            "dataType": "init"
+            "trigger": "USER"
           }
         },
       },

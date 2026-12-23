@@ -37,7 +37,7 @@ const section = fixtureManifest.sections['project-reference'];
 
 assert.strictEqual(fixturePackage.nodics.kind, 'capability');
 assert.deepStrictEqual(fixturePackage.nodics.extends, ['eWaste']);
-assert.strictEqual(fixturePackage.nodics.runtime.router, false);
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(fixturePackage).runtime.router, false);
 assert(!fs.existsSync(path.join(fixtureRoot, 'src')), 'Project overlay fixture must not copy Waste or eWaste runtime source');
 
 assert.strictEqual(fixtureManifest.contractVersion, 2);

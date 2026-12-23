@@ -28,7 +28,6 @@ module.exports = {
       "profile.scope.read",
       "backoffice.application.initialization.view",
       "backoffice.application.initialization.initiate",
-      "axis.view",
       "axis.dashboard.view",
       "backoffice.bootstrap.view"
     ]

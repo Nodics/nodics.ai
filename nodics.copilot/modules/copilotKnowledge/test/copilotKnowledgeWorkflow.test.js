@@ -286,7 +286,9 @@ test('Knowledge-owned refresh uses its private route and exact Process owner wit
     assert.deepEqual(claims[0].secureTransport, { required: true });
     assert.equal(claims[0].followRedirects, false);
     assert.equal(writes.length, 1);
-    assert.ok(writes[0].securityContext.permissions.includes('copilot.knowledge.source.manage'));
+    assert.ok(!writes[0].securityContext.permissions.includes('copilot.knowledge.source.manage'));
+    assert.equal(workflow.consumeClaimedIngestion({...writes[0]}), undefined);
+    assert.equal(workflow.consumeClaimedIngestion(writes[0]), undefined, 'claim expired after dispatch');
     assert.ok(!writes[0].authData.permissions.includes('copilot.knowledge.source.manage'));
     revoked = true;
     await assert.rejects(writes[0].assertCurrent(), /Owner withdrew approval/);
@@ -442,6 +444,7 @@ test('canonical Cron-to-Process context reaches one refresh without treating sch
             definitionCode: 'refresh-docs',
             version: 1,
             status: 'ACTIVE',
+            triggerType: 'CRON',
             cronJobCode: 'docs-job',
         }),
         audit: async () => ({}),

@@ -2,7 +2,25 @@
 
 ## Runtime Enterprise Placement
 
-Business owners identify items by Enterprise. For a new receiver approval, use `DefaultEnterpriseProviderService.resolveEnterpriseTenant(enterpriseCode)` to read current Profile placement, then require equality with the signed receiver partition. Profile supplies the default or dedicated tenant. The partition on a technical installation receipt preserves its original signing and replay scope. A private operator process may pass the original signed human request as a second argument for its own Enterprise. The provider revalidates the bearer and compares its partition with the current active Enterprise and Tenant from Profile’s existing receiver-authorized startup inventory.
+Business records identify their Enterprise. Profile resolves that Enterprise's
+default or dedicated tenant. Require equality with the signed receiver partition.
+Select the following path using the authorized operation before any read.
+
+- For an employee working on their signed Enterprise, pass the original authenticated
+  request to `DefaultEnterpriseProviderService.resolveEnterpriseTenant(code, request)`.
+  Use the existing uncached Profile self-read, its access groups and
+  `profile.scope.read`. Verify the original bearer, signed subject and authority
+  on both sides of the read. Use the effective route and service locally or
+  verified HTTPS to the Operational Profile owner remotely. Forward only the
+  employee credential and its own Enterprise for a selector-free GET. Preserve
+  required private entry on sensitive operations. Discard display and scope data.
+- Keep the owner's action permission, resource, revision and revocation checks.
+  Recheck placement at the owner's change boundary. A missing right, contradictory
+  identity, owner refusal or unavailable placement ends the request. Never fall
+  back to another identity or copy a business payload into the Profile read.
+- For independent service effects, adoption and authorized foreign targets, use
+  `resolveEnterpriseTenant(code)`. A technical receipt retains its signing and
+  replay partition. The employee self-read cannot authorize a service.
 
 Use the existing module ownership and `OPERATIONAL` publication context to
 resolve Enterprise placement. The local Profile owner reads through the existing
@@ -49,6 +67,14 @@ Replicas coalesce by logical server. Explicit targetServer values keep precedenc
 and a source-owned release keeps its source-server default. Missing, ambiguous or
 Online-only foreign placement remains unresolved without blocking registration
 of otherwise valid package facts. This metadata does not qualify a live receiver.
+
+For detached Init discovery, `peerActivationPackages` reads the same nearest
+functional owner. Only a declared package addressed to the current receiver
+can qualify. Group entries must be required activation packages. Optional
+routes must come directly from the capability. Recheck the enabled peers
+with the existing layered property reader. Missing, redirected or conflicting
+routes do not confer visibility. nImport and Workflow separately validate
+release membership, source bytes, prerequisites and callbacks.
 
 BackOffice can apply the same pure resolver to an observed package after merging
 an actual deployment difference. A route-only declaration supplies no release
@@ -192,14 +218,34 @@ cache miss. Provider outage, disabled channel and malformed cached data must
 reject authorization even if a subsequent principal-stamp read could succeed.
 Do not turn arbitrary authentication-state errors into absent revocation markers.
 
-A separate runtime can request protected remote APIs through explicit
-`runtimeIdentity.remoteModules` (for example `['profile', 'inventory']`).
-The provider adds these bounded codes to its active-module request. This does
-not activate source modules or establish local ownership. Every requested code
-still requires inclusion in the canonical placement and the route permission. Configure
-remote endpoints through the existing server topology, including its abstract
-endpoint; an endpoint alone never grants capability access. Missing remote scope
-fails during protected calls rather than silently broadening the credential.
+### Remote service access
+
+nService discovers remote Profile and enabled BackOffice registration through
+the active topology. Workflow checks its reviewed owner actions. Integrations
+depend on a local caller and a unique destination in the required publication.
+The resulting `runtimeIdentity.remoteModules` lists technical candidates.
+An explicit legacy list can only narrow those candidates. Never maintain
+parallel authorization in a customer package.
+
+Follow the [dispatch identity contract](module-topology-and-transport-contract.md#acting-identity-at-dispatch).
+An active caller and a matching receiver API describe possible transport.
+Neither grants business rights. Keep explicit workload restrictions and Profile's
+insert-only enrollment, narrowing and revocation checks. An employee operation
+cannot supply a service permission. Review the actual client and owner contract
+before adding an integration. Do not require a second inventory of API paths,
+publish discovery methods as business commands, or infer access to all available
+APIs. Changes to the caller graph cannot restore withdrawn grants.
+
+First issuance and refresh request the approved selection using the same
+authenticated Profile proof. Profile verifies the exact current direct assignment
+for the principal, tenant, Enterprise, project, environment, server and instance.
+The signed modules are the sorted intersection with active placements. An
+explicit request outside that intersection fails in full. Permissions must fit
+both the current principal and grant. Dedicated namespaces also require their
+original binding. Preserve the assignment identifier, expiry and stamp checks.
+No automatic retry may fall back to a credential without a grant.
+
+### Shared authentication state
 
 `authSecurity.securityStamp.cacheModuleName` selects the shared authentication
 state namespace for both principal stamps and token revocation. Authority and

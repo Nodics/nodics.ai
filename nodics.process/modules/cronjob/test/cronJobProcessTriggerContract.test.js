@@ -69,7 +69,8 @@ global.SERVICE = {
         }
     },
     DefaultProcessRuntimeLifecycleService: {
-        executeTrigger: function (request) {
+        executeTrigger: function (request, scheduled) {
+            assert.equal(scheduled, true, 'Co-hosted Cron must apply the scheduled binding');
             executionRequests.push(request);
             return Promise.resolve({
                 code: 'SUC_PROCESS_00011',

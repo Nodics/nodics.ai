@@ -42,7 +42,6 @@ module.exports = {
       !security?.isPermissionGranted(
         this.operation(kind).permission,
         security.getGrantedPermissions(request),
-        security.getRouteActionAuthorizationConfig(),
       )
     )
       SERVICE.DefaultModelCommandReceiptService.fail();
@@ -150,6 +149,9 @@ module.exports = {
   },
   /** Reads the exact original receipt, including with new recording disabled. @param {Object} request Secured original command/key query. @returns {Promise<Object>} Scoped receipt without a trigger/instance mutation. */
   inspect: async function (request) {
+    const route = require("../../router/routers").workflow.processOperations.inspectTriggerCommand;
+    if (!SERVICE.DefaultSecuredRequestPipelineService?.allowsHumanRoute?.(request, route))
+      SERVICE.DefaultModelCommandReceiptService.fail();
     const body =
       request.httpRequest?.body || request.runtimeOperation || request.body;
     if (

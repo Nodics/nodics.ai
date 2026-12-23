@@ -109,7 +109,19 @@ fs.writeFileSync(path.join(docsPackage, 'package.json'), JSON.stringify({
 }, null, 4));
 
 let modulesList = {};
+for (const output of ['generated', 'runtimeData']) {
+    const copy = path.join(runtimeModule, output, 'project');
+    fs.mkdirSync(copy, { recursive: true });
+    fs.copyFileSync(path.join(runtimeModule, 'package.json'), path.join(copy, 'package.json'));
+    const explicit = [];
+    utils.collectModuleRecords(copy, explicit, null);
+    assert.strictEqual(explicit[0].path, copy);
+}
+const discovered = [];
+utils.collectModuleRecords(root, discovered, null);
+assert.deepStrictEqual(discovered.filter(record => record.name === 'runtimeModule').map(record => record.path), [runtimeModule]);
 utils.collectModulesList(root, modulesList);
+assert.strictEqual(modulesList.runtimeModule.path, runtimeModule);
 
 assert(modulesList.runtimeModule, 'runtime module should be discovered');
 assert.strictEqual(modulesList.nSetup, undefined, 'non-runtime setup package should not be discovered as a Nodics module');

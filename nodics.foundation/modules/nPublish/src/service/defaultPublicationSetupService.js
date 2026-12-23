@@ -60,8 +60,9 @@ module.exports = {
             ...(submit ? ['publish.lifecycle.create', 'publish.lifecycle.validate', 'publish.lifecycle.requestApproval'] : [])];
         if (!lifecycle || !provider || ['getVersion', 'getOnlineVersion', 'prepareSetup', 'validateSetup', 'isSetupReceiptCommitted'].some(key => typeof provider[key] !== 'function') ||
             !config.providers?.domainAdapters?.[item.domain] || !config.providers?.workflowProviders?.[item.domain] ||
-            typeof security?.isPermissionGranted !== 'function' || permissions.some(permission => typeof permission !== 'string' ||
-                !security.isPermissionGranted(permission, granted, {}))) this.fail();
+            typeof security?.isPermissionGranted !== 'function' ||
+            permissions.some(permission => typeof permission !== 'string' || !permission.trim()) ||
+            [...new Set(permissions)].some(permission => !security.isPermissionGranted(permission, granted, {}))) this.fail();
         return provider;
     },
     /** Reads exact identity candidates through the generated publication owner; errors and ambiguity never mean absence. */

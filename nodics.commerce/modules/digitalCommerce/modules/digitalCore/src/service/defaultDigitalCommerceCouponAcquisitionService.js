@@ -74,7 +74,8 @@ module.exports = {
     try {
       const policy = structuredClone(CONFIG.get("digitalCore", request.tenant)?.couponAcquisition?.sourceProof);
       const role = CONFIG.get("runtimeRole"), logger = SERVICE.DefaultLoggerService;
-      if (!policy || (policy.enabled !== undefined && policy.enabled !== true) || SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
+      if ((policy !== undefined && (!policy || typeof policy !== "object" || Array.isArray(policy))) ||
+          (policy?.enabled !== undefined && policy.enabled !== true) || SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
           logger?.hasPrivateCaptureProtection?.(request) !== true ||
           !input || Object.keys(input).sort().join(",") !== "certificateCodes,contractVersion,enterpriseCode,entryCode,idempotencyKey,operationKey,orderCode,ownerId,ownerRef,phase,productCode,promotionCode,requirements" ||
           input.contractVersion !== 1 || input.idempotencyKey !== input.operationKey ||
@@ -91,7 +92,7 @@ module.exports = {
       const before = structuredClone({ auth, input, tenant: request.tenant, enterpriseCode: request.enterpriseCode, entCode: request.entCode,
         headers: request.httpRequest?.headers, tenantCode: request.tenantCode });
       const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
-      const approval = await approvals.open(request, 'digitalCore', 'couponAcquisitionSource', { requireAdopted: policy.enabled !== true });
+      const approval = await approvals.open(request, 'digitalCore', 'couponAcquisitionSource', { requireAdopted: true });
       const persistence = SERVICE.DefaultCouponAcquisitionPersistenceService;
       stage = "ALLOCATION";
       const row = await persistence.acquisitionByCommand(request, input.operationKey, input.orderCode);

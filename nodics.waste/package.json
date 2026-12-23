@@ -24,25 +24,17 @@
         "kind": "group",
         "displayName": "Nodics Waste",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "composition",
             "configuration",
             "test",
             "llm"
         ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        },
         "extends": [
             "foundation"
         ],
         "functionalModule": {
-            "identity": "nodics.waste",
             "displayName": "Waste Management",
-            "type": "STANDARD",
             "protected": false
         }
     },

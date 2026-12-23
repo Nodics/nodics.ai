@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Waste API",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "service",
@@ -21,10 +20,7 @@
             "llm"
         ],
         "runtime": {
-            "router": true,
-            "publish": false,
-            "web": false
+            "router": true
         }
-    },
-    "scripts": {}
+    }
 }

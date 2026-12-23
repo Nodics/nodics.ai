@@ -75,8 +75,7 @@ module.exports = {
             permissions.assertPermission(request, 'installer.workspace.build');
             const source = this.source(selected);
             boundary.resolveWorkspace({ payload: { workspaceRoot: source.customer } });
-            source.catalogueOwner.resolveRepositoryCoordinates(this.catalogueInput(source, selected));
-            const presets = source.catalogueOwner.readBuilderMetadata(source.customer).presets;
+            const { presets } = source.catalogueOwner.discover(this.catalogueInput(source, selected));
             return selected.allowedPresets.every(preset => Object.hasOwn(presets, preset));
         } catch { return false; }
     },

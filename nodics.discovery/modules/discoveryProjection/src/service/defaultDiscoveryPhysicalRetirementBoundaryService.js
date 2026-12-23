@@ -75,7 +75,7 @@ module.exports = {
             const payload={...body,operation,legacy:legacy?{index:legacy.index,uuid:legacy.uuid}:undefined};
             delete payload.reviewDigest;
             SERVICE.DefaultLoggerService.inheritRequestPrivacy(payload, request);
-            const result=await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName:authority.moduleName,targetAuthority,
+            const result=await SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, moduleName:authority.moduleName,targetAuthority,
                 serviceName:authority.serviceName,operationName:authority.operationName,apiName:authority.apiName,methodName:'POST',
                 tenant:body.tenant,request:payload,requestBody:payload});
             if(!result || result.fingerprint!==body.sourceFingerprint || result.principalCode!==body.principalCode ||

@@ -11,12 +11,15 @@
 
 "use strict";
 
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { applicationCode } = require("../utils/utils");
 const reviewDiagnostics = require("../utils/reviewDiagnostics");
 
 /** @module eWaste/service/defaultEWasteExperienceService @description Composes authenticated customer journeys through Waste, Profile, Media, Loyalty and Commerce authorities. @layer service @owner eWaste @override Project modules supply policy and presentation deltas through CONFIG. */
+/** Media owns inspection of the submitted photo reference. */
+const mediaLookup = require("../utils/utils").wastePhotoReference();
+
 /** Merchant integration preserves Commerce ownership. */
-const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 module.exports = {
   /** Discards only a legacy draft with no saved photo, analysis or item text. */
   discardEmptyDraft: function (request) {
@@ -96,6 +99,7 @@ module.exports = {
     if ([request.authData?.enterpriseCode, request.authData?.entCode].some(value => value !== undefined && value !== enterpriseCode))
       this.store().fail("ERR_WASTE_EVIDENCE_INVALID", "Enterprise context is inconsistent");
     const result = await SERVICE.DefaultModuleService.invokeModule({
+      requireInternalAuth: !authorization,
       local: false,
       targetAuthority: this.targetAuthority(authorityName, request.tenant),
       moduleName: moduleName,
@@ -263,14 +267,16 @@ module.exports = {
   /** Returns the owner's real wallet, balances and ledger history. */
   wallet: async function (request) {
     const owner = this.store().customer(request);
-    return this.remote(
-      request,
-      "loyaltyApi",
-      "loyalty",
-      "/wallet-projections",
-      "POST",
-      { ownerType: "CUSTOMER", ownerCode: owner.code },
-    );
+    const auth = request.authData;
+    if (auth?.principalType !== "customer" || auth.tenant !== request.tenant ||
+        !auth.entCode || typeof request.authorization !== "string" || !/^Bearer \S+$/i.test(request.authorization))
+      this.store().fail("ERR_WASTE_CUSTOMER_REQUIRED", "Customer wallet authorization is required");
+    const result = await this.remote(request, "loyaltyApi", "loyalty", "/participant/wallet",
+      "GET", undefined, request.authorization);
+    if (result?.owner?.ownerType !== "CUSTOMER" || result.owner.ownerCode !== owner.code ||
+        (result.wallet !== null && (result.wallet?.ownerCode !== owner.code || result.wallet.ownerType !== "CUSTOMER")))
+      this.store().fail("ERR_WASTE_EVIDENCE_INVALID", "Wallet owner mismatch");
+    return { wallet: result.wallet, balances: result.balances, entries: result.entries };
   },
   /** Creates a customer-scoped draft. */
   createDraft: function (request) {
@@ -302,9 +308,9 @@ module.exports = {
       );
     const descriptor = await this.remote(
       request,
-      "media",
+      mediaLookup.moduleName,
       "wcms",
-      "/references/media/validate",
+      mediaLookup.apiName,
       "POST",
       {
         referenceType: "MEDIA",
@@ -466,12 +472,11 @@ module.exports = {
     if (!record) store.fail("ERR_WASTE_RECORD_NOT_FOUND", "Record not found");
     const photo = record.metadata && record.metadata.photo;
     if (!photo || !photo.code) return { url: photo && photo.url };
+    if (typeof request.authorization !== "string" || !/^Bearer \S+$/i.test(request.authorization))
+      this.store().fail("ERR_WASTE_EVIDENCE_INVALID", "Evidence requires the original user session");
     return this.remote(
-      request,
-      "media",
-      "wcms",
-      "/internal/evidence/photos/" + encodeURIComponent(photo.code),
-      "GET",
+      request, "media", "wcms", "/customer/photos/" + encodeURIComponent(photo.code),
+      "GET", undefined, request.authorization, { secureTransport: { required: true } },
     );
   },
   /** Projects permitted staff actions from backend-owned authorization. */
@@ -684,12 +689,9 @@ module.exports = {
     if (positive) {
       const terms = owner.recordedSettlementTerms(assessment);
       const beneficiary = await owner.settlementBeneficiary(request, asset, assessment);
+      const { open, earn } = require("../utils/utils").reviewRewards();
       wallet = await this.remote(
-        request,
-        "loyaltyApi",
-        "loyalty",
-        "/wallets",
-        "POST",
+        request, open.moduleName, "loyalty", open.apiName, open.methodName,
         { ownerType: "CUSTOMER", ownerCode: beneficiary.code },
       );
       if (!originalScope() || !sameTenant(wallet) || typeof wallet?.code !== "string" || !wallet.code ||
@@ -722,7 +724,7 @@ module.exports = {
           },
       };
       const result = await this.remote({ ...request, idempotencyKey: earning.idempotencyKey },
-        "loyaltyApi", "loyalty", "/reward-earnings", "POST", { ...earning });
+        earn.moduleName, "loyalty", earn.apiName, earn.methodName, { ...earning });
       const ledgerEntry = result?.ledgerEntry;
       let sameAmount = false;
       try {

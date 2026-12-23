@@ -35,7 +35,7 @@ after(() => {
 function fixture(domain = 'example', owner = 'exampleOwner') {
     const policy = { ownerModule: owner, definitionCode: 'exampleReview',
         actionKey: owner + '.applyPublicationDecision', sourcePublication: 'STAGED' };
-    const settings = structuredClone(defaults);
+    const settings = structuredClone(defaults), decision = {};
     settings.runtimeRole = { code: 'EXAMPLE_STAGED', publication: 'STAGED' };
     settings.publish.approvalWorkflow = { domains: { [domain]: policy },
         target: { connectionName: 'process', connectionType: 'abstract', targetAuthority: { publication: 'OPERATIONAL' }, timeoutMs: 5000 } };
@@ -97,8 +97,8 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
                 assert.equal(input, request);
                 assert.equal(module, 'publish');
                 assert.equal(scope, 'runtimeEnterprises');
-                if (options?.requireAdopted) throw new Error('No adopted approval');
-                return { entries: structuredClone(settings.publish.approvalWorkflow.runtimeEnterpriseScope?.enterpriseCodes ?? []) };
+                if (options?.requireAdopted && !decision.entries) throw new Error('No adopted approval');
+                return { entries: structuredClone(decision.entries ?? []) };
             },
             assertCurrent: async () => true,
         },
@@ -121,7 +121,7 @@ function fixture(domain = 'example', owner = 'exampleOwner') {
             return options.responseSelector({ code: 'SUC_PROCESS_00000', data: structuredClone(execution) });
         } },
     };
-    return { settings, policy, request, execution, calls, provider, repository,
+    return { settings, decision, policy, request, execution, calls, provider, repository,
         scope: { domain, actionKey: policy.actionKey }, get stored() { return stored; },
         apply: () => callback.applyDecision(request, { domain, actionKey: policy.actionKey }) };
 }
@@ -519,7 +519,7 @@ test('selected multi-enterprise deployment uses claimed business scope without r
     const f = fixture();
     Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service', principalType: 'service',
         runtimeScope: { instanceCode: 'process-instance-a' }, userGroups: [] });
-    f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['enterprise-a'] };
+    f.decision.entries = ['enterprise-a'];
     const original = structuredClone(f.request);
     assert.equal((await f.apply()).output.state, 'ONLINE');
     assert.deepEqual(f.request, original);
@@ -533,7 +533,7 @@ test('cross-Enterprise approval uses the signed tenant policy through the final 
     const f = fixture();
     Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service',
         principalType: 'service', runtimeScope: { instanceCode: 'process-instance-a' } });
-    f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['enterprise-a'] };
+    f.decision.entries = ['enterprise-a'];
     const get = CONFIG.get;
     let allowed = false;
     CONFIG.get = (key, tenant) => key === 'publish' && tenant === f.request.tenant
@@ -554,12 +554,13 @@ test('unselected or malformed multi-enterprise authority refuses before private 
         const f = fixture();
         Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service', principalType: 'service',
             runtimeScope: { instanceCode: 'process-instance-a' }, userGroups: [] });
-        f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = policy;
+        f.decision.entries = policy?.enterpriseCodes;
+        if (policy) f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: policy.enabled };
         await assert.rejects(f.apply());
         assert.equal(f.calls.some(call => ['elevate', 'get', 'transition'].includes(call[0])), false);
     }
     const f = fixture();
-    f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['enterprise-a'] };
+    f.decision.entries = ['enterprise-a'];
     assert.throws(() => workflow.context(f.stored, f.request, 'enterprise-a'));
 });
 
@@ -620,7 +621,7 @@ test('legacy cross-enterprise journals require an independently qualified sealed
         delete f.stored.entCode;
         Object.assign(f.request.authData, { entCode: 'deployment-owner', tokenType: 'service', principalType: 'service',
             runtimeScope: { instanceCode: 'process-instance-a' }, userGroups: [] });
-        f.settings.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['enterprise-a'] };
+        f.decision.entries = ['enterprise-a'];
         if (owner !== undefined) f.provider.getPublicationEnterprise = async (publication, request) => {
             assert.equal(publication.sourceVersion, 'immutable-1');
             assert.equal(request.authData.entCode, 'deployment-owner');
@@ -822,4 +823,33 @@ test('the publication bridge requires an affirmative Process reply before owner 
     }
     assert.strictEqual(workflow.processReply({ code: 'SUC_PROCESS_00000', result: stored },
         'SUC_PROCESS_00007', 'SUC_PROCESS_00000'), stored);
+});
+
+test('inferred publication policy requires the same selected Staged owner and completed review adapter', t => {
+    const prior = global.SERVICE;
+    t.after(() => { global.SERVICE = prior; });
+    const configured = { definitionCode: 'shopReview' };
+    const remote = { targetAuthority: { publication: 'STAGED' }, requiresCompletedTask: true,
+        apiName: '/workflow/actions/applyPublicationDecision' };
+    let selected = 'shop';
+    global.SERVICE = { DefaultDeploymentModuleOwnershipService: {
+        selectedModuleMetadata: (key, publication) => {
+            assert.deepEqual([key, publication], ['kind', 'STAGED']);
+            return [{ moduleName: selected, value: 'capability' }];
+        },
+        readSelectedModuleProperty: (moduleName, parts, publication) => {
+            assert.deepEqual([moduleName, publication], ['shop', 'STAGED']);
+            return parts[0] === 'publish' ? { shop: configured } : { 'shop.applyPublicationDecision': { remote } };
+        },
+    } };
+    const read = override => workflow.selectedDomain('shop', { ...configured, ...override });
+    assert.deepEqual(read(), { ...configured, ownerModule: 'shop', actionKey: 'shop.applyPublicationDecision',
+        sourcePublication: 'STAGED' });
+    assert.equal(read({ ownerModule: 'foreign' }), undefined);
+    assert.equal(read({ sourcePublication: 'ONLINE' }), undefined);
+    remote.requiresCompletedTask = false;
+    assert.equal(read(), undefined);
+    remote.requiresCompletedTask = true;
+    selected = 'foreign';
+    assert.equal(read(), undefined);
 });

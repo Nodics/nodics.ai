@@ -410,6 +410,9 @@ test("governed first use and individual review hold exact legacy eligibility, ow
   Object.assign(SERVICE.DefaultSecuredRequestPipelineService, {
     getEffectiveUserGroupCodes: groups => groups,
     hasPlatformFullAccess: () => false,
+    getAuthorizationView(request) {
+        return { permissions: this.getGrantedPermissions(request), platform: this.hasPlatformFullAccess(request) };
+    },
     getGrantedPermissions: () => ["commerce.dispute.review", "commerce.refund.execute"],
   });
   const command = staff({ code: historical.code, operation: "DISPUTE", idempotencyKey: "approve-review-admission",

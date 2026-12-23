@@ -77,14 +77,14 @@ function installConfiguration(mediaConfiguration) {
     assert.strictEqual(imports.targetRequired, true);
     assert.strictEqual(imports.manualUploadEnabled, true);
     assert.strictEqual(imports.allowedFolders[0].folderCode, 'importSources');
-    assert.strictEqual(imports.allowedFolders[0].storagePrefix, 'data/import');
+    assert.strictEqual(imports.allowedFolders[0].storagePrefix, 'import');
     assert.strictEqual(imports.allowedFolders[0].uploadPolicy.allowedExtensions.includes('csv'), true);
 
     assert.strictEqual(exports.defaultFolderCode, 'exportFiles');
     assert.deepStrictEqual(exports.aliases, ['dataExport', 'dataExports', 'exportFiles', 'exportResults']);
     assert.strictEqual(exports.defaultFormatCode, 'exportFile');
     assert.strictEqual(exports.manualUploadEnabled, false, 'data exports must stay generated-only by default');
-    assert.strictEqual(exports.storageRouteTemplate.includes('data/export'), true);
+    assert.strictEqual(exports.storageRouteTemplate.startsWith('export/'), true);
 
     assert.strictEqual(content.defaultFolderCode, 'cmsAssets');
     assert.strictEqual(content.allowedFolders[0].access, 'PUBLIC');

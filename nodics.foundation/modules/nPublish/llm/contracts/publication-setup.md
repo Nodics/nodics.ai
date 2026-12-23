@@ -17,8 +17,9 @@ administrator group. Each retains its original granular lifecycle permission,
 access-token requirement, Staged admission and domain/enterprise checks. Profile
 owns installation, assignment and the `COMMERCE_SETUP_PUBLISHER` role; route
 metadata neither creates that role nor grants its permissions. The coupon issuer
-group alone does not admit publication routes. Service approve/reject/activate
-and operator retry/rollback/withdraw retain their previous group/token boundaries.
+group alone does not admit publication routes. Only the verified Process callback can carry the claimed approval or rejection
+into the local lifecycle and initiate activation. These steps have no direct HTTP
+command. Operator retry, rollback and withdrawal retain their existing boundaries.
 Product retry validation reads the immutable source under the issuer recorded in
 the failed journal when the caller has the existing runtime administrator
 recovery permission. The scope applies only to that validation. The administrator
@@ -63,6 +64,11 @@ requests ordinary Process approvals. It never approves, activates, retries FAILE
 requests, restores targets or persists another bundle lifecycle. Pending requests
 return workflow references. Operator approval and normal callbacks remain required
 before operational setup. Partial submission remains visible per root.
+
+Check each distinct required permission once per decision. When an owner
+selects a stricter setup permission, require it alongside the lifecycle rights.
+Check the current actor again at each new effect, including source persistence.
+Keep the commerce publication right on bounded policy capture and restoration.
 
 ## Read Authority Boundary
 

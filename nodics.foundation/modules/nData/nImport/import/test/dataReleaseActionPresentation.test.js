@@ -15,7 +15,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const source=require('../src/service/release/defaultDataReleaseService');
 const secured=require('../../../../nRouter/src/service/request/defaultSecuredRequestPipelineService');
-function request(permissions){return {tenant:'default',authData:{principalType:'human',tokenType:'access',authenticationMethod:'PASSWORD',tenant:'default',entCode:'own',permissions,userGroups:['employeeUserGroup']}};}
+function request(permissions){return {tenant:'default',authData:{principalType:'human',tokenType:'access',authenticationMethod:'PASSWORD',tenant:'default',entCode:'own',permissions,userGroups:['employeeUserGroup','userGroup']}};}
 const admission = require('../../../../nRouter/src/service/request/defaultRequestHandlerPipelineService');
 const routes = require('../src/router/routers').import.dataReleases;
 const repair = require('../src/service/release/defaultDataReleaseReadinessRepairService');
@@ -63,7 +63,7 @@ test('effective receiver route and category must admit the command, including ex
     const actor = request(['import.release.validate', 'import.sample.run']);
     assert.deepEqual(service.clientActions(actor, 'sample'), ['validate', 'install']);
     const registered = NODICS.getRouter;
-    for (const change of [{ active: false }, { apiExposure: undefined }, { secured: false },
+    for (const change of [{ active: false }, { authTokenTypes: ['service'] }, { accessGroups: ['other'] }, { apiExposure: undefined }, { secured: false },
         { moduleName: 'other' }, { apiExposure: { category: 'other', requireAdmission: true } },
         { permission: 'fixture.other', permissions: [] }]) {
         NODICS.getRouter = (...args) => ({ ...registered(...args), ...change });

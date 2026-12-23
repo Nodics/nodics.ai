@@ -9,7 +9,11 @@
 
  */
 
-/** @module wasteVerification/config/properties @description Provides Waste Verification schema policy defaults. @layer config @owner wasteVerification @override Partner modules may tune review policy. */
+/** @module wasteVerification/config/properties @description Provides Waste Verification schema policy defaults. @layer config @owner wasteVerification @override Partner modules may tune review policy.
+ * @property {Object} dataResetProvider Lists wasteVerification resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} waste Defines Waste operator views and the checks applied to operational requests.
+ * @property {Object} schemaPolicies Supplies named wasteVerification policy fragments that nDatabase merges before schema inheritance.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {
@@ -40,18 +44,4 @@ module.exports = {
           outcomeReviewAuthorityMissing: 'The original review command is not available. Notification retry is unavailable.',
           readOnlyMode: 'Read-only preview', assignmentRequired: 'Assign this submission to yourself to edit its properties and record your review.', assignedToYou: 'Assigned to you', assignmentOwned: 'You are responsible for this review. Your permissions determine which actions are available.', assignmentElsewhere: 'This submission is read-only while another employee is reviewing it.', assigning: 'Assigning…', releasing: 'Returning to queue…', assignmentSaved: 'Assigned to you. Review actions are now available according to your permissions.', releaseSaved: 'Returned to the review queue. These details are now read-only.', assignmentFailed: 'Assignment could not be updated. Please try again.', releaseDirty: 'Save or discard your changes before returning this review to the queue.', reviewComplete: 'Review completed', completedReadOnly: 'The reviewed item properties are read-only.', resultsUnavailable: 'Results unavailable. Adjust the search or retry.', advancedSearch: 'Advanced search', clearAll: 'Clear all', details: 'Submission details', close: 'Close details', openDetails: 'Open details', expandSummary: 'Expand summary', collapseSummary: 'Collapse summary', summary: 'Summary', noDescription: 'No description provided.', customer: 'Customer', quantity: 'Quantity', condition: 'Condition', reference: 'Reference', itemName: 'Item name', itemType: 'Item type', submittedAt: 'Submitted at', feedback: 'Review feedback', export: 'Export', exporting: 'Exporting…', exportChanged: 'Submissions changed during export. Please retry.', loading: 'Loading submissions…', submissions: 'submissions', page: 'page', status: 'Submission status', search: 'Search submissions', centre: 'Collection centre code', previous: 'Previous', next: 'Next', assign: 'Assign to me', release: 'Return to review queue', assignedTo: 'Assigned reviewer', noResults: 'No submissions match these filters.' }
     } }, schemaPolicies: { wasteVerification: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } } } },
-      data: {
-        dataReleases: {
-          contributionDefaults: {
-            wasteVerification: {
-              accessDefinitions: {
-                "$config": "replace",
-                "value": [
-                  "permissionCatalogue"
-                ]
-              },
-            },
-          },
-        },
-      },
     };

@@ -225,13 +225,13 @@ test('Commerce publisher admission retains granular human permissions and exclud
         request.authData.userGroups = ['commerceCouponIssuerUserGroup'];
         assert.equal(security.hasAccessGroup(request), false);
     }
-    for (const operation of ['approve', 'reject', 'activate', 'retry', 'rollback', 'withdraw']) {
+    for (const operation of ['retry', 'rollback', 'withdraw']) {
         const router = lifecycle[operation];
         assert.deepEqual(router.accessGroups, operation === 'rollback' ? ['adminGroup', 'runtimeConfigAdminUserGroup'] : ['runtimeConfigAdminUserGroup']);
         assert.equal(security.hasAccessGroup({ router, authData: { userGroups: ['commerceSetupPublisherUserGroup'], permissions: ['*'] } }), false);
     }
     for (const operation of ['approve', 'reject', 'activate'])
-        assert.deepEqual(lifecycle[operation].authTokenTypes, ['service']);
+        assert.equal(lifecycle[operation], undefined);
 });
 
 test('Commerce publisher setup still requires the domain grant and original signed enterprise', async t => {
@@ -290,4 +290,22 @@ test('a declared relative selection resolves once and reuses the exact owner req
     assert.equal((await f.service.status(f.request, f.input)).ready, true);
     online.auditTrail[1].details.receipt.sourceVersion = item.sourceVersion;
     assert.equal((await f.service.status(f.request, f.input)).ready, false);
+});
+
+test('submission resolves the owner right once per decision and retains a stricter owner requirement', t => {
+    const f = fixture(t);
+    const permissions = f.config.setup.permissions;
+    const checked = [];
+    SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted = code => {
+        checked.push(code);
+        return code !== 'partner.publish';
+    };
+    permissions.partner = 'publish.lifecycle.create';
+    assert.equal(f.service.provider(f.request, f.input.items[0], true), SERVICE.PartnerProvider);
+    assert.equal(checked.filter(code => code === 'publish.lifecycle.create').length, 1);
+    for (const value of ['partner.publish', '', undefined]) {
+        permissions.partner = value;
+        assert.throws(() => f.service.provider(f.request, f.input.items[0], true), /ERR_PUB_SETUP_INVALID/);
+    }
+    assert.deepEqual(f.writes, []);
 });

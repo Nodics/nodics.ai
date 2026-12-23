@@ -76,3 +76,11 @@ Order verifies the authenticated customer, retained Store, application and chann
 ## Purchase evidence
 
 Restricted physical shoppers retain only their own Order list and read operations. For a restricted session, verify the customer reference, participant Enterprise, merchant and signed Store on retained physical Orders before showing history, reading lines or computing review eligibility. Orders without a retained delivery choice are outside this purpose. Preserve the reviewed promotion allocation with the Order and matching entries. Check original amounts, line identity and total before full reversal. Never allocate a historical refund using current promotion rules.
+
+## Employee scope during an Order operation
+
+Resolve active employee membership through nRouter. Check the exact action
+and snapshot the same grants once. Re-evaluate at each authority checkpoint
+after owner reads. A changed grant, actor, tenant or Enterprise stops the
+operation before any new effect. A Platform permission alone cannot replace
+the employee requirement.

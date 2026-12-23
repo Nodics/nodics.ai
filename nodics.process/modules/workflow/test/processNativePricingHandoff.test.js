@@ -66,6 +66,8 @@ test('native Pricing start through completed task and remote claim retains selle
         DefaultProcessRuntimeLifecycleService: lifecycle, DefaultProcessRemoteActionAdapterService: remote,
         DefaultProcessActionAdapterRegistryService: registry,
         DefaultDeploymentModuleOwnershipService: {
+            selectedModuleMetadata: (_, publication) => publication === 'STAGED' ? [{ moduleName: 'pricing', value: 'capability' }] : [],
+            readSelectedModuleProperty: () => settings.actionAdapters.definitions,
             staticModuleReceiver: (moduleName, authority) => {
                 assert.equal(moduleName, 'pricing');
                 assert.deepEqual(authority, { publication: 'STAGED' });

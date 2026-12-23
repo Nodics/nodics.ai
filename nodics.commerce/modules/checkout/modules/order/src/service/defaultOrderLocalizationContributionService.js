@@ -17,4 +17,38 @@
  * @owner order
  * @override A later active module can extend DefaultOrderLocalizationContributionService through the service loader using the same artifact name.
  */
-module.exports={init:function(){return Promise.resolve(true);},postInit:function(){return Promise.resolve(true);},getLocalizationContribution:function(){return{formatVersion:1,ownerModule:'order',entries:[{namespace:'commerce',key:'order.status',defaultMessage:'Order status: {status}',parameters:['status'],exposure:'AUTHENTICATED'}]};}};
+module.exports = {
+    /**
+     * Acknowledge Order initialization without loading translations.
+     * @returns {Promise<boolean>} Resolves to true when the hook completes.
+     */
+    init: function () {
+        return Promise.resolve(true);
+    },
+    /**
+     * Complete the Order lifecycle hook without mutating the catalogue.
+     * @returns {Promise<boolean>} Resolves to true when the hook completes.
+     */
+    postInit: function () {
+        return Promise.resolve(true);
+    },
+    /**
+     * Supply Order localization entries and default messages to the localization owner.
+     * @returns {Object}
+     */
+    getLocalizationContribution: function () {
+        return {
+            formatVersion: 1,
+            ownerModule: 'order',
+            entries: [
+                {
+                    namespace: 'commerce',
+                    key: 'order.status',
+                    defaultMessage: 'Order status: {status}',
+                    parameters: ['status'],
+                    exposure: 'AUTHENTICATED',
+                },
+            ],
+        };
+    },
+};

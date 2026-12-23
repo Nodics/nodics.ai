@@ -44,7 +44,6 @@ module.exports = {
       !security?.isPermissionGranted(
         this.operation(kind).permission,
         security.getGrantedPermissions(request),
-        security.getRouteActionAuthorizationConfig(),
       )
     )
       SERVICE.DefaultModelCommandReceiptService.fail();

@@ -32,7 +32,6 @@ function fixture(t) {
   const config = {
     defaultTenant: "local", defaultEnterprise: "default",
     identityGovernance: { principalPolicy: { serviceGroup: "serviceAccountUserGroup" } },
-    routeActionAuthorization: { enabled: true, strict: true },
     apiExposure: { categories: { processManagement: { enabled: true } } },
   };
   global._ = { isString: value => typeof value === "string" };
@@ -134,13 +133,15 @@ test("recording shutdown and inactive command do not remove otherwise authorized
   assert.equal(data.triggerCommands.execute.receiptInspection, "AUTHORIZED");
 });
 
-test("legacy route admission never invents the explicit original-command grant", async t => {
-  const { request, config } = fixture(t);
-  config.routeActionAuthorization = { strict: false };
+test("explicitly revoked permissions deny both the command and original receipt inspection", async t => {
+  const { request } = fixture(t);
+  request.authData.userGroupPermissions = [...request.authData.permissions];
   request.authData.permissions = [];
   const { data } = await capabilities.get(request);
-  assert.equal(data.triggerCommands.execute.authorization, "AUTHORIZED");
-  assert.equal(data.triggerCommands.execute.receiptInspection, "DENIED");
+  for (const command of Object.values(data.triggerCommands)) {
+    assert.equal(command.authorization, "DENIED");
+    assert.equal(command.receiptInspection, "DENIED");
+  }
 });
 
 test("metadata endpoint is private, read-only and never cached", () => {
@@ -178,4 +179,15 @@ test("the designer view projects only deployed references for an authorized draf
   effective.workflow.processDefinitions.updateDraft.active = false;
   await assert.rejects(controller.listDefinitions(request), /ERR_AUTH_00003/);
   assert.equal(discovered, 1);
+});
+
+test("employee inspection keeps original command permissions independent and hides recording policy", async t => {
+  const { request } = fixture(t);
+  request.authData.userGroups = ["employeeUserGroup"];
+  const { data } = await capabilities.get(request);
+  assert.equal(data.newRecording, "UNAVAILABLE");
+  assert.equal(data.triggerCommands.execute.authorization, "DENIED");
+  assert.equal(data.triggerCommands.execute.receiptInspection, "AUTHORIZED");
+  request.authData.permissions = ["process.backoffice.view"];
+  assert.equal((await capabilities.get(request)).data.triggerCommands.execute.receiptInspection, "DENIED");
 });

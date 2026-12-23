@@ -465,25 +465,9 @@ test('Promotion customer routes expose secured preview and apply permissions', (
         routers.promotion.customer.apply.permission,
         'commerce.promotion.own',
     );
-    assert.equal(
-        routers.promotion.internal.reverse.key,
-        '/internal/promotions/redemptions/:redemptionCode/reverse',
-    );
-    assert.equal(
-        routers.promotion.internal.reverse.controller,
-        'DefaultPromotionController',
-    );
-    assert.equal(routers.promotion.internal.reverse.operation, 'reverse');
-    assert.deepEqual(routers.promotion.internal.reverse.authTokenTypes, [
-        'internal',
-    ]);
-    assert.deepEqual(routers.promotion.internal.reverse.accessGroups, [
-        'serviceAccountUserGroup',
-    ]);
-    assert.equal(
-        routers.promotion.internal.reverse.permission,
-        'commerce.promotion.redeem',
-    );
+    assert.equal(routers.promotion.internal.reverse, undefined);
+    assert.equal(controller.reverse, undefined);
+    assert.equal(facade.reverse, undefined);
     assert.equal(
         routers.promotion.internal.restoreOperational.key,
         '/internal/promotions/publication/operational/restore',
@@ -1470,27 +1454,21 @@ test('Promotion reversal marks applied redemption as reversed idempotently', asy
         },
     ];
 
-    const result = await controller.reverse({
-        authData: { tenant: 'default', principalId: 'operator-1' },
-        httpRequest: {
-            params: { redemptionCode: 'redemption-1' },
-            body: { reasonCode: 'CART_CHANGED' },
-        },
-    });
-    const second = await controller.reverse({
-        authData: { tenant: 'default', principalId: 'operator-1' },
-        httpRequest: {
-            params: { redemptionCode: 'redemption-1' },
-            body: { reasonCode: 'CART_CHANGED' },
-        },
-    });
-
-    assert.equal(result.data.reversed, true);
-    assert.equal(result.data.redemption.status, 'REVERSED');
-    assert.equal(result.data.redemption.reversalReasonCode, 'CART_CHANGED');
-    assert.equal(result.data.compensation.couponReleased, true);
-    assert.equal(result.data.compensation.budgetReleased, true);
-    assert.equal(result.data.compensation.budgetSpent, '20');
+    for (const row of [...promotions, ...coupons, ...redemptions]) row.enterpriseCode = 'issuer';
+    Object.assign(redemptions[0], { orderCode: 'order', cartCode: 'cart1', decisionCode: 'decision' });
+    const input = { tenant: 'default', enterpriseCode: 'issuer', ownerId: 'customer-1',
+        redemptionCode: 'redemption-1', originalRedemption: structuredClone(redemptions[0]),
+        payload: { reasonCode: 'CHECKOUT_COMPENSATION' } };
+    for (const change of [{ originalRedemption: undefined }, { enterpriseCode: 'other' }, { ownerId: 'another' }])
+        await assert.rejects(service.reverse({ ...input, ...change }), /original redemption/);
+    const result = await service.reverse(input);
+    const second = await service.reverse(input);
+    assert.equal(result.reversed, true);
+    assert.equal(result.redemption.status, 'REVERSED');
+    assert.equal(result.redemption.reversalReasonCode, 'CHECKOUT_COMPENSATION');
+    assert.equal(result.compensation.couponReleased, true);
+    assert.equal(result.compensation.budgetReleased, true);
+    assert.equal(result.compensation.budgetSpent, '20');
     assert.equal(coupons[0].usedCount, 0);
     assert.equal(coupons[0].status, 'ACTIVE');
     assert.equal(promotions[0].budget.spent, '20');
@@ -1498,7 +1476,7 @@ test('Promotion reversal marks applied redemption as reversed idempotently', asy
     assert.equal(budgetLedger[0].mutationType, 'RELEASE');
     assert.equal(budgetLedger[0].beforeSpent, '30');
     assert.equal(budgetLedger[0].afterSpent, '20');
-    assert.equal(second.data.idempotent, true);
+    assert.equal(second.idempotent, true);
     assert.equal(coupons[0].usedCount, 0);
     assert.equal(promotions[0].budget.spent, '20');
 });
@@ -1579,8 +1557,6 @@ test('customer and reversal facades require the original signed partition and cu
   assert.throws(() => facade.applyContext({ tenant: 'default', ownerId: 'unsigned', authData: {} }), /Authenticated/);
   assert.throws(() => facade.applyContext({ ownerId: 'unsigned', authData: { tenant: 'default' } }), /Authenticated/);
   assert.throws(() => facade.applyContext({ tenantCode: 'other', authData: { tenant: 'default', loginId: 'customer' } }), /Authenticated/);
-  assert.throws(() => facade.reverse({ tenant: 'other', authData: { tenant: 'default' } }), /Authenticated/);
-  assert.throws(() => facade.reverse({ tenant: 'default', authData: {} }), /Authenticated/);
 });
 
 test('promotion actions preserve actual review evidence without inventing checklist results', async () => {

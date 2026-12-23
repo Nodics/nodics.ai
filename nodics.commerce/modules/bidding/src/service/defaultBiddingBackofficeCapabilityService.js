@@ -39,6 +39,6 @@ module.exports.reviewSettings = function () {
     if (typeof SERVICE === 'undefined' || !SERVICE.DefaultBackofficeCapabilityDefinitionService?.reviewWorkspaces) return [];
     const routes = require('../router/routers').bidding.reviewSettings;
     return SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces('bidding', routes, [
-        ['bids', 'Store bidding terms', ['OPERATIONAL', 'STAGED'], ['import.sample.run']],
+        ['bids', 'Store bidding terms', ['OPERATIONAL', 'STAGED']],
     ], 1900);
 };

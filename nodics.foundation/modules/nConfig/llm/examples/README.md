@@ -57,12 +57,33 @@ can use the same relationship for activation and Sample discovery:
 domains: { $config: "domainPacks", groups: ["parcel"] },
 ```
 
-For example, a preset that already selects `partner.freight` and maps it to
-`freight` in `packDomains` can keep the partner-facing selection `freight`
-when the implementing group is `parcel`. A reference pack can also declare a
-required direct child of `parcel` when its existing owner contract requires
-explicit adoption.
+The registered group name supplies the selection code. To deploy a custom
+code such as `freight`, declare the entry directly in the composition.
+
+```js
+domains: [{ code: "freight", frameworkGroup: "parcel", projectPack: "partner.freight" }],
+```
+
+The reference pack may also extend a required direct child of `parcel`.
+Builder's `packDomains` affects the proposed starter only.
 
 An ambiguous relationship needs an explicit domain entry. An application
 descriptor can use `{ $config: "context", name: "moduleCode" }` for the
 canonical name of its own contributing module.
+
+## Runtime directory overrides
+
+Keep defaults for ordinary startup. If one server needs dedicated storage,
+its existing server properties layer can supply just these differences.
+
+```js
+module.exports = {
+  servers: { default: { storage: { root: "/srv/node1" } } },
+  data: { import: { directory: "jobs/incoming" } },
+  media: { storage: { providers: { local: { basePath: "/mnt/assets" } } } },
+};
+```
+
+File logs follow the shared root at `/srv/node1/logs`. nImport uses
+`/srv/node1/jobs/incoming`. Media stays on its independent mount including
+its own import and export subdirectories. See the [runtime storage contract](../contracts/configuration-inheritance-contract.md#runtime-storage).

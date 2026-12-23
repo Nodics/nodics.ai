@@ -62,10 +62,40 @@ function record(result) {
 }
 module.exports = {
     ...utility, ...safeQuery,
+    /**
+     * Exercise scoped schema search.
+     * @param {Object} request Schema API fixture request.
+     * @returns {Promise} Handler completion for the assertion.
+     */
     search: request => invoke('safeSearch', request),
+    /**
+     * Create a test record and unwrap its single result.
+     * @param {Object} request Schema API fixture request.
+     * @returns {Promise} Handler completion for the assertion.
+     */
     createRecord: request => Promise.resolve(invoke('save', request)).then(result => ({ data: record(result) })),
+    /**
+     * Update a test record and unwrap its single result.
+     * @param {Object} request Schema API fixture request.
+     * @returns {Promise} Handler completion for the assertion.
+     */
     updateRecord: request => Promise.resolve(invoke('update', request)).then(result => ({ data: record(result) })),
+    /**
+     * Remove the selected record and retain the response envelope.
+     * @param {Object} request Schema API fixture request.
+     * @returns {Promise} Handler completion for the assertion.
+     */
     deleteRecord: request => Promise.resolve(invoke('remove', request)).then(data => ({ data })),
+    /**
+     * Read deletion impact without removing the record.
+     * @param {Object} request Schema API fixture request.
+     * @returns {Promise} Handler completion for the assertion.
+     */
     previewDeleteImpact: request => invoke('deleteImpact', request),
+    /**
+     * Delegate the bulk fixture to the schema handler.
+     * @param {Object} request Schema API fixture request.
+     * @returns {Promise} Handler completion for the assertion.
+     */
     bulk: request => invoke('bulk', request),
 };

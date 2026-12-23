@@ -143,8 +143,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.platform",
     "sourcePath": "data/docs-v001/records/documentation/axisDocumentationComponentData.js",
-    "sourceChecksum": "fb151de852b62788e23ca478c545a689933c038277df89bd7bedf5c0389fedb3",
-    "sourceWordCount": 2870,
+    "sourceChecksum": "3ebca095bc47d2e81532caf4488dda14c83e746a426aa5dd3f7e92b89298beb2",
+    "sourceWordCount": 2875,
     "audience": [
       "business-user",
       "administrator",
@@ -166,7 +166,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 2870,
+    "wordCount": 2875,
     "sourceEvidence": [
       "data/manifest.json",
       "data/docs-v001/records/documentation/axisDocumentationComponentData.js",
@@ -1276,8 +1276,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.platform",
     "sourcePath": "data/docs-v001/records/documentation/axisDocumentationComponentData.js",
-    "sourceChecksum": "51e50a99ed1b58a8b59ec443c58d39e29ce02b775b40afeb27410644c3bc5106",
-    "sourceWordCount": 1443,
+    "sourceChecksum": "39395bd919283953d3b9c5d0aae21a1e5a630a075453f168f4b083bbe6e3553a",
+    "sourceWordCount": 1458,
     "audience": [
       "business-user",
       "designer",
@@ -1299,7 +1299,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 1443,
+    "wordCount": 1458,
     "sourceEvidence": [
       "data/manifest.json",
       "data/docs-v001/records/documentation/axisDocumentationComponentData.js"

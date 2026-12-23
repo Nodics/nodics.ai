@@ -47,6 +47,8 @@ const ownerDefaults = require('../../config/properties').digitalCore;
  * authority.
  */
 const workspaceCopy = require("../../data/backoffice/digitalWorkspacePresentationData").merchantRedemption;
+const { digitalCoreEnterprise } = require("../utils/utils");
+
 module.exports = {
   /** Checks the bounded Enterprise code used in signed merchant selections. */
   validRedemptionEnterprise: function (code) {
@@ -63,13 +65,14 @@ module.exports = {
    * Checks the Enterprise's current Profile placement against the signed receiver partition.
    * @param {string} enterpriseCode Exact Enterprise from the governed entry.
    * @param {string} tenant Partition bound by nAuth to the operation.
+   * @param {Object} [employeeRequest] Original employee operation, absent for customer use and first adoption.
    * @returns {Promise<boolean>} Whether Profile confirms the original placement.
    */
-  redemptionEnterpriseInTenant: async function (enterpriseCode, tenant) {
+  redemptionEnterpriseInTenant: async function (enterpriseCode, tenant, employeeRequest) {
     const profile = SERVICE.DefaultEnterpriseProviderService;
     try {
       return typeof profile?.resolveEnterpriseTenant === "function" &&
-        await profile.resolveEnterpriseTenant(enterpriseCode) === tenant &&
+        await profile.resolveEnterpriseTenant(enterpriseCode, employeeRequest) === tenant &&
         SERVICE.DefaultEnterpriseProviderService === profile;
     } catch {
       return false;
@@ -101,6 +104,7 @@ module.exports = {
   },
   /** Keep Enterprise enrollment independent of coupon eligibility and current Store availability. */
   enrollment: async function (request, enterpriseCode, administering = false) {
+    const employeeRequest = administering || request.authData?.principalType === "human" ? request : undefined;
     const decision = await SERVICE.DefaultRuntimeReceiverApprovalService.selectionDecision(
       request, "digitalCore", redemptionScope, { enterpriseCode });
     const { current, entries } = decision;
@@ -120,7 +124,7 @@ module.exports = {
     const verify = async () => {
       if (!this.ownsOperationalRuntime() || ![true, null].includes(this.policy(tenant).enabled) ||
           tenant !== request.tenant || ((administering || current.revision || prior || !inherited) &&
-          !await this.redemptionEnterpriseInTenant(enterpriseCode, tenant))) unavailable();
+          !await this.redemptionEnterpriseInTenant(enterpriseCode, tenant, employeeRequest))) unavailable();
       await decision.verify();
     };
     return { current, selection, accepts, enterpriseCode, verify, enabled: current.enabled ?? (!!prior || inherited) };
@@ -128,7 +132,7 @@ module.exports = {
   /** A signed Digital administrator changes only its own Enterprise's participation. */
   manageRedemption: function (request, change) {
     return SERVICE.DefaultRuntimeReceiverApprovalService.manageSelection(request, change, "digitalCore", redemptionScope,
-      "commerceManagement", "commerce.digital.bundle.configure", actor => this.enrollment(request, actor.entCode, true));
+      "commerceManagement", "commerce.digital.bundle.configure", actor => this.enrollment(request, actor.entCode, true), request.authData?.entCode);
   },
   /**
    * Opens and refreshes the private exact-Enterprise approval for one original merchant request.
@@ -470,17 +474,19 @@ module.exports = {
         await SERVICE.DefaultCouponRedeemerParticipationService.authorizeRedemption(r, coupon);
       }
       stage = "PROFILE_READ";
+      const reference = digitalCoreEnterprise();
       const referenceResponse = await SERVICE.DefaultModuleService.invokeModule({
+          requireInternalAuth: true,
           local: false,
-          moduleName: "profile",
+          moduleName: reference.moduleName,
           connectionName: "profile",
           targetAuthority: { publication: "OPERATIONAL" },
           tenant: r.tenant,
           request: { tenant: r.tenant },
-          apiName: "/references/read",
-          methodName: "POST",
+          apiName: reference.apiName,
+          methodName: reference.methodName,
           requestBody: {
-            type: "enterprise",
+            type: reference.type,
             codes: [code],
           },
           secureTransport: { required: true }, followRedirects: false,

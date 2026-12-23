@@ -20,9 +20,9 @@ const { confirmedGeneratedFindRows } = require('../../../../../../nodics.foundat
 
 module.exports = {
     /**
-    * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+    * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
     * defined it that with Promise way
-    * @param {*} options 
+    * @param {*} options
     */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -31,9 +31,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {

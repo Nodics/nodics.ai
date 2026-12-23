@@ -57,7 +57,26 @@ service.validateProject(validRoot);
 assert.equal(service.runProjectCommand(validRoot, 'acceptance:customer-receipt', []), true);
 assert.equal(service.resolveCommands(validRoot)['acceptance:local'].type, 'frameworkCommand');
 assert.equal(service.resolveCommands(validRoot)['start:platform'].command, 'project:runtime-start');
-assert.equal(service.resolveCommands(validRoot)['docker-local:preflight'].command, 'project:container');
+const nativeCommands = service.resolveCommands(validRoot);
+assert.equal(Object.values(nativeCommands).some(entry => entry.command?.startsWith('project:container')), false);
+assert.equal(nativeCommands['acceptance:documentation:fresh-browser'], undefined);
+for (const name of ['security-boundary', 'publishing-capacity', 'publishing-soak', 'publishing-interruption-contracts']) {
+    const key = 'qualification:' + name;
+    assert.deepStrictEqual(nativeCommands[key], { type: 'frameworkCommand', command: key });
+}
+const containerRoot = createProject();
+for (const code of ['partnerSimulation', 'conflict']) {
+    const root = path.join(containerRoot, 'envs', code);
+    fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: code, nodics: { kind: 'group', runtimeModule: true } }));
+    fs.writeFileSync(path.join(root, 'config/properties.js'), "module.exports = { tooling: { container: { code: 'dockerLocal' } } };");
+    const commands = service.resolveCommands(containerRoot);
+    if (code === 'partnerSimulation') {
+        assert.equal(commands['docker-local:preflight'].command, 'project:container');
+        assert.deepStrictEqual(commands['acceptance:documentation:fresh-browser'].args,
+            ['dockerLocal', 'acceptance', '--expect-documentation-not-installed']);
+    } else assert.equal(commands['docker-local:preflight'], undefined);
+}
 assert.equal(service.resolveCommands(validRoot)['post-reset:readiness'].command, 'project:post-reset-readiness');
 
 const minimalRoot = createProject({ name: 'acme.startio' });

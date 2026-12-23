@@ -181,7 +181,7 @@ Preserve nRouter enforcement and independent route authorization. See [exposure 
 
 See the [public coupon requirements](llm/contracts/README.md#public-coupon-requirements) for exact admission, failure and recovery boundaries.
 
-Product supplies bounded access and process sections. Receiver selection and operator admission govern each import. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+nImport derives Profile access from activation packages and verified Product prerequisites. Workflow matches the publication binding to the Init manifest. Imports require receiver selection and operator permission. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
 
 Keep acceptance scenarios and retained evidence in project testing inputs.
 The existing projectRuntimeAcceptance API supplies them only when the owner

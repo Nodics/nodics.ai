@@ -25,7 +25,6 @@ global.CONFIG = {
         }
         if (key === 'data') {
             return {
-                dataDirName: 'temp'
             };
         }
         return undefined;

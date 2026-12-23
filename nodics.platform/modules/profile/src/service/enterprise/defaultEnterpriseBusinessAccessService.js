@@ -28,11 +28,14 @@ module.exports = {
   /** Uses the existing Profile digest for exact review and private-write bindings. */
   digest: function (value) { return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex"); },
   /** Admits only fresh human administrators in their authenticated enterprise; never accepts a target partition from input. */
-  context: async function (request) {
+  context: async function (request, inspecting = false) {
     const auth = request.authData || {}, m = SERVICE.DefaultEnterpriseMembershipService;
     if (auth.principalType !== "human" || auth.authenticationMethod !== "PASSWORD" || auth.isSystem || auth.runtimeScope || !auth.entCode) this.fail();
-    await m.verifyAuthenticatedActor(request);
-    m.permission(request, "profile.enterpriseAccess.assign");
+    if (inspecting) await m.verifyEnterpriseOperator(request, auth.entCode, "profile.enterpriseAccess.search");
+    else {
+      await m.verifyAuthenticatedActor(request);
+      m.permission(request, "profile.enterpriseAccess.assign");
+    }
     const target = await SERVICE.DefaultEnterpriseTeamAdministrationService.enterpriseForAccess(auth.entCode);
     if (target.enterprise.code !== auth.entCode || target.enterprise.active !== true || target.tenantCode !== auth.tenant) this.fail();
     const catalogue = SERVICE.DefaultIdentityCatalogueService;
@@ -143,11 +146,25 @@ module.exports = {
   /** Returns the bounded employee editor with inert persisted role choices; query selectors are not authority. */
   workspace: async function (request) {
     if (Object.keys(request.query || {}).length) this.fail();
-    const context = await this.context(request), targets = await this.inventory(request, context);
-    return { contractVersion: 1, enterpriseCode: context.enterprise.code,
-      businessAccess: { contractVersion: 1, businessAreas: context.areas,
-        presentation: CONFIG.get("enterpriseManagement").businessAccessPresentation },
-      employees: targets.map(target => this.projection(target, context)) };
+    const context = await this.context(request, true), targets = await this.inventory(request, context);
+    const editable = SERVICE.DefaultEnterpriseMembershipService.mayAssignAccess(request);
+    const visibleLevels = new Set();
+    const employees = targets.map(target => {
+      const row = this.projection(target, context);
+      if (editable) return row;
+      const { employeeCode, loginId, name } = row;
+      const selections = row.selections.filter(item => item.accessLevel !== "noAccess");
+      for (const item of selections) visibleLevels.add(item.businessArea + "/" + item.accessLevel);
+      return { employeeCode, loginId, name, selections, otherGroupCodes: [] };
+    });
+    // Readers need labels for current assignments only. Do not send the full role catalogue.
+    const businessAreas = editable ? context.areas : context.areas.map(area => ({
+      ...area,
+      levels: area.levels.filter(level => visibleLevels.has(area.code + "/" + level.value)),
+    })).filter(area => area.levels.length);
+    return { contractVersion: 1, enterpriseCode: context.enterprise.code, employees,
+      businessAccess: { contractVersion: 1, businessAreas,
+        presentation: CONFIG.get("enterpriseManagement").businessAccessPresentation } };
   },
   /** Validates an exact, bounded area-change command before persistence or an operation fence. */
   input: function (body) {

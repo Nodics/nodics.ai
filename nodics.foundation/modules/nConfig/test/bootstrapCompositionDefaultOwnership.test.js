@@ -116,7 +116,7 @@ test('reference pack composition and contributor identity use exact installed pa
     const builder = { presets: { first: receivingPreset, another: receivingPreset } };
     writePackage(project, 'project-root', 'application', { applicationBuilder: builder });
     const domains = () => bindings.resolve({ domains: { $config: 'domainPacks', groups: ['parcel'] } }, {}, context()).domains;
-    assert.deepEqual(domains(), [{ code: 'freight', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
+    assert.deepEqual(domains(), [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
     writePackage(path.join(framework, 'modules', 'group-folder'), 'business.parcel', 'group');
     const groupManifest = path.join(framework, 'modules', 'group-folder', 'package.json');
     const group = JSON.parse(fs.readFileSync(groupManifest, 'utf8'));
@@ -124,7 +124,7 @@ test('reference pack composition and contributor identity use exact installed pa
     fs.writeFileSync(groupManifest, JSON.stringify(group));
     writePackage(path.join(framework, 'modules', 'group-folder', 'modules', 'ship'), 'dispatch', 'capability');
     writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel', 'dispatch'] });
-    assert.deepEqual(domains(), [{ code: 'freight', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
+    assert.deepEqual(domains(), [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }]);
     writePackage(path.join(framework, 'modules', 'other'), 'other', 'capability');
     writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel', 'other'] });
     assert.throws(domains, /one project reference pack/);
@@ -133,7 +133,8 @@ test('reference pack composition and contributor identity use exact installed pa
     writePackage(pack, 'customer.receiving', 'content-pack', { referenceDemo: true, extends: ['parcel'] });
     builder.presets.another = { packs: ['customer.receiving'], packDomains: { 'customer.receiving': 'ground' } };
     writePackage(project, 'project-root', 'application', { applicationBuilder: builder });
-    assert.throws(domains, /Conflicting domain declarations/);
+    assert.deepEqual(domains(), [{ code: 'business.parcel', frameworkGroup: 'business.parcel', projectPack: 'customer.receiving' }],
+        'Conflicting planning choices cannot rename or suppress an installed deployment pack');
     writePackage(project, 'project-root', 'application');
     writePackage(path.join(project, 'modules', 'competing'), 'customer.competing', 'content-pack',
         { referenceDemo: true, extends: ['parcel'] });
@@ -141,4 +142,37 @@ test('reference pack composition and contributor identity use exact installed pa
     assert.deepEqual(evaluate('none', 'referencePacks'), []);
     assert.throws(() => evaluate('all', 'referencePacks'), /one project reference pack for parcel/);
     assert.throws(() => owner.readPropertyContribution(file, {}, context()), /one project reference pack for parcel/);
+});
+
+test('group composition is identical with a missing, matching or conflicting Builder preset', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-domain-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const dir = path.join(root, 'config');
+    fs.mkdirSync(dir);
+    const source = (name, declaration) => {
+        const file = path.join(dir, name + '.js');
+        fs.writeFileSync(file, 'module.exports=' + JSON.stringify({ activeModules: { compositions: { shop: declaration } } }));
+        return file;
+    };
+    const domains = [{ code: 'apparel', frameworkGroup: 'shop' }];
+    const shop = source('shop', { environmentVariable: 'SHOP', domains, emptySelections: ['none', 'commerce'] });
+    const missing = source('missing', { environmentVariable: 'SHOP' });
+    const bindings = require('../src/service/defaultConfigurationBindingService');
+    const read = file => owner.modulePropertySource(file).activeModules.compositions.shop;
+    const preset = { domains: ['APPAREL'] };
+    for (const presets of [undefined, { apparel: preset }, { apparel: preset, second: preset }]) {
+        const nodics = { kind: 'group', owns: ['composition'] };
+        if (presets) nodics.applicationBuilder = { presets };
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'shop', nodics }));
+        assert.equal(read(missing).domains, undefined);
+        assert.deepEqual(read(shop).domains, domains);
+        for (const selection of ['all', 'apparel', 'none', 'commerce']) {
+            const resolved = bindings.resolveDomainComposition(read(shop), '', { SHOP: selection });
+            const enabled = ['all', 'apparel'].includes(selection);
+            assert.deepEqual(resolved.frameworkGroups, enabled ? ['shop'] : []);
+            assert.deepEqual(resolved.domains, enabled ? ['apparel'] : []);
+            assert.deepEqual(resolved.projectPacks, []);
+        }
+        assert.throws(() => bindings.resolveDomainComposition(read(shop), 'second'), /Unsupported/);
+    }
 });

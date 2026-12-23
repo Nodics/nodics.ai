@@ -67,11 +67,9 @@ contracts. For an end-to-end project journey, run the Kickoff command:
 npm run acceptance:loyalty-reward-checkout
 ```
 
-That command starts Platform, Loyalty, and Commerce; creates a customer cart for
-a digital coupon product; places checkout with `paymentMethod: "LOYALTY_REWARD"`;
-verifies Loyalty wallet, reservation, redemption, ledger, Commerce payment,
-order, entitlement, and delivery evidence; and writes a browser-readable report
-under the project `.nodics/tmp` directory.
+Use `-- --execute` for an intentional run against the selected deployment.
+The Loyalty Reward provider prints its JSON report to standard output.
+Keep any saved report in the environment's protected acceptance evidence.
 
 
 Explicit source selectors use `data.dataReleases.contributions` and merge by

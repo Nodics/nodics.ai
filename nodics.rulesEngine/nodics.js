@@ -18,7 +18,7 @@
  */
 module.exports = {
     /**
-     * Implements init as an overrideable service operation.
+     * Acknowledge Rules Engine discovery without loading business data.
      * @param {Object} options Startup context supplied by the loader. This hook does not read it.
      * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */
@@ -26,7 +26,7 @@ module.exports = {
         return Promise.resolve(true);
     },
     /**
-     * Implements postInit as an overrideable service operation.
+     * Complete Rules Engine registration without altering the loaded policies.
      * @param {Object} options Startup context supplied by the loader. This hook does not read it.
      * @returns {Promise<boolean>} Resolves to true without changing runtime state.
      */

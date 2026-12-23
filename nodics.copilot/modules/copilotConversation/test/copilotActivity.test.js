@@ -33,6 +33,7 @@ function fixture(t) {
     const request = {
         tenant: 'tenant',
         authData: {
+            tenant: 'tenant', principalType: 'human', tokenType: 'access',
             loginId: 'admin',
             enterpriseCode: 'enterprise',
             permissions: ['copilot.activity.read'],
@@ -59,7 +60,11 @@ function fixture(t) {
             }
         },
     };
-    global.SERVICE = { DefaultCopilotConversationService: store };
+    global.SERVICE = {
+        DefaultCopilotPolicyService: require('../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+        DefaultCopilotConversationService: store,
+    };
     for (const name of [
         'DefaultCopilotConversationRecordService',
         'DefaultCopilotTurnService',

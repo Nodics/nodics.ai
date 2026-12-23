@@ -82,6 +82,11 @@ function fixture() {
         return value;
       },
     }),
+    mayAssignAccess: () => true,
+    verifyEnterpriseOperator: async (request, code, permission) => {
+      assert.equal(permission, "profile.enterpriseAccess.search");
+      calls.admissions++;
+    },
     administrator: async () => {
       calls.admissions++;
       return { identity: { recordId: "operator" } };

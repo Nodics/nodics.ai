@@ -73,7 +73,7 @@ module.exports.reviewSettings = function () {
     if (typeof SERVICE === 'undefined' || !SERVICE.DefaultBackofficeCapabilityDefinitionService?.reviewWorkspaces) return [];
     const routes = require('../router/routers').order.reviewSettings;
     return SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces('order', routes, [
-        ['dispute', 'Store dispute reviews', ['OPERATIONAL', 'STAGED'], ['import.sample.run']],
-        ['refund', 'Store refund reviews', ['OPERATIONAL'], ['commerce.dispute.review', 'import.sample.run']],
+        ['dispute', 'Store dispute reviews', ['OPERATIONAL', 'STAGED']],
+        ['refund', 'Store refund reviews', ['OPERATIONAL'], ['commerce.dispute.review']],
     ], 1890);
 };

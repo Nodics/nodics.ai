@@ -174,10 +174,9 @@ module.exports = {
                     serviceAutomation === true &&
                     context.channel === 'SYSTEM' &&
                     context.principalType === 'SERVICE' &&
-                    policy.hasPermission(
-                        context,
-                        'copilot.knowledge.source.manage',
-                    )
+                    (policy.hasPermission(context, 'copilot.knowledge.source.manage') ||
+                        (typeof SERVICE !== 'undefined' &&
+                            SERVICE.DefaultCopilotKnowledgeWorkflowService?.selectingAssignedSource?.(context) === true))
                 )) ||
             !context.tenant ||
             !context.enterprise ||

@@ -15,6 +15,7 @@
  * @layer config
  * @owner kafka
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} emsClient Configures the client used to communicate with the event management service.
  */
 module.exports = {
     emsClient: {

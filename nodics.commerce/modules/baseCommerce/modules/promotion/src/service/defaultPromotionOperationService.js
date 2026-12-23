@@ -179,7 +179,7 @@ module.exports = {
    * @override Later-loaded modules may replace this member through the standard merge contract.
    */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
       tenant: request.tenant,
       enterpriseCode: request.enterpriseCode,
       entCode: request.enterpriseCode,
@@ -189,7 +189,7 @@ module.exports = {
       principalType: "service",
       userGroups: ["serviceAccountUserGroup"],
       groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
   /**
    * Converts operation timestamps into the BSON date shape expected by generated Mongo schema validators.
@@ -3049,8 +3049,15 @@ module.exports = {
     const code =
       request.redemptionCode ||
       (request.payload && request.payload.redemptionCode);
-    if (!code)
-      throw new Error("Promotion redemption code is required for reversal");
+    const original = request.originalRedemption;
+    if (!code || !request.tenant || !request.enterpriseCode || !request.ownerId ||
+        !original || original.enterpriseCode !== request.enterpriseCode ||
+        original.code !== code || original.tenant !== request.tenant || original.ownerId !== request.ownerId ||
+        original.status !== "APPLIED" || !original.idempotencyKey ||
+        [request.authData?.entCode, request.authData?.enterpriseCode].some(value =>
+          value !== undefined && value !== request.enterpriseCode) ||
+        (request.authData?.tenant !== undefined && request.authData.tenant !== request.tenant))
+      throw new Error("Checkout compensation requires its original redemption");
     const redemption = await this.getOne(
       SERVICE.DefaultPromotionRedemptionService,
       {
@@ -3061,16 +3068,14 @@ module.exports = {
       },
     );
     if (!redemption) throw new Error("Promotion redemption was not found");
-    if (request.originalRedemption !== undefined) {
-      const original = request.originalRedemption;
-      if (!original || original.code !== code || original.tenant !== request.tenant ||
-          original.ownerId !== request.ownerId || !original.orderCode || !original.decisionCode ||
-          !require("node:util").isDeepStrictEqual(original.allocation,redemption.allocation) ||
-          !original.promotionCode || !original.cartCode || !original.currency || !original.discountAmount ||
-          ["code","tenant","enterpriseCode","ownerId","orderCode","cartCode","decisionCode","promotionCode",
-            "couponCode","idempotencyKey","currency","discountAmount"].some(key => redemption[key] !== original[key]))
-        throw new Error("Checkout compensation requires its original redemption");
-    }
+    if (!["APPLIED", "REVERSED"].includes(redemption.status) ||
+        !original.orderCode || !original.decisionCode || !original.promotionCode ||
+        !original.cartCode || !original.currency || !original.discountAmount ||
+        !require("node:util").isDeepStrictEqual(original.allocation, redemption.allocation) ||
+        ["code", "tenant", "enterpriseCode", "ownerId", "orderCode", "cartCode", "decisionCode",
+          "promotionCode", "couponCode", "idempotencyKey", "currency", "discountAmount"]
+          .some(key => redemption[key] !== original[key]))
+      throw new Error("Checkout compensation requires its original redemption");
     if (redemption.status === "REVERSED")
       return { reversed: true, redemption, idempotent: true };
     const releasedCoupon = redemption.allocation ? undefined : await this.releaseCoupon(request, redemption);

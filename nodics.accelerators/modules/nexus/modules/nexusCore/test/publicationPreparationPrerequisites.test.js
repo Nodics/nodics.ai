@@ -21,7 +21,7 @@ const { test } = require("node:test");
 const path = require("node:path");
 const fs = require("node:fs");
 const properties = require("../config/properties");
-test("Nexus declares only its actual Media workflow before content preparation", () => {
+test("Nexus declares only its actual Media workflow before content preparation", (t) => {
   const steps =
     properties.backofficeApplicationInitialization.profiles.nexus.dataPackages
       .value;
@@ -46,7 +46,22 @@ test("Nexus declares only its actual Media workflow before content preparation",
   );
   const declared = require(path.join(ownerRoot, "config/properties")).backofficeApplicationInitialization
     .preparationReleases.media[steps[0].code];
-  assert.equal(declared.dataType, "init");
+  assert.equal(Object.hasOwn(declared, "dataType"), false);
+  const importRoot = path.resolve(__dirname, "../../../../../../nodics.foundation/modules/nData/nImport/import");
+  const importer = Object.create(require(path.join(importRoot, "src/service/release/defaultDataReleaseService")));
+  importer.configuration = () => require(path.join(importRoot, "config/properties")).data.dataReleases;
+  const original = Object.getOwnPropertyDescriptor(global, "NODICS");
+  t.after(() => {
+    if (original) Object.defineProperty(global, "NODICS", original);
+    else delete global.NODICS;
+  });
+  global.NODICS = {
+    getRawModule: (name) => name === "media" ? { name, path: ownerRoot, metaData: require(path.join(ownerRoot, "package.json")) } : undefined,
+  };
+  assert.deepEqual(importer.preparationReleaseMetadata(steps[0].code), {
+    dataType: "init",
+    destinationRole: "PROCESS",
+  });
   assert.equal(declared.required, true);
   assert.equal(declared.trigger, "USER");
   const release = manifest.sections.mediaPublicationWorkflow;

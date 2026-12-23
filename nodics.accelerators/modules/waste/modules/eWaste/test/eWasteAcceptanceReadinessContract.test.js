@@ -21,11 +21,13 @@ const environmental = require("../src/service/defaultEWasteOpenAiImpactProviderS
 const providerService = require("../../../../../../nodics.copilot/modules/copilotProviders/modules/copilotProvider/src/service/defaultCopilotProviderService");
 
 let configs, profileInspection, transportCalls;
-const request = { authData: { entCode: "default", tenant: "default" } };
+const request = { tenant: "default", authData: { entCode: "default", tenant: "default", tokenType: "access",
+  principalType: "human", loginId: "operator", userGroups: ["runtimeConfigAdminUserGroup"], permissions: ["waste.review.queue.read"] } };
 
 function configuredServices() {
   const unexpectedTransport = () => { transportCalls += 1; throw new Error("unexpected transport"); };
   return {
+    DefaultSecuredRequestPipelineService: require("../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultExternalIdentityService: { inspectApplication: async () => profileInspection },
     DefaultEWasteChannelAuthenticationService: authentication,
     DefaultEWasteJourneyService: { ...journey, readPolicy: async () => undefined },
@@ -294,7 +296,7 @@ test("photo readiness inspects the same tenant policy as the runtime photo invoc
     },
   };
   global.CONFIG.get = (key, tenant) => (tenant === "dedicated" ? tenantConfigs : configs)[key];
-  const report = await service.readiness({ tenant: "dedicated", authData: { tenant: "dedicated" } });
+  const report = await service.readiness({ tenant: "dedicated", authData: { ...request.authData, tenant: "dedicated" } });
   assert.equal(report.summary.imageAnalysisConfigured, false);
   assert.equal(report.summary.openAiEnvironmentalAssessmentConfigured, true);
   assert.equal((await service.readiness(request)).summary.imageAnalysisConfigured, true);
@@ -458,4 +460,13 @@ test("reports independent accept and reject selections against their shared prer
   const unavailable = service.scenarioReadiness();
   assert.equal(unavailable.acceptScenarioReady, false);
   assert.equal(unavailable.rejectScenarioReady, false);
+});
+
+test("queue readers, revoked operators and changed Enterprise or tenant cannot inspect technical readiness", async () => {
+  global.CLASSES = { NodicsError: class extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  } };
+  for (const change of [{ userGroups: ["wasteEnterpriseAdministratorUserGroup"] }, { tokenType: "service" },
+    { permissions: [] }, { tenant: "other" }, { enterpriseCode: "other" }])
+    await assert.rejects(service.readiness({ ...request, authData: { ...request.authData, ...change } }), { code: "ERR_AUTH_00003" });
 });

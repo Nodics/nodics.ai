@@ -182,7 +182,8 @@ module.exports = {
         };
         if (approvals.delegation) {
             const { code, revision } = approvals.delegation.control;
-            active.enterpriseDelegation = { enterpriseCode: approvals.callerEnterprise, code, revision };
+            active.enterpriseDelegation = { enterpriseCode: approvals.callerEnterprise, code, revision,
+                participationRevision: approvals.delegation.local?.revision ?? 0 };
         }
         if (approvals.reviewerTarget && allowed.remote.reviewedOwnerRecord === true) {
             active.reviewerSession = execution.reviewerSession;
@@ -457,7 +458,8 @@ module.exports = {
                 throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process business Enterprise changed');
             const delegation = await SERVICE.DefaultProcessRuntimeLifecycleService.workflowDelegation(
                 request, 'remoteActionEnterprises', enterpriseCode);
-            if (delegation.control.code !== code || delegation.control.revision !== revision)
+            if (delegation.control.code !== code || delegation.control.revision !== revision ||
+                (delegation.local?.revision ?? 0) !== (active.enterpriseDelegation.participationRevision ?? 0))
                 throw new CLASSES.NodicsError('ERR_PROCESS_00019', 'Process delegation changed before claim');
             await delegation.verify();
         }

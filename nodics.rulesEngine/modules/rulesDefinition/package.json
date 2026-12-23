@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Rules Definition",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -20,11 +19,7 @@
       "llm"
     ],
     "runtime": {
-      "ownership": "functional",
-      "router": false,
-      "publish": false,
-      "web": false
+      "ownership": "functional"
     }
-  },
-  "scripts": {}
+  }
 }

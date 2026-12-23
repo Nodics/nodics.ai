@@ -32,7 +32,7 @@ module.exports={
         const catalogs=[...new Set(sites.map(row=>row.catalog))];if(!sites.length||catalogs.length!==1)access.deny();
         await access.scope({...actor,body:{site:input.site,catalogCode:catalogs[0]}},permission);
         const body={...input,operation,tenant:request.tenant};
-        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName:'wcmsExperience',connectionName:CONFIG.get('cms')?.publication?.target?.connectionName,targetAuthority:{publication:'ONLINE'},local:false,maxAttempts:1,
+        return SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, moduleName:'wcmsExperience',connectionName:CONFIG.get('cms')?.publication?.target?.connectionName,targetAuthority:{publication:'ONLINE'},local:false,maxAttempts:1,
             serviceName:'DefaultWcmsExperienceOnlineIndexControlService',operationName:'execute',apiName:'/internal/online-index',methodName:'POST',tenant:request.tenant,requestBody:body,responseSelector:response=>this.confirm(operation, body, response)});
     },
     /** Checks the fixed Online route result against the request before the Staged operator sees it. */

@@ -322,18 +322,62 @@ module.exports = {
     return claims;
   },
 
+  /** Finds the nearest functional owner without relying on a package name or a fixed group depth. */
+  activationPackageOwner: function (rawModule) {
+    const seen = new Set();
+    for (let current = rawModule; current; current = NODICS.getRawModule(current.parent)) {
+      if (current.metaData?.nodics?.functionalModule?.identity) return current;
+      if (!current.parent || seen.has(current.parent)) break;
+      seen.add(current.parent);
+    }
+  },
+
   /** Reads activation defaults on the registering owner runtime, before BackOffice applies deployment routing. */
   getOwnerActivationPackages: function (rawModule) {
     const modules = typeof CONFIG !== "undefined" && CONFIG.get("backofficeFunctionalModuleActivationData")?.modules;
     if (!modules) return [];
-    const seen = new Set();
-    for (let current = rawModule; current; current = NODICS.getRawModule(current.parent)) {
-      const identity = current.metaData?.nodics?.functionalModule?.identity;
-      if (identity) return modules[identity]?.dataPackages || [];
-      if (!current.parent || seen.has(current.parent)) break;
-      seen.add(current.parent);
+    const group = this.activationPackageOwner(rawModule);
+    return group ? modules[group.metaData.nodics.functionalModule.identity]?.dataPackages || [] : [];
+  },
+
+  /**
+   * Select owner-authored routes shared by the enabled source placements. Later deployment layers
+   * may narrow or redirect an existing route. A routing override cannot invent a source release.
+   * @param {Object} owner Installed peer capability.
+   * @param {Object[]} peers Same-deployment peers from the receiver's ownership projection.
+   * @param {Object} context Receiver binding context.
+   * @param {string[]} targets Local destination modules accepted by the caller.
+   * @returns {Object[]} Verified routes only. Registration and execution are independent.
+   */
+  peerActivationPackages: function (owner, peers, context, targets) {
+    const group = this.activationPackageOwner(owner);
+    const placements = peers.filter(peer => peer.modules.includes(owner.name));
+    if (!group || !placements.length || !context.readRuntimeProperty || !targets.length) return [];
+    const key = ["backofficeFunctionalModuleActivationData", "modules",
+      group.metaData.nodics.functionalModule.identity, "dataPackages"];
+    const routes = new Map();
+    for (const source of new Set([group, owner])) {
+      const declared = context.readModuleProperty(source.name, key, { optionalProperty: true }) || [];
+      const candidates = declared.filter(pack => pack.code.startsWith(owner.name + ":") &&
+        targets.includes(pack.targetModule));
+      if (!candidates.length) continue;
+      const layers = placements.map(peer =>
+        context.readRuntimeProperty(peer.serverCode, key, peer.nodeCode, source.name) || []);
+      for (const pack of candidates) {
+        if (routes.has(pack.code)) throw new Error("Ambiguous owner activation package: " + pack.code);
+        const required = pack.required === true && pack.trigger === "ACTIVATION";
+        // A group declares activation prerequisites. Optional routes must come from the capability itself.
+        if (!required && (source !== owner || pack.required || (pack.trigger && pack.trigger !== "USER"))) continue;
+        const matches = layers.every(entries => {
+          const effective = entries.find(entry => entry.code === pack.code);
+          return effective?.targetModule === pack.targetModule && effective.enabled !== false &&
+            effective.required === pack.required && effective.trigger === pack.trigger &&
+            this.activationDataTargetServer(effective) === context.serverCode;
+        });
+        if (matches) routes.set(pack.code, { code: pack.code, targetModule: pack.targetModule, required });
+      }
     }
-    return [];
+    return [...routes.values()];
   },
   /** Resolves an omitted activation receiver from nConfig's existing functional ownership.
    * @param {Object} pack Advertised package facts plus optional explicit deployment routing.

@@ -17,6 +17,9 @@
  * @layer config
  * @owner loyaltyRewardProvider
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyRewardProvider defaults remain the base.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} commerce Contributes payment methods and provider selection for checkout.
+ * @property {Object} loyaltyRewardProvider Routes reward reservations and auction decisions to the responsible Profile and Loyalty services.
  */
 module.exports = {
     tooling: {

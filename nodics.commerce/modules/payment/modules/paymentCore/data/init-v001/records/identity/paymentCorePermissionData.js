@@ -21,11 +21,5 @@ module.exports = {
     "name": "commerce.payment.reconcile",
     "active": true,
     "ownerModule": "paymentCore"
-  },
-  "record2": {
-    "code": "commerce.payment.callback.receive",
-    "name": "commerce.payment.callback.receive",
-    "active": true,
-    "ownerModule": "paymentCore"
   }
 };

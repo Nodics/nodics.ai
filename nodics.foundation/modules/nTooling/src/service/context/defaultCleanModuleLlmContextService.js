@@ -19,26 +19,22 @@ const path = require('path');
  * @override Projects may replace the `llm:clean` command explicitly while preserving module ownership boundaries.
  */
 
-const {
-    isNSetupModule,
-    removeDirectory,
-    scanModules
-} = require('./defaultModuleLlmContextUtilsService');
-
-
-
+const { isNSetupModule, removeDirectory, scanModules } = require('./defaultModuleLlmContextUtilsService');
 
 let exportedService;
 module.exports = exportedService = {
-    /** Implements run as an overrideable service operation. */
+    /**
+     * Remove generated module context under the discovered owners while retaining maintained guidance.
+     * @returns {void} Completion is reported by the command runner.
+     */
     run: function () {
-    let modules = scanModules();
-    let contextModules = modules.filter(module => !isNSetupModule(module));
-    contextModules.forEach(module => {
-        removeDirectory(path.join(module.path, 'llm', 'generated'));
-    });
-    console.log('Cleaned generated module LLM context for ' + contextModules.length + ' modules');
-}
+        let modules = scanModules();
+        let contextModules = modules.filter(module => !isNSetupModule(module));
+        contextModules.forEach(module => {
+            removeDirectory(path.join(module.path, 'llm', 'generated'));
+        });
+        console.log('Cleaned generated module LLM context for ' + contextModules.length + ' modules');
+    },
 };
 
 if (require.main === module) {

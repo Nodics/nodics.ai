@@ -123,5 +123,11 @@ module.exports = {
     "name": "process.trigger.execute",
     "active": true,
     "ownerModule": "workflow"
+  },
+  "processInstanceRetireInternal": {
+    "code": "process.instance.retire.internal",
+    "name": "process.instance.retire.internal",
+    "active": true,
+    "ownerModule": "workflow"
   }
 };

@@ -29,7 +29,7 @@ console.log('Communication verification Phase 1C contract validated');
     assert.strictEqual(resolve({}).enabled, false);
     const selected = resolve({ NODICS_EMPLOYEE_VERIFICATION_STORE_ENABLED: 'true' });
     assert.strictEqual(selected.enabled, true);
-    assert.deepStrictEqual(selected.trustedSourceModules, []);
+    assert.strictEqual(selected.trustedSourceModules, undefined);
     assert.strictEqual(resolve({ NODICS_EMPLOYEE_VERIFICATION_STORE_ENABLED: 'false' }).enabled, false);
     assert.throws(() => resolve({ NODICS_EMPLOYEE_VERIFICATION_STORE_ENABLED: 'invalid' }), /boolean/i);
 }

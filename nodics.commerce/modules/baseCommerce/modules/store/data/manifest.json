@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/storePermissionHeader.js": "1ac640cb43361ca3d98d7d97088113dcd9ab0230edb73fea0d07d7f5676e73a5",
-        "init-v001/records/identity/storePermissionData.js": "67a760ea131a145f069cc8e293791a1b49926f7f0949945b4487debc4a00b180"
+        "init-v001/records/identity/storePermissionData.js": "86daef93d8cc9f717fe9d3494c020a41b19bb2b34f13d3cd20700deaaffa14c1"
       }
     },
     "salesChannelManagementPermission": {
@@ -71,7 +71,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/storeUserGroupHeader.js": "e8c65de0258a9f3ccd42e232975591b13cfe41f7364beb1f0d716f6560768e77",
-        "init-v001/records/identity/storeUserGroupData.js": "3dc8b90198cd690b92b0836d3dd7d56134cb3b77cd5f97b6eee83340d1ffec60"
+        "init-v001/records/identity/storeUserGroupData.js": "a334ca336513d61a4690f443c698e7ca348559ca972be1e9e153b6a6ca986124"
       },
       "prerequisites": [
         {
@@ -79,13 +79,6 @@
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
           "checksum": "22e57e29550e28cfe59b12556a8c015c74b99e2ebe8a0f3cfef1172630a7ff10",
-          "partition": "DEFAULT"
-        },
-        {
-          "moduleName": "catalog",
-          "sectionCode": "permissionCatalogue",
-          "version": "0.0.0",
-          "checksum": "85aa1657fb6ce92d185d96053cdbd8a012a2f7f3a8d2381b85457b0809cea5f1",
           "partition": "DEFAULT"
         },
         {
@@ -99,7 +92,7 @@
           "moduleName": "fulfillmentCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "d43b69913c35c3d2fafe0f4f34a6df6f8c5aada28883cf634bfb27705704c39b",
+          "checksum": "b760cea039716f27bc280ecd1811d97204050bdd0830932aae13c4503d06bb12",
           "partition": "DEFAULT"
         },
         {
@@ -120,7 +113,7 @@
           "moduleName": "paymentCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "dfd04d385707064e2593fc6bb275bc9d1a87c11d389d6e7ab401cc7c2aef659f",
+          "checksum": "990f49f3c4bd342b8cd2e07897b9163368351abacb84895cd1bd68c41f800e5f",
           "partition": "DEFAULT"
         },
         {
@@ -141,7 +134,7 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "promotion",
@@ -154,7 +147,7 @@
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
+          "checksum": "50d934925bbf47fb76eacd10aef0877155ee56044bd4fdd52b3aeff37577cc70",
           "partition": "DEFAULT"
         },
         {

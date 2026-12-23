@@ -40,7 +40,8 @@ async function fixture(t) {
   t.after(() => prior.forEach(([key, value]) => value ? Object.defineProperty(global, key, value) : delete global[key]));
   global.CLASSES = { NodicsError: class extends Error { constructor(input) { super(typeof input === "object" ? input.message : input); this.code = typeof input === "object" ? input.code : input; } } };
   global.UTILS = { ...require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils"), isBlank: object => !Object.keys(object).length };
-  const policy = { enabled: true, callers: [], bindingAdmission: {
+  const decisions = { ownershipEvidence: [] };
+  const policy = { enabled: true, bindingAdmission: {
     enabled: true, moduleName: "eWaste", connectionName: "waste", targetAuthority: { server: "wasteServer", publication: "OPERATIONAL" }, apiName: "/internal/digital-listings/plan",
   } };
   const config = { digitalCore: { ownershipEvidence: policy }, runtimeRole: { code: "COHOST", publication: "OPERATIONAL" },
@@ -84,8 +85,17 @@ async function fixture(t) {
     DefaultPaymentTransactionService: [{ ...purchaseScope, code: "refund-payment", active: true, orderCode: "order", status: "PENDING" }],
   };
   const calls = [], writes = [], remote = [];
-  global.SERVICE = { DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"), DefaultLoggerService: logger, DefaultIdentityGovernanceService: identity, DefaultServiceTokenService: token,
-    DefaultPrincipalScopeAssignmentService: { get: async () => ({ code: "SUC_TEST", result: [copy(assignment)] }) },
+  global.SERVICE = { DefaultRuntimeReceiverApprovalService: { ...require("./helpers/runtimeReceiverApprovalFixture"), decisions }, DefaultLoggerService: logger, DefaultIdentityGovernanceService: identity, DefaultServiceTokenService: token,
+    DefaultPrincipalScopeAssignmentService: {},
+    DefaultPrincipalScopeGovernanceService: require(path.join(root, "nodics.platform/modules/profile/src/service/identity/defaultPrincipalScopeGovernanceService")),
+    DefaultPrincipalSecurityStampGovernanceService: { inventory: async (_service, tenant, query) => {
+      const [scope] = SERVICE.DefaultDeploymentModuleOwnershipService.runtimePlacements();
+      const code = SERVICE.DefaultMandatoryIdentityBootstrapService.runtimeDeploymentGrantCode(scope.environmentCode, scope.serverCode);
+      assert.equal(query["runtimeScope.instanceCode"], scope.instanceCode);
+      return [{ code, scopeCode: code, tenantCode: tenant, enterpriseCode: "default", scopeType: "RUNTIME_DEPLOYMENT",
+        principalType: "service", principalCode: "apiAdmin", inheritanceMode: "DIRECT", active: true, effect: "ALLOW", status: "ACTIVE",
+        runtimeScope: { ...scope, permissions: scope.permissions ? [config.authSecurity.internalToken.routePermission, ...scope.permissions] : permissions } }];
+    } },
     DefaultProductPublicationTargetService: require(path.join(root, "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductPublicationTargetService")),
     DefaultProductPublicationGraphService: require(path.join(root, "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductPublicationGraphService")),
   };
@@ -107,13 +117,18 @@ async function fixture(t) {
     records.DefaultDigitalProductBindingService.push(copy(request.model));
     return { code: "SUC_TEST", result: copy(request.model) };
   };
-  SERVICE.DefaultDeploymentModuleOwnershipService = { runtimePlacements: () => [placement] };
+  SERVICE.DefaultDeploymentModuleOwnershipService = { runtimePlacements: () => [placement],
+      runtimeTopology() {
+        return this.runtimePlacements().map(row => ({ ...row, standardIntegrations: [{
+          name: row.modules[0], permissions: row.permissions ?? permissions.slice(1),
+        }] }));
+      } };
   SERVICE.DefaultMandatoryIdentityBootstrapService = require(path.join(root, "nodics.platform/modules/profile/src/service/identity/defaultMandatoryIdentityBootstrapService"));
   const claims = await runtime.authorize({ tenant: "default", authData: { tenant: "default", entCode: "default", person: principal,
     permissions }, headers: { "x-nodics-project": "circa", "x-nodics-environment": "circaLocal",
     "x-nodics-server": "wasteCoreServer", "x-nodics-runtime-instance": "waste-instance", "x-nodics-modules": "digitalCore" } });
   claims.tokenType = "service"; // ServiceToken.issue adds this field after Profile resolves the assignment.
-  policy.callers.push({ tenant: claims.tenant, principalEnterpriseCode: claims.entCode, enterpriseCode: scope.enterpriseCode, serviceId: claims.serviceId,
+  decisions.ownershipEvidence.push({ tenant: claims.tenant, principalEnterpriseCode: claims.entCode, enterpriseCode: scope.enterpriseCode, serviceId: claims.serviceId,
     ...claims.runtimeScope, kinds: ["LISTING", "BINDING", "PURCHASE", "REFUND", "ADMIT_BINDING"] });
   const bindingInput = { contractVersion: 1, kind: "BINDING", enterpriseCode: scope.enterpriseCode,
     bindingCode: "binding", productCode: "product", sku: "sku", storeCode: "circaMainStore", locale: "en" };
@@ -132,7 +147,7 @@ async function fixture(t) {
   } };
   const request = () => ({ tenant: claims.tenant, authData: copy(claims), httpRequest: { headers: { "x-enterprise-code": claims.entCode } } });
   const run = (input = bindingInput, r = request(), operation = "query") => logger.runSensitiveOperation(r, () => owner[operation](r, input));
-  return { policy, config, records, calls, writes, remote, claims, groups, request, run, bindingInput, purchaseInput, selectors, plan,
+  return { decisions, policy, config, records, calls, writes, remote, claims, groups, request, run, bindingInput, purchaseInput, selectors, plan,
     admission: { contractVersion: 1, kind: "ADMIT_BINDING", enterpriseCode: scope.enterpriseCode, selectors, reviewedPlanDigest: digest } };
 }
 
@@ -178,8 +193,8 @@ test("real nAuth service issuance and signature verification preserve Profile's 
 for (const [label, change] of Object.entries({
   disabled: f => f.policy.enabled = false,
   publication: f => f.config.runtimeRole.publication = "STAGED",
-  grant: f => f.policy.callers = [],
-  duplicateGrant: f => f.policy.callers.push(copy(f.policy.callers[0])),
+  grant: f => f.decisions.ownershipEvidence = [],
+  duplicateGrant: f => f.decisions.ownershipEvidence.push(copy(f.decisions.ownershipEvidence[0])),
   permission: (f, r) => r.authData.permissions = [],
   module: (f, r) => r.authData.modules = ["eWaste"],
   human: (f, r) => r.authData.principalType = "customer",
@@ -675,4 +690,17 @@ test("Digital ownership evidence refuses loss of local authority during its gene
   SERVICE.DefaultDigitalProductBindingService.get = async input => { const result = await read(input); remoteOnly = true; return result; };
   await assert.rejects(f.run());
   assert.equal(f.writes.length, 0);
+});
+
+test("An adopted ownership decision works without configuration and loss of authority denies the read", async t => {
+  const f = await fixture(t);
+  delete f.config.digitalCore.ownershipEvidence;
+  assert.equal((await f.run(f.bindingInput, f.request())).binding.code, "binding");
+  for (const malformed of [{ enabled: false }, null, [], "on"]) {
+    f.config.digitalCore.ownershipEvidence = malformed;
+    await assert.rejects(f.run(f.bindingInput, f.request()));
+  }
+  f.config.digitalCore.ownershipEvidence = { enabled: true, callers: f.decisions.ownershipEvidence };
+  f.decisions.ownershipEvidence = [];
+  await assert.rejects(f.run(f.bindingInput, f.request()));
 });

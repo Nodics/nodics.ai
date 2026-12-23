@@ -240,32 +240,125 @@ const handler = Object.assign({}, require('../src/service/enterprise/defaultEnte
     assert.equal(await checked.resolveEnterpriseTenant('retailer'), 'dedicated-b');
     await assert.rejects(checked.resolveEnterpriseTenant('unknown'), { code: 'ERR_ENT_00000' });
 
-    const human = { principalType: 'human', tokenType: 'access', loginId: 'operator',
-        entCode: 'retailer', tenant: 'dedicated-b' };
-    const originalRequest = { authToken: 'original-test-proof' };
-    let signed = { ...human };
-    let rows = [{ code: 'retailer', active: true, tenant: { code: 'dedicated-b', active: true } }];
-    let inventoryReads = 0;
-    SERVICE.DefaultLoggerService.assertSensitiveRequest = request => assert.equal(request, originalRequest);
-    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async request => {
-        assert.deepStrictEqual(request, { authToken: originalRequest.authToken });
-        return { code: 'SUC_SYS_00000', result: signed };
+    // A self-read must never inherit a server credential, including on an owner refusal.
+    const security = require('../../nRouter/src/service/request/defaultSecuredRequestPipelineService');
+    const definition = require('../../../../nodics.platform/modules/profile/src/router/routers').profile.principalScopes.mine;
+    const route = { ...definition, moduleName: 'profile', active: true, method: 'get' };
+    const human = { principalType: 'human', tokenType: 'access', loginId: 'operator', entCode: 'retailer',
+        tenant: 'dedicated-b', userGroups: ['employeeUserGroup'], permissions: [definition.permission] };
+    const actor = () => ({ authToken: 'original-proof', tenant: human.tenant, authData: structuredClone(human),
+        httpRequest: { body: { code: 'business-input' }, headers: { authorization: 'Bearer original-proof' } } });
+    const proof = () => ({ principalType: 'human', principalCode: human.loginId,
+        enterprise: { code: human.entCode, displayName: 'Retailer' }, scopeCount: 0, scopes: [], deniedScopes: [] });
+    const before = CONFIG.get;
+    CONFIG.get = key => key === 'identityGovernance' ? { principalPolicy: { serviceGroup: 'serviceAccountUserGroup' } } : before(key);
+    let exposed = true, revoked = false, signed = human, attempts = 0, inventory = 0;
+    let issued = 0, local, during = () => {}, result = proof;
+    global.NODICS.getRouter = (key, moduleName) =>
+        key === 'profile_principalscopes_mine' && moduleName === 'profile' ? route : undefined;
+    global.NODICS.getInternalAuthToken = () => { issued++; throw Error('Unexpected service credential'); };
+    SERVICE.DefaultEnterpriseHandlerService = { fetchEnterprise: async () => { inventory++; return []; } };
+    SERVICE.DefaultSecuredRequestPipelineService = security;
+    SERVICE.DefaultRequestHandlerPipelineService = {
+        getBearerToken: value => value?.match(/^Bearer (\S+)$/)?.[1],
+        getApiExposureCategory: value => value.apiExposure,
+        isApiExposureEnabled: category => exposed && category === definition.apiExposure,
     };
-    SERVICE.DefaultEnterpriseHandlerService = { fetchEnterprise: async () => { inventoryReads++; return rows; } };
-    assert.equal(await checked.resolveEnterpriseTenant('retailer', originalRequest), 'dedicated-b');
-    for (const change of [{ entCode: 'issuer' }, { tenant: 'elsewhere' }, { tokenType: 'refresh' },
-        { principalType: 'service' }, { isSystem: true }, { runtimeScope: {} }]) {
-        signed = { ...human, ...change };
-        await assert.rejects(checked.resolveEnterpriseTenant('retailer', originalRequest));
+    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async ({ authToken }) => {
+        if (authToken !== 'original-proof' || revoked) throw Error('private failure');
+        return { code: 'SUC_SYS_00000', result: structuredClone(signed) };
+    };
+    transport.isLocalModuleActive = name => local && name === 'profile';
+    transport.isCurrentRuntimeAuthority = target => target.publication === 'OPERATIONAL';
+    transport.invokeLocalModule = async options => {
+        attempts++;
+        assert(local);
+        assert.equal(options.serviceName, 'DefaultPrincipalScopeGovernanceService');
+        assert.equal(options.operationName, 'getCurrentPrincipalScopes');
+        assert.deepEqual(options.request, { tenant: human.tenant, authData: human, authorization: 'Bearer original-proof' });
+        during();
+        return result();
+    };
+    transport.invokeModule = async options => {
+        attempts++;
+        assert(!local);
+        assert.equal(options.local, false);
+        assert.equal(options.moduleName, 'profile');
+        assert.deepEqual(options.targetAuthority, { publication: 'OPERATIONAL' });
+        assert.equal(options.apiName, '/identity/scopes/me');
+        assert.equal(options.methodName, 'GET');
+        assert.deepEqual(options.request, { tenant: human.tenant });
+        assert.equal(options.requestBody, undefined);
+        assert.equal(options.authToken, 'original-proof');
+        assert.deepEqual(options.header, { 'x-enterprise-code': human.entCode });
+        assert.deepEqual(options.secureTransport, { required: true });
+        assert.equal(options.maxAttempts, 1);
+        assert.equal(options.followRedirects, false);
+        during();
+        return { code: 'SUC_PRFL_00000', data: result() };
+    };
+    const resolve = (input, code = human.entCode) => provider.resolveEnterpriseTenant(code, input);
+    const denied = (input, code) => assert.rejects(resolve(input, code),
+        error => error.code === 'ERR_AUTH_00003' && !error.message.includes('private'));
+    for (local of [true, false]) {
+        for (human.tenant of ['default', 'dedicated-b']) {
+            assert.equal(await resolve(actor()), human.tenant);
+            const bearer = actor();
+            delete bearer.authToken;
+            bearer.authorization = 'Bearer original-proof';
+            assert.equal(await resolve(bearer), human.tenant);
+        }
+        const privateEntry = { ...actor(), router: { requestPrivacy: { sensitive: true } } };
+        SERVICE.DefaultLoggerService.assertSensitiveRequest = input => assert.equal(input, privateEntry);
+        assert.equal(await resolve(privateEntry), human.tenant);
+        const count = attempts;
+        await denied({ ...privateEntry });
+        for (const patch of [{ permissions: [] }, { permissions: ['profile.enterprise.search'] },
+            { userGroups: ['employeeUserGroup', 'serviceAccountUserGroup'] }, { userGroups: ['customerUserGroup'] },
+            { principalType: 'customer' }, { isSystem: true }, { tokenType: 'service' }, { runtimeScope: {} },
+            { accessRestriction: {} }, { apiKeyScopes: [] }, { enterpriseCode: 'sibling' }, { tenantCode: 'other' }]) {
+            signed = { ...human, ...patch };
+            await denied({ ...actor(), authData: structuredClone(signed) });
+        }
+        signed = human;
+        await denied(actor(), 'sibling');
+        await denied({ ...actor(), tenant: 'other' });
+        await denied({ ...actor(), authToken: '' });
+        await denied({ ...actor(), authorization: 'Bearer conflicting' });
+        await denied({ ...actor(), headers: { 'X-Enterprise-Code': 'sibling' } });
+        await denied({ ...actor(), authData: { ...human, permissions: ['*'] } });
+        if (local) {
+            exposed = false;
+            await denied(actor());
+            exposed = true;
+            route.active = false;
+            await denied(actor());
+            route.active = true;
+        }
+        assert.equal(attempts, count);
+        for (const invalid of [undefined, { error: 'private' }, { principalType: 'service' },
+            { principalCode: 'someoneElse' }, { enterprise: { code: 'sibling' } },
+            { tenantCode: 'other' }, { deniedScopes: null }, { failed: true }, { scopeCount: 1 }]) {
+            result = () => invalid && { ...proof(), ...invalid };
+            await denied(actor());
+        }
+        result = () => { throw Error('private failure'); };
+        await denied(actor());
+        result = proof;
+        during = () => { signed = { ...human, permissions: [] }; };
+        await denied(actor());
+        signed = human;
+        const edited = actor();
+        during = () => { edited.authData.entCode = 'sibling'; };
+        await denied(edited);
+        during = () => { revoked = true; };
+        await denied(actor());
+        during = () => {};
+        await denied(actor());
+        revoked = false;
     }
-    signed = human;
-    const initialRow = rows[0];
-    for (const invalid of [[], [initialRow, initialRow], [{ ...initialRow, active: false }],
-        [{ ...initialRow, tenant: { code: human.tenant, active: false } }]]) {
-        rows = invalid;
-        await assert.rejects(checked.resolveEnterpriseTenant('retailer', originalRequest), { code: 'ERR_ENT_00000' });
-    }
-    assert.equal(inventoryReads, 6);
+    assert.equal(inventory, 0);
+    assert.equal(issued, 0);
 
     console.log('Profile enterprise module invocation contract validated');
 })().catch(error => {

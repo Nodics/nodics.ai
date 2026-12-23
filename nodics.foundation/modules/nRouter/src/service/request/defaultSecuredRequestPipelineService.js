@@ -12,6 +12,37 @@
 const path = require('node:path');
 const { realpathSync } = require('node:fs');
 const { confirmedModuleResponsePayload } = require('../../../../nService/src/utils/utils');
+const { excludesHumanEligibilityByServiceGroup } = require('../../../../nAuth/src/utils/utils');
+
+/** Compare signed aliases only. An owner may authorize a different target Enterprise. */
+const consistentPrincipal = auth =>
+    (auth?.entCode === undefined || auth.enterpriseCode === undefined || auth.entCode === auth.enterpriseCode) &&
+    (auth?.tenantCode === undefined || auth.tenant === undefined || auth.tenant === auth.tenantCode);
+
+/**
+ * Resolve a request's grants at most once for one synchronous decision.
+ * No decision is accepted from the request or retained by the pipeline.
+ * @param {Object} pipeline Active router implementation, including layered checks.
+ * @param {Object} request Original authenticated request.
+ * @returns {Object} The registered checks with one local grant reader.
+ */
+const decisionPipeline = (pipeline, request) => {
+    let grants;
+    return Object.create(pipeline, {
+        getGrantedPermissions: {
+            value: subject => subject === request
+                ? (grants ??= pipeline.getGrantedPermissions(request))
+                : pipeline.getGrantedPermissions(subject),
+        },
+    });
+};
+
+/** Keep group denial first and retain lazy evaluation for routes without permissions. */
+const routeDenial = (pipeline, request) => {
+    const local = decisionPipeline(pipeline, request);
+    if (!local.hasAccessGroup(request)) return 'group';
+    if (!local.hasRoutePermission(request)) return 'permission';
+};
 
 /**
  * @module router/service/request/DefaultSecuredRequestPipelineService
@@ -122,17 +153,20 @@ module.exports = {
                     typeof success.enterprise?.tenant?.code !== 'string' || !success.enterprise.tenant.code ||
                     typeof success.enterprise.code !== 'string' || !success.enterprise.code ||
                     (success.tenant !== undefined && success.tenant !== success.enterprise.tenant.code) ||
+                    (request.tenant !== undefined && request.tenant !== success.enterprise.tenant.code) ||
                     (request.entCode !== undefined && request.entCode !== success.enterprise.code))
                     throw new CLASSES.NodicsError('ERR_AUTH_00001');
-                const apiKeyScopes = success.person.apiKeyScopes || [];
-                const groupPermissions = success.person.userGroupPermissions || UTILS.getUserGroupPermissions(success.person.userGroups);
+                const apiKeyScopes = success.person.apiKeyScopes ?? [];
+                if (!Array.isArray(apiKeyScopes) || apiKeyScopes.some(code =>
+                    typeof code !== 'string' || !/^[A-Za-z][A-Za-z0-9_.:-]{0,191}$/.test(code)))
+                    throw new CLASSES.NodicsError('ERR_AUTH_00001');
                 request.authData = {
                     enterprise: success.enterprise,
                     tenant: success.enterprise.tenant.code,
                     entCode: success.enterprise.code,
                     person: success.person,
                     userGroups: success.person.userGroupCodes || UTILS.getUserGroupCodes(success.person.userGroups),
-                    permissions: Array.from(new Set([].concat(apiKeyScopes).concat(groupPermissions || []).filter(Boolean))),
+                    permissions: [...new Set(apiKeyScopes)],
                     apiKeyScopes: apiKeyScopes
                 };
                 request.tenant = success.enterprise.tenant.code;
@@ -160,8 +194,10 @@ module.exports = {
                 this.LOG.debug('Authorizing bearer token credential');
                 const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken(request);
                 const auth = confirmedModuleResponsePayload(verified, 1);
-                if (!/^SUC_/.test(verified?.code || '') || !auth || auth !== verified.result ||
-                    typeof auth.tenant !== 'string' || !auth.tenant)
+                if (!/^SUC_/.test(verified?.code || '') || !auth || auth !== verified.result || !consistentPrincipal(auth) ||
+                    typeof auth.tenant !== 'string' || !auth.tenant ||
+                    (request.tenant !== undefined && request.tenant !== auth.tenant) ||
+                    (request.entCode !== undefined && request.entCode !== auth.entCode))
                     throw new CLASSES.NodicsError('ERR_AUTH_00001');
                 request.authData = auth;
                 request.tenant = auth.tenant;
@@ -224,15 +260,50 @@ module.exports = {
             process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', 'authenticated token type cannot execute this action'));
             return;
         }
-        if (!this.hasAccessGroup(request)) {
-            process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', 'current user do not have access to this resource'));
-            return;
-        }
-        if (!this.hasRoutePermission(request)) {
-            process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', 'current user does not have permission to execute this action'));
+        const denial = routeDenial(this, request);
+        if (denial) {
+            process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', denial === 'group'
+                ? 'current user do not have access to this resource'
+                : 'current user does not have permission to execute this action'));
             return;
         }
         process.nextSuccess(request, response);
+    },
+
+    /** Checks a signed human against one owner route without executing it or accepting a delegated bearer. */
+    allowsHumanRoute: function (request, router) {
+        const auth = request?.authData;
+        const enterprise = auth?.enterpriseCode || auth?.entCode;
+        if (!auth || auth.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem ||
+            auth.accessRestriction !== undefined || auth.runtimeScope || auth.apiKeyScopes !== undefined ||
+            !auth.tenant || request.tenant !== auth.tenant || !enterprise ||
+            [auth.entCode, auth.enterpriseCode, request.entCode, request.enterpriseCode].some(code =>
+                code !== undefined && code !== enterprise) ||
+            router?.secured !== true || router.active === false) return false;
+        const subject = { tenant: request.tenant, authData: auth, router };
+        return this.hasAcceptedTokenType(subject) && !routeDenial(this, subject);
+    },
+
+    /** Require both the owner's minimum and the active receiver's effective command and exposure. */
+    allowsHumanCommand: function (request, definition, route, configuration = CONFIG) {
+        const admission = SERVICE.DefaultRequestHandlerPipelineService;
+        const category = admission?.getApiExposureCategory?.(route);
+        return Boolean(category && definition && route && route.key === definition.key &&
+            route.controller === definition.controller && route.operation === definition.operation &&
+            route.method?.toLowerCase() === definition.method?.toLowerCase() &&
+            admission.isApiExposureEnabled?.(category, { route, requireAdmission: route.apiExposure?.requireAdmission === true },
+                configuration) === true && this.allowsHumanRoute(request, definition) && this.allowsHumanRoute(request, route));
+    },
+
+    /** Evaluate a peer hint against the same user on every configured node. The receiver reauthorizes execution. */
+    allowsReceiverCommand: function (request, name, group, operation, server, action) {
+        if (!server) return false;
+        const nodes = SERVICE.DefaultDeploymentModuleOwnershipService?.receiverRoutes?.(name, group, operation, server);
+        return Boolean(nodes?.length && nodes.every(node => node &&
+            (!action || (action.ownerModule === name && action.operationRoute === node.definition?.key &&
+                action.httpMethod === node.definition?.method && action.permission === node.definition?.permission)) &&
+            this.allowsHumanCommand(request, node.definition, node.route,
+                { get: key => key === 'apiExposure' ? node.exposure : undefined })));
     },
 
     /** Admits a signed caller capability declared on the exact protected Framework owner route. */
@@ -270,7 +341,7 @@ module.exports = {
      */
     hasAcceptedTokenType: function (request) {
         let accepted = this.normalizePermissions(request.router && request.router.authTokenTypes);
-        if (accepted.length === 0) return true;
+        if (accepted.length === 0) return request.router?.authTokenTypes === undefined;
         let tokenType = request.authData && request.authData.tokenType;
         return typeof tokenType === 'string' && accepted.includes(tokenType);
     },
@@ -283,6 +354,7 @@ module.exports = {
      */
     hasAccessGroup: function (request) {
         if (this.hasPlatformFullAccess(request)) return true;
+        if (!Array.isArray(request.router?.accessGroups)) return false;
         if (request.authData && request.authData.runtimeScope) {
             const policy = (CONFIG.get('authSecurity') || {}).internalToken || {};
             const allowed = Array.isArray(policy.runtimeAccessGroups) ? policy.runtimeAccessGroups : [];
@@ -291,7 +363,13 @@ module.exports = {
         let userGroups = request.authData && request.authData.userGroups ? request.authData.userGroups : [];
         let accessGroups = request.router && request.router.accessGroups ? request.router.accessGroups : [];
         let effectiveUserGroupCodes = this.getEffectiveUserGroupCodes(userGroups);
-        return effectiveUserGroupCodes.filter(userGroup => accessGroups.includes(userGroup)).length > 0;
+        const principal = request.authData?.principalType;
+        return Array.isArray(accessGroups) && effectiveUserGroupCodes.some(group => {
+            if (principal === 'customer' && ['employeeUserGroup', 'adminGroup', 'serviceAccountUserGroup',
+                'platformAdministratorUserGroup'].includes(group)) return false;
+            if (principal === 'human' && ['customerUserGroup', 'serviceAccountUserGroup'].includes(group)) return false;
+            return accessGroups.includes(group);
+        });
     },
 
     /**
@@ -305,24 +383,17 @@ module.exports = {
      */
     hasRoutePermission: function (request) {
         const router = request.router || {};
+        if (!consistentPrincipal(request.authData)) return false;
         const signedTenant = request.authData?.tenant;
         if (signedTenant !== undefined && request.tenant !== undefined && signedTenant !== request.tenant) return false;
         if ([router.permission, router.permissions, router.permissionConfig].every(value => value === undefined)) return true;
         const runtimeBound = Boolean(request.authData?.runtimeScope);
-        const restricted = Boolean(request.authData?.accessRestriction);
         const tenant = signedTenant || request.tenant;
         const hosted = tenant && (typeof CONFIG.getProperties !== 'function' || CONFIG.getProperties(tenant));
         const required = [this.getRoutePermissions(router, hosted ? tenant : undefined)];
         if (runtimeBound && hosted && router.permissionConfig !== undefined) required.push(this.getRoutePermissions(router));
         if (required.some(permissions => !permissions.length)) return false;
-        const config = this.getRouteActionAuthorizationConfig();
-        if (config.enabled === false && !runtimeBound && !restricted) {
-            return true;
-        }
-        let grantedPermissions = this.getGrantedPermissions(request);
-        if (grantedPermissions.length === 0 && config.strict === false && !runtimeBound && !restricted) {
-            return true;
-        }
+        const grantedPermissions = this.getGrantedPermissions(request);
         return required.every(permissions =>
             permissions.some(permission => this.isPermissionGranted(permission, grantedPermissions)));
     },
@@ -390,18 +461,16 @@ module.exports = {
      */
     getGrantedPermissions: function (request) {
         let authData = request.authData || {};
-        if (authData.accessRestriction) return this.normalizePermissions(authData.permissions).filter(p=>!p.includes("*"));
-        if (authData.runtimeScope) return this.normalizePermissions(authData.permissions).filter(permission => permission !== '*');
-        let permissions = [];
-        ['permissions', 'userGroupPermissions', 'actionPermissions', 'authorities', 'scopes'].forEach(property => {
-            if (Array.isArray(authData[property])) {
-                permissions = permissions.concat(authData[property]);
-            }
-        });
-        permissions = permissions.concat(this.getHydratedGroupPermissions(authData.userGroups || []));
-        return Array.from(new Set(permissions.filter(permission => permission &&
-            (permission !== '*' || this.hasPlatformFullAccessContext(authData, request.tenant) ||
-                authData.isSystem === true && !authData.principalType && !authData.tokenType))));
+        if (!consistentPrincipal(authData)) return [];
+        // Explicit empty grants are authoritative, including after revocation.
+        if (authData.accessRestriction || authData.runtimeScope || authData.apiKeyScopes !== undefined)
+            return this.normalizePermissions(authData.permissions).filter(code =>
+                typeof code === 'string' && !code.includes('*') && (authData.apiKeyScopes === undefined ||
+                    Array.isArray(authData.apiKeyScopes) && authData.apiKeyScopes.includes(code)));
+        const permissions = Object.hasOwn(authData, 'permissions') ? authData.permissions :
+            authData.userGroupPermissions ?? this.getHydratedGroupPermissions(authData.userGroups || []);
+        return this.normalizePermissions(permissions).filter(permission =>
+            permission !== '*' || this.hasPlatformFullAccessContext(authData, request.tenant));
     },
 
     /**
@@ -413,16 +482,31 @@ module.exports = {
      */
     hasPlatformFullAccessContext: function (auth, tenant) {
         const groups = auth?.userGroups || [];
-        const serviceGroup = CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup;
-        if (typeof serviceGroup !== 'string' || !serviceGroup.trim()) return false;
-        return auth?.principalType === 'human' && auth.tokenType === 'access' &&
-            auth.authenticationMethod === 'PASSWORD' && !auth.isSystem && !auth.runtimeScope &&
+        if (auth?.principalType !== 'human' || auth.tokenType !== 'access' ||
+            auth.authenticationMethod !== 'PASSWORD' || typeof CONFIG === 'undefined') return false;
+        const retained = auth.allUserGroupCodes;
+        if (!consistentPrincipal(auth) || !Array.isArray(groups) ||
+            (retained !== undefined && !Array.isArray(retained)) ||
+            !CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup) return false;
+        return !auth.isSystem && !auth.runtimeScope &&
             !auth.sessionContext && !auth.externalIdentityLinkCode &&
             auth.tenant === (CONFIG.get('defaultTenant') || 'default') &&
             (tenant === undefined || tenant === auth.tenant) &&
             auth.entCode === (CONFIG.get('defaultEnterprise') || 'default') &&
             groups.some(group => this.resolveUserGroupCode(group) === 'platformAdministratorUserGroup' && group?.active !== false) &&
-            !this.getEffectiveUserGroupCodes(groups).includes(serviceGroup);
+            !excludesHumanEligibilityByServiceGroup(this.getEffectiveUserGroupCodes(groups).concat(retained || []));
+    },
+
+    /**
+     * Project the current owner's grants and Platform classification together.
+     * getGrantedPermissions retains the reserved grant only for a qualified
+     * Platform session. Consumers must resolve again across trust boundaries.
+     * @param {Object} request Original authenticated request.
+     * @returns {{permissions: string[], platform: boolean}} Current decision inputs.
+     */
+    getAuthorizationView: function (request) {
+        const local = decisionPipeline(this, request);
+        return { permissions: local.getGrantedPermissions(request), platform: local.hasPlatformFullAccess(request) };
     },
 
     /** Returns explicit human Platform full access; other owners retain their tenant and lifecycle checks. */
@@ -464,7 +548,7 @@ module.exports = {
                 group.parentGroups.forEach(visit);
             }
         };
-        (userGroups || []).forEach(visit);
+        if (Array.isArray(userGroups)) userGroups.forEach(visit);
         return groupCodes;
     },
 
@@ -488,34 +572,11 @@ module.exports = {
      * @returns {boolean} True when permission is granted.
      */
     isPermissionGranted: function (requiredPermission, grantedPermissions) {
-        return grantedPermissions.some(grantedPermission => {
-            return grantedPermission === requiredPermission ||
-                grantedPermission === '*' ||
-                this.matchesWildcardPermission(requiredPermission, grantedPermission);
-        });
+        return require('../../utils/utils').isPermissionGranted(requiredPermission, grantedPermissions);
     },
 
-    /**
-     * Matches a wildcard permission such as runtime.config.*.
-     *
-     * @param {string} requiredPermission Required permission.
-     * @param {string} grantedPermission Granted permission.
-     * @returns {boolean} True when wildcard grant matches.
-     */
+    /** Match only a namespace wildcard with its separator. */
     matchesWildcardPermission: function (requiredPermission, grantedPermission) {
-        if (!grantedPermission || grantedPermission.indexOf('*') === -1) {
-            return false;
-        }
-        let prefix = grantedPermission.replace(/\*$/, '');
-        return requiredPermission.indexOf(prefix) === 0;
-    },
-
-    /**
-     * Returns route action authorization configuration.
-     *
-     * @returns {Object} Authorization configuration.
-     */
-    getRouteActionAuthorizationConfig: function () {
-        return CONFIG.get('routeActionAuthorization') || {};
+        return require('../../utils/utils').matchesWildcardPermission(requiredPermission, grantedPermission);
     }
 };

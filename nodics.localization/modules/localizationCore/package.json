@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Localization Core",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "data",
@@ -27,9 +26,7 @@
         ],
         "runtime": {
             "ownership": "functional",
-            "router": false,
-            "publish": true,
-            "web": false
+            "publish": true
         }
     },
     "scripts": {

@@ -372,15 +372,15 @@ activate a module or select an action.
 Workflow registers five private scopes with nAuth's signed
 receiver approval installer. `ownedStarts` selects the exact definitions for
 service starts. An explicit `runtime.internalStarts.enabled: false` denies it,
-and explicit `true` preserves legacy selection after acknowledged absence.
+and explicit `true` still requires an owner decision.
 Permission and published owner/version checks remain independent.
 `remoteActionEnterprises` supplies the
 exact cross-business-Enterprise selections independently of the runtime
 credential, deployment identity and stored instance Enterprise. An adopted
 record admits the selected operation by default. An explicit
-`runtimeEnterpriseScope.enabled: false` denies it, and explicit `true` allows
-existing legacy selections after acknowledged absence. An adopted scope is
-authoritative and revocation denies the operation.
+`runtimeEnterpriseScope.enabled: false` denies it. Enablement cannot add an
+Enterprise. A retained scope constrains every decision and revocation denies
+the operation.
 
 For a fresh receiver with no retained selection, an administrator can inspect
 and change one service-start or dispatch delegation in Axis Workflow access.
@@ -474,12 +474,7 @@ metadata, independently of the Cron scheduler and Process runtime admission.
 
 ## Receiver contribution defaults
 
-workflow owns the complete reusable section lists at `data.dataReleases.contributionDefaults.workflow.accessDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers.
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -514,3 +509,51 @@ Require both native command authorizations and durable recording before offering
 ## An employee review as a child step
 
 A parent may pin the Workflow-owned signed employee review shaped like the manual review Sample. It has one task between Start and End. Preserve the original requester and Enterprise in its published actor policy and the one dispatch occurrence. On interruption re-read the child and its exact task. Only the active completed task with an affirmative decision and completion evidence can advance the parent. Rejected, compensated and unresolved children stay separate. A signed employee still starts and resumes the step with current permissions. No unattended takeover or delegated domain start is implied.
+
+## Service discovery for reviewed actions
+
+Use the active owner's action definition, its publication and the matching
+receiver route. Sort the approved scope without changing membership. A new adapter
+cannot enroll itself. The scheduled Digital sweep still requires its own
+trigger. Start, claim and retirement are separate operations. A successful
+claim carries only the exact original decision. It grants no right to start
+another instance, retire a review or publish a different revision.
+
+## Workflow delegation inspection
+
+Require verified Platform full access for service grants. Permit existing configuration
+administrators to inspect within their verified scope. Apply [nAuth selection access](../../../../../nodics.foundation/modules/nAuth/llm/contracts/README.md#selection-access-and-effects)
+inside Workflow as well. The shared inspection route accepts either read
+permission. The service must check the specific target before reading it.
+
+- Inspecting a published start requires `process.definition.read` and its exact owner,
+  version and checksum. Preserve the applicable contribution or retained proof.
+  The Enterprise directory is independent. To check a definition page, POST
+  `scope` equal to `ownedStarts` and `candidates` containing 1–100 unique
+  code and version pairs to `/operations/delegations/inspect`. Return only
+  current, active published versions as `starts`. Recompute the publication
+  checksum. Respect retained selections and revocation. Without a retained
+  selection, verify the immutable owner Init contribution and human review
+  action. Reject incomplete database evidence and foreign partitions.
+  Repeat exact inspection for a selection before offering any change.
+  Listing a paused choice never resumes it. Check the current version again
+  before enabling a start. Preserve exact withdrawal of an earlier grant.
+- Inspecting dispatch and its picker requires `profile.enterpriseAccess.search` and the
+  permitted Enterprise in the active partition. Respect retained limits,
+  suspensions, withdrawal and current claim checks.
+- Start or dispatch delegation changes require `process.definition.publish`,
+  verified Platform full access, the original subject and observed revision.
+  Recheck this same decision through the final write. Inspection cannot issue an execution claim.
+- The active Enterprise administrator with both `profile.enterpriseAccess.search`
+  and `process.definition.publish` can pause or resume its own already authorized
+  dispatch. Check the active placement and persisted instance context. Pin the
+  service and participation revisions through the single-use claim. Resumption
+  does not revive an outstanding claim. Keep shared definition starts separate.
+- Changing the available action adapters requires verified Platform full access
+  and `process.definition.publish`. Keep the exact action and target.
+- Recovery status requires the effective retry permission, group and exposure.
+  Only an eligible switch editor receives the management revision.
+- Changing the incident requeue switch requires verified Platform full access
+  and `process.instance.retry`. Retrying an existing incident
+  checks that incident and its retry rights independently. A withdrawn
+  receiver approval stays closed. None of these commands imports data.

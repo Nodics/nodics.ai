@@ -30,7 +30,7 @@ module.exports = {
         if(!target)throw new Error('Publication authority required');
         const targetAuthority=SERVICE.DefaultModuleService.normalizeTargetAuthority(Object.fromEntries(Object.entries(target).filter(([key,value])=>!(['server','environment'].includes(key)&&value===null))));
         const body=SERVICE.DefaultDiscoveryProjectionTransportService.data({tenant:request.tenant,...(request.query?{binding:request.query}:{}),...(request.model?{record:request.model}:{})});
-        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName:'discoveryPublication',targetAuthority,
+        return SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, moduleName:'discoveryPublication',targetAuthority,
             serviceName:'DefaultDiscoveryRetirementReceiptOwnerService',operationName:operation,apiName:'/internal/retirement-receipt/'+operation,methodName:'POST',tenant:request.tenant,
             request:{...body,authData:request.authData},requestBody:body,maxAttempts:1});
     },

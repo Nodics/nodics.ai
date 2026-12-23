@@ -29,7 +29,7 @@ const capability = {
         "FUNCTIONAL_CAPABILITY_PROVIDER"
     ],
     "requiredPermissions": [
-        "cms.backoffice.view"
+        "backoffice.bootstrap.view"
     ],
     "navigation": [
         {
@@ -70,6 +70,7 @@ const capability = {
         },
         {
             "id": "publishing-requests",
+            "receiverOperation": "publicationLifecycle.get",
             "label": "Publication Requests",
             "route": "/publishing/requests",
             "icon": "workflow",
@@ -99,40 +100,7 @@ const capability = {
                 "documentationRoute": "/docs/framework/wcms-publishing-lifecycle",
                 "documentationFragment": "wcmsPublishingLifecycle-1-why-separate-staged-and-online"
             },
-            "featureState": "ACTIVE",
-            "requiredPermissions": [
-                "cms.backoffice.view"
-            ]
-        },
-        {
-            "id": "publishing-approval-tasks",
-            "label": "Approval Queue",
-            "route": "/process/tasks",
-            "icon": "tasks",
-            "order": 295,
-            "group": {
-                "id": "publishing",
-                "label": "Publishing",
-                "order": 1700
-            },
-            "perspectives": [
-                "operations",
-                "content"
-            ],
-            "contexts": [
-                "environment",
-                "tenant",
-                "enterprise"
-            ],
-            "help": {
-                "summary": "Review human workflow tasks that approve or reject governed publication requests.",
-                "documentationRoute": "/docs/framework/wcms-publishing-lifecycle",
-                "documentationFragment": "wcmsPublishingLifecycle-1-why-separate-staged-and-online"
-            },
-            "featureState": "ACTIVE",
-            "requiredPermissions": [
-                "process.backoffice.view"
-            ]
+            "featureState": "ACTIVE"
         },
         {
             "id": "publishing-audit",
@@ -422,18 +390,22 @@ module.exports = {
     /** Returns this module owned BackOffice capability contract. */
     getCapability: function () {
         const result = JSON.parse(JSON.stringify(capability));
-        result.navigation.find(item => item.id === 'publishing-requests').lifecycleActions = [
-            { id: 'retry', label: 'Retry original operation', intent: 'RETRY', permission: 'publish.lifecycle.retry', ownerModule: 'publish',
-                operationRoute: '/publications/:publicationCode/retry', httpMethod: 'POST', targetStatuses: ['FAILED'], featureState: 'ACTIVE', order: 10 },
-            { id: 'rollback', label: 'Restore previous version', intent: 'UPDATE', permission: 'publish.lifecycle.rollback', ownerModule: 'publish',
-                operationRoute: '/publications/:publicationCode/rollback', httpMethod: 'POST', targetStatuses: ['ONLINE', 'ROLLING_BACK'], featureState: 'ACTIVE', order: 20 },
-            { id: 'withdraw', label: 'Resume original withdrawal', intent: 'UPDATE', permission: 'publish.lifecycle.withdraw', ownerModule: 'publish',
-                operationRoute: '/publications/:publicationCode/withdraw', httpMethod: 'POST', targetStatuses: ['WITHDRAWING'], featureState: 'ACTIVE', order: 30 }
-        ];
+        const routes = require('../router/routers').publish.publicationLifecycle;
+        const requests = result.navigation.find(item => item.id === 'publishing-requests');
+        requests.requiredPermissions = [routes.get.permission];
+        requests.lifecycleActions = [
+            { id: 'retry', label: 'Retry original operation', intent: 'RETRY', targetStatuses: ['FAILED'], order: 10 },
+            { id: 'rollback', label: 'Restore previous version', intent: 'UPDATE', targetStatuses: ['ONLINE', 'ROLLING_BACK'], order: 20 },
+            { id: 'withdraw', label: 'Resume original withdrawal', intent: 'UPDATE', targetStatuses: ['WITHDRAWING'], order: 30 }
+        ].map(action => {
+            const route = routes[action.id];
+            return { ...action, permission: route.permission, ownerModule: 'publish',
+                operationRoute: route.key, httpMethod: route.method, featureState: 'ACTIVE' };
+        });
         const workspace = this.rolloutWorkspace();
-        if (workspace) result.navigation.push(workspace);
+        if (workspace) result.navigation.push({ ...workspace, delegationAudience: 'platform' });
         const access = this.enterpriseWorkspace();
-        if (access) result.navigation.push(access);
+        if (access) result.navigation.push({ ...access, delegationAudience: 'enterprise' });
         return result;
     }
 };

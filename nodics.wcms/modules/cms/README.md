@@ -1,5 +1,9 @@
 # cms Module
 
+Page Designer and slot validation select the current record for each logical code
+through [the CMS utility registry](src/utils/utils.js). Read the
+[history selection rules](llm/contracts/README.md#current-records) before extending it.
+
 The Page Designer reads supported media types from the registered CMS component media schema. A deployment can narrow the options with `cms.mediaReference.mediaTypes`. An empty selection removes every option. CMS applies the same policy when validating the reference. The restriction target selector likewise uses the registered CMS restriction schema. Media validation calls its owner locally when available and otherwise uses its authenticated remote service.
 
 Generic authoring follows effective schema publication metadata and the existing
@@ -109,12 +113,13 @@ See the [validation and operational safeguards](llm/contracts/README.md#validati
 
 Run the affected owner tests, `npm --prefix nodics.docs test` and `npm run quality:docs`.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cms.accessDefinitions` and `data.dataReleases.contributionDefaults.cms.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
+CMS keeps the Profile access list at `data.dataReleases.contributionDefaults.cms.accessDefinitions`.
+An eligible Profile Init selection can discover those access definitions.
+For a separate Process receiver, Workflow matches its fixed first-use identity
+and the deployed Staged CMS decision callback to one verified CMS Init release.
+Leave the CMS list for Process and the WCMS group reference out of defaults.
+Explicit receiver selections and empty overrides still take precedence.
+nImport retains installation, selection, tenant and destination checks. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 Keep acceptance scenarios and retained evidence in project testing inputs.

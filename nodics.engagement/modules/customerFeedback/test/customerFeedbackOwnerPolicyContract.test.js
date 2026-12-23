@@ -26,7 +26,7 @@ const life = require('../src/service/defaultCustomerFeedbackLifecycleService');
 const repo = require('../src/service/defaultCustomerFeedbackRepositoryService');
 const operation = require('../src/service/defaultCustomerFeedbackOperationService');
 const privacy = require('../../engagementCore/src/service/defaultEngagementPrivacyService');
-const auth = { tenant: 't', principalId: 'actor', tokenType: 'access', principalType: 'human' };
+const auth = { tenant: 't', entCode: 'merchant', principalId: 'actor', tokenType: 'access', principalType: 'human' };
 
 function matches(row, query) {
     return Object.entries(query).every(([key, expected]) => {
@@ -91,14 +91,31 @@ test('uses exact Feedback owner policy for new records, optimistic actions and s
     const anonymous = await operation.submit({ ...request, payload: { ...request.payload, anonymous: true } });
     assert.equal(anonymous.ownerId, undefined);
     assert.equal(anonymous.anonymous, true);
+    assert.equal(anonymous.enterpriseCode, 'merchant');
+    const routed = { tenant: 't', entCode: 'sibling', enterprise: { code: 'sibling', tenant: { code: 't' } },
+        payload: { ...request.payload, enterpriseCode: 'merchant' }, correlationId: 'guest' };
+    const guest = await operation.submit(routed);
+    assert.equal(guest.enterpriseCode, 'sibling');
+    assert.equal(guest.ownerId, undefined);
+    assert.equal(await repo.get('customerFeedback', 't', guest.code, auth), undefined);
+    await assert.rejects(operation.act({ ...request, feedbackCode: guest.code, actionCode: 'TRIAGE' }),
+        { code: 'ERR_FEEDBACK_00001' });
     await assert.rejects(operation.listOwn({ tenant: 't', authData: {} }), { code: 'ERR_FEEDBACK_00007' });
     const classifications = [];
     global.SERVICE.DefaultCustomerFeedbackClassificationService = itemPort(classifications, calls);
     const classify = { tenant: 't', authData: auth, feedbackCode: accepted.code, payload: { confidence: 0 } };
-    assert.equal((await operation.classify(classify)).confidence, 0);
+    const classified = await operation.classify(classify);
+    assert.equal(classified.confidence, 0);
+    assert.equal(classified.enterpriseCode, auth.entCode);
+    await assert.rejects(operation.classify({ ...classify, payload: { code: classified.code } }));
+    await assert.rejects(operation.classify({ ...classify, payload: { correctedFromCode: { $ne: '' } } }));
+    await assert.rejects(operation.classify({ ...classify, feedbackCode: anonymous.code,
+        payload: { correctedFromCode: classified.code } }));
+    const correction = await operation.classify({ ...classify, payload: { correctedFromCode: classified.code } });
+    assert.equal(correction.correctedFromCode, classified.code);
     assert.equal((await operation.classify({ ...classify, payload: {} })).confidence, 1);
     await assert.rejects(operation.classify({ ...classify, payload: { confidence: 1.01 } }), RangeError);
-    assert.equal(classifications.length, 2);
+    assert.equal(classifications.length, 3);
     const code = accepted.code;
     configuration.retention.policyCode = 'new';
     assert.equal((await repo.get('customerFeedback', 't', code, auth)).retentionPolicyCode, 'short-term');
@@ -181,7 +198,7 @@ test('uses exact Feedback owner policy for new records, optimistic actions and s
 test('Feedback rejects contradictory or foreign conditional update evidence', async t => {
     t.after(() => { if (original === undefined) delete global.SERVICE; else global.SERVICE = original; });
     const original = global.SERVICE;
-    const record = { tenant: 't', code: 'feedback', status: 'TRIAGED', revision: 1 };
+    const record = { tenant: 't', enterpriseCode: 'merchant', code: 'feedback', status: 'TRIAGED', revision: 1 };
     const current = { ...record, status: 'NEW', revision: 0 };
     const command = { tenant: 't', authData: auth };
     const patch = { $set: { status: record.status, revision: record.revision } };

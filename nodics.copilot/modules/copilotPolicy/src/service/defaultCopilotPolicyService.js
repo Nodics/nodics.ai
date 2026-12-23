@@ -12,12 +12,47 @@
 
 const crypto = require('node:crypto');
 
+const { isPermissionGranted } = require('../../../../../nodics.foundation/modules/nRouter/src/utils/utils');
 const ownerDefaults = require('../../config/properties').copilot.policy;
+// A copied or deserialized permission list cannot carry native Platform authority.
+const platformContexts = new WeakSet();
 
 /** @module copilotPolicy/src/service/defaultCopilotPolicyService @description Produces immutable, provider-neutral, fail-closed security decisions for Copilot channels, knowledge, capabilities, confirmations, and execution. @layer service @owner copilotPolicy @override Projects may tighten policy but must not weaken public, tenant, permission, or execution invariants. */
 module.exports = {
     /** Returns whether the trusted permission projection grants one permission. */
-    hasPermission: function (context, permission) { const values = context?.permissions; return typeof permission === 'string' && Boolean(permission) && Array.isArray(values) && (values.includes('*') || values.includes(permission)); },
+    hasPermission: function (context, permission) {
+        if (typeof permission !== 'string' || !permission.trim() || !Array.isArray(context?.permissions)) return false;
+        const grants = platformContexts.has(context) ? context.permissions : context.permissions.filter(value => value !== '*');
+        return isPermissionGranted(permission, grants);
+    },
+    /** Check all duties for one decision against the same current employee. Missing or contradictory identity denies the hint. */
+    employeeHasPermission: function (request, ...permissions) {
+        const auth = request?.authData;
+        if (!auth?.loginId || (Object.hasOwn(auth, 'permissions') && !Array.isArray(auth.permissions))) return false;
+        try {
+            const context = this.employeeContext(request);
+            return permissions.length > 0 && permissions.every(permission => this.hasPermission(context, permission));
+        } catch {
+            return false;
+        }
+    },
+    /** Bind effective rights to the current authenticated employee. Identity and grants never come from model input. */
+    employeeContext: function (request, details) {
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        const auth = request.authData || {};
+        if (auth.tenant !== request.tenant || !auth.tenant || auth.tokenType !== 'access' ||
+            auth.principalType !== 'human' || auth.runtimeScope || auth.isSystem ||
+            [auth.entCode, auth.enterpriseCode, request.entCode, request.enterpriseCode].some(code =>
+                code !== undefined && code !== (auth.entCode || auth.enterpriseCode)))
+            throw new Error('COPILOT_SECURITY_CONTEXT_INVALID');
+        const { permissions, platform } = security.getAuthorizationView(request);
+        const context = { ...details, channel: 'EMPLOYEE', principalType: 'USER',
+            tenant: auth.tenant, enterprise: auth.entCode || auth.enterpriseCode || null, actor: auth.loginId,
+            groups: Object.freeze(security.getEffectiveUserGroupCodes(auth.userGroups)),
+            permissions: Object.freeze([...permissions]) };
+        if (platform && permissions.includes('*')) platformContexts.add(context);
+        return Object.freeze(context);
+    },
     /** Produces a deterministic digest binding confirmation to the exact mutation payload. */
     planDigest: function (plan) {
         const value = { id: plan.id, schema: plan.schema, records: plan.records, relatedRecords: plan.relatedRecords || null, executionTarget: plan.executionTarget || null, preview: plan.preview };
@@ -41,7 +76,7 @@ module.exports = {
         if (channel !== 'PUBLIC' && !actor) throw new Error('COPILOT_SECURITY_CONTEXT_INVALID');
         if (['CUSTOMER', 'EMPLOYEE'].includes(channel) && !tenant) throw new Error('COPILOT_SECURITY_CONTEXT_INVALID');
         if (channel === 'CUSTOMER' && !customer) throw new Error('COPILOT_SECURITY_CONTEXT_INVALID');
-        return this.deepFreeze({
+        const normalized = this.deepFreeze({
             channel: channel,
             actor: actor || 'anonymous',
             principalType: channel === 'PUBLIC' ? 'ANONYMOUS' : String(source.principalType || (channel === 'SYSTEM' ? 'SERVICE' : 'USER')).toUpperCase(),
@@ -50,11 +85,13 @@ module.exports = {
             customer: customer,
             customerProject: source.customerProject ? String(source.customerProject) : null,
             environment: source.environment ? String(source.environment) : null,
-            permissions: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.permissions) ? source.permissions.filter(value => typeof value === 'string') : [])).sort(),
+            permissions: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.permissions) ? source.permissions.filter(value => typeof value === 'string' && (value !== '*' || platformContexts.has(source))) : [])).sort(),
             roles: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.roles) ? source.roles.filter(value => typeof value === 'string') : [])).sort(),
             groups: channel === 'PUBLIC' ? [] : Array.from(new Set(Array.isArray(source.groups) ? source.groups.filter(value => typeof value === 'string') : [])).sort(),
             correlationId: source.correlationId ? String(source.correlationId) : null
         });
+        if (platformContexts.has(source)) platformContexts.add(normalized);
+        return normalized;
     },
     /** Builds an immutable allow or deny decision. @param {boolean} allowed Result. @param {string} reason Stable reason. @param {Object} context Decision metadata. @returns {Object} Decision. */
     decision: function (allowed, reason, context) {
@@ -69,20 +106,20 @@ module.exports = {
         if (Array.isArray(source.customerScopes) && source.customerScopes.length && !source.customerScopes.includes(context.customer)) return this.decision(false, 'CUSTOMER_SCOPE_FORBIDDEN');
         if (Array.isArray(source.customerProjectScopes) && source.customerProjectScopes.length && !source.customerProjectScopes.includes(context.customerProject)) return this.decision(false, 'CUSTOMER_PROJECT_SCOPE_FORBIDDEN');
         if (Array.isArray(source.environmentScopes) && source.environmentScopes.length && !source.environmentScopes.includes(context.environment)) return this.decision(false, 'ENVIRONMENT_SCOPE_FORBIDDEN');
-        if (Array.isArray(source.requiredPermissions) && source.requiredPermissions.some(permission => !context.permissions.includes(permission))) return this.decision(false, 'PERMISSION_FORBIDDEN');
+        if (Array.isArray(source.requiredPermissions) && source.requiredPermissions.some(permission => !this.hasPermission(context, permission))) return this.decision(false, 'PERMISSION_FORBIDDEN');
         if (Array.isArray(source.requiredRoles) && source.requiredRoles.some(role => !context.roles.includes(role))) return this.decision(false, 'ROLE_FORBIDDEN');
         if (Array.isArray(source.requiredGroups) && source.requiredGroups.some(group => !context.groups.includes(group))) return this.decision(false, 'GROUP_FORBIDDEN');
         return this.decision(true, 'RESTRICTIONS_SATISFIED');
     },
     /** Requires the owner's classified-source permission and any additional permission selected by the deployment. */
     hasSourcePermission: function (context, name, configuration) {
-        if (!context.permissions.includes(ownerDefaults.permissions[name])) return false;
+        if (!this.hasPermission(context, ownerDefaults.permissions[name])) return false;
         if (!configuration || !Object.hasOwn(configuration, 'permissions')) return true;
         const permissions = configuration.permissions;
         if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) return false;
         if (!Object.hasOwn(permissions, name)) return true;
         const additional = permissions[name];
-        return typeof additional === 'string' && additional.length > 0 && context.permissions.includes(additional);
+        return typeof additional === 'string' && additional.length > 0 && this.hasPermission(context, additional);
     },
     /** Decides whether one classified source may be retrieved. @param {Object} source Source descriptor. @param {Object} context Security context. @param {Object} configuration Effective policy configuration. @returns {Object} Immutable decision. */
     decideSourceAccess: function (source, context, configuration) {
@@ -104,7 +141,7 @@ module.exports = {
     },
     /** Decides whether a capability may be shown or invoked. @param {Object} capability Capability descriptor. @param {Object} context Security context. @returns {Object} Immutable decision. */
     decideCapabilityAccess: function (capability, context) {
-        if (!capability || !capability.code || !capability.riskClass || !context || !context.channel) return this.decision(false, 'CAPABILITY_SECURITY_METADATA_MISSING');
+        if (!capability || !capability.code || !capability.riskClass || !ownerDefaults.channels.includes(context?.channel)) return this.decision(false, 'CAPABILITY_SECURITY_METADATA_MISSING');
         const riskClass = String(capability.riskClass).toUpperCase();
         if (!['PUBLIC_READ', 'AUTHENTICATED_SELF_READ', 'INTERNAL_READ', 'SENSITIVE_READ', 'EXPORT', 'CREATE', 'UPDATE', 'DELETE', 'ADMINISTRATIVE'].includes(riskClass)) return this.decision(false, 'CAPABILITY_RISK_CLASS_INVALID');
         if (riskClass === 'PUBLIC_READ' && capability.public !== true) return this.decision(false, 'PUBLIC_CAPABILITY_METADATA_INVALID');
@@ -117,7 +154,7 @@ module.exports = {
         if (capability.permission && !this.hasPermission(context, capability.permission)) return this.decision(false, 'CAPABILITY_PERMISSION_REQUIRED');
         if (riskClass !== 'PUBLIC_READ' && !capability.permission && context.channel !== 'SYSTEM') return this.decision(false, 'CAPABILITY_PERMISSION_MISSING');
         const restrictions = this.assessRestrictions(capability, context);
-        return restrictions.allowed ? this.decision(true, 'CAPABILITY_ALLOWED', { riskClass: riskClass }) : restrictions;
+        return restrictions.allowed ? this.decision(true, 'CAPABILITY_ALLOWED', { riskClass, mutating }) : restrictions;
     },
     /** Throws a stable error when a decision denies access. @param {Object} decision Policy decision. @param {string} errorCode Stable error code. @returns {true} True when allowed. */
     assertAllowed: function (decision, errorCode) {

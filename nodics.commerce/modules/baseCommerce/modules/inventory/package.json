@@ -8,13 +8,12 @@
   "description": "Nodics Commerce Inventory capability.",
   "nodics": {
     "publicationDeliveryPolicy": {
-      "storeAuthority": "DefaultStoreContextService",
+      "versionProvider": "DefaultInventoryPublicationService",
       "rootCodesRequired": true
     },
     "kind": "capability",
     "displayName": "Inventory",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "interceptor",
@@ -29,9 +28,7 @@
       "data"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

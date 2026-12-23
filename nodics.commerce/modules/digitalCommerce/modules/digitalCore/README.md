@@ -181,4 +181,4 @@ Coupon reminders use Workflow for workflows and triggers, and Cronjob for schedu
 
 Coupon-reminder acceptance checks the Process Workflow, trigger and inactive schedule, tenant-scoped Digital and Communication approval sources, the template version and Profile route admission. First-use approval, revocation, installed presentation and inbox delivery need separate evidence.
 
-Digital supplies the access and process sections. Each receiver selects its releases through nImport. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+Reminder discovery requires inactive triggers and local Cron jobs. Scheduling remains separate. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)

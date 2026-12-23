@@ -35,7 +35,7 @@ test('Framework owns complete unselected employee resource defaults', () => {
 test('explicit employee resource selection uses nConfig without enabling delivery or trust', () => {
     assert.equal(resources('employee').profile, true);
     assert.equal(resources('none').profile, false);
-    assert.deepEqual(defaults.communication.trustedSourceModules, []);
+    assert.equal(defaults.communication.trustedSourceModules, undefined);
     const resolveSmtp = selection => bindings.resolve(smtpDefaults, {
         activeModules: { compositions: { employeeMail: { ...defaults.activeModules.compositions.employeeMail, selection } } },
     }, { environmentVariables: {} });

@@ -46,12 +46,6 @@ module.exports = {
     "active": true,
     "ownerModule": "publish"
   },
-  "record6": {
-    "code": "publish.lifecycle.reject",
-    "name": "publish.lifecycle.reject",
-    "active": true,
-    "ownerModule": "publish"
-  },
   "record7": {
     "code": "publish.lifecycle.activate",
     "name": "publish.lifecycle.activate",

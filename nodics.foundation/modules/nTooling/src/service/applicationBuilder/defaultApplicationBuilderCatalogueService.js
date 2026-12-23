@@ -11,7 +11,7 @@
 
 /**
  * @module nTooling/service/applicationBuilder/defaultApplicationBuilderCatalogueService
- * @description Discovers a deterministic, read-only Application Builder capability catalogue from explicit repository roots, optional nodics.exp app catalogue, Nodics package metadata, customer-declared compositions and data-pack boundaries.
+ * @description Discovers a deterministic, read-only Application Builder capability catalogue from explicit repository roots, optional nodics.exp app catalogue, owner templates, explicit customer choices and data-pack boundaries.
  * @layer service
  * @owner nTooling
  * @override Project tooling modules may enrich descriptor facts through the standard merged-service path, but must preserve explicit repository roots and source-backed provenance.
@@ -21,6 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const contractService = require("./defaultApplicationBuilderContractService");
 const configUtils = require("../../../../nConfig/src/utils/utils");
+const bindings = require("../../../../nConfig/src/service/defaultConfigurationBindingService");
 
 module.exports = {
   /**
@@ -219,7 +220,8 @@ module.exports = {
       "generated",
       "dist",
       "coverage",
-      "temp",
+      ".nodics", "temp",
+      require("../../../../nConfig/config/properties").servers.default.storage.root,
       "archive",
     ]);
     if (!fs.existsSync(directory)) {
@@ -269,34 +271,112 @@ module.exports = {
     return packages;
   },
 
-  /** Reads explicit Builder declarations from the existing customer package metadata. */
-  readBuilderMetadata: function (customerRoot, frameworkPackages = []) {
-    const file = path.join(customerRoot, "package.json");
-    const metadata = JSON.parse(fs.readFileSync(file, "utf8")).nodics
-      ?.applicationBuilder;
-    if (
-      !metadata ||
-      !metadata.presets ||
-      !Array.isArray(metadata.compositions) ||
-      !Array.isArray(metadata.frontends)
-    ) {
-      throw new Error(
-        "Customer package must declare nodics.applicationBuilder presets, compositions and frontends",
-      );
+  /** Reads the owner's declared support without running project sources or applying deployment selections. */
+  readOwnerComposition: function (group, frameworkRoot, initializer) {
+    const root = path.resolve(frameworkRoot, group.moduleRoot);
+    const source = path.join(root, "config", "properties.js");
+    if (!configUtils.isUnlinkedOwnedPath(frameworkRoot, source))
+      throw new Error("Builder composition must stay within the Framework source");
+    // Installed planning has the loader's trusted property source. CLI discovery parses the selected checkout.
+    if (initializer) return initializer.modulePropertySource(source)?.activeModules?.compositions?.[group.name];
+    const parser = require("../quality/defaultDesignPrincipleAuditService");
+    return parser.readPropertySource(source, root, new Set(), ["activeModules", "compositions", group.name]);
+  },
+
+  /** Resolves each group preset against its own supported domain, independent of active receivers. */
+  builderGroups: function (packages, readComposition) {
+    const groups = [];
+    for (const item of packages) {
+      const declaration = item.nodics?.applicationBuilder;
+      if (item.nodics?.kind !== "group" || !declaration?.presets) continue;
+      const builder = structuredClone(declaration);
+      let supported;
+      for (const [code, preset] of Object.entries(builder.presets)) {
+        if (preset.domains !== undefined) continue;
+        if (!supported) {
+          const composition = readComposition(item);
+          const { domains } = bindings.resolveDomainComposition(composition, "all", {});
+          supported = domains.filter(domain => composition.domains.some(entry =>
+            entry.code === domain && entry.frameworkGroup === item.name));
+        }
+        if (!supported.includes(code)) throw new Error("Unsupported Builder preset domain: " + code);
+        preset.domains = [code.toUpperCase()];
+      }
+      groups.push({ ...builder, name: item.name, moduleRoot: item.moduleRoot });
     }
+    return groups;
+  },
+
+  /** Supplies standard templates only in the absence of a project selection. Never widens an explicit list. */
+  resolveBuilderPresets: function (declaration, groups, resolveSelector = name => name) {
+    const standard = declaration === undefined;
+    const metadata = standard ? {
+      presets: Object.fromEntries(groups.flatMap(group => Object.keys(group.presets).map(code => [code, {}]))),
+      frontends: groups.flatMap(group => structuredClone(group.frontends || [])),
+      compositions: [],
+    } : structuredClone(declaration);
+    if (!metadata?.presets || Array.isArray(metadata.presets) || typeof metadata.presets !== "object" ||
+        !Array.isArray(metadata.compositions)) {
+      throw new Error("Invalid nodics.applicationBuilder presets or compositions");
+    }
+    // Project choices shared by one storefront never cross over to another frontend.
+    const defaults = new Map();
+    for (const frontend of metadata.frontends || []) {
+      const settings = {};
+      for (const key of ["stores", "backendRuntimes", "corsOrigins", "market", "frontends"]) {
+        if (!Object.hasOwn(frontend, key)) continue;
+        settings[key] = frontend[key];
+        delete frontend[key];
+      }
+      defaults.set(frontend.code, settings);
+    }
+    const owners = new Map();
+    const templatePaths = new Map();
     for (const [code, preset] of Object.entries(metadata.presets)) {
-      const matches = frameworkPackages.filter(item => item.nodics.kind === "group" &&
-        Object.hasOwn(item.nodics.applicationBuilder?.presets || {}, code) &&
-        preset.selected?.some(selector => selector === item.name || item.name === "nodics." + selector));
+      if (!preset || typeof preset !== "object" || Array.isArray(preset))
+        throw new Error("Invalid Builder preset: " + code);
+      const matches = groups.filter(group => Object.hasOwn(group.presets, code) &&
+        (preset.selected === undefined || (Array.isArray(preset.selected) &&
+          preset.selected.some(selector => resolveSelector(selector) === group.name))));
       if (matches.length > 1) throw new Error("Ambiguous Builder preset owner: " + code);
+      const group = matches[0];
+      const template = group && structuredClone(group.presets[code]);
+      const storefront = preset.storefront ?? template?.storefront;
+      const effective = { composition: code, ...template, ...structuredClone(defaults.get(storefront)), ...preset };
+      if (standard) {
+        templatePaths.set(effective.composition, group.moduleRoot + "/package.json#nodics.applicationBuilder.presets." + code);
+        metadata.compositions.push({
+          code: effective.composition,
+          frontend: effective.storefront,
+          domains: effective.domains.map(domain => domain.toLowerCase()),
+          rendererKeys: [...effective.renderers],
+          dataPacks: [],
+        });
+      }
       const composition = metadata.compositions.find(item =>
-        item.code === preset.composition && item.frontend === preset.storefront);
-      metadata.presets[code] = {
-        packs: composition?.dataPacks || [],
-        ...matches[0]?.nodics.applicationBuilder.presets[code],
-        ...preset,
-      };
+        item.code === effective.composition && item.frontend === effective.storefront);
+      metadata.presets[code] = { packs: composition?.dataPacks || [], ...effective };
+      if (!group) continue;
+      owners.set(code, group);
+      if (composition && composition.domains === undefined)
+        composition.domains = template.domains.map(domain => domain.toLowerCase());
+      if (declaration?.defaultPreset === undefined && group.defaultPreset === code) {
+        if (metadata.defaultPreset) throw new Error("Ambiguous Builder default preset");
+        metadata.defaultPreset = code;
+      }
     }
+    return { metadata, owners, standard, templatePaths };
+  },
+
+  /** Validates the resolved frontend identities and composition keys before catalogue discovery. */
+  readBuilderMetadata: function (customerRoot, groups = [], resolveSelector) {
+    const file = path.join(customerRoot, "package.json");
+    const declaration = JSON.parse(fs.readFileSync(file, "utf8")).nodics?.applicationBuilder;
+    const { metadata, standard, templatePaths } = this.resolveBuilderPresets(declaration, groups, resolveSelector);
+    if (!Array.isArray(metadata.frontends) || (standard && !Object.keys(metadata.presets).length))
+      throw new Error("Builder requires frontend declarations and available owner templates");
+    if (metadata.defaultPreset !== undefined && !Object.hasOwn(metadata.presets, metadata.defaultPreset))
+      throw new Error("Unavailable Builder default preset: " + metadata.defaultPreset);
     const frontends = new Set();
     metadata.frontends.forEach((frontend) => {
       if (
@@ -323,7 +403,7 @@ module.exports = {
       }
       codes.add(key);
     });
-    return metadata;
+    return { ...metadata, templatePaths };
   },
 
   /** Discovers explicit data packs and projects their canonical dependency names.
@@ -378,7 +458,7 @@ module.exports = {
    * @param {Object} input Discovery input.
    * @param {string} input.framework Framework repository root.
    * @param {string} input.frontend Explicit frontend source root.
-   * @param {string} input.customer Customer source root with declared Builder metadata.
+   * @param {string} input.customer Customer source root with optional Builder selections.
    * @param {string} input.experience Optional experience workspace using apps.json.
    * @returns {Object} Capability catalogue with provenance and digest.
    */
@@ -408,22 +488,24 @@ module.exports = {
       if (packOwners.has(pack.code)) throw new Error("Data pack has multiple source owners: " + pack.code);
       packOwners.add(pack.code);
     }
+    const groups = this.builderGroups(frameworkPackages, group => this.readOwnerComposition(group, roots.framework));
+    const domainsByGroup = new Map(groups.map(group => [group.name, Object.values(group.presets)
+      .flatMap(preset => preset.domains).map(domain => domain.toLowerCase())]));
     const capabilities = frameworkPackages.map((packageObject) => ({
       code: packageObject.name,
       version: packageObject.version,
       kind: packageObject.nodics.kind || "capability",
       displayName: packageObject.nodics.displayName || packageObject.name,
       moduleRoot: packageObject.moduleRoot,
-      runtimeModule: packageObject.nodics.runtimeModule === true,
-      ...(packageObject.nodics.kind === "group" && packageObject.nodics.applicationBuilder?.presets
-        ? { domains: Object.values(packageObject.nodics.applicationBuilder.presets)
-          .flatMap(preset => preset.domains).map(domain => domain.toLowerCase()) } : {}),
+      runtimeModule: packageObject.nodics.runtimeModule === true && packageObject.nodics.loadableByNodicsModuleLoader !== false,
+      ...(domainsByGroup.has(packageObject.name) ? { domains: domainsByGroup.get(packageObject.name) } : {}),
       extends: [].concat(packageObject.nodics.extends || [])
         .map(selector => configUtils.resolveModuleExtension(selector, typeof selector === "string" ? modules : records)).sort(),
       owns: [].concat(packageObject.nodics.owns || []).sort(),
       metadataDigest: packageObject.metadataDigest,
     }));
-    const metadata = this.readBuilderMetadata(roots.customer, frameworkPackages);
+    const metadata = this.readBuilderMetadata(roots.customer, groups,
+      selector => configUtils.resolveConfigurationModuleName(selector, modules));
     const catalogue = {
       contractVersion: 1,
       readOnly: true,
@@ -448,9 +530,9 @@ module.exports = {
       capabilities: capabilities,
       frontendCompositions: metadata.compositions.map((item) =>
         Object.assign({}, item, {
-          path: "package.json#nodics.applicationBuilder.compositions",
+          path: metadata.templatePaths.get(item.code) || "package.json#nodics.applicationBuilder.compositions",
           sourceDigest: this.digest(item),
-          evidence: "DECLARED_CUSTOMER_COMPOSITION",
+          evidence: metadata.templatePaths.has(item.code) ? "DECLARED_FRAMEWORK_COMPOSITION" : "DECLARED_CUSTOMER_COMPOSITION",
         }),
       ),
       customerDataPacks,

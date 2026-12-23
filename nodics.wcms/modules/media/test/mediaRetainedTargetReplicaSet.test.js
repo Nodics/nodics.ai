@@ -244,19 +244,19 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
                 }
             };
             const original = { code: 'writer', versionId: 0, version: 0, name: 'Original', status: 'READY',
-                checksum: 'original-checksum', storageKey: 'original-file', providerCode: 'local', legalHold: false,
+                checksum: 'original-checksum', storageKey: 'original-file', providerCode: 'local',
                 retentionUntil: new Date(0), businessPurpose: 'test', ownerReference: 'owner' };
             await collection.insertOne({ ...original });
-            await lifecycle.setLegalHold({ ...context, mediaCode: 'writer', legalHold: true });
+            await lifecycle.updateMetadata(context, original, { name: 'Revised' });
             const held = await lifecycle.load({ ...context, mediaCode: 'writer' });
-            assert.equal(held.versionId, 1); assert.equal(held.legalHold, true); assert.equal(held.name, 'Original');
+            assert.equal(held.versionId, 1); assert.equal(held.name, 'Revised');
             assert.equal((await collection.find({}).toArray()).some(row => Object.hasOwn(row, '$set')), false);
             await assert.rejects(lifecycle.updateMetadata(context, original, { name: 'stale' }), /Selected version changed/);
             const contenders = await Promise.allSettled(['first', 'second'].map(name => lifecycle.updateMetadata(context, held, { name })));
             assert.equal(contenders.filter(result => result.status === 'fulfilled').length, 1);
             assert.equal(await collection.countDocuments(), 3);
             let candidate = { code: 'candidate', active: true, mediaCode: 'writer', mediaChecksum: original.checksum,
-                status: 'CLEANUP_CANDIDATE', legalHold: false };
+                status: 'CLEANUP_CANDIDATE' };
             SERVICE.DefaultMediaReferenceService = { get: async () => ({ result: [] }) };
             SERVICE.DefaultMediaSetEntryService = { get: async () => ({ result: [] }) };
             SERVICE.DefaultMediaCleanupCandidateService = { get: async () => ({ result: [candidate] }),
@@ -265,16 +265,19 @@ test('real local replica set: hidden preparation, atomic receipts, CAS, lost res
                     candidate = { ...candidate, ...request.model };
                     return { code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } };
                 } };
-            await assert.rejects(cleanup.markPassive({ ...context, candidateCode: 'candidate' }), /legal hold/);
+            SERVICE.DefaultMediaLibraryService = require('../src/service/defaultMediaLibraryService');
+            SERVICE.DefaultSecuredRequestPipelineService = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
+            const operator = { tenant, candidateCode: 'candidate', authData: { tenant, entCode: 'fixture',
+                tokenType: 'access', principalType: 'human', loginId:'owner', permissions: [] } };
+            await assert.rejects(cleanup.markPassive(operator));
             assert.equal(candidate.status, 'CLEANUP_CANDIDATE');
-            await lifecycle.setLegalHold({ ...context, mediaCode: 'writer', legalHold: false });
-            await cleanup.markPassive({ ...context, candidateCode: 'candidate' });
+            operator.authData.permissions.push('media.cleanup.manage');
+            await cleanup.markPassive(operator);
             assert.equal((await lifecycle.load({ ...context, mediaCode: 'writer' })).status, 'RETIRED');
             const count = await collection.countDocuments();
-            await cleanup.markPassive({ ...context, candidateCode: 'candidate' });
+            await cleanup.markPassive(operator);
             assert.equal(await collection.countDocuments(), count, 'retirement retry does not append duplicates');
             await assert.rejects(cleanup.runRetentionCleanup(context), /Physical cleanup is disabled/);
-            await assert.rejects(lifecycle.deleteExpired({ ...context, mediaCode: 'writer' }), /Physical cleanup is disabled/);
             const historical = await collection.findOne({ code: 'writer', versionId: 0 }); delete historical._id;
             assert.deepEqual(historical, original);
             // Storage is real; only location policy points to this fixture's temporary root.

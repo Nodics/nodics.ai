@@ -70,7 +70,7 @@ test("membership exposure defaults off and team commands require explicit permis
     assert.equal(route.operation, name);
     assert.equal(route.cache.enabled, false);
     if (name === "enterpriseTeamWorkspace") {
-      assert.equal(route.permission, "profile.enterpriseAccess.assign");
+      assert.equal(route.permission, "profile.enterpriseAccess.search");
     } else if (name !== "listOwnMemberships") {
       const schema = route.requestBody.content["application/json"].schema;
       assert.equal(schema.additionalProperties, false);

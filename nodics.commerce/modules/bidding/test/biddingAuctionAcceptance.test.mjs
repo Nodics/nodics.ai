@@ -22,7 +22,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   biddingAuctionAcceptanceArguments,
-  biddingAuctionData, main,
+  biddingAuctionData, main, validateBiddingAuctionSelection, inspectBiddingAuctionWindow,
   runBiddingAuctionAcceptance,
 } from '../src/service/acceptance/defaultBiddingAuctionAcceptanceService.mjs';
 import properties from '../config/properties.js';
@@ -204,6 +204,28 @@ test('execution, local target, exact fixtures, sessions and republish owner are 
   ];
   for (const [options, expected] of cases) await assert.rejects(runBiddingAuctionAcceptance(options), expected);
   assert.equal(h.calls.length, 0);
+});
+
+test('auction source checks preserve the reviewed wait bound and reservation policy', () => {
+  const window = (graceHours, holdTiming = 'RESERVE_ON_BID') =>
+    inspectBiddingAuctionWindow(selection, { auction: { graceHours, holdTiming } });
+  assert.equal(window(0.0002).ready, true);
+  for (const grace of [undefined, 0, 24]) assert.equal(window(grace).reasonCode, 'AUCTION_GRACE_OUTSIDE_REVIEWED_WAIT');
+  assert.equal(window(0.0002, 'RESERVE_ON_SELECTION').reasonCode, 'AUCTION_RESERVE_ON_BID_REQUIRED');
+});
+
+test('a stale final listing or wrong variant blocks all six cases before any write', async () => {
+  assert.deepEqual(validateBiddingAuctionSelection(selection), selection);
+  assert.throws(() => validateBiddingAuctionSelection({ ...selection, cases: {} }), /COMPLETE_AUCTION/);
+  for (const key of ['publicationCode', 'variantCode']) {
+    const h = harness();
+    const reviewed = structuredClone(selection);
+    reviewed.cases.failedAward.listing[key] = 'foreign';
+    await assert.rejects(runBiddingAuctionAcceptance({ ...h.options, selection: reviewed }), /PUBLISHED_AUCTION_CONTEXT_REQUIRED/);
+    assert.equal(h.calls.length, 6);
+    assert(h.calls.every(call => call.method === 'GET'));
+    assert.equal(h.rounds.size, 0);
+  }
 });
 
 test('owner HTTP failures stop the journey without manufacturing progress', async () => {

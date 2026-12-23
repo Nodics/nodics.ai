@@ -255,7 +255,7 @@ module.exports.loyaltyApi.ownerAccess = {
 module.exports.loyaltyApi.delegations = {
     reviewDelegation: {
         active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'loyalty.wallet.testCredit', apiExposure: 'loyaltyParticipation', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        permission: 'loyalty.wallet.read', apiExposure: 'loyaltyParticipation', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/delegations', method: 'POST', controller: 'DefaultLoyaltyWalletDelegationController', operation: 'review',
     },
 };
@@ -263,7 +263,7 @@ module.exports.loyaltyApi.delegations = {
 module.exports.loyaltyApi.reviewSettings = {
     credit: {
         active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'import.sample.run', apiExposure: 'loyaltyAdministration', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        permission: 'loyalty.wallet.testCredit', apiExposure: 'loyaltyAdministration', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/review/credit', method: 'POST', controller: 'DefaultLoyaltyWalletReviewSettingsController', operation: 'credit',
     },
 };

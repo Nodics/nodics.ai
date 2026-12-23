@@ -50,7 +50,7 @@ module.exports = {
             apiName: '/event/process',
             requestBody: {},
             responseType: true,
-            header: SERVICE.DefaultModuleService.buildInternalAuthorizationHeader({ tenant: definition.tenant })
+            header: SERVICE.DefaultModuleService.buildInternalAuthorizationHeader({ requireInternalAuth: true, tenant: definition.tenant })
         });
     },
 

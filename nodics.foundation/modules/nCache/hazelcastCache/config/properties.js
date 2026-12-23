@@ -15,6 +15,7 @@
  * @layer config
  * @owner hazelcastCache
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} cache Provides hazelcastCache engine defaults for the cache selected at runtime.
  */
 module.exports = {
 

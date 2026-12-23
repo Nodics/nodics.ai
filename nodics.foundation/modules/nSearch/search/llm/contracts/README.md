@@ -116,3 +116,13 @@ including an explicit `false` to disable participation.
 
 
 Readiness is configuration and connection evidence only. It never establishes index or projection freshness from an active client, promises database fallback from the fallback flag, or enables a repair command merely by naming it. Generic search repair entries remain unavailable until an owning command exists; use the application owner refresh/rebuild contract. Missing provider activity evidence is not healthy. Source and query visibility must be verified against the selected published revision.
+
+## File indexing workspace
+
+File indexing uses `<server>/runtimeData/search/<run>/<index>` by default. The base
+uses `search.storage.directory` (default `search`) under the runtime storage root. Each run gets its own directory so concurrent
+rebuilds of one index cannot clear each other's output. Set `finalizeData` to
+`false` to skip file staging. An indexer can override `target.tempRootPath`,
+`target.successPath` or `target.errorPath`. Relative destinations start at
+the runtime storage root. Absolute destinations select explicit storage locations.
+The source path stays independent of these output settings.

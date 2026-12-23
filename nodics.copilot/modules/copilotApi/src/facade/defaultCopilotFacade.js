@@ -256,16 +256,19 @@ module.exports = {
   changeRecurringBudget: function (request) {
     return this.execute("changeRecurringBudget", request);
   },
-  /** Delegates token usage projection to its owner. */ getUsage: function (
+  /** Delegates token usage projection to its owner. */
+  getUsage: function (
     request,
   ) {
     return this.execute("getUsage", request);
   },
-  /** Delegates current permitted conversation context. */ getConversationContext:
+  /** Delegates current permitted conversation context. */
+  getConversationContext:
     function (request) {
       return this.execute("getConversationContext", request);
     },
-  /** Delegates administrative activity metadata. */ getActivity: function (
+  /** Delegates administrative activity metadata. */
+  getActivity: function (
     request,
   ) {
     return this.execute("getActivity", request);
@@ -310,76 +313,95 @@ module.exports = {
   inspectKnowledgeMigration: function (request) {
     return this.execute("inspectKnowledgeMigration", request);
   },
-  /** Delegates conversation creation. */ createConversation: function (
+  /** Delegates conversation creation. */
+  createConversation: function (
     request,
   ) {
     return this.execute("createConversation", request);
   },
-  /** Delegates the permission-scoped personal Workspace projection. */ getWorkspace:
+  /** Delegates the permission-scoped personal Workspace projection. */
+  getWorkspace:
     function (request) {
       return this.execute("getWorkspace", request);
     },
-  /** Delegates conversation listing. */ listConversations: function (request) {
+  /** Delegates conversation listing. */
+  listConversations: function (request) {
     return this.execute("listConversations", request);
   },
-  /** Delegates conversation lookup. */ getConversation: function (request) {
+  /** Delegates conversation lookup. */
+  getConversation: function (request) {
     return this.execute("getConversation", request);
   },
-  /** Delegates history lookup. */ getConversationHistory: function (request) {
+  /** Delegates history lookup. */
+  getConversationHistory: function (request) {
     return this.execute("getConversationHistory", request);
   },
-  /** Delegates turn submission. */ submitTurn: function (request) {
+  /** Delegates turn submission. */
+  submitTurn: function (request) {
     return this.execute("submitTurn", request);
   },
-  /** Delegates turn lookup. */ getTurn: function (request) {
+  /** Delegates turn lookup. */
+  getTurn: function (request) {
     return this.execute("getTurn", request);
   },
-  /** Delegates event replay. */ replayEvents: function (request) {
+  /** Delegates event replay. */
+  replayEvents: function (request) {
     return this.execute("replayEvents", request);
   },
-  /** Delegates SSE delivery. */ streamTurn: function (request) {
+  /** Delegates SSE delivery. */
+  streamTurn: function (request) {
     return SERVICE.DefaultCopilotSseService.open(request);
   },
-  /** Delegates cancellation. */ cancelTurn: function (request) {
+  /** Delegates cancellation. */
+  cancelTurn: function (request) {
     return this.execute("cancelTurn", request);
   },
-  /** Delegates caller-visible knowledge status. */ getKnowledgeStatus:
+  /** Delegates caller-visible knowledge status. */
+  getKnowledgeStatus:
     function (request) {
       return this.execute("getKnowledgeStatus", request);
     },
-  /** Delegates authorized source inventory. */ getKnowledgeInventory:
+  /** Delegates authorized source inventory. */
+  getKnowledgeInventory:
     function (request) {
       return this.execute("getKnowledgeInventory", request);
     },
-  /** Delegates read-only source preview. */ previewKnowledgeSource: function (
+  /** Delegates read-only source preview. */
+  previewKnowledgeSource: function (
     request,
   ) {
     return this.execute("previewKnowledgeSource", request);
   },
-  /** Delegates a governed source refresh. */ refreshKnowledgeSource: function (
+  /** Delegates a governed source refresh. */
+  refreshKnowledgeSource: function (
     request,
   ) {
     return this.execute("refreshKnowledgeSource", request);
   },
-  /** Delegates governed product preparation. */ prepareProductPlan: function (
+  /** Delegates governed product preparation. */
+  prepareProductPlan: function (
     request,
   ) {
     return this.execute("prepareProductPlan", request);
   },
-  /** Delegates confirmation lookup. */ getConfirmation: function (request) {
+  /** Delegates confirmation lookup. */
+  getConfirmation: function (request) {
     return this.execute("getConfirmation", request);
   },
-  /** Delegates confirmation approval. */ approveConfirmation: function (
+  /** Delegates confirmation approval. */
+  approveConfirmation: function (
     request,
   ) {
     return this.execute("approveConfirmation", request);
   },
-  /** Delegates confirmation rejection. */ rejectConfirmation: function (
+  /** Delegates confirmation rejection. */
+  rejectConfirmation: function (
     request,
   ) {
     return this.execute("rejectConfirmation", request);
   },
-  /** Delegates confirmation execution. */ executeConfirmation: function (
+  /** Delegates confirmation execution. */
+  executeConfirmation: function (
     request,
   ) {
     return this.execute("executeConfirmation", request);

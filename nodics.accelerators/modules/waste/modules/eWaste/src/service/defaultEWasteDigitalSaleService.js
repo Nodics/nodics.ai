@@ -14,8 +14,17 @@ const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.
 const { isDeepStrictEqual } = require("node:util");
 const { applicationCode } = require("../utils/utils");
 const businessAdmissions = new WeakMap();
+/** Named owner operations shared by dispatch and service discovery. */
+const ownershipRequest = require("../utils/utils").saleOwnership();
+const walletRequest = require("../utils/utils").saleWallet();
+const ledgerRequest = require("../utils/utils").saleLedger();
+
 /** @module eWaste/service/defaultEWasteDigitalSaleService @description Secured persisted digital-sale orchestration over Waste locks, Commerce capture and Loyalty ledgers; never implies physical custody. @layer service @owner eWaste @override Later layers select exact active policies and trusted service principals; no policy or qualification is enabled by this source. */
 module.exports = {
+  /** Preserve an explicit denial or conflicting selection without redirecting a signed request. */
+  customerEvidence: function (settings) {
+    return require("../utils/utils").saleCustomer(settings);
+  },
   /** Uses canonical pure decimal arithmetic without activating the Pricing runtime. Later owner layers may replace this accessor. */
   amount: function () {
     return require("../../../../../../../nodics.foundation/modules/nCommon/src/utils/exactAmount");
@@ -51,9 +60,9 @@ module.exports = {
           SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(input.privateRequest) !== true)
         throw new Error("Digital ownership service authority is unavailable");
     }
-    const p = CONFIG.get("eWaste", a.tenant)?.marketplace?.digitalOwnership || {};
+    const p = CONFIG.get("eWaste", a.tenant)?.marketplace?.digitalOwnership;
     const r = { tenant: a.tenant, enterpriseCode, authData: structuredClone(a), correlationId: input.correlationId,
-      payload: structuredClone(input.payload || {}), settings: p };
+      payload: structuredClone(input.payload || {}), settings: p ?? {} };
     const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
     const proof = {
       input, request: input.privateRequest, auth: structuredClone(a), policy: structuredClone(p), enterpriseCode,
@@ -119,10 +128,14 @@ module.exports = {
     return { storeCode: binding.storeCode, enabled: binding.digitalOwnership?.enabled,
       qualified: binding.digitalOwnership?.qualified };
   },
+  /** An explicit denial excludes sale phases without blocking a separate listing preview. */
+  saleSelected: function (settings) {
+    return !!settings && settings.enabled !== false && settings.qualified !== false;
+  },
   /** Requires explicit integration selection in addition to signed transfer authority. */
   context: async function (input) {
     const r = await this.authority(input, "waste.asset.sale.transfer");
-    if (r.settings.enabled === false || r.settings.qualified === false)
+    if (!this.saleSelected(r.settings))
       throw new Error("Digital ownership service authority is unavailable");
     const integration = await this.saleIntegration(r);
     if (integration.enabled !== true || integration.qualified !== true ||
@@ -137,7 +150,7 @@ module.exports = {
   remote: async function (r, moduleName, connectionName, apiName, body, principalNamespace = false) {
     await this.recheckAuthority(r);
     if (!r.settings.targets?.[connectionName]) throw new Error("Digital-sale owner target is unavailable");
-    const result = await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, local: false, moduleName, connectionName,
+    const result = await SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, local: false, moduleName, connectionName,
       targetAuthority: r.settings.targets?.[connectionName], apiName, methodName: "POST", tenant: r.tenant,
       request: { tenant: r.tenant }, requestBody: body,
       header: { ...(principalNamespace ? {} : { "X-Enterprise-Code": r.enterpriseCode }), "Idempotency-Key": body.idempotencyKey || r.payload.idempotencyKey,
@@ -164,7 +177,7 @@ module.exports = {
   commerceEvidence: async function (r, kind, selectors) {
     if (!["LISTING", "BINDING", "PURCHASE", "REFUND"].includes(kind))
       throw new Error("Canonical Commerce ownership evidence route is unavailable");
-    const value = await this.remote(r, "digitalCore", "commerce", "/internal/ownership/evidence/query", { contractVersion: 1, kind, enterpriseCode: r.enterpriseCode, ...selectors }, true);
+    const value = await this.remote(r, ownershipRequest.moduleName, "commerce", ownershipRequest.apiName, { contractVersion: 1, kind, enterpriseCode: r.enterpriseCode, ...selectors }, true);
     if (value?.contractVersion !== 1 || value.kind !== kind) throw new Error("Exact Commerce ownership evidence is unconfirmed");
     return value;
   },
@@ -195,7 +208,7 @@ module.exports = {
   },
   /** Reads the canonical Loyalty evidence capability with exact customer and source binding, never a hidden schema route. */
   ledgerEvidence: async function (r, customerCode, terms, selectors) {
-    const evidence = await this.remote(r, "loyaltyApi", "loyalty", "/reward-ledger-evidence", {
+    const evidence = await this.remote(r, ledgerRequest.moduleName, "loyalty", ledgerRequest.apiName, {
       enterpriseCode: r.enterpriseCode, ownerType: "CUSTOMER", ownerCode: customerCode,
       programCode: terms.programCode, rewardTypeCode: terms.rewardTypeCode, ...selectors }, true);
     if (evidence?.contractVersion !== 1 || evidence.tenant !== r.tenant || evidence.enterpriseCode !== r.enterpriseCode ||
@@ -227,7 +240,7 @@ module.exports = {
       await this.recheckAuthority(r);
     };
     await current();
-    const evidence = await this.remote(r, "loyaltyApi", "loyalty", "/wallet-evidence", {
+    const evidence = await this.remote(r, walletRequest.moduleName, "loyalty", walletRequest.apiName, {
       enterpriseCode: r.enterpriseCode, ownerType: "CUSTOMER", ownerCode: command.sellerRef.code,
       programCode: terms.programCode, rewardTypeCode: terms.rewardTypeCode }, true);
     const wallet = evidence?.wallet, balance = evidence?.balance;
@@ -246,11 +259,10 @@ module.exports = {
   },
   /** Resolves one current canonical Profile customer, retaining login-to-code distinction. */
   buyer: async function (r, ownerId) {
-    const path = r.settings.customerEvidenceApiName;
-    if (typeof ownerId !== "string" || !/^[A-Za-z0-9_.:@|\-]{1,192}$/.test(ownerId) ||
-        typeof path !== "string" || !/^\/internal\/[A-Za-z0-9_/-]{1,180}$/.test(path))
+    const operation = this.customerEvidence(r.settings);
+    if (!operation || typeof ownerId !== "string" || !/^[A-Za-z0-9_.:@|\-]{1,192}$/.test(ownerId))
       throw new Error("Canonical Profile customer evidence route is unavailable");
-    const evidence = await this.remote(r, "profile", "profile", path, { contractVersion: 1, enterpriseCode: r.enterpriseCode, identifier: ownerId }, true);
+    const evidence = await this.remote(r, operation.moduleName, "profile", operation.apiName, { contractVersion: 1, enterpriseCode: r.enterpriseCode, identifier: ownerId }, true);
     const customer = evidence?.customer;
     if (evidence?.contractVersion !== 1 || evidence.tenant !== r.tenant || evidence.enterpriseCode !== r.enterpriseCode ||
         customer?.active !== true || !customer.code || (customer.code !== ownerId && customer.loginId !== ownerId))

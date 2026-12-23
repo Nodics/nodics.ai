@@ -160,7 +160,7 @@ describe('Media upload inspection', function () {
         }
     });
     it('rechecks rights and ownership even when the version and bytes remain unchanged', async function () {
-        for (const change of [{ reusable: true }, { ownerReference: 'other' }, { legalHold: true }, { active: false }]) {
+        for (const change of [{ reusable: true }, { ownerReference: 'other' }, { providerCode: "changed" }, { active: false }]) {
             const original = current;
             current = { ...original };
             SERVICE.DefaultMediaStorageProviderRegistryService.read = async () => {

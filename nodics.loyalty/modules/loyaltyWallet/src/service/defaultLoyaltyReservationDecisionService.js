@@ -61,9 +61,9 @@ module.exports = {
             key.toLowerCase() === 'x-tenant-code' && value !== tenant || key.toLowerCase() === 'authorization' && value !== authorization) ||
           typeof path !== 'string' || !/^\/[A-Za-z0-9/_-]+$/.test(path) ||
           context.policy.platformAdministratorEvidencePath !== path ||
-          CONFIG.get('loyalty', tenant)?.enterpriseTestCredits?.platformAdministratorEvidencePath !== path ||
-          !security.hasPlatformFullAccess(request) ||
-          !security.isPermissionGranted('loyalty.wallet.testCredit', security.getGrantedPermissions(request), {})) this.fail();
+          CONFIG.get('loyalty', tenant)?.enterpriseTestCredits?.platformAdministratorEvidencePath !== path) this.fail();
+      const { platform, permissions } = security.getAuthorizationView(request);
+      if (!platform || !security.isPermissionGranted('loyalty.wallet.testCredit', permissions, {})) this.fail();
       SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
     };
     try {

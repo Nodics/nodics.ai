@@ -45,6 +45,7 @@ function setup() {
   const membership = { ...membershipSource, read: async () => person,
     anchor: async () => ({ person }), locator: () => ({}) };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultPrincipalScopeGovernanceService: { ...source }, DefaultEnterpriseMembershipService: membership,
     DefaultEnterpriseService: owner, DefaultEnterpriseManagementService: { ...managementSource },
     DefaultTenantService: { get: async read => { calls.push(["tenant", structuredClone(read)]);
@@ -116,6 +117,22 @@ test("linked context reuses current membership and never checks canonical native
   f.membership.validateContext = async () => { throw Error("private revoked membership"); };
   await refused(f.request);
 });
+test("linked membership withdrawn during scope resolution refuses that same self-read", async () => {
+  const f = setup();
+  f.request.authData.sessionContext = { owner: "profile", code: "membership" };
+  f.membership.policy = () => ({});
+  let active = true;
+  f.membership.validateContext = async () => {
+    if (!active) throw Error("withdrawn");
+    return { person: f.person };
+  };
+  SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => {
+    active = false;
+    return { code: "SUC_FIND_00000", result: [] };
+  };
+  await refused(f.request);
+  assert.equal(active, false);
+});
 test("late actor revocation and request context drift cannot return private display", async () => {
   for (const mode of ["revoked", "auth", "header", "selector", "binding"]) {
     const f = setup(); let reads = 0;
@@ -134,6 +151,27 @@ test("late actor revocation and request context drift cannot return private disp
 for (const response of [undefined, { code: "ERR_DBS_00000", result: [] }, { code: "SUC_FIND_00000", result: [] }]) {
   test("uncertain Enterprise lookup is redacted: " + JSON.stringify(response), async () => {
     const f = setup(); f.owner.get = async () => response; await refused(f.request);
+  });
+}
+for (const change of ["moved", "inactive", "disabled", "suspended", "inactive tenant", "missing", "duplicate", "renamed"]) {
+  test("self-read reloads placement after resolving scopes: " + change, async () => {
+    const f = setup();
+    SERVICE.DefaultPrincipalScopeAssignmentService.get = async () => {
+      if (change === "moved") f.enterprise.tenant = "elsewhere";
+      if (change === "inactive") f.enterprise.active = false;
+      if (change === "disabled") f.enterprise.disabled = true;
+      if (change === "suspended") f.enterprise.registrationSuspended = true;
+      if (change === "inactive tenant") SERVICE.DefaultTenantService.get = async () =>
+        ({ code: "SUC_FIND_00000", result: [{ code: f.request.tenant, active: false }] });
+      if (change === "duplicate" || change === "missing") f.owner.get = async () =>
+        ({ code: "SUC_FIND_00000", result: change === "missing" ? [] : [f.enterprise, f.enterprise] });
+      if (change === "renamed") f.enterprise.name = "Updated";
+      return { code: "SUC_FIND_00000", result: [] };
+    };
+    if (change === "renamed") {
+      assert.equal((await controller.mine(f.request)).data.enterprise.displayName, "Updated");
+      assert.equal(f.calls.filter(([kind]) => kind === "tenant").length, 2);
+    } else await refused(f.request);
   });
 }
 test("controller callback returns the same allowlisted result", async () => {

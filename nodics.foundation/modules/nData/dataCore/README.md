@@ -105,3 +105,10 @@ finalization failures.
 - Import lifecycle: [nImport](../nImport/README.md)
 - Export lifecycle: [nExport](../nExport/README.md)
 - Public data guide: [How To Work With Data](https://github.com/Nodics/nodics.docs)
+
+## Runtime data workspace
+
+[Runtime storage](../../nConfig/README.md#runtime-storage) supplies the shared
+root. nImport, Search, logging and Media select their own directories.
+dataCore provides common run identity and containment checks. Clean only
+the specific run after its owner releases it. Never clear the shared root.

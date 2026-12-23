@@ -89,8 +89,8 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
         await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00015' });
     }
     const old = { checksum: 'stale-online-checksum', ownerReference: 'stale-online-checksum' };
-    global.SERVICE.DefaultMediaService.get = existing({ ...old, legalHold: true });
-    await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00019' });
+    global.SERVICE.DefaultMediaService.get = existing({ ...old, status: 'RETIRED' });
+    await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00015' });
     global.SERVICE.DefaultMediaService.get = async () => ({ code: 'SUC_FIND_00000', result: [] });
     global.SERVICE.DefaultMediaUploadService.upload = async request => ({ ...uploaded(request), reusable: true });
     await assert.rejects(service.importReferenced(assets, { tenant: 'default' }), { code: 'ERR_MED_00015' });
@@ -255,35 +255,25 @@ class NodicsError extends Error { constructor(code, message) { super(message || 
     assert.deepStrictEqual(retainedKeys, Array(2).fill(service.recordCode(['hero', retainedManifest])));
     mediaConfig.publication.versionProviderEnabled = false;
 
-    let deleted = [];
+    const queued = [];
     global.SERVICE.DefaultMediaService.get = async () => ({ result: [
         { code: 'active', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z' },
         { code: 'rollback', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z' },
         { code: 'orphan', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z' },
         { code: 'unknown-retention', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: 'invalid' },
         { code: 'young', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2027-01-01T00:00:00.000Z' },
-        { code: 'held', businessPurpose: 'CMS_PUBLICATION', status: 'READY', retentionUntil: '2026-01-01T00:00:00.000Z', legalHold: true }
     ] });
-    global.SERVICE.DefaultMediaLifecycleCoordinationService = { ...require('../src/service/storage/defaultMediaLifecycleCoordinationService'),
-        deleteExpired: async request => {
-            deleted.push(request.mediaCode);
-            return { mediaCode: request.mediaCode, deleted: true };
-        } };
-    let collected = await service.collectGarbage({ tenant: 'default', authData: {},
-        protectedMediaCodes: ['active', 'rollback'], now: '2026-06-01T00:00:00.000Z', dryRun: false });
-    assert.deepStrictEqual(deleted, ['orphan']);
-    assert.deepStrictEqual(collected, { scanned: 6, protected: 2, retained: 3, deleted: 1, deletedMediaCodes: ['orphan'] });
-    const unverifiedClock = await service.collectGarbage({ tenant: 'default', authData: {},
-        protectedMediaCodes: ['active', 'rollback'], now: 'invalid' });
-    assert.strictEqual(unverifiedClock.retained, 4);
-    assert.strictEqual(unverifiedClock.deleted, 0);
-    const originalDelete = SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired;
-    for (const receipt of [undefined, { deleted: true, mediaCode: 'other' }, { deleted: false, mediaCode: 'orphan' }]) {
-        SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired = async () => receipt;
-        await assert.rejects(service.collectGarbage({ tenant: 'default', protectedMediaCodes: ['active', 'rollback'],
-            now: '2026-06-01T00:00:00.000Z', dryRun: false }), { code: 'ERR_MED_00019' });
-    }
-    SERVICE.DefaultMediaLifecycleCoordinationService.deleteExpired = originalDelete;
-    assert.deepStrictEqual(deleted, ['orphan']);
+    SERVICE.DefaultMediaLifecycleCoordinationService = require('../src/service/storage/defaultMediaLifecycleCoordinationService');
+    SERVICE.DefaultMediaCleanupLifecycleService = { scanCandidates: async (request, asset) => {
+        assert.equal(asset.code, request.mediaCode);
+        queued.push(request.mediaCode);
+        return { saved: 1 };
+    } };
+    const input = { tenant: 'default', authData: {}, protectedMediaCodes: ['active', 'rollback'], now: '2026-06-01T00:00:00.000Z' };
+    assert.equal((await service.collectGarbage(input)).queued, 0);
+    assert.equal((await service.collectGarbage({...input, now:'invalid', dryRun:false})).queued, 0);
+    const result = await service.collectGarbage({...input,dryRun:false});
+    assert.deepStrictEqual(queued, ['orphan']);
+    assert.deepStrictEqual(result, { scanned: 5, protected: 2, retained: 2, queued: 1, deleted: 0, deletedMediaCodes: [] });
     console.log('media publication transfer contract validated');
 })().catch(error => { console.error(error); process.exit(1); });

@@ -94,7 +94,7 @@ export async function runConfiguredDigitalCouponReminderSourceAcceptance(options
   const context = await createAcceptanceContext(options);
   const receiver = options.selection && options.configuration
     ? { properties: options.configuration }
-    : projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+    : projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectDigitalCouponReminderSourceAcceptance(receiver.acceptance, options.acceptanceName || defaultAcceptanceName);
   const raw = context.environment.NODICS_DIGITAL_REMINDER_SOURCE_TOKEN || '';
   const session = options.session || { authorization: raw.startsWith('Bearer ') ? raw : raw ? 'Bearer ' + raw : '',

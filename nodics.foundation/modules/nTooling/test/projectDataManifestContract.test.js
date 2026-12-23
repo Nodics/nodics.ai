@@ -72,6 +72,18 @@ test('generic checksum command only refreshes declared development files in the 
     assert.throws(() => service.plan({ projectRoot: f.root, module: 'unavailable' }), /unavailable/);
     assert.equal(fs.existsSync(path.join(f.root, 'data')), false, 'No invented application pack');
 });
+test('generated project roots can check child manifests without adopting an application identity', t => {
+    const f = fixture(t);
+    const metadata = { name: 'example.project', nodics: { kind: 'project' } };
+    const rootFile = path.join(f.root, 'package.json');
+    fs.writeFileSync(rootFile, JSON.stringify(metadata));
+    assert.throws(() => service.plan({ projectRoot: f.root }), /customer application project/);
+    fs.writeFileSync(rootFile, JSON.stringify({ ...metadata, groupName: 'example' }));
+    assert.equal(service.run({ projectRoot: f.root })[0].changedFiles, 1);
+    assert.equal(service.run({ projectRoot: f.root, check: true })[0].changedFiles, 0);
+    fs.writeFileSync(rootFile, JSON.stringify({ ...metadata, nodics: { kind: 'group' }, groupName: 'example' }));
+    assert.throws(() => service.plan({ projectRoot: f.root }), /customer application project/);
+});
 test('an immutable or escaping release prevents every manifest write', t => {
     const f = fixture(t);
     f.manifest.sections.stable = { kind: 'DATA_RELEASE', version: '1.0.0', files: { 'core-v001/records/items.js': 'outdated' } };

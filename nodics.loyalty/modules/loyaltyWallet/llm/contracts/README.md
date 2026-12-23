@@ -1,5 +1,14 @@
 # loyaltyWallet Contracts
 
+Use verified Platform full access to select, inspect or withdraw a service
+caller. The active Enterprise administrator with `loyalty.wallet.read` may
+inspect, pause or resume an already approved evidence use for that Enterprise.
+Resolve Waste and Commerce independently. A wallet reader alone cannot change
+participation. Keep Order reservation decisions exclusive to Platform, including
+their menu and direct route. Keep exact signed caller, Enterprise and operation checks on execution.
+`loyalty.wallet.testCredit` remains limited to the separate test-credit path.
+Importing a permission definition never enrolls a caller or operator.
+
 Payment reservation authority follows [durable decisions](reservation-decisions.md).
 Historical absence may permit a no-debit fence, never a no-effects claim.
 

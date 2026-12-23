@@ -175,3 +175,8 @@ Readiness is configuration and connection evidence only. It never establishes in
 ## Reading search status
 
 Inspect the effective policy and initialized engines for the requested tenant. A client from another tenant cannot establish availability. Verify freshness and a scoped reader query before relying on a selected search engine. Use the owning module for rebuilds and projection changes. Knowledge ingestion has a separate owner and evidence path.
+
+## File indexing workspace
+
+[File indexing](llm/contracts/README.md#file-indexing-workspace) uses `runtimeData/search/` by default.
+Override `search.storage.directory` for a different location.

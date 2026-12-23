@@ -10,19 +10,13 @@
         "kind": "capability",
         "displayName": "Waste Compliance",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "schema",
-            "service",
             "llm"
         ],
         "runtime": {
-            "ownership": "functional",
-            "router": false,
-            "publish": false,
-            "web": false
+            "ownership": "functional"
         }
-    },
-    "scripts": {}
+    }
 }

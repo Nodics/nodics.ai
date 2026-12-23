@@ -16,6 +16,7 @@ const utils = require("../utils/utils");
 const logform = require("logform");
 const flatted = require("flatted");
 const path = require("path");
+const fs = require("node:fs");
 const { AsyncLocalStorage } = require("node:async_hooks");
 const requestPrivacy = new AsyncLocalStorage();
 const privateRequests = new WeakMap();
@@ -1017,6 +1018,7 @@ module.exports = {
       }),
     );
     options.filename = this.resolveLogFileName(options.filename, logConfig);
+    fs.mkdirSync(path.dirname(options.filename), { recursive: true, mode: 0o700 });
     return new winston.transports.File(options);
   },
 
@@ -1045,6 +1047,9 @@ module.exports = {
         "Log filename layout escapes the configured log storage root",
       );
     }
+    if (!utils.isUnlinkedOwnedPath(storage.rootPath, target)) {
+      throw new Error("Log path must not traverse a symbolic link");
+    }
     return target;
   },
 
@@ -1072,12 +1077,8 @@ module.exports = {
     if (!provider || provider.enabled !== true) {
       throw new Error("Invalid log storage provider: " + providerCode);
     }
-    let configuredPath = provider.basePath;
-    let fallback = provider.fallbackRelativeBasePath || logStorageDefaults.providers.local.fallbackRelativeBasePath;
-    let rawPath = configuredPath || fallback;
-    let rootPath = path.isAbsolute(rawPath)
-      ? path.resolve(rawPath)
-      : path.resolve(path.join(this.resolveServerRoot(), rawPath));
+    const directory = provider.basePath || provider.fallbackRelativeBasePath || logStorageDefaults.providers.local.basePath;
+    const rootPath = utils.resolveRuntimeDirectory(directory);
     return {
       providerCode: providerCode,
       provider: Object.assign({}, provider),
@@ -1145,14 +1146,14 @@ module.exports = {
   },
 
   /**
-   * Resolves active server root with safe fallback for isolated tests.
+   * Requires a selected runtime before resolving server-relative log output.
    *
    * @returns {string} Absolute server root.
    */
   resolveServerRoot: function () {
     if (typeof NODICS !== "undefined" && NODICS.getServerPath)
       return NODICS.getServerPath();
-    return process.cwd();
+    throw new Error("Log storage requires a selected server");
   },
 
   /**

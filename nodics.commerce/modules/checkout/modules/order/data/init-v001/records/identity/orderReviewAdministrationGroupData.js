@@ -19,6 +19,6 @@ module.exports = {
     code: "orderReviewAdministrationUserGroup",
     name: "Order Review Administrator",
     active: true,
-    permissions: ["commerce.dispute.review", "commerce.refund.execute", "import.sample.run"],
+    permissions: ["commerce.dispute.review", "commerce.refund.execute"],
   },
 };

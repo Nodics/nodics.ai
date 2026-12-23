@@ -53,52 +53,52 @@ module.exports = {
         getDocumentationDraftModel: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/documentation-model', method: 'GET',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'getDocumentationDraftModel' },
-        validateDraftComposition: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        validateDraftComposition: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/validate', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'validateDraftComposition' },
-        saveDraftComposition: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        saveDraftComposition: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/draft', method: 'PUT',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'saveDraftComposition' },
-        addSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        addSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/sections', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'addSection' },
-        updateSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        updateSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/sections', method: 'PUT',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'updateSection' },
-        deleteSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        deleteSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.delete',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/sections/delete', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'deleteSection' },
-        reorderSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        reorderSection: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/sections/reorder', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'reorderSection' },
-        addComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        addComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/components', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'addComponent' },
-        updateComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        updateComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/components', method: 'PUT',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'updateComponent' },
-        deleteComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        deleteComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.delete',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/components/delete', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'deleteComponent' },
-        reorderComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        reorderComponent: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/components/reorder', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'reorderComponent' },
-        associateMedia: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        associateMedia: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/media', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'associateMedia' },
-        detachMedia: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        detachMedia: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.delete',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/media/delete', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'detachMedia' },
-        assignRoute: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        assignRoute: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/route', method: 'PUT',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'assignRoute' },
-        assignNavigation: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        assignNavigation: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/navigation', method: 'PUT',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'assignNavigation' },
-        validatePublishReadiness: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        validatePublishReadiness: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/publish-readiness', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'validatePublishReadiness' },
-        submitForPublication: { secured: true, accessGroups: ['userGroup'], permission: 'cms.backoffice.manage',
+        submitForPublication: { secured: true, accessGroups: ['userGroup'], permission: 'cms.authoring.write',
             apiExposure: 'cmsAuthoring', key: '/designer/composition/publication-request', method: 'POST',
             controller: 'DefaultCmsDesignerCompositionController', operation: 'submitForPublication' }
     },
@@ -304,7 +304,8 @@ module.exports = {
             key: '/publication/baselines/:baselineCode/content-pack/imports', method: 'POST',
             controller: 'DefaultCmsPublicationBaselineController', operation: 'installContentPack',
             requestBody: { required: true, content: { 'application/json': { schema: {
-                type: 'object', additionalProperties: false, required: ['requestedBy'], properties: {
+                type: 'object', additionalProperties: false, required: ['authToken', 'requestedBy'], properties: {
+                    authToken: { type: 'string', writeOnly: true, minLength: 1, maxLength: 32768 },
                     requestedBy: { type: 'string', minLength: 1, maxLength: 256 },
                     reason: { type: 'string', maxLength: 1000 },
                     correlationId: { type: 'string', maxLength: 256 }
@@ -327,13 +328,12 @@ module.exports = {
   }
 };
 
-// Explicit owner commands, not permission-name or HTTP-verb classification.
-for (const operation of ['validateDraftComposition', 'saveDraftComposition', 'addSection', 'updateSection',
-    'reorderSection', 'addComponent', 'updateComponent', 'reorderComponent', 'associateMedia',
-    'assignRoute', 'assignNavigation', 'validatePublishReadiness', 'submitForPublication']) {
-    module.exports.cms.cmsDesignerComposition[operation].permission = 'cms.authoring.write';
-}
-for (const operation of ['deleteSection', 'deleteComponent', 'detachMedia']) {
-    module.exports.cms.cmsDesignerComposition[operation].permission = 'cms.authoring.delete';
-}
 for (const route of Object.values(module.exports.cms.cmsDesignerComposition)) route.authTokenTypes = ['access'];
+
+// All three mutations carry an employee credential inside the runtime-authenticated request.
+const baselineRoutes = module.exports.cms.cmsPublicationBaseline;
+for (const route of [baselineRoutes.installContentPack, baselineRoutes.rollback, baselineRoutes.retire]) {
+    route.requestPrivacy = { sensitive: true };
+    route.cache = { enabled: false };
+    route.requestBody = structuredClone(baselineRoutes.installContentPack.requestBody);
+}

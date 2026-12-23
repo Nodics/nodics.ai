@@ -22,25 +22,17 @@
         "kind": "group",
         "displayName": "Nodics.Copilot",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "composition",
             "configuration",
             "test",
             "llm"
         ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        },
         "extends": [
             "foundation"
         ],
         "functionalModule": {
-            "identity": "nodics.copilot",
             "displayName": "Copilot",
-            "type": "STANDARD",
             "protected": false
         }
     },

@@ -28,12 +28,6 @@ module.exports = {
     "active": true,
     "ownerModule": "copilotCapability"
   },
-  "record3": {
-    "code": "copilot.export",
-    "name": "copilot.export",
-    "active": true,
-    "ownerModule": "copilotCapability"
-  },
   "record4": {
     "code": "copilot.mutation.prepare",
     "name": "copilot.mutation.prepare",

@@ -9,7 +9,11 @@
 
  */
 
-/** @module nodics.waste/config/properties @description Defines reusable Waste data-release placement for Location vocabulary and Platform access contributions. @layer config @owner nodics.waste @override Later layers may add deployment/project waste releases while keeping schemas and lifecycle authority in Waste modules. */
+/** @module nodics.waste/config/properties @description Defines reusable Waste data-release placement for Location vocabulary and Platform access contributions. @layer config @owner nodics.waste @override Later layers may add deployment/project waste releases while keeping schemas and lifecycle authority in Waste modules.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
+ * @property {Object} data Contributes release selections consumed by nImport during initialization.
+ * @property {Object} apiExposure Defines route categories for nodics.waste. The router checks exposure separately from caller permissions.
+ */
 module.exports = {
   backofficeFunctionalModuleActivationData: {
     modules: {
@@ -59,8 +63,7 @@ module.exports = {
               ]
             }
           }
-        ],
-        "remove": []
+        ]
       }
     }
   },

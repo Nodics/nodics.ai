@@ -57,7 +57,8 @@ function fixture() {
       orderCode: "order", providerCode: "coupon", deliveryType: "COUPON_CODE", status: "DELIVERED", active: true,
       deliveredAt: new Date(now - 3600000).toISOString() }] };
   const scope = { projectCode: "project", environmentCode: "unit", serverCode: "process", instanceCode: "process-1", assignmentCode: "process-grant" };
-  config.digitalCore.couponReminders.sweepCallers = [{ ...scope, tenant: "t", enterpriseCode: "shop", principalEnterpriseCode: "shop", serviceId: "process" }];
+  const decisions = {};
+  decisions.sweepCallers = [{ ...scope, tenant: "t", enterpriseCode: "shop", principalEnterpriseCode: "shop", serviceId: "process" }];
   const r = { tenant: "t", authData: { tenant: "t", enterpriseCode: "shop", principalType: "service",
     serviceId: "process", runtimeScope: scope, runtimeInstanceId: scope.instanceCode,
     modules: ["workflow", "digitalCore"], permissions: ["commerce.digital.notification.read"] } };
@@ -68,7 +69,7 @@ function fixture() {
   global.CONFIG = { get: name => config[name] };
   global.NODICS = { getSelectedEnvironmentName: () => "unit" };
   global.CLASSES = { NodicsError: class extends Error {} };
-  global.SERVICE = { DefaultRuntimeReceiverApprovalService: require("./helpers/runtimeReceiverApprovalFixture"), DefaultModuleService: { isLocalModuleActive: moduleName => ["digitalCore", "profile"].includes(moduleName), }, DefaultDigitalCommerceCouponReminderService: reminder,
+  global.SERVICE = { DefaultRuntimeReceiverApprovalService: { ...require("./helpers/runtimeReceiverApprovalFixture"), decisions }, DefaultModuleService: { isLocalModuleActive: moduleName => ["digitalCore", "profile"].includes(moduleName), }, DefaultDigitalCommerceCouponReminderService: reminder,
     DefaultDigitalCouponReminderDeliveryService: { notify: async (_r, c) => ({ occurrenceKey: c.occurrenceKey, status: "SKIPPED", deliveryAttempted: false }) },
     DefaultDigitalCouponReminderProcessService: reminderProcess,
     DefaultDigitalCommerceCouponAcquisitionService: source, DefaultDigitalCommerceEntitlementService: lifecycle,
@@ -82,10 +83,10 @@ function fixture() {
     const offset = (input.searchOptions.pageNumber - 1) * input.searchOptions.pageSize;
     return { code: "SUC_FIND_00000", count: rows.length, result: structuredClone(rows.slice(offset, offset + input.searchOptions.pageSize)) };
   } };
-  return { config, r, execution, item, coupon, db, reads };
+  return { decisions, config, r, execution, item, coupon, db, reads };
 }
 test("owner defaults remain inert and unselected; no source reads or schedule registration", async () => {
-  const f = fixture(); f.config.digitalCore.couponReminders.sweepCallers = [];
+  const f = fixture(); f.decisions.sweepCallers = [];
   assert.equal(properties.process.actionAdapters.allowedActions, undefined);
   await assert.rejects(registry.execute(f.r, f.execution));
   assert.equal(f.reads.length, 0);
@@ -104,7 +105,7 @@ function composed() {
   cfg.communication.templateResources.selections.DIGITAL_COUPON_EXPIRING_IN_APP = true;
   const runtimeScope = { projectCode: "project", environmentCode: "unit", serverCode: "profile", instanceCode: "instance", assignmentCode: "grant" };
   const commerceScope = { ...runtimeScope, serverCode: "commerce", instanceCode: "commerce-1" };
-  cfg.digitalCore.couponReminders.sourceCallers = [{ tenant: "t", principalEnterpriseCode: "runtime", enterpriseCode: "shop", serviceId: "profile-runtime", ...runtimeScope }];
+  f.decisions.sourceCallers = [{ tenant: "t", principalEnterpriseCode: "runtime", enterpriseCode: "shop", serviceId: "profile-runtime", ...runtimeScope }];
   const privateRequests = new WeakSet(), stores = {}, calls = [];
   const customer = { code: "buyer", tenant: "t", active: true, principalType: "customer", couponReminderPreferences: { IN_APP: true } };
   const enterprise = { code: "owning-business", tenant: "t", active: true, couponReminderPreferences: { IN_APP: true }, couponReminderRecipients: [{ employeeCode: "staff" }] };

@@ -38,6 +38,7 @@ module.exports = {
             definition: {
                 grants: { type: 'array', required: true, description: 'Exact authorized entries for one receiving operation.' },
                 sourceDigest: { type: 'string', required: true, description: 'Original receipt or compatibility selection at the first edit.' },
+                suspended: { type: 'array', required: false, description: 'Individual approved effects paused by the owning Enterprise. Cannot add an authorization.' },
                 grantDigest: { type: 'string', required: true, description: 'Integrity check over the current decision entries.' },
             },
         },

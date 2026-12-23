@@ -10,7 +10,6 @@
  */
 
 const _ = require('lodash');
-const fse = require('fs-extra');
 const Nodics = require('./bin/nodics');
 const Config = require('./bin/config');
 const utils = require('./src/utils/utils');
@@ -113,7 +112,7 @@ module.exports = {
      *
      * @param {Object} options Launcher options including optional home and default server values.
      * @returns {Promise<boolean>} Resolves after hierarchy discovery, configuration validation, logger setup, utility loading, and pre-scripts complete.
-     * @sideEffects Creates global registries, ensures the server log directory, loads active modules and configuration, and installs layered utilities.
+     * @sideEffects Creates global registries, loads active modules and configuration, and installs layered utilities.
      * @throws Rejects when topology, configuration, file loading, or a pre-script fails.
      */
     prepareStart: function (options) {
@@ -126,37 +125,30 @@ module.exports = {
                 NODICS.setStartTime(startTime);
                 utils.loadRawModuleRoots(options.MODULE_ROOTS || [NODICS.getNodicsHome()]);
                 NODICS.initEnvironment(options);
-                fse.ensureDir(NODICS.getServerPath() + '/temp/logs').then(success => {
-                    initService.prepareOptions();
-                    initService.printConfigurationLoadOrder();
-                    initService.loadModuleIndex();
-                    initService.printInfo();
-                    initService.LOG.info('Starting Utils loader process');
-                    initService.LOG.info('Loading module metadata');
-                    initService.loadModulesMetaData();
-                    initService.LOG.info('Loading common module configurations');
-                    initService.loadConfigurations();
-                    initService.loadExternalProperties();
-                    initService.validateResolvedConfiguration();
-                    NODICS.LOG = logger.createLogger('NODICS');
-                    CONFIG.LOG = logger.createLogger('CONFIG');
-                    scriptHandler.LOG = logger.createLogger('DefaultScriptHandlerService');
-                    enumService.LOG = logger.createLogger('DefaultEnumService');
-                    moduleService.LOG = logger.createLogger('DefaultModuleInitializerService');
-                    fileLoader.LOG = logger.createLogger('DefaultFilesLoaderService');
-                    classesLoader.LOG = logger.createLogger('DefaultClassesHandlerService');
-                    infra.LOG = logger.createLogger('DefaultInfraService');
-                    fileLoader.loadFiles('/src/utils/utils.js', global.UTILS);
-                    UTILS.LOG = logger.createLogger('UTILS');
-                    scriptHandler.loadPreScript();
-                    scriptHandler.executePreScripts().then(success => {
-                        resolve(true);
-                    }).catch(error => {
-                        reject(error);
-                    });
-                }).catch(error => {
-                    reject(error);
-                });
+                initService.prepareOptions();
+                initService.printConfigurationLoadOrder();
+                initService.loadModuleIndex();
+                initService.printInfo();
+                initService.LOG.info('Starting Utils loader process');
+                initService.LOG.info('Loading module metadata');
+                initService.loadModulesMetaData();
+                initService.LOG.info('Loading common module configurations');
+                initService.loadConfigurations();
+                initService.loadExternalProperties();
+                initService.validateResolvedConfiguration();
+                NODICS.LOG = logger.createLogger('NODICS');
+                CONFIG.LOG = logger.createLogger('CONFIG');
+                scriptHandler.LOG = logger.createLogger('DefaultScriptHandlerService');
+                enumService.LOG = logger.createLogger('DefaultEnumService');
+                moduleService.LOG = logger.createLogger('DefaultModuleInitializerService');
+                initService.LOG = moduleService.LOG;
+                fileLoader.LOG = logger.createLogger('DefaultFilesLoaderService');
+                classesLoader.LOG = logger.createLogger('DefaultClassesHandlerService');
+                infra.LOG = logger.createLogger('DefaultInfraService');
+                fileLoader.loadFiles('/src/utils/utils.js', global.UTILS);
+                UTILS.LOG = logger.createLogger('UTILS');
+                scriptHandler.loadPreScript();
+                scriptHandler.executePreScripts().then(() => resolve(true), reject);
             } catch (error) {
                 reject(error);
             }

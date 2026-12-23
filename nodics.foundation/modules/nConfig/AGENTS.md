@@ -11,6 +11,8 @@ the effective policy in its own module. Active services do not run from
 configuration projections.
 
 Composition selects framework groups, shared modules and project packs only.
+Runtime domain codes come from composition entries or the registered group
+for `domainPacks`. Never read Builder presets during bootstrap or pack routing.
 Implementing owners contribute domain adapters through ordinary properties;
 do not restore a Product search-contributor mirror or another domain registry
 inside this loader. Activation and contribution ownership remain distinct.

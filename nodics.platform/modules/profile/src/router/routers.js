@@ -36,15 +36,16 @@ module.exports = {
     },
     externalApplicationEnrollment: {
       inspect: {
-        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup", "adminGroup"],
-        permission: "profile.enterpriseAccess.assign", apiExposure: "profileManagement",
+        secured: true, authTokenTypes: ["access"],
+        accessGroups: ["adminGroup", "runtimeConfigAdminUserGroup", "platformAdministratorUserGroup"],
+        permission: "profile.enterpriseAccess.search", apiExposure: "profileManagement",
         requestPrivacy: { sensitive: true }, cache: { enabled: false },
         key: "/identity/external-applications/inspect", method: "POST",
         controller: "DefaultExternalApplicationEnrollmentController", operation: "inspect",
       },
       configure: {
-        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup", "adminGroup"],
-        permission: "profile.enterpriseAccess.assign", apiExposure: "profileManagement",
+        secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup"],
+        permission: "*", apiExposure: "profileManagement",
         requestPrivacy: { sensitive: true }, cache: { enabled: false },
         key: "/identity/external-applications/configure", method: "POST",
         controller: "DefaultExternalApplicationEnrollmentController", operation: "configure",
@@ -681,6 +682,13 @@ module.exports = {
       },
     },
     principalScopes: {
+      deploymentAccess: {
+        active: true, secured: true, authTokenTypes: ["access"], accessGroups: ["platformAdministratorUserGroup"],
+        permission: "*", apiExposure: "profileManagement",
+        requestPrivacy: { sensitive: true }, cache: { enabled: false },
+        key: "/administration/delegations", method: "POST",
+        controller: "DefaultPrincipalScopeController", operation: "deploymentAccess",
+      },
       mine: {
         secured: true,
         authTokenTypes: ["access"],
@@ -716,7 +724,7 @@ module.exports = {
       },
       inspectInvitationReceipt: {
         secured: true, authTokenTypes: ['access'], accessGroups: ['runtimeConfigAdminUserGroup', 'adminGroup'],
-        permission: 'profile.enterpriseAccess.assign', apiExposure: 'profileManagement',
+        permission: 'profile.enterpriseAccess.search', apiExposure: 'profileManagement',
         cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/enterprises/:enterpriseCode/access-assignments/commands/inspect', method: 'POST',
         controller: 'DefaultEnterpriseManagementController', operation: 'inspectInvitationReceipt',
@@ -740,7 +748,9 @@ module.exports = {
       },
       getEnterprise: {
         secured: true,
-        accessGroups: ["userGroup"],
+        authTokenTypes: ["service"],
+        accessGroups: ["serviceAccountUserGroup"],
+        permission: "profile.enterprise.search",
         cache: {
           enabled: false,
           ttl: 20,
@@ -757,11 +767,10 @@ module.exports = {
       },
       getTenants: {
         secured: true,
-        accessGroups: ["userGroup"],
-        cache: {
-          enabled: true,
-          ttl: 200,
-        },
+        authTokenTypes: ["access"],
+        accessGroups: ["runtimeConfigAdminUserGroup", "adminGroup"],
+        permissionConfig: "profile.tenantProvisioning.inventoryPermission",
+        cache: { enabled: false },
         key: "/tenant/get",
         method: "GET",
         controller: "DefaultTenantController",
@@ -1901,7 +1910,9 @@ module.exports = {
     customerExist: {
       isCustomerExist: {
         secured: true,
-        accessGroups: ["userGroup"],
+        authTokenTypes: ["service"],
+        accessGroups: ["serviceAccountUserGroup"],
+        permission: "profile.customer.register",
         key: "/customer/exist",
         method: "POST",
         controller: "DefaultCustomerController",
@@ -1930,7 +1941,9 @@ module.exports = {
       },
       registerCustomer: {
         secured: true,
-        accessGroups: ["userGroup"],
+        authTokenTypes: ["service"],
+        accessGroups: ["serviceAccountUserGroup"],
+        permission: "profile.customer.register",
         key: "/customer/signup",
         method: "POST",
         controller: "DefaultCustomerController",
@@ -2295,7 +2308,7 @@ module.exports.profile.loadDefaults.inspectEmployeeApplicationReview = {
   authTokenTypes: ["access"],
   accessGroups: ["runtimeConfigAdminUserGroup", "adminGroup"],
   permissionConfig:
-    "enterpriseManagement.applications.review.decisionPermission",
+    "enterpriseManagement.applications.reviewPermission",
   apiExposure: "profileManagement",
   key: "/enterprise-access/applications/:applicationCode/recovery",
   method: "GET",
@@ -2321,7 +2334,7 @@ module.exports.profile.loadDefaults.manageEmployeeApplicationReview = {
   authTokenTypes: ["access"],
   accessGroups: ["runtimeConfigAdminUserGroup", "adminGroup"],
   permissionConfig:
-    "enterpriseManagement.applications.review.decisionPermission",
+    "enterpriseManagement.applications.reviewPermission",
   apiExposure: "profileManagement",
   key: "/enterprise-access/applications/:applicationCode/actions",
   method: "POST",
@@ -2634,7 +2647,7 @@ module.exports.profile.loadDefaults.enterpriseTeamWorkspace = {
   secured: true,
   authTokenTypes: ["access"],
   accessGroups: ["adminGroup", "runtimeConfigAdminUserGroup"],
-  permission: "profile.enterpriseAccess.assign",
+  permission: "profile.enterpriseAccess.search",
   apiExposure: "profileTeam",
   key: "/enterprise-team/workspace",
   method: "GET",
@@ -2645,7 +2658,7 @@ module.exports.profile.loadDefaults.enterpriseTeamWorkspace = {
 };
 module.exports.profile.loadDefaults.enterpriseBusinessAccessWorkspace = {
   secured: true, authTokenTypes: ["access"], accessGroups: ["adminGroup", "runtimeConfigAdminUserGroup"],
-  permission: "profile.enterpriseAccess.assign", apiExposure: "profileManagement",
+  permission: "profile.enterpriseAccess.search", apiExposure: "profileManagement",
   key: "/enterprise-team/business-access", method: "GET", cache: { enabled: false },
   controller: "DefaultEnterpriseManagementController", operation: "businessAccessWorkspace",
   summary: "Read current enterprise employees and explicit business-area access choices",
@@ -2809,7 +2822,7 @@ module.exports.profile.loadDefaults.enterpriseRecoveryWorkspace = {
   secured: true,
   authTokenTypes: ["access"],
   accessGroups: ["runtimeConfigAdminUserGroup"],
-  permission: "profile.enterpriseAccess.assign",
+  permission: "profile.enterpriseAccess.search",
   apiExposure: "profileMembership",
   key: "/enterprise-team/recovery-workspace",
   method: "POST",
@@ -2847,7 +2860,7 @@ module.exports.profile.loadDefaults.retryLifecycleNotification = {
   secured: true,
   authTokenTypes: ["access"],
   accessGroups: ["adminGroup", "runtimeConfigAdminUserGroup"],
-  permission: "profile.enterpriseAccess.assign",
+  permission: "communication.delivery.retry",
   apiExposure: "profileMembership",
   key: "/enterprise-team/retry-notification",
   method: "POST",
@@ -3070,13 +3083,13 @@ module.exports.profile.loadDefaults.resumeEnterpriseSetup = {
 
 module.exports.profile.reviewSettings = {
     lookup: {
-        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'profile.enterpriseAccess.assign', apiExposure: 'profileManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['platformAdministratorUserGroup'],
+        permission: '*', apiExposure: 'profileManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/review/lookup', method: 'POST', controller: 'DefaultProfileReviewSettingsController', operation: 'lookup',
     },
     evidence: {
-        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'profile.enterpriseAccess.assign', apiExposure: 'profileManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['platformAdministratorUserGroup'],
+        permission: '*', apiExposure: 'profileManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/review/evidence', method: 'POST', controller: 'DefaultProfileReviewSettingsController', operation: 'evidence',
     },
 };

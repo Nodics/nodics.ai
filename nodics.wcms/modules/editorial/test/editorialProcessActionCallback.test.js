@@ -127,11 +127,12 @@ test('Online target uses internal persistence authority only after scoped Editor
 
 test('Editorial claims bind Workflow publication and reject remote or incompatible local context', async () => {
     let local = true, publication = 'STAGED', destination = 'OPERATIONAL', calls = 0;
+    const pins = {};
     let configuredConnection = 'renamed-process';
     let discoveredConnection = 'declared-process';
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     global.CONFIG = { get: key => key === 'runtimeRole' ? { code: 'RENAMED_CONTENT', publication } :
-        key === 'editorial' ? { workflow: { actionAuthority: { connectionName: configuredConnection, connectionType: 'abstract', publication: destination, timeoutMs: 1000 } } } : undefined };
+        key === 'editorial' ? { workflow: { actionAuthority: { ...pins, connectionName: configuredConnection, connectionType: 'abstract', publication: destination, timeoutMs: 1000 } } } : undefined };
     global.NODICS = { isModuleActive: name => local && name === 'editorial' };
     const body = { instanceCode: 'review', executionCode: '12345678-1234-1234-1234-123456789abc' };
     const request = { tenant: 'tenantA', httpRequest: { body }, authData: {
@@ -141,7 +142,7 @@ test('Editorial claims bind Workflow publication and reject remote or incompatib
     global.SERVICE = { DefaultServiceTokenService: tokens, DefaultDeploymentModuleOwnershipService: {
         staticModuleReceiver: (name, authority) => {
             assert.equal(name, 'workflow');
-            assert.deepEqual(authority, { publication: 'OPERATIONAL' });
+            assert.deepEqual(authority, { publication: 'OPERATIONAL', ...pins });
             return discoveredConnection ? { connectionName: discoveredConnection } : undefined;
         },
     }, DefaultModuleService: {
@@ -150,7 +151,7 @@ test('Editorial claims bind Workflow publication and reject remote or incompatib
             calls++;
             assert.equal(call.moduleName, 'workflow');
             assert.equal(call.connectionName, configuredConnection ?? discoveredConnection);
-            assert.deepEqual(call.targetAuthority, { publication: 'OPERATIONAL' });
+            assert.deepEqual(call.targetAuthority, { publication: 'OPERATIONAL', ...pins });
             assert.equal(call.local, false); assert.equal(call.tenant, 'tenantA'); assert.equal(call.maxAttempts, 1);
             assert.deepEqual(call.secureTransport, { required: true });
             assert.equal(call.followRedirects, false);
@@ -160,6 +161,7 @@ test('Editorial claims bind Workflow publication and reject remote or incompatib
     } };
     assert.deepEqual(await controller.claimExecution('applyDecision', request), { claimed: true });
     configuredConnection = null;
+    Object.assign(pins, { environment: 'test', server: 'renamed-process' });
     assert.deepEqual(await controller.claimExecution('applyDecision', request), { claimed: true });
     discoveredConnection = null;
     await assert.rejects(controller.claimExecution('applyDecision', request), /action authority is unavailable/);

@@ -26,7 +26,6 @@ const path = require('path');
 const serverPath = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-remote-import-'));
 let attempts = 0;
 const configuration = {
-    dataDirName: 'temp',
     remoteImport: {
         enabled: true,
         defaultTransport: 'fixture',

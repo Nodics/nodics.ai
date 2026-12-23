@@ -1,5 +1,14 @@
 # nTooling
 
+The [source checks](llm/contracts/tooling-governance-contracts.md#source-checks)
+cover module placement, documentation and customizable exports before promotion.
+Run them without launching a server.
+
+To [review remote modules](llm/contracts/tooling-governance-contracts.md#remote-module-review),
+run `npm exec -- nodics project:validate --environment=qa --remote-modules`
+from your project with your environment name. The report separates current
+requests from discovered targets and leaves all access decisions unchanged.
+
 The independent `docs-ntooling` selection and the full library read this module’s `documentation@0.0.0`. The Native Local quick-start guide covers trusted HTTPS, the seven backend runtimes and separate frontend launch. Historical review fixtures preserve earlier compositions.
 
 Project validation and the design-principle audit enforce
@@ -7,6 +16,11 @@ Project validation and the design-principle audit enforce
 for explicitly marked packages without evaluating their JavaScript.
 
 nTooling owns reusable project command execution, generation, topology and qualification tooling. Projects supply only their deployment selections and intentional overrides.
+
+[Application Builder](llm/contracts/application-builder.md#authorities)
+offers Commerce and Apparel starters with explicit customer and frontend roots.
+A customer may select its own presets and storefront choices in package metadata.
+See [starter and customization examples](llm/examples/application-builder.md#customer-declarations).
 
 Commands and imports remain inert until explicitly executed. Preserve owner-contributed canonical acceptance gates, isolated runtime cleanup and the separation between static evidence and deployment qualification.
 
@@ -68,6 +82,10 @@ See [Post-Reset Readiness](llm/contracts/tooling-operations-guide.md#post-reset-
 
 ## Command Contract
 
+The [project release contract](llm/contracts/tooling-governance-contracts.md#project-release-checks)
+covers checkout selection, available container commands and shared startup
+behavior. Inspect `release:check` without execution before authorizing its gate.
+
 See [Command Contract](llm/contracts/tooling-operations-guide.md#command-contract).
 
 ## Extension Path
@@ -123,3 +141,7 @@ Fresh and retained runs can be compared only when both commands succeeded once o
 ## Repository pre-push checks
 
 From the Framework root run `npm run release:check -- --install-hook --repository=/absolute/path/to/checkout` once for each contributing Git checkout. This command refuses to overwrite custom hooks. Read [Git verification and promotion](../nSetup/llm/contracts/testing-and-release-contract.md#git-verification-and-promotion) before changing workflow steps, remotes or branch rules. A local clean run and an exact GitHub development success serve different purposes.
+
+For a source-only pack that formerly shared its parent database, see
+[offline duplicate retirement](llm/contracts/offline-maintenance.md#retiring-a-duplicate-content-binding).
+Keep the operator selection exact and compare the dry-run inventory before execution.

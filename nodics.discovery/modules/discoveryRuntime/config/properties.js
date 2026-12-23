@@ -15,5 +15,6 @@
  * @layer config
  * @owner discoveryRuntime
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryRuntime defaults remain the base.
+ * @property {Object} discovery Configures discovery projections, publication, queries and result ranking.
  */
 module.exports = { discovery: { runtime: { profiles: {} } } };

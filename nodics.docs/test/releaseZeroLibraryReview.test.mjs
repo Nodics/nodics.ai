@@ -81,10 +81,52 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     const prior = contract.validateDataRelease(path.join(previousRoot, 'nodics.docs'));
     assert.equal(prior.releaseComposition.checksum, '3915526b2608c4a7e9516654676f0a0b396a1cd510c27b6e44cbb759fb440b2d');
     assert.deepEqual(ids(live), ids(prior));
-    assert.deepEqual(live.documents.map(hashBody), prior.documents.map(hashBody));
-    assert.equal(live.releaseComposition.checksum, 'fd25c5674476967c090252e3033f74bd1676efd4db37c2d8da3e7c11d5ce307f');
+    const earlierRoot = path.join(workspace, 'prior-storage');
+    prepareReview(earlierRoot, true, { currentSources: true, beforeRuntimeStorage: true });
+    const earlier = contract.validateDataRelease(path.join(earlierRoot, 'nodics.docs'));
+    assert.deepEqual(earlier.documents.map(hashBody), prior.documents.map(hashBody));
+    assert.equal(earlier.releaseComposition.checksum, 'fd25c5674476967c090252e3033f74bd1676efd4db37c2d8da3e7c11d5ce307f');
+    const previousAccess = path.join(workspace, 'prior-access');
+    prepareReview(previousAccess, true, { currentSources: true, beforeProfileAccess: true });
+    const storage = contract.validateDataRelease(path.join(previousAccess, 'nodics.docs'));
+    const changed = require('./fixtures/releaseZeroLibraryReview/runtimeStorageArticles.json');
+    const edits = {};
+    for (const doc of earlier.documents) {
+        const current = storage.documents.find(item => item.id === doc.id);
+        if (hashBody(doc) !== hashBody(current)) edits[doc.id] = { old:hashBody(doc), new:hashBody(current) };
+    }
+    assert.deepEqual(edits, changed);
+    const beforeCommands = path.join(workspace, 'prior-project-commands');
+    prepareReview(beforeCommands, true, { currentSources: true, beforeProjectCommands: true });
+    const access = contract.validateDataRelease(path.join(beforeCommands, 'nodics.docs'));
+    assert.deepEqual(access.documents.filter(doc => hashBody(doc) !== hashBody(storage.documents.find(item => item.id === doc.id)))
+        .map(doc => doc.id), ['foundation.service-runtime-overrides']);
+    const guide = live.documents.find(doc => doc.id === 'foundation.service-runtime-overrides');
+    assert.match(guide.body, /Service access → Runtime access/);
+    assert.doesNotMatch(guide.body, /remoteModules|fresh shared credential may still be issued/);
+    assert.match(guide.body, /Standard connections need no separate Sample or manual approval/);
+    const beforeSenders = path.join(workspace, 'prior-sender-review');
+    prepareReview(beforeSenders, true, { currentSources: true, beforeSenderReview: true });
+    const commands = contract.validateDataRelease(path.join(beforeSenders, 'nodics.docs'));
+    assert.equal(commands.releaseComposition.checksum, '11a2cc8e2a629dbd4d1a746b7241a1f8c0ca776ea66c773ef9dc2468fb59554b');
+    assert.deepEqual(ids(live), ids(commands));
+    assert.deepEqual(live.documents.filter(doc => hashBody(doc) !== hashBody(commands.documents.find(item => item.id === doc.id)))
+        .map(doc => doc.id), ['communication.email-sms-templates']);
+    const templates = live.documents.find(doc => doc.id === 'communication.email-sms-templates');
+    assert.doesNotMatch(templates.body, /trustedSourceModules/);
+    assert.match(templates.body, /Request messages/);
+    assert.match(templates.body, /Request identity verification/);
+    assert.deepEqual(commands.documents.filter(doc => hashBody(doc) !== hashBody(access.documents.find(item => item.id === doc.id)))
+        .map(doc => doc.id), ['foundation.tooling-runtime-contracts']);
+    const tooling = live.documents.find(doc => doc.id === 'foundation.tooling-runtime-contracts');
+    assert.match(tooling.body, /npm run topology:start/);
+    assert.match(tooling.body, /Commerce by default and Apparel/);
+    assert.doesNotMatch(tooling.body, /topology:start:all|nodics\.environment\.json/);
+    assert.equal(live.releaseComposition.checksum, 'bfec1de739e9faed8e68d64ee4a68474974100a2cfb9d84b8b00ae386ff34e8e');
+    assert.equal(access.releaseComposition.checksum, '8d7419146d5159260fb9f2ed1ee15ffd1efc275f13b28482452aab0356aea328');
+    assert.equal(storage.releaseComposition.checksum, 'a76e1ad0e10738e5a161b54bef6734c0c2621dfa538c67b705639b3226b5213d');
     for (const doc of inventoryLibrary.documents) {
-        const current = live.documents.find(item => item.id === doc.id);
+        const current = earlier.documents.find(item => item.id === doc.id);
         if (doc.id === inventory.documentId) {
             const rows = current.blocks.find(block => block.kind === 'table' && block.headers[0] === 'Section').rows;
             assert.equal(rows.length, 89);
@@ -180,6 +222,16 @@ test('each documented frozen member reconstructs only its original release bytes
         const original = exactMember(fullPath, change.originalSha256);
         assert.equal(contract.sha256(current), change.documentedSha256, file);
         assert.equal(contract.sha256(original), change.originalSha256, file);
+        if (change.steps) {
+            let bytes = current;
+            for (const step of change.steps) {
+                assert.ok(!recover(bytes, step.originalSha256, { ...step, length: step.length + 1 }), file);
+                bytes = recover(bytes, step.originalSha256, step);
+                assert.ok(bytes, file);
+            }
+            assert.deepEqual(bytes, original);
+            continue;
+        }
         assert.ok(!recover(Buffer.concat([current, Buffer.from(' ')]), change.originalSha256, change), file);
         // Moving a slash across adjacent JSDoc comments can produce identical historical bytes.
         // Removing the same-sized range from the licensed preamble, or changing its size, cannot.

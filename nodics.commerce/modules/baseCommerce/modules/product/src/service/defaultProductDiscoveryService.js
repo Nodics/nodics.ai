@@ -55,7 +55,9 @@ module.exports = {
 
   /** Builds service-account authorization context for internal Discovery configuration lookup. @param {Object} request Request. @returns {Object} Service authorization data. */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
+      enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
+      entCode: request.enterpriseCode ?? request.authData?.entCode,
       entCode:
         request.entCode ||
         (request.enterprise && request.enterprise.code) ||
@@ -65,7 +67,7 @@ module.exports = {
       principalType: "service",
       userGroups: ["serviceAccountUserGroup"],
       groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
 
   /** Returns a bounded integer option. @param {*} value Candidate value. @param {number} fallback Fallback. @param {number} minimum Minimum. @param {number} maximum Maximum. @returns {number} Bounded number. */

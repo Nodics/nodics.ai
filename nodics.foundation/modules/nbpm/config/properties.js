@@ -15,6 +15,12 @@
  * @layer config
  * @owner bpm
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {string} workflowModuleName Identifies the workflow owner for process calls.
+ * @property {Object} workflowTargetAuthority Selects the publication context for workflow dispatch.
+ * @property {Object} defaultErrorCodes Maps failure categories to the default codes used when reporting errors.
+ * @property {Object} workflow Defines carrier handling and the strategy for identifying a workflow carrier.
+ * @property {Object} defaultWorkflowConfig Provides the source builder and event bindings for workflow construction.
+ * @property {Object} dataResetProvider Lists bpm resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
   workflowModuleName: "workflow",

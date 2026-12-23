@@ -8,13 +8,12 @@
   "description": "Nodics Commerce Promotion capability.",
   "nodics": {
     "publicationDeliveryPolicy": {
-      "storeAuthority": "DefaultStoreContextService",
+      "versionProvider": "DefaultPromotionPublicationService",
       "rootCodesRequired": true
     },
     "kind": "capability",
     "displayName": "Promotion",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "interceptor",
@@ -29,9 +28,7 @@
       "utility"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

@@ -15,6 +15,9 @@
  * @layer config
  * @owner contactSubmission
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists contactSubmission resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named contactSubmission policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} contactSubmission Defines required contact fields, verification and the handoff to the receiving process.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

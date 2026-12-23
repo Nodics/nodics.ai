@@ -133,7 +133,10 @@ test('thirty-two changed review targets are staged with no fabricated Online or 
         assert.equal(state.workflowRequired, true);
     }
     const config = require('../../../../nodics.docs/config/properties');
-    assert.equal(config.cms.publication.baselines['docs-workflow'].releaseVersion, selected.version);
+    const baseline = config.cms.publication.baselines['docs-workflow'];
+    assert.equal(baseline.releaseVersion, undefined);
+    assert.equal(config.data.contentPacks.packs[baseline.contentPackCode].manifestPack, require('../data/manifest.json').sections.documentation.pack);
+    assert.equal(require('../data/manifest.json').sections.documentation.version, selected.version);
 });
 
 test('human task guide describes rights-based review without requester exclusion', () => {

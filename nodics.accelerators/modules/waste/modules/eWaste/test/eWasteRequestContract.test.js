@@ -175,8 +175,20 @@ test("customer resolution preserves its bearer, authenticated login and Profile 
   assert.deepEqual(calls[0].requestBody.query, { loginId: 'self@example.test' });
   await assert.rejects(() => xp.resolveCustomer({ ...request, authorization: undefined }), /ERR_WASTE_CUSTOMER_REQUIRED/);
   assert.equal(calls.length, 1);
-  await xp.remote(request, 'loyaltyApi', 'loyalty', '/wallet-projections', 'POST', { ownerCode: 'canonical-customer' });
-  assert.equal(calls[1].header.Authorization, undefined);
+  SERVICE.DefaultWastePersistenceService.customer = r => r.authData;
+  Object.assign(request.authData, { tenant: request.tenant, entCode: 'shop' });
+  const owner = { ownerType: 'CUSTOMER', ownerCode: 'canonical-customer' };
+  SERVICE.DefaultModuleService.invokeModule = async input => {
+    assert.equal(input.apiName, '/participant/wallet');
+    assert.equal(input.header.Authorization, request.authorization);
+    assert.equal(input.requireInternalAuth, false);
+    assert.deepEqual(input.requestBody, {});
+    return { data: { owner, wallet: null, balances: [], entries: [] } };
+  };
+  assert.deepEqual(await xp.wallet(request), { wallet: null, balances: [], entries: [] });
+  await assert.rejects(() => xp.wallet({ ...request, authorization: undefined }), /CUSTOMER_REQUIRED/);
+  owner.ownerCode = 'other';
+  await assert.rejects(() => xp.wallet(request), /EVIDENCE_INVALID/);
 });
 
 

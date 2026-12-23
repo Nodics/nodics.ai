@@ -16,6 +16,10 @@ necessarily replace an inherited array. See
 [the inheritance contract](llm/contracts/configuration-inheritance-contract.md)
 and [the smallest override example](llm/examples/minimal-configuration.md).
 
+[Bootstrap composition](llm/contracts/configuration-inheritance-contract.md#group-owned-bootstrap-domains)
+uses supported domains declared by the group. A change to a Builder template
+or a customer plan leaves runtime placement unchanged.
+
 Static server activation choices and publication context can use the existing
 server package metadata. nConfig projects them under ordinary server and node
 overrides for both startup and peer reads. Reuse inherited groups and required
@@ -181,3 +185,13 @@ meaning. The assignment view creates no registry, module activation or grant;
 consumers must still check actual runtime availability and operation admission.
 Missing/invalid derivation exposes no stale assignment. See
 [functional placement projection](llm/contracts/README.md#functional-placement-projection).
+
+## Runtime storage
+
+The server defaults to `runtimeData/`. Override `servers.default.storage.root`
+only to relocate all relative directories. See [module defaults and path rules](llm/contracts/configuration-inheritance-contract.md#runtime-storage)
+and [examples](llm/examples/README.md#runtime-directory-overrides).
+
+## Application file logs
+
+Enabled file logging uses [the server’s logs directory](llm/contracts/configuration-inheritance-contract.md#application-file-logs) after configuration resolves.

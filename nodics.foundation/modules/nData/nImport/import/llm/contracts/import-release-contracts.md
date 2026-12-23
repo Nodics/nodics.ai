@@ -996,25 +996,41 @@ standard execution and repair paths may resume an interrupted import.
 
 ## Receiver contribution defaults
 
-nImport defines the inert data.dataReleases.contributionDefaults map with an
-empty default. Each implementing source module owns its complete bounded string
-arrays beneath contributionDefaults.<sourceModule>.<purpose> in its existing
-properties file, using explicit array replacement. Source identity prevents
-unrelated modules from overwriting each other's default recipes. Purpose names
-describe data intent, never a fixed environment/server or a runtime-role grant.
+Prefer existing owner manifests and selected module metadata. Keep an independent
+selection in the implementing module only when these facts cannot express it.
+The optional `data.dataReleases.contributionDefaults` map is empty by default.
+Key each explicit replacement array by source module and purpose.
 
-An eligible manifest-owned access profile can declare `includeAccessDefinitions: true`.
-nImport reads only the access-definition recipes declared by installed capability
-modules on other enabled runtimes in the same project and environment. This
-source visibility is independent of startup execution and does not select any
-additional release root. The existing explicit startup-profile path remains
-supported. Locally active owners receive their normal catalogue. Access-definition
-recipes are Init-only. An explicit contribution entry takes precedence over a
-derived recipe for the same source.
-To omit a derived source on a receiver, replace that source's existing
-`contributionDefaults.<moduleName>.accessDefinitions` list with an empty array.
-The startup profile choice and the separate type, release, destination,
-original actor and tenant checks still govern execution.
+An eligible owner profile with `includeAccessDefinitions: true` supplies exact
+Init prerequisite pins through its deployed graph. Check the source, version,
+checksum, PLATFORM destination and EXPLICIT selection before using those
+sections for access discovery. Restrict detached sources to capability owners
+on enabled peers in the same project and environment. A missing or disabled
+profile cannot contribute pins. Do not scan all installed sections or infer
+scope from a section name. Locally active owners use their normal catalogue.
+Existing startup profile selections remain supported. Discovery does not add a
+startup root or enable execution.
+
+An explicit contribution wins for that source on its receiver. An authored
+`contributionDefaults.<moduleName>.accessDefinitions` selection replaces the
+derived list. An empty array suppresses it. Installation still requires the
+selected release, correct destination, tenant and original actor permissions.
+
+A dependency may be required in a plan without being separately selectable.
+A role's group codes and a group's permissions describe record relationships.
+They cannot add independent choices to a receiver. The offline
+[receiver test](../../test/receiverContributionDefaults.test.js) checks the
+shipped access lists against their manifests and headers. Narrowing an owner
+selection must preserve the remaining root's exact prerequisite plan.
+
+For an operational Platform with Profile, combine the eligible access-profile
+pins with Profile packages required for functional activation. Follow only
+same-owner, version- and checksum-pinned Init references. Require EXPLICIT,
+REFERENCE, the Platform destination and ordinary Profile access headers
+(`ensureReferenceAll` for permissions, user groups or Enterprise roles).
+An optional Profile route must be declared on the capability and that owner
+must already have an independent eligible profile pin. A routing entry neither
+adds a startup root nor converts optional data to required data.
 
 On the Staged CMS receiver a capability may designate a Core section in its
 aggregate manifest with `workspacePresentationFor`, the exact release code of
@@ -1032,14 +1048,23 @@ removes that owner’s derived presentation sources. Normal nImport manifest
 integrity, destination schemas, operator permissions, install and publication
 checks still apply. Discovery neither installs content nor opens Online import.
 
-On an operational Workflow receiver, nImport uses the existing admitted
-action declarations and the same deployment's enabled peer modules to select
-their bounded `contributionDefaults.<moduleName>.processDefinitions` Init recipes.
-Each section must target the receiver's declared role. A Cron recipe may also
-target that receiver when its local graph includes `cronjob`. An explicit
-contribution takes precedence, and an empty receiver-level recipe list omits a
-detached source. The manifest supplies each section's selection policy and
-the existing release admission still applies.
+On an operational Process receiver with Workflow, use the deployed peer's
+selected action and review binding to locate exact owner Init definitions.
+nImport verifies the confined manifest and source checksums. Workflow validates
+the definition graph, owner, code and single expected action. Missing, ambiguous
+or inconsistent matches fail closed. Preserve the original and employee review
+definitions where the publication binding distinguishes them.
+
+An explicit receiver selection or `contributionDefaults.<moduleName>.processDefinitions`
+recipe takes precedence. An empty recipe suppresses discovery. Retain explicit
+recipes when the owner has no independent route or complete review selection.
+For an optional Process package, require the selected owner callback in every
+definition. Linked trigger and schedule discovery also requires the same
+capability, dormant insert-only records and a local Cron owner. The schedule
+must reference the trigger, which must point back to that job and an admitted
+definition. Explicit opt-outs and separate execution checks remain in force.
+Cron requires the local cronjob module. Visibility never grants permission to
+install, dispatch, claim or replay an action.
 
 For an operational receiver, a selected storefront composition can contribute
 detached Samples from its installed content packs. Use the direct, enabled,
@@ -1061,8 +1086,9 @@ A storefront Sample profile derives its recipe from the owning content pack's
 Sample root. It declares ordered `dataPackages` and can provide named
 `referencePreparation` choices. For a selected profile with omitted identity,
 the section key identifies the default CMS baseline, the package identifies the
-owner, and a sealed `applicationCode` identifies the application. A pack can
-select its exact named recipe with an empty profile object. Normal layer
+owner, and a sealed `applicationCode` identifies the application. Discover a selected
+storefront pack from the recipe and its own baseline. Omit empty profile
+markers. Store uses the same recipe key for application identity. Normal layer
 replacement, denial and overrides apply before nImport derives omitted fields.
 BackOffice lists only active owners. The separate Operational contribution path
 retains its exact composition and receiver checks.
@@ -1223,3 +1249,36 @@ Independent coverage: `test/dataReleaseRetention.test.js`.
 ## Sample time and owner preparation
 
 The first fenced Sample claim records `sampleStartedAt` against the release version and checksum. A permitted retry reuses it. A preview has no installation effect. Inbound runs cannot set this time. An owner schema may name its own `dataRelease.samplePreparation` service. Its `prepareSampleRow` receives each row and the bound time before normal validation. Keep the source immutable. A header cannot select a service or grant permission. Recovery, receiver, revision and checksum checks still apply.
+
+## Import working files
+
+nImport owns `data.import.directory`, which defaults to `import` below the
+[runtime storage root](../../../../../nConfig/README.md#runtime-storage). An absolute
+directory selects a separate mount. Init, Core, Sample and local processors use
+`<kind>/<run>` below the import directory. Remote transfers, content packs and
+Media source staging use their own run directories there. An explicit
+`data.contentPacks.stagingDirectory` selects a separate destination using the
+same runtime path rules. A processor must reuse the paths supplied by its initializer.
+Keep completed Media and export downloads under Media ownership. Clean only the
+specific run after its owner releases the files.
+
+### Setup metadata from selected sources
+
+Resolve documentation from the confined pack manifest and selected section.
+Check the release checksum and match the aggregate module to its package and
+any loaded module before reporting ownership. Preserve explicit source paths.
+For a selected content pack, read the sales-channel application path only when
+its application points back to that pack. A binding grants no admission.
+
+A templated storefront data step uses the exact manifest section type and
+destination role. A Media asset step uses the selected Staged Media receiver.
+Reject conflicting roles or types before constructing the prepared plan.
+Preserve authored order, optional selection and all execution controls.
+
+## Actor-bound release actions
+
+Project preflight and installation separately from the actual typed command
+on the selected receiver. Resolve the original human's current rights through
+nRouter. A profile install requires every selected type's permission. A
+catalogue read alone authorizes neither effect. Preserve the original actor,
+scope, receipt and current authorization on continuation and recovery.

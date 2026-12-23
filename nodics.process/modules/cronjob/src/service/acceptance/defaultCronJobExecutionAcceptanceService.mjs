@@ -300,7 +300,7 @@ export async function runConfiguredCronJobExecutionAcceptance(options = {}) {
     selectCronJobExecutionAcceptance(
       projectRuntimeAcceptance(context.projectRoot, context.configuration, {
         role: "PROCESS",
-      }, context.environment),
+      }, context.environment, [options.acceptanceName || defaultAcceptanceName]),
       options.acceptanceName || defaultAcceptanceName,
     );
   const raw = context.environment.NODICS_CRONJOB_ACCEPTANCE_TOKEN || "";

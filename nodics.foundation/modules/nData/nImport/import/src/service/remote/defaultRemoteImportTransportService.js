@@ -16,7 +16,7 @@ const path = require('path');
 
 /**
  * @module import/service/remote/DefaultRemoteImportTransportService
- * @description Resolves layered remote-import sources and adapters, stages non-executable data inside the active server module, and enforces tenant, module, timeout, retry, path, symlink, size, extension, and checksum policies before import processing.
+ * @description Resolves layered remote-import sources and adapters, stages non-executable data in the selected import workspace, and enforces tenant, module, timeout, retry, path, symlink, size, extension, and checksum policies before import processing.
  * @layer service
  * @owner import
  * @override Projects register source and transport entries through `data.remoteImport` and provide adapter services implementing `stage(context)` without changing framework code.
@@ -25,7 +25,7 @@ const remoteDefaults = require('../../../config/properties').data.remoteImport;
 
 const dataWorkspace = require('../../../../../dataCore/src/utils/utils');
 
-const { importWorkTenant } = require('../../utils/utils');
+const { importWorkTenant, importWorkspacePath } = require('../../utils/utils');
 const workspaces = new WeakMap();
 
 module.exports = {
@@ -72,16 +72,13 @@ module.exports = {
         return workspaces.get(request);
     },
 
-    /** Builds physical child directories under the selected server before generating a fresh run folder. */
+    /** Allocates a fresh private run below the configured import directory. */
     allocateWorkspace: async function (request) {
-        const server = path.resolve(NODICS.getServerPath());
-        const data = path.resolve(server, dataWorkspace.dataDirectoryName());
-        const relative = path.relative(server, data);
-        if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
-            throw new CLASSES.DataImportError('ERR_IMP_00003', 'Remote import staging must remain inside the active server module');
-        let parent = server;
-        for (const segment of [...relative.split(path.sep).filter(Boolean), 'import', 'remote'])
-            parent = await dataWorkspace.ensureImportSubdirectory(parent, segment);
+        let root;
+        try { root = importWorkspacePath(); }
+        catch { throw new CLASSES.DataImportError('ERR_IMP_00003', 'Invalid remote import workspace'); }
+        await fs.promises.mkdir(root, { recursive: true, mode: 0o700 });
+        const parent = await dataWorkspace.ensureImportSubdirectory(root, 'remote');
         const label = String(request.importRun?.runId || 'remote').replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 64);
         const rootPath = await fs.promises.mkdtemp(path.join(parent, 'run-' + label + '-'));
         const paths = { rootPath, dataPath: path.join(rootPath, 'data'), successPath: path.join(rootPath, 'success'),

@@ -25,6 +25,13 @@ const initializationDefaults =
   require("../../config/properties").backofficeApplicationInitialization;
 
 module.exports = {
+  /** Bind a setup command to its Staged CMS method. Keep one template for discovery and dispatch. */
+  baselineOperation: function (operation, code) {
+    const commands = require("../utils/utils").applicationBaselineRequests();
+    if (!Object.hasOwn(commands, operation)) throw new Error("Invalid CMS baseline operation");
+    const { methodName, apiName } = commands[operation];
+    return { methodName, apiName: apiName.replace(":baselineCode", encodeURIComponent(code)) };
+  },
   /** Executes the documented bounded module operation. */
   init: function () {
     return Promise.resolve(true);
@@ -53,6 +60,29 @@ module.exports = {
       .map(({ profile }) => this.describe(profile))
       .filter(Boolean);
   },
+  /** Describes participating deployments without using display labels for routing or activation. */
+  preparationServerLabels: function (profile, steps, requirements) {
+    const topology = typeof SERVICE === "undefined" || !Object.hasOwn(SERVICE, "DefaultDeploymentModuleOwnershipService")
+      ? [] : SERVICE.DefaultDeploymentModuleOwnershipService.runtimeTopology?.() || [];
+    const roles = new Set(steps.map(step => step.targetRuntimeRole).filter(Boolean));
+    const local = (runtime, name) => runtime.modules?.includes(name) && !runtime.remoteModules?.includes(name);
+    const selected = new Set(topology.filter(runtime => roles.has(runtime.runtimeRole?.code) ||
+      local(runtime, "backoffice") || local(runtime, profile.target?.moduleName) ||
+      (local(runtime, "workflow") && profile.presentation?.activationPolicy?.approvalRequiredForOnline)));
+    for (const { code } of requirements) {
+      const matches = topology.filter(runtime => local(runtime, code));
+      if (!matches.some(runtime => selected.has(runtime)) && matches.length === 1) selected.add(matches[0]);
+    }
+    const labels = new Set();
+    for (const runtime of selected) {
+      const role = runtime.runtimeRole?.code;
+      if (!role) continue;
+      labels.add(runtime.runtimeRole.displayName || role.split("_").map(part =>
+        part === "WCMS" ? part : part.slice(0, 1) + part.slice(1).toLowerCase()).join(" "));
+    }
+    return [...labels];
+  },
+
   /** Projects one configured profile without exposing transport internals or credentials. */
   describe: function (profile, evidence) {
     if (!profile || !profile.code) return undefined;
@@ -110,14 +140,9 @@ module.exports = {
       contentPackCode: profile.contentPackCode
         ? String(profile.contentPackCode)
         : undefined,
-      requiredServers: [].concat(
-        presentation.requiredServers || [
-          "Platform",
-          "WCMS Staged",
-          "WCMS Online",
-          "Process",
-        ],
-      ),
+      requiredServers: presentation.requiredServers === undefined
+        ? this.preparationServerLabels(profile, preparationSteps, requiredFunctionalModules)
+        : [].concat(presentation.requiredServers),
       requiredFunctionalModules: requiredFunctionalModules.map((item) => ({
         code: item.code,
         label: item.label,
@@ -836,6 +861,15 @@ module.exports = {
       const baseline = Object.hasOwn(baselines, resolved.baselineCode) ? baselines[resolved.baselineCode] : undefined;
       if (profile.contentPackCode === undefined && baseline?.contentPackCode)
         resolved = { ...resolved, contentPackCode: baseline.contentPackCode };
+      const selected = resolved.contentPackCode && baseline?.contentPackCode === resolved.contentPackCode;
+      if (selected && (profile.owner === undefined || CONFIG.get("data")?.contentPacks?.packs?.[resolved.contentPackCode]?.sourceFromManifest)) {
+        const importer = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultContentPackService;
+        const owner = importer?.documentationBaselineOwner?.(baseline);
+        if (!owner) return { ...resolved, enabled: false };
+        if (profile.owner !== undefined && profile.owner !== owner)
+          throw new CLASSES.NodicsError("ERR_BOF_00081", "Documentation profile and release owner disagree");
+        resolved = { enabled: true, ...resolved, owner };
+      }
       if (profile.siteCode === undefined && resolved.contentPackCode && baseline?.contentPackCode === resolved.contentPackCode) {
         const importer = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultContentPackService;
         const siteCode = importer?.documentationBaselineSite?.(baseline);
@@ -920,6 +954,11 @@ module.exports = {
     const presentation = { ...selected, ...template, ...authored,
       activationPolicy: { ...(selected.activationPolicy || {}), ...(template.activationPolicy || {}),
         ...(authored.activationPolicy || {}) } };
+    // Materialize default labels before the effective profile is signed or compared with a reviewed plan.
+    if (Array.isArray(presentation.requiredFunctionalModules)) {
+      presentation.requiredFunctionalModules = presentation.requiredFunctionalModules.map(item =>
+        item?.code && item.label === undefined ? { ...item, label: this.businessCapabilityLabel(item.code) } : item);
+    }
     return this.resolvePreparationProfile({ ...effective, target, presentation });
   },
   /**
@@ -1091,7 +1130,7 @@ module.exports = {
           if (release.code !== code) throw invalid();
         } else if (typeof release.kind !== "string" || !release.kind.trim() ||
             typeof release.required !== "boolean" || !["USER", "ACTIVATION"].includes(release.trigger) ||
-            typeof release.dataType !== "string" || !release.dataType.trim()) {
+            (release.dataType !== undefined && (typeof release.dataType !== "string" || !release.dataType.trim()))) {
           throw invalid();
         }
         descriptor = { ...release, ...selection };
@@ -1101,6 +1140,22 @@ module.exports = {
         if (!pending.delete(code) || typeof replacement !== "string" ||
             !replacement.includes(":") || replacement.split(":")[0] !== code.split(":")[0]) throw invalid();
         descriptor.code = replacement;
+      }
+      const websiteRelease = effective.type === "WEBSITE_BUNDLE" && typeof descriptor.code === "string" &&
+        descriptor.code.startsWith(effective.owner + ":") && (!descriptor.type || descriptor.type === "DATA_RELEASE");
+      if (descriptor.enabled !== false && (useOwnerRelease === true || websiteRelease)) {
+        const importer = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultDataReleaseService;
+        const metadata = importer?.preparationReleaseMetadata?.(descriptor.code);
+        if (descriptor.dataType === undefined && !metadata) throw invalid();
+        if (metadata) {
+          if (descriptor.dataType !== undefined && descriptor.dataType !== metadata.dataType) throw invalid();
+          descriptor = { ...descriptor, dataType: metadata.dataType };
+          if (websiteRelease && !descriptor.targetAuthority && !descriptor.targetServer &&
+              descriptor.targetRuntimeRole === undefined) {
+            if (!metadata.destinationRole) throw invalid();
+            descriptor.targetRuntimeRole = metadata.destinationRole;
+          }
+        }
       }
       if (selectVariant || (useOwnerRelease === true && descriptor.targetServer === undefined &&
           descriptor.targetRuntimeRole === undefined && descriptor.targetAuthority === undefined))
@@ -3929,15 +3984,6 @@ module.exports = {
     return { targetServer: group.targetServer, targetRuntimeRole: group.targetRuntimeRole, dataType: group.dataType,
       releaseCodes: group.steps.map(step => step.code), status: "NOT_ATTEMPTED", releases: [] };
   },
-  /** Returns the target baseline operation used for one BackOffice application operation. */
-  targetBaselineOperation: function (operation) {
-    return operation === "reconcileApproval" ? "reconcile-approval" : operation;
-  },
-  /** Returns the target baseline API suffix for one BackOffice application operation. */
-  targetBaselineSuffix: function (operation) {
-    let targetOperation = this.targetBaselineOperation(operation);
-    return targetOperation === "status" ? "" : "/" + targetOperation;
-  },
   /** Projects repair metadata for BackOffice-owned approval reconciliation. */
   approvalRepairProjection: function (operation, before, after) {
     if (operation !== "reconcileApproval") return undefined;
@@ -4777,14 +4823,13 @@ module.exports = {
             reason: input.reason,
             correlationId: correlationId,
             forceRefresh:
-              operation !== "reconcileApproval" &&
+              operation === "initiate" &&
               (input.forceRefresh === true || preparationChanged)
                 ? true
                 : undefined,
             mediaCodes: mediaCodes.length ? mediaCodes : undefined,
           }
         : undefined;
-    let suffix = this.targetBaselineSuffix(operation);
     let repairBefore;
     if (operation === "reconcileApproval") {
       repairBefore = await SERVICE.DefaultModuleService.invokeModule({
@@ -4796,9 +4841,7 @@ module.exports = {
           profile.target,
           profile.target.moduleName,
         ),
-        methodName: "GET",
-        apiName:
-          "/publication/baselines/" + encodeURIComponent(profile.baselineCode),
+        ...this.baselineOperation("status", profile.baselineCode),
         timeoutMs: profile.target.timeoutMs,
         maxAttempts: profile.target.maxAttempts,
         header: { Authorization: "Bearer " + token },
@@ -4823,11 +4866,7 @@ module.exports = {
         profile.target,
         profile.target.moduleName,
       ),
-      methodName: operation === "status" ? "GET" : "POST",
-      apiName:
-        "/publication/baselines/" +
-        encodeURIComponent(profile.baselineCode) +
-        suffix,
+      ...this.baselineOperation(operation, profile.baselineCode),
       requestBody: body,
       timeoutMs: profile.target.timeoutMs,
       maxAttempts: profile.target.maxAttempts,
@@ -4856,11 +4895,9 @@ module.exports = {
     if (!responsePromise && selection?.code !== undefined) {
       responsePromise = SERVICE.DefaultModuleService.invokeModule({
         ...baselineRequest,
-        methodName: "GET",
+        ...this.baselineOperation("status", profile.baselineCode),
         requestBody: undefined,
         idempotencyKey: undefined,
-        apiName:
-          "/publication/baselines/" + encodeURIComponent(profile.baselineCode),
       });
     }
     if (
@@ -4872,11 +4909,9 @@ module.exports = {
       // An already Online baseline needs owner setup, not another approval request.
       const observed = await SERVICE.DefaultModuleService.invokeModule({
         ...baselineRequest,
-        methodName: "GET",
+        ...this.baselineOperation("status", profile.baselineCode),
         requestBody: undefined,
         idempotencyKey: undefined,
-        apiName:
-          "/publication/baselines/" + encodeURIComponent(profile.baselineCode),
       }).catch((error) => {
         throw this.targetDiagnostic(error, profile, request);
       });
@@ -4894,7 +4929,7 @@ module.exports = {
         responsePromise = Promise.resolve(observed);
     }
     if (!responsePromise) {
-      if (["initiate", "reconcileApproval"].includes(operation)) {
+      if (baselineRequest.methodName === "POST") {
         const operator = this.cmsBaselineOperator(request);
         baselineRequest.requestBody.requestedBy = operator.loginId;
         baselineRequest.requestBody.authToken = operator.authorization.slice(7);
@@ -5263,7 +5298,7 @@ module.exports = {
         "Application profile does not own a documentation content pack",
       );
     }
-    const principal = operation === "install" ? this.human(request) : undefined;
+    const operator = operation === "install" ? this.cmsBaselineOperator(request) : undefined;
     let token = NODICS.getInternalAuthToken(request.tenant);
     if (!token)
       throw new CLASSES.NodicsError(
@@ -5277,18 +5312,15 @@ module.exports = {
       secureTransport: { required: true },
       followRedirects: false,
       ...this.applicationPublicationTargetBinding(profile.target, targetModule),
-      methodName: operation === "status" ? "GET" : "POST",
-      apiName:
-        operation === "install"
-          ? "/publication/baselines/" +
-            encodeURIComponent(profile.baselineCode) +
-            "/content-pack/imports"
-          : "/internal/content-packs/" +
-            encodeURIComponent(profile.contentPackCode),
+      ...(operation === "install"
+        ? this.baselineOperation("installContentPack", profile.baselineCode)
+        : { methodName: operation === "status" ? "GET" : "POST",
+            apiName: "/internal/content-packs/" + encodeURIComponent(profile.contentPackCode) }),
       requestBody:
         operation === "install"
           ? {
-              requestedBy: principal,
+              requestedBy: operator.loginId,
+              authToken: operator.authorization.slice(7),
               correlationId: request.correlationId || request.requestId,
             }
           : undefined,

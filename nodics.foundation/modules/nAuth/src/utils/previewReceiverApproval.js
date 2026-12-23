@@ -54,7 +54,8 @@ module.exports = {
             throw new Error('The selected owner must have one logical receiver in this deployment role');
         const schema = NODICS.getModule(moduleName)?.rawSchema?.[moduleName + 'RuntimeReceiverApproval'];
         if (!schema?.runtimeReceiverApprovalValidators || !Object.hasOwn(schema.runtimeReceiverApprovalValidators, scopeCode) ||
-            !schema.runtimeReceiverApprovalScopes || !Object.hasOwn(schema.runtimeReceiverApprovalScopes, scopeCode))
+            !schema.runtimeReceiverApprovalScopes || !Object.hasOwn(schema.runtimeReceiverApprovalScopes, scopeCode) ||
+            schema.runtimeReceiverApprovalScopes[scopeCode] !== null)
             throw new Error('No first-use owner validator is registered for this receiver selection');
         const enterpriseCodes = new Set();
         for (const entry of entries) {

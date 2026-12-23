@@ -10,18 +10,11 @@
         "kind": "capability",
         "displayName": "Engagement Comms",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "service",
             "test",
             "llm"
-        ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        }
-    },
-    "scripts": {}
+        ]
+    }
 }

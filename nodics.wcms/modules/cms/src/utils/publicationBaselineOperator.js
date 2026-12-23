@@ -11,7 +11,7 @@
 
 /**
  * @module cms/utils/publicationBaselineOperator
- * @description Verifies and retains a request-local employee proof for CMS initiation and approval recovery.
+ * @description Verifies and retains a request-local employee proof for each CMS baseline change.
  * @owner cms
  * @layer module
  * @override Preserve independent runtime and employee checks and exact authenticated Enterprise and tenant.
@@ -27,7 +27,7 @@ module.exports = {
     },
 
     /** Binds the credential to the exact request after nRouter and the BackOffice runtime check. */
-    verify: async function (source, target) {
+    verify: async function (source, target, operation) {
         const runtime = source.authData;
         const body = source.httpRequest?.body;
         if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.hasOwn(body, 'authToken')) this.denyOperator();
@@ -46,13 +46,23 @@ module.exports = {
             actor.principalType !== 'human' || actor.isSystem || actor.runtimeScope ||
             actor.tenant !== source.tenant || actor.entCode !== runtime.entCode ||
             typeof actor.loginId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9@._:-]{0,255}$/.test(actor.loginId) ||
-            actor.loginId !== target.baseline?.requestedBy) this.denyOperator();
-        verifiedOperators.set(target, { actor, authorization: 'Bearer ' + token });
+            actor.loginId !== target.baseline?.requestedBy || !target.baselineCode ||
+            (actor.enterpriseCode !== undefined && actor.enterpriseCode !== actor.entCode) ||
+            !['initiate', 'reconcileApproval', 'installContentPack', 'rollback', 'retire'].includes(operation)) this.denyOperator();
+        const permission = 'backoffice.application.initialization.' + (operation === 'installContentPack' ? 'initiate' : operation);
+        const allows = permission => SERVICE.DefaultSecuredRequestPipelineService.hasRoutePermission({
+            tenant: source.tenant, authData: actor, router: { permission }
+        });
+        if (!allows(permission) && !(operation === 'initiate' &&
+            CONFIG.get('axis', source.tenant)?.initialization?.baselineCode === target.baselineCode &&
+            allows('backoffice.axis.initialization.initiate'))) this.denyOperator();
+        verifiedOperators.set(target, { actor, operation, baselineCode: target.baselineCode, enterprise: actor.entCode, authorization: 'Bearer ' + token });
     },
     /** Creates a publication request using only the verified employee and its existing grants. */
-    request: function (source, reason) {
+    request: function (source, operation, code, reason) {
         const proof = verifiedOperators.get(source);
-        if (!proof || proof.actor.tenant !== source.tenant || source.baseline?.requestedBy !== proof.actor.loginId) this.denyOperator();
+        if (!proof || proof.operation !== operation || proof.baselineCode !== code || code !== source.baselineCode ||
+            proof.actor.entCode !== proof.enterprise || proof.actor.tenant !== source.tenant || source.baseline?.requestedBy !== proof.actor.loginId) this.denyOperator();
         return { ...source, authData: proof.actor, reason: source.baseline?.reason || reason,
             correlationId: source.baseline?.correlationId || source.correlationId || source.requestId,
             httpRequest: { ...source.httpRequest, headers: { authorization: proof.authorization,

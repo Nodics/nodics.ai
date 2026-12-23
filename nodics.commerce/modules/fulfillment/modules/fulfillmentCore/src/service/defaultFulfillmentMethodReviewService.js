@@ -92,7 +92,7 @@ module.exports = {
     /** Inspect, replace or withdraw this Store's free delivery terms with optimistic concurrency. */
     delivery: async function (request) {
         const input = review.input(request, ['storeCode', 'promise', 'returns']);
-        const check = () => review.administrator(request, 'system.schema.manage');
+        const check = () => review.administrator(request, 'commerce.fulfillment.method.manage');
         check();
         const { tenant } = request;
         const store = await this.store(tenant, input.storeCode);

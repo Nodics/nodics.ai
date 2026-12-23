@@ -15,6 +15,9 @@
  * @layer config
  * @owner localizationCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists localizationCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} publish Registers localizationCore adapters and version readers with the publication service.
+ * @property {Object} localization Defines locale selection and translation handling for localized content.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

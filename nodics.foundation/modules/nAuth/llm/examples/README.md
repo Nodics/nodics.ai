@@ -51,3 +51,16 @@ Scoped runtime route admission recognizes `userGroup` and
 groups or expand permissions. nRouter still enforces the approved module, explicit
 action permission, accepted token type and deployment exposure. Administrator and
 human-only groups remain ineligible; later deployment policy may narrow the list.
+
+## Review one responsibility
+
+After selecting an authorized owner, Axis sends `{ list: true }` followed by
+`{ action: id }` using an ID from that response. An Enterprise administrator
+reviewing reservations sees only the eligible Enterprise and reservation
+operation. A sibling grant or consumption operation stays outside that view.
+A read-only response includes `canChange: false`. Never submit this field back.
+An add or withdrawal starts a separate preview with full command checks.
+
+## Service access visibility
+
+An administrator with pricing publish rights can still see Enterprise pricing choices. Shared Staged targets also require existing receiver inspection access. Losing that access immediately rules out a direct target inspection.

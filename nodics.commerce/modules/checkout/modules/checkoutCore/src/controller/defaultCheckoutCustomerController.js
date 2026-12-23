@@ -114,8 +114,9 @@ module.exports = {
     },
     /** Maps HTTP placement input and the idempotency header to the authenticated Checkout facade. */
     place: function (request, callback) {
-    const http = request.httpRequest || {}; request.payload = http.body || request.payload || {};
-    request.idempotencyKey = request.idempotencyKey || (http.headers && http.headers['idempotency-key']);
-    const promise = FACADE.DefaultCheckoutCustomerFacade.place(request).then(data => ({ data }));
-    if (!callback) return promise; return promise.then(value => callback(null, value), callback);
-} };
+        const http = request.httpRequest || {}; request.payload = http.body || request.payload || {};
+        request.idempotencyKey = request.idempotencyKey || (http.headers && http.headers['idempotency-key']);
+        const promise = FACADE.DefaultCheckoutCustomerFacade.place(request).then(data => ({ data }));
+        if (!callback) return promise; return promise.then(value => callback(null, value), callback);
+    }
+};

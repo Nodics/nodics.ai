@@ -24,7 +24,7 @@ const {
     rootPath,
     listFeatureFolders,
     collectModuleOwnedFiles,
-    scanModules
+    scanModules,
 } = require('./defaultModuleLlmContextUtilsService');
 
 const generatedFolderToOwnership = {
@@ -41,204 +41,286 @@ const generatedFolderToOwnership = {
     'src/search': 'search',
     'src/service/tooling': 'tooling',
     'src/utils': 'utility',
-    test: 'test'
+    test: 'test',
 };
 
-const preservedExplicitOwnership = new Set([
-    'assets',
-    'composition',
-    'documentation'
-]);
+const preservedExplicitOwnership = new Set(['assets', 'composition', 'schemaContribution', 'documentation']);
 
-const nonRuntimeKinds = new Set([
-    'framework',
-    'setup',
-    'tooling'
-]);
+const nonRuntimeKinds = new Set(['framework', 'setup', 'tooling']);
 
 let exportedService;
 module.exports = exportedService = {
-    /** Detects the existing JSON indentation so metadata normalization preserves file style. */
+    /**
+     * Detects the existing JSON indentation so metadata normalization preserves file style.
+     * @param {*} source Original source text.
+     * @returns {number}
+     */
     detectJsonIndent: function (source) {
         const match = source.match(/\n( +)"/);
         return match ? match[1].length : 2;
     },
 
-    /** Writes package metadata only when normalization materially changes the file. */
+    /**
+     * Writes package metadata only when normalization materially changes the file.
+     * @param {*} packagePath Package manifest path.
+     * @param {Object} packageJson Package manifest.
+     * @param {*} source Original source text.
+     * @returns {void}
+     */
     writePackageJsonIfChanged: function (packagePath, packageJson, source) {
-        const formatted = JSON.stringify(packageJson, null, (this.detectJsonIndent || exportedService.detectJsonIndent).call(this, source)) + '\n';
+        const formatted =
+            JSON.stringify(
+                packageJson,
+                null,
+                (this.detectJsonIndent || exportedService.detectJsonIndent).call(this, source)
+            ) + '\n';
         if (formatted !== source) {
             fs.writeFileSync(packagePath, formatted, 'utf8');
         }
     },
 
-    /** Identifies project grouping folders that must never become runtime-loadable modules. */
+    /**
+     * Identifies project grouping folders that must never become runtime-loadable modules.
+     * @param {Object} module Current owner metadata and directory.
+     * @returns {boolean}
+     */
     isStructuralGroup: function (module) {
         return module.relativePath === 'modules' || module.relativePath === 'envs';
     },
 
-    /** Implements hasChildren as an overrideable service operation. */
+    /**
+     * Detect child modules when classifying a package.
+     * @param {Object} module Current owner metadata and directory.
+     * @returns {boolean}
+     */
     hasChildren: function (module) {
-    let entries = fs.readdirSync(module.path, { withFileTypes: true });
-    return entries.some(entry => {
-        if (!entry.isDirectory()) {
-            return false;
-        }
-        let childPath = path.join(module.path, entry.name);
-        return fs.existsSync(path.join(childPath, 'package.json')) &&
-            fs.existsSync(path.join(childPath, 'nodics.js'));
-    });
-},
+        let entries = fs.readdirSync(module.path, { withFileTypes: true });
+        return entries.some(entry => {
+            if (!entry.isDirectory()) {
+                return false;
+            }
+            let childPath = path.join(module.path, entry.name);
+            return (
+                fs.existsSync(path.join(childPath, 'package.json')) && fs.existsSync(path.join(childPath, 'nodics.js'))
+            );
+        });
+    },
 
-    /** Implements inferKind as an overrideable service operation. */
+    /**
+     * Infer the module role from its topology and owned features.
+     * @param {Object} module Current owner metadata and directory.
+     * @returns {string}
+     */
     inferKind: function (module) {
-    let relativePath = module.relativePath;
-    let type = module.packageJson.type;
-    let nodics = module.packageJson.nodics || {};
+        let relativePath = module.relativePath;
+        let type = module.packageJson.type;
+        let nodics = module.packageJson.nodics || {};
 
-    if (nodics.kind) {
-        return nodics.kind;
-    }
-    if (relativePath === '.') {
-        return 'application';
-    }
-    if (relativePath === 'modules/nSetup' || type === 'setup') {
-        return 'setup';
-    }
-    if (relativePath === 'nodics.foundation/modules/nTooling') {
-        return 'tooling';
-    }
-    if (relativePath.includes('/templates/')) {
-        return 'template';
-    }
-    let pathParts = relativePath.split('/');
-    let envGroupIndex = pathParts.findIndex(part => /Envs$/.test(part));
-    if (envGroupIndex >= 0) {
-        let hierarchyDepth = pathParts.length - envGroupIndex - 1;
-        return ['group', 'group', 'server'][hierarchyDepth] || 'node';
-    }
-    if (relativePath.endsWith('Modules')) {
-        return 'group';
-    }
-    if (pathParts.length === 1 && (this.hasChildren || exportedService.hasChildren).call(this, module)) {
-        return 'application';
-    }
-    if (type === 'group' || ((this.hasChildren || exportedService.hasChildren).call(this, module) && !['router', 'publish', 'web'].includes(type))) {
-        return 'group';
-    }
-    if (type === 'publish') {
-        return 'publish';
-    }
-    if (type === 'web') {
-        return 'web';
-    }
-    return 'capability';
-},
+        if (nodics.kind) {
+            return nodics.kind;
+        }
+        if (relativePath === '.') {
+            return 'application';
+        }
+        if (relativePath === 'modules/nSetup' || type === 'setup') {
+            return 'setup';
+        }
+        if (relativePath === 'nodics.foundation/modules/nTooling') {
+            return 'tooling';
+        }
+        if (relativePath.includes('/templates/')) {
+            return 'template';
+        }
+        let pathParts = relativePath.split('/');
+        let envGroupIndex = pathParts.findIndex(part => /Envs$/.test(part));
+        if (envGroupIndex >= 0) {
+            let hierarchyDepth = pathParts.length - envGroupIndex - 1;
+            return ['group', 'group', 'server'][hierarchyDepth] || 'node';
+        }
+        if (relativePath.endsWith('Modules')) {
+            return 'group';
+        }
+        if (pathParts.length === 1 && (this.hasChildren || exportedService.hasChildren).call(this, module)) {
+            return 'application';
+        }
+        if (
+            type === 'group' ||
+            ((this.hasChildren || exportedService.hasChildren).call(this, module) &&
+                !['router', 'publish', 'web'].includes(type))
+        ) {
+            return 'group';
+        }
+        if (type === 'publish') {
+            return 'publish';
+        }
+        if (type === 'web') {
+            return 'web';
+        }
+        return 'capability';
+    },
 
-    /** Implements inferRuntime as an overrideable service operation. */
+    /**
+     * Map owned runtime surfaces into activation metadata.
+     * @param {Object} packageJson Package manifest.
+     * @param {string} kind Module role.
+     * @returns {Object}
+     */
     inferRuntime: function (packageJson, kind) {
-    let currentRuntime = packageJson.nodics && packageJson.nodics.runtime ? packageJson.nodics.runtime : {};
-    return Object.assign({}, currentRuntime, {
-        router: currentRuntime.router === true || packageJson.type === 'router' || packageJson.type === 'web',
-        publish: currentRuntime.publish === true || kind === 'publish' || packageJson.type === 'publish',
-        web: currentRuntime.web === true || kind === 'web' || packageJson.type === 'web'
-    });
-},
+        const runtime = { ...packageJson.nodics?.runtime };
+        for (const field of ['router', 'publish', 'web']) {
+            if (runtime[field] === false) delete runtime[field];
+        }
+        return runtime;
+    },
 
-    /** Implements inferDescription as an overrideable service operation. */
+    /**
+     * Choose a meaningful package description for the inferred role.
+     * @param {Object} module Current owner metadata and directory.
+     * @param {string} kind Module role.
+     * @returns {string}
+     */
     inferDescription: function (module, kind) {
-    if (module.packageJson.description) {
-        return module.packageJson.description;
-    }
-    const displayName = module.packageJson?.nodics?.displayName || module.packageJson.name;
-    if (module.relativePath === 'envs') {
-        return 'Environment composition boundary for this Nodics project.';
-    }
-    if (module.relativePath.startsWith('envs/')) {
-        return displayName + ' runtime composition and configuration boundary for this Nodics project.';
-    }
-    return displayName + ' ' + kind + ' module for this Nodics project.';
-},
+        if (module.packageJson.description) {
+            return module.packageJson.description;
+        }
+        const displayName = module.packageJson?.nodics?.displayName || module.packageJson.name;
+        if (module.relativePath === 'envs') {
+            return 'Environment composition boundary for this Nodics project.';
+        }
+        if (module.relativePath.startsWith('envs/')) {
+            return displayName + ' runtime composition and configuration boundary for this Nodics project.';
+        }
+        return displayName + ' ' + kind + ' module for this Nodics project.';
+    },
 
-    /** Implements inferOwns as an overrideable service operation. */
+    /**
+     * Derive the package ownership list from its actual sources.
+     * @param {Object} module Current owner metadata and directory.
+     * @param {string} kind Module role.
+     * @returns {Array}
+     */
     inferOwns: function (module, kind) {
-    if (kind === 'framework') {
-        return Array.isArray(module.packageJson?.nodics?.owns) && module.packageJson.nodics.owns.length
-            ? module.packageJson.nodics.owns
-            : ['repository', 'workspace-governance', 'release'];
-    }
-    if (kind === 'setup') {
-        return ['llm'];
-    }
-    if (kind === 'tooling') {
-        const owns = ['tooling', 'quality', 'configuration', 'service', 'test', 'llm'];
-        if (fs.existsSync(path.join(module.path, 'data', 'manifest.json'))) owns.push('data');
-        return owns;
-    }
-    const declared = module.packageJson?.nodics?.owns;
-    const structuralGroup = (this.isStructuralGroup || exportedService.isStructuralGroup).call(this, module);
-    let owns = listFeatureFolders(module.path)
-        .filter(folder => folder !== 'config' || !structuralGroup)
-        .filter(folder => folder !== 'test' || collectModuleOwnedFiles(path.join(module.path, 'test')).length > 0)
-        // Existing schema ownership selects a physical tenant namespace in nConfig.
-        .filter(folder => folder !== 'src/schemas' || !Array.isArray(declared) || declared.includes('schema'))
-        .map(folder => generatedFolderToOwnership[folder])
-        .filter(Boolean);
-    if (fs.existsSync(path.join(module.path, 'docs'))) {
-        owns.push('documentation');
-    }
-    (Array.isArray(module.packageJson?.nodics?.owns) ? module.packageJson.nodics.owns : [])
-        .filter(ownership => preservedExplicitOwnership.has(ownership))
-        .forEach(ownership => owns.push(ownership));
-    if ((kind === 'group' || (this.hasChildren || exportedService.hasChildren).call(this, module)) && !owns.includes('composition')) {
-        owns.unshift('composition');
-    }
-    if (!owns.includes('llm')) {
-        owns.push('llm');
-    }
-    return Array.from(new Set(owns));
-},
+        if (kind === 'framework') {
+            return Array.isArray(module.packageJson?.nodics?.owns) && module.packageJson.nodics.owns.length
+                ? module.packageJson.nodics.owns
+                : ['repository', 'workspace-governance', 'release'];
+        }
+        if (kind === 'setup') {
+            return ['llm'];
+        }
+        if (kind === 'tooling') {
+            const owns = ['tooling', 'quality', 'configuration', 'service', 'test', 'llm'];
+            if (fs.existsSync(path.join(module.path, 'data', 'manifest.json'))) owns.push('data');
+            return owns;
+        }
+        const declared = module.packageJson?.nodics?.owns;
+        const structuralGroup = (this.isStructuralGroup || exportedService.isStructuralGroup).call(this, module);
+        let owns = listFeatureFolders(module.path)
+            .filter(folder => folder !== 'config' || !structuralGroup)
+            .filter(folder => (folder !== 'test' && !folder.startsWith('src/')) ||
+                collectModuleOwnedFiles(path.join(module.path, folder)).length > 0)
+            // Existing schema ownership selects a physical tenant namespace in nConfig.
+            .filter(folder => folder !== 'src/schemas' || !Array.isArray(declared) || declared.includes('schema'))
+            .map(folder => generatedFolderToOwnership[folder])
+            .filter(Boolean);
+        if (fs.existsSync(path.join(module.path, 'docs'))) {
+            owns.push('documentation');
+        }
+        (Array.isArray(module.packageJson?.nodics?.owns) ? module.packageJson.nodics.owns : [])
+            .filter(ownership => preservedExplicitOwnership.has(ownership))
+            .forEach(ownership => owns.push(ownership));
+        if (
+            (kind === 'group' || (this.hasChildren || exportedService.hasChildren).call(this, module)) &&
+            !owns.includes('composition')
+        ) {
+            owns.unshift('composition');
+        }
+        if (!owns.includes('llm')) {
+            owns.push('llm');
+        }
+        return Array.from(new Set(owns));
+    },
 
-    /** Implements normalizeModule as an overrideable service operation. */
+    /**
+     * Normalize package metadata and write only when changed.
+     * @param {Object} module Current owner metadata and directory.
+     * @returns {void}
+     */
     normalizeModule: function (module) {
-    let packagePath = path.join(module.path, 'package.json');
-    let source = fs.readFileSync(packagePath, 'utf8');
-    let packageJson = JSON.parse(source);
-    let kind = (this.inferKind || exportedService.inferKind).call(this, module);
-    packageJson.description = (this.inferDescription || exportedService.inferDescription).call(this, {
-        path: module.path,
-        relativePath: module.relativePath,
-        packageJson: packageJson
-    }, kind);
-    const runtimeLoadable = !nonRuntimeKinds.has(kind) &&
-        !(this.isStructuralGroup || exportedService.isStructuralGroup).call(this, module);
-    packageJson.nodics = Object.assign({}, packageJson.nodics || {}, {
-        kind: kind,
-        runtime: (this.inferRuntime || exportedService.inferRuntime).call(this, packageJson, kind),
-        runtimeModule: runtimeLoadable && packageJson.runtimeModule !== false && packageJson.nodics?.runtimeModule !== false,
-        loadableByNodicsModuleLoader: runtimeLoadable && packageJson.nodics?.loadableByNodicsModuleLoader !== false,
-        owns: (this.inferOwns || exportedService.inferOwns).call(this, module, kind)
-    });
-    delete packageJson.nodics.moduleType;
-    delete packageJson.runtimeModule;
-    if (!['commonjs', 'module'].includes(packageJson.type)) delete packageJson.type;
-    delete packageJson.nodics.description;
-    (this.writePackageJsonIfChanged || exportedService.writePackageJsonIfChanged).call(this, packagePath, packageJson, source);
-},
+        let packagePath = path.join(module.path, 'package.json');
+        let source = fs.readFileSync(packagePath, 'utf8');
+        let packageJson = JSON.parse(source);
+        let kind = (this.inferKind || exportedService.inferKind).call(this, module);
+        packageJson.description = (this.inferDescription || exportedService.inferDescription).call(
+            this,
+            {
+                path: module.path,
+                relativePath: module.relativePath,
+                packageJson: packageJson,
+            },
+            kind
+        );
+        const runtimeLoadable =
+            !nonRuntimeKinds.has(kind) &&
+            !(this.isStructuralGroup || exportedService.isStructuralGroup).call(this, module);
+        packageJson.nodics = Object.assign({}, packageJson.nodics || {}, {
+            kind: kind,
+            runtime: (this.inferRuntime || exportedService.inferRuntime).call(this, packageJson, kind),
+            runtimeModule:
+                runtimeLoadable && packageJson.runtimeModule !== false && packageJson.nodics?.runtimeModule !== false &&
+                packageJson.nodics?.loadableByNodicsModuleLoader !== false,
+            owns: (this.inferOwns || exportedService.inferOwns).call(this, module, kind),
+        });
+        if (path.resolve(module.path) !== path.resolve(rootPath)) {
+            for (const field of ['dependencies', 'devDependencies']) {
+                const packages = packageJson[field];
+                // Leave nonempty declarations visible to the structure check. Moving them needs an owner review.
+                if (
+                    packages &&
+                    typeof packages === 'object' &&
+                    !Array.isArray(packages) &&
+                    !Object.keys(packages).length
+                ) {
+                    delete packageJson[field];
+                }
+            }
+        }
+        delete packageJson.nodics.moduleType;
+        delete packageJson.runtimeModule;
+        delete packageJson.nodics.loadableByNodicsModuleLoader;
+        if (!Object.keys(packageJson.nodics.runtime).length) delete packageJson.nodics.runtime;
+        if (packageJson.scripts && !Object.keys(packageJson.scripts).length) delete packageJson.scripts;
+        const functional = packageJson.nodics.functionalModule;
+        if (functional?.identity === packageJson.name) delete functional.identity;
+        if (functional?.type === 'STANDARD') delete functional.type;
+        if (!['commonjs', 'module'].includes(packageJson.type)) delete packageJson.type;
+        delete packageJson.nodics.description;
+        (this.writePackageJsonIfChanged || exportedService.writePackageJsonIfChanged).call(
+            this,
+            packagePath,
+            packageJson,
+            source
+        );
+    },
 
-    /** Implements run as an overrideable service operation. */
+    /**
+     * Normalize discovered module packages and the workspace root.
+     * @returns {void} Completion is reported by the command runner.
+     */
     run: function () {
-    let rootPackage = JSON.parse(fs.readFileSync(path.join(rootPath, 'package.json'), 'utf8'));
-    let modules = [{
-        name: rootPackage.name,
-        index: rootPackage.index,
-        path: rootPath,
-        relativePath: '.',
-        packageJson: rootPackage
-    }].concat(scanModules());
-    modules.forEach(exportedService.normalizeModule);
-    console.log('Normalized Nodics metadata for ' + modules.length + ' packages');
-}
+        let rootPackage = JSON.parse(fs.readFileSync(path.join(rootPath, 'package.json'), 'utf8'));
+        let modules = [
+            {
+                name: rootPackage.name,
+                index: rootPackage.index,
+                path: rootPath,
+                relativePath: '.',
+                packageJson: rootPackage,
+            },
+        ].concat(scanModules());
+        modules.forEach(exportedService.normalizeModule);
+        console.log('Normalized Nodics metadata for ' + modules.length + ' packages');
+    },
 };
 
 if (require.main === module) {

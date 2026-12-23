@@ -389,6 +389,10 @@ profile. A missing owner, template or substitution blocks the profile.
 application administration suite with the selected customer’s `applicationBootstrap`
 profile from `test/fixtures/acceptance.json` and its environment overlay. It can import, activate and publish;
 it is not read-only. Runtime startup additionally requires `--start-runtimes`.
+Managed startup uses the selected topology in dependency order, beginning
+with Platform. nTooling supplies each command, working directory, credential
+merge and readiness checks. Explicit project launches remain available.
+An external listener receives only a readiness check during retained startup.
 Fresh reset requires LOCAL class, explicit reset intent and exclusive owned startup.
 Only owned children are stopped. Frontends and Docker execution are independent.
 Missing identity grants or fixture prerequisites fail through their normal owners;

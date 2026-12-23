@@ -66,7 +66,7 @@ module.exports = {
 
     /** Builds service-account authorization context for internal Product variant SKU lookup. @param {Object} request Request. @returns {Object} Service authorization data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
             tenant: request.tenant,
             enterpriseCode: request.enterpriseCode,
             entCode: request.enterpriseCode,
@@ -74,7 +74,7 @@ module.exports = {
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
     /**
      * Keeps employee bearer claims intact while admitting scoped generated Cart persistence behind

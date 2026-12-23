@@ -32,7 +32,7 @@ const cases = [
   ["bidding", "participant", r => owner("bidding", "defaultBiddingService").participantContext.call({
     ...owner("bidding", "defaultBiddingService"), identity: () => ({ resolve: async input => input }) }, r)],
   ["bidding", "scheduler", r => owner("bidding", "defaultBiddingAuctionService").scheduler({ ...r, authData: {
-    ...r.authData, principalType: "service", tokenType: "service", groups: ["serviceAccountUserGroup"] } })],
+    ...r.authData, principalType: "service", tokenType: "service", userGroups: ["serviceAccountUserGroup"] } })],
   ["promotion", "budget", r => owner("baseCommerce/modules/promotion", "defaultPromotionBudgetMutationService").context(r)],
   ["inventory", "opening receipt", r => owner("baseCommerce/modules/inventory", "defaultInventoryOpeningReceiptService").context(r)],
   ["order", "refund", r => owner("checkout/modules/order", "defaultOrderRefundRecoveryService").context(r)],

@@ -10,6 +10,7 @@
  */
 
 const _ = require("lodash");
+const { canonicalScopeCodes } = require("../../utils/utils");
 const { v4: uuid } = require("uuid");
 
 const INSECURE_SECRETS = ["nodics", "secret", "password", "changeme"];
@@ -541,12 +542,12 @@ module.exports = {
       );
     }
     if (Array.isArray(options.modules) && options.modules.length > 0)
-      payload.modules = options.modules.slice();
+      payload.modules = tokenType === "service" ? canonicalScopeCodes(options.modules) : options.modules.slice();
     if (options.principalType) payload.principalType = options.principalType;
     if (options.userGroups && options.userGroups.length > 0)
       payload.userGroups = options.userGroups;
     if (options.permissions && options.permissions.length > 0)
-      payload.permissions = options.permissions;
+      payload.permissions = tokenType === "service" ? canonicalScopeCodes(options.permissions) : options.permissions;
     if (options.authVersion !== undefined)
       payload.authVersion = options.authVersion;
     if (options.securityBindings !== undefined) {

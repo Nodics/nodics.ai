@@ -243,21 +243,28 @@ module.exports = function compose(t) {
         const payload = { contractVersion: 1, tenant: "tenant", receiver, policies: [policy] };
         // The post-authentication principal and immutable input are fixtures. Admission runs through the actual owners.
         const command = { tenant: "tenant", authData: { principalType: "human", tokenType: "access",
-          tenant: "tenant", entCode: "market", loginId: "fixtureOperator", userGroups: ["adminGroup"],
-          permissions: ["import.sample.run", "profile.enterpriseAccess.assign"] }, contribution: {
+          tenant: "tenant", entCode: "market", loginId: "fixtureOperator", authenticationMethod: "PASSWORD",
+          userGroups: ["platformAdministratorUserGroup"], permissions: ["*"] }, contribution: {
           installer: "RUNTIME_RECEIVER_APPROVALS", dataType: "sample", selectionPolicy: "EXPLICIT",
           destinationRole: state.runtime.code, lifecycle: "REFERENCE", moduleName: "fixture",
           releaseCode: "fixture:" + moduleName + action, version: "0.0.0", checksum: approvals.digest(payload) } };
+        const previousGet = CONFIG.get;
+        const authority = { defaultTenant: "tenant", defaultEnterprise: "market",
+          identityGovernance: { principalPolicy: { serviceGroup: "serviceAccountUserGroup" } } };
+        CONFIG.get = (key, ...args) => authority[key] ?? previousGet(key, ...args);
         const previousSecurity = SERVICE.DefaultSecuredRequestPipelineService;
         const previousReleases = SERVICE.DefaultDataReleaseService;
         SERVICE.DefaultSecuredRequestPipelineService = router;
         SERVICE.DefaultDataReleaseService = { matchesContributionTenant: releases.matchesContributionTenant,
           readContributionPayload: async () => clone(payload) };
         try {
+          await assert.rejects(approvals.preflightContribution({ ...command, authData: { ...command.authData,
+            userGroups: ["adminGroup"], permissions: ["import.sample.run"] } }), { code: "ERR_AUTH_00003" });
           assert.equal((await approvals.preflightContribution(command)).ready, true);
           await approvals.installContribution(command);
           return (await approvals.preflightContribution(command)).approvalStates[0];
         } finally {
+          CONFIG.get = previousGet;
           SERVICE.DefaultSecuredRequestPipelineService = previousSecurity;
           SERVICE.DefaultDataReleaseService = previousReleases;
         }

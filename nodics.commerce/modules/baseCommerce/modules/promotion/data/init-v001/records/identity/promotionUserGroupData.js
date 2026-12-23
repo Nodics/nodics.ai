@@ -27,7 +27,6 @@ module.exports = {
       "import.release.validate",
       "backoffice.application.initialization.view",
       "backoffice.application.initialization.initiate",
-      "axis.view",
       "axis.dashboard.view",
       "backoffice.bootstrap.view"
     ]

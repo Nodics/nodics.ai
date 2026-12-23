@@ -22,6 +22,7 @@ const assert = require("node:assert/strict");
 const conversation = require("../../copilotConversation/src/service/defaultCopilotConversationService");
 const workspace = require("../src/service/defaultCopilotWorkspaceService");
 const configuration = require("../config/properties").copilot;
+global.SERVICE = { DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService") };
 
 test("personal pending usage adds a non-executing accounting attention item", async () => {
   const result = await workspace.attention(
@@ -65,6 +66,7 @@ test("attention rechecks action scope and exposes uncertainty without execution 
     },
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotConversationService: conversation,
     DefaultCopilotActionService: {
       get: async (input) => {
@@ -129,6 +131,7 @@ test("conversation context exposes active authorized group names only and denies
   let granted = true, policyReads = 0, calls = 0;
   global.CLASSES = { NodicsError: class extends Error {} };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotPolicyService: { hasPermission: () => granted },
     DefaultCopilotConversationService: conversation,
     DefaultCopilotKnowledgeDefinitionService: {
@@ -179,6 +182,7 @@ test("conversation context exposes active authorized group names only and denies
 test("authorized source metadata is bounded with explicit overflow", async () => {
   const previous = global.SERVICE;
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotConversationService: owner(),
     DefaultCopilotOrchestrationService: { securityContext: () => ({}) },
     DefaultCopilotKnowledgeRuntimeService: {
@@ -196,7 +200,7 @@ test("authorized source metadata is bounded with explicit overflow", async () =>
   };
   try {
     const result = await workspace.get(
-      { ...request, authData: { ...request.authData, permissions: ["*"] } },
+      { ...request, authData: { ...request.authData, permissions: ["copilot.*"] } },
       { ...configuration, conversation: storage },
     );
     assert.equal(result.knowledge.sources.length, 12);
@@ -230,6 +234,7 @@ test("Workspace and its explicit probe use the same conversational provider choi
   const context = { ...core, configuration: () => runtime };
   const selected = [];
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotConversationService: owner(),
     DefaultCopilotOrchestrationService: context,
     DefaultCopilotWorkspaceService: workspace,
@@ -311,6 +316,7 @@ test("workspace omits messages, secrets, unauthorized knowledge, and invented ba
   );
   const previous = global.SERVICE;
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotConversationService: service,
     DefaultCopilotKnowledgeRuntimeService: {
       status: () => {
@@ -389,6 +395,7 @@ test("durable projections constrain owner before reading and recheck returned re
     save: async () => {},
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotConversationRecordService: generated,
     DefaultCopilotTurnService: {
       ...generated,

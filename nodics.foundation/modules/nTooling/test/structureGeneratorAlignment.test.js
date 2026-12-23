@@ -198,6 +198,9 @@ try {
             }
             if (relative === 'config/prescripts.js' || relative === 'config/postscripts.js') {
                 assert(header.includes('A later indexed module may contribute or replace named functions in this startup phase.'), source);
+                const hooks = require(source);
+                assert.deepStrictEqual(hooks, {}, 'Generated startup hooks must contribute no behavior');
+                assert(Object.isExtensible(hooks), 'Generate plain startup exports for ' + source);
             }
             for (const field of ['module', 'description', 'override']) {
                 assert(new RegExp('^ \\* @' + field + ' \\S+', 'm').test(header), 'Missing ' + field + ' for ' + source);

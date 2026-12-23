@@ -14,7 +14,7 @@ The active capability is split into two child boundaries:
 
 CMS, Catalog/Product, and Communication continue to own their localized domain content. Axis is a management client, not translation authority.
 
-Repository qualification runs through `npm run qualification:verify`.
+[Repository qualification evidence](test/evidence/qualification/README.md) is checked through `npm run qualification:verify`.
 Environment-specific production acceptance remains a separate release-authority
 decision. Permanent operational and recovery guidance must remain module-owned;
 tracked documentation never depends on a local planning workspace.

@@ -26,11 +26,11 @@ import {
 } from "../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs";
 
 const defaultAcceptanceName = "communicationSourceDelivery";
-const defaultPolicy = Object.freeze({
+const defaultPolicy = {
   requestTimeoutMs: 30000,
   maximumRetryWaitMs: 120000,
   pollIntervalMs: 500,
-});
+};
 const object = (value) =>
   value && typeof value === "object" && !Array.isArray(value);
 const identifier = (value) =>
@@ -482,7 +482,7 @@ export async function runConfiguredCommunicationSourceDeliveryAcceptance(
   const selection =
     options.selection ||
     selectCommunicationSourceDeliveryAcceptance(
-      projectRuntimeAcceptance(context.projectRoot, context.configuration, receiver, context.environment),
+      projectRuntimeAcceptance(context.projectRoot, context.configuration, receiver, context.environment, [options.acceptanceName || defaultAcceptanceName]),
       options.acceptanceName || defaultAcceptanceName,
     );
   const raw = context.environment.NODICS_COMMUNICATION_ACCEPTANCE_TOKEN || "";

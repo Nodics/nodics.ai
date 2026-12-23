@@ -20,25 +20,17 @@
     "kind": "group",
     "displayName": "Nodics Discovery",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "test",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       "foundation"
     ],
     "functionalModule": {
-      "identity": "nodics.discovery",
       "displayName": "Discovery",
-      "type": "STANDARD",
       "protected": false
     }
   },

@@ -56,7 +56,6 @@ module.exports = {
       "documentation.draft.create",
       "documentation.draft.update",
       "documentation.submitReview",
-      "cms.backoffice.manage",
       "documentation.navigation.update",
       "documentation.dashboard.update"
     ]

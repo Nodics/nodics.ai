@@ -64,7 +64,7 @@ test("standard groups use known explicit permissions with no privileged ancestry
       assert.ok(!forbidden.has(permission), role.code + ": " + permission);
     }
     const group = groups[role.groupCodes[0]];
-    if (role.accessLevel === "view") assert.ok(!group.permissions.some(code => ["commerce.product.publish", "commerce.promotion.manage", "commerce.coupon.seller.manage", "commerce.lifecycle.act", "documentation.draft.create", "documentation.draft.update", "cms.backoffice.manage", "waste.asset.create", "waste.marketplace.moderate"].includes(code)));
+    if (role.accessLevel === "view") assert.ok(!group.permissions.some(code => ["commerce.product.publish", "commerce.promotion.manage", "commerce.coupon.seller.manage", "commerce.lifecycle.act", "documentation.draft.create", "documentation.draft.update", "cms.authoring.write", "cms.authoring.delete", "waste.asset.create", "waste.marketplace.moderate"].includes(code)));
   }
 });
 

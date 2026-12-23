@@ -42,6 +42,7 @@ beforeEach(() => {
   request = {
     tenant: "tenant",
     authData: {
+      tenant: "tenant", tokenType: "access", principalType: "human",
       loginId: "operator",
       enterpriseCode: "platform",
       permissions: [
@@ -77,6 +78,7 @@ beforeEach(() => {
     },
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotPolicyService: policy,
     DefaultCopilotOrchestrationService: core,
     DefaultCopilotEnterpriseActionService: enterprise,
@@ -120,8 +122,8 @@ beforeEach(() => {
           data: {
             code: "owner-assignment",
             enterpriseCode: "ACME",
-            email: r.request.email,
-            roleCode: r.request.roleCode,
+            email: r.requestBody.email,
+            roleCode: r.requestBody.roleCode,
             status: "PENDING",
           },
         };
@@ -156,8 +158,8 @@ test("explicit preview and approval create no business records; execution uses P
     result.rows.map((row) => row.state),
     ["COMPLETED", "COMPLETED", "COMPLETED"],
   );
-  assert.equal(commands[0].request.model.adminEmail, "admin@example.invalid");
-  assert.equal(commands[1].request.roleCode, "OPERATOR");
+  assert.equal(commands[0].requestBody.model.adminEmail, "admin@example.invalid");
+  assert.equal(commands[1].requestBody.roleCode, "OPERATOR");
   await assert.rejects(core.executeConfirmation(request));
   assert.equal(commands.length, 3);
 });

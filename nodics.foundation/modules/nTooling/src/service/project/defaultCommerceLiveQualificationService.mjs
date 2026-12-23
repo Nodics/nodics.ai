@@ -42,13 +42,17 @@ export async function runCommerceLiveQualification({
 } = {}) {
   if (execute !== true || approvePublications !== true) throw new Error('Explicit --execute --approve-publications is required');
   const config = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.NODICS_ENVIRONMENT || environment.ENV || '', environment);
-  const chosen = selection || projectRuntimeAcceptance(projectRoot, config, { role: 'PLATFORM' }, environment).commerceLive;
+  const chosen = selection || projectRuntimeAcceptance(projectRoot, config, { role: 'PLATFORM' }, environment, ['commerceLive']).commerceLive;
   const plan = commerceQualificationPlan(chosen);
-  for (const role of ['PLATFORM', 'WCMS_STAGED', 'WCMS_ONLINE', 'PROCESS', 'ENGAGEMENT', 'COMMERCE_STAGED', 'COMMERCE']) {
-    const response = await fetchRequest(new URL('/nodics/system/v0/health/ready', projectEndpointUrl(config, { role })), {
+  const receivers = ['PLATFORM', 'WCMS_STAGED', 'WCMS_ONLINE', 'PROCESS', 'COMMERCE_STAGED', 'COMMERCE']
+    .map(role => ({ role }));
+  receivers.push({ module: 'engagementApi' });
+  const endpoints = new Set(receivers.map(receiver => projectEndpointUrl(config, receiver)));
+  for (const endpoint of endpoints) {
+    const response = await fetchRequest(new URL('/nodics/system/v0/health/ready', endpoint), {
       redirect: 'error', signal: AbortSignal.timeout(30000),
     });
-    await runtimeStart.assertSystemReadinessResponse(response, 'Required runtime is not ready: ' + role);
+    await runtimeStart.assertSystemReadinessResponse(response, 'Required runtime is not ready: ' + endpoint);
   }
   for (const args of plan) {
     const result = await run(process.execPath, [tool, ...args, '--home=' + projectRoot], {

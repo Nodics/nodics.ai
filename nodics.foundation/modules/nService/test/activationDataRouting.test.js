@@ -108,3 +108,37 @@ test("the eight implementing owners declare routing facts without changing selec
     assert.equal(require(path.join(framework, relative, "data/manifest.json")).sections[code.split(":")[1]].dataType, "init");
   }
 });
+
+test("peer activation uses the nearest group and only current, unambiguous receiver routes", t => {
+  const placements = [placement("accounts", "identity")];
+  const { service } = fixture(t, placements);
+  const group = { name: "suite", metaData: { nodics: { functionalModule: { identity: "acme.suite" } } } };
+  const parents = { suite: group, subtree: { parent: "suite" } };
+  const feature = { name: "feature", parent: "subtree" };
+  NODICS.getRawModule = name => parents[name];
+  const peers = ["first", "second"].map(serverCode => ({ serverCode, modules: ["feature"] }));
+  const required = { code: "feature:roles", targetModule: "accounts", required: true, trigger: "ACTIVATION" };
+  const optional = { code: "feature:permission", targetModule: "accounts" };
+  const source = { suite: [required, { ...required, code: "other:roles" }], feature: [optional] };
+  const binding = {
+    serverCode: "identity",
+    readModuleProperty: (name, key) => {
+      assert.deepEqual(key, ["backofficeFunctionalModuleActivationData", "modules", "acme.suite", "dataPackages"]);
+      return source[name];
+    },
+    readRuntimeProperty: (server, key, node, name) => source[name],
+  };
+  const select = () => service.peerActivationPackages(feature, peers, binding, ["accounts"]);
+  assert.deepEqual(select(), [{ code: required.code, targetModule: "accounts", required: true },
+    { code: optional.code, targetModule: "accounts", required: false }]);
+  placements.push(placement("accounts", "another"));
+  assert.deepEqual(select(), []);
+  placements.pop();
+  binding.readRuntimeProperty = (server, key, node, name) => server === "first" ? source[name] : [
+    { ...required, targetServer: "elsewhere" }, { ...optional, targetModule: "different" },
+    { ...optional, code: "feature:invented" }];
+  assert.deepEqual(select(), []);
+  binding.readRuntimeProperty = () => [];
+  assert.deepEqual(select(), []);
+  assert.deepEqual(service.peerActivationPackages(feature, [], binding, ["accounts"]), []);
+});

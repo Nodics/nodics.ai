@@ -122,7 +122,7 @@ module.exports = {
             connectionName: target.connectionName, connectionType: target.connectionType,
             targetAuthority: target.targetAuthority, local: false, secureTransport: { required: true }, followRedirects: false,
             methodName: 'POST',
-            apiName: '/instances/publication-approval', requestBody: payload, timeoutMs: target.timeoutMs,
+            apiName: require("../../utils/utils").cmsApprovalRequests().start.apiName, requestBody: payload, timeoutMs: target.timeoutMs,
             maxAttempts: target.maxAttempts, idempotencyKey: publicationRequest.code + ':' + publicationRequest.revision,
             header: { Authorization: 'Bearer ' + token },
             responseSelector: response => response && (response.result || response.data || response)
@@ -164,7 +164,7 @@ module.exports = {
             connectionName: target.connectionName, connectionType: target.connectionType,
             targetAuthority: target.targetAuthority, local: false, secureTransport: { required: true }, followRedirects: false,
             methodName: 'POST',
-            apiName: '/instances/publication-approval/diagnose', requestBody: payload, timeoutMs: target.timeoutMs,
+            apiName: require("../../utils/utils").cmsApprovalRequests().diagnose.apiName, requestBody: payload, timeoutMs: target.timeoutMs,
             maxAttempts: target.maxAttempts, idempotencyKey: payload.workflowRef,
             header: { Authorization: 'Bearer ' + token },
             responseSelector: response => response && (response.result || response.data || response)

@@ -43,7 +43,7 @@ module.exports = {
             body.expectedRevision = source.revision;
             body.patch = SERVICE.DefaultDiscoveryProjectionTransportService.data(request.model);
         }
-        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, local: request.authData ? undefined : false, moduleName: 'discoveryPublication', targetAuthority: this.targetAuthority(request.tenant),
+        return SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, local: request.authData ? undefined : false, moduleName: 'discoveryPublication', targetAuthority: this.targetAuthority(request.tenant),
             serviceName: 'DefaultDiscoveryGenerationOwnerService', operationName: operation,
             apiName: '/internal/generation/' + operation, methodName: 'POST', tenant: request.tenant,
             request: {...body, authData: request.authData}, requestBody: body});

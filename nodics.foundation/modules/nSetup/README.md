@@ -11,8 +11,7 @@ It is excluded from runtime startup by `package.json` metadata:
 ```json
 {
     "nodics": {
-        "runtimeModule": false,
-        "loadableByNodicsModuleLoader": false
+        "runtimeModule": false
     }
 }
 ```

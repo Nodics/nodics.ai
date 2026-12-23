@@ -78,7 +78,9 @@ const modules = [{
     path: rootPath,
     packageJson: rootPackage
 }].concat(scanModules());
-const moduleRegistry = Object.fromEntries(modules.map(module => [module.name, { name: module.name, metaData: module.packageJson }]));
+const moduleRegistry = customerProject
+    ? configUtils.readInstalledSourceIndex({ framework: path.resolve(__dirname, '../../../..'), project: rootPath }).modules
+    : Object.fromEntries(modules.map(module => [module.name, { name: module.name, metaData: module.packageJson }]));
 
 const modernizedDescriptions = {
     'nodics.platform/modules/backoffice': ['Backend registry', 'discovery', 'Nodics Axis'],
@@ -93,9 +95,34 @@ const modernizedDescriptions = {
 
 assert(modules.length > 0, 'No Nodics packages were discovered');
 
+const compact = { name: 'example', nodics: { kind: 'group', runtimeModule: true,
+    functionalModule: { displayName: 'Example', protected: true } } };
+const effective = configUtils.getNodicsMetadata(compact);
+assert.deepStrictEqual(effective.runtime, { router: false, publish: false, web: false });
+assert.deepStrictEqual(effective.functionalModule, {
+    identity: 'example', type: 'STANDARD', displayName: 'Example', protected: true
+});
+assert.strictEqual(compact.nodics.runtime, undefined);
+assert.strictEqual(compact.nodics.functionalModule.identity, undefined);
+assert.strictEqual(configUtils.isRuntimeModule({ nodics: { ...compact.nodics, loadableByNodicsModuleLoader: false } }), false);
+assert.throws(() => configUtils.getNodicsMetadata({ nodics: { runtime: [] } }), /Invalid nodics.runtime/);
+assert.strictEqual(configUtils.getNodicsMetadata({ nodics: { runtime: { publish: true } } }).functionalModule, undefined);
+
+const generated = require('../src/service/generation/defaultStructureGeneratorService')
+    .createPackageJson({ name: 'example', kind: 'capability', owns: ['configuration'], index: '42.90' });
+assert.strictEqual(generated.nodics.kind, 'capability');
+assert.strictEqual(generated.nodics.runtimeModule, true);
+assert.strictEqual(generated.nodics.runtime, undefined);
+assert.strictEqual(generated.nodics.loadableByNodicsModuleLoader, undefined);
+assert.strictEqual(generated.scripts, undefined);
+
 const sampleRoot = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'nodics-package-format-'));
 try {
     const file = path.join(sampleRoot, 'package.json');
+    fs.mkdirSync(path.join(sampleRoot, 'src/service/gen'), { recursive: true });
+    fs.writeFileSync(path.join(sampleRoot, 'src/service/gen/derived.js'), 'module.exports = {};');
+    assert(!normalizer.inferOwns({ path: sampleRoot, relativePath: 'modules/example', packageJson: compact }, 'capability')
+        .includes('service'));
     for (const type of ['module', 'commonjs']) {
         for (const flag of ['runtimeModule', 'loadableByNodicsModuleLoader']) {
             const original = { name: 'sampleFeature', type, nodics: { kind: 'capability', [flag]: false } };
@@ -103,7 +130,9 @@ try {
             normalizer.normalizeModule({ path: sampleRoot, relativePath: 'modules/sampleFeature', packageJson: original });
             const normalized = JSON.parse(fs.readFileSync(file, 'utf8'));
             assert.strictEqual(normalized.type, type);
-            assert.strictEqual(normalized.nodics[flag], false);
+            assert.strictEqual(normalized.nodics.runtimeModule, false);
+            assert.strictEqual(normalized.nodics.loadableByNodicsModuleLoader, undefined);
+            assert.strictEqual(normalized.nodics.runtime, undefined);
             assert.strictEqual(configUtils.isRuntimeModule(normalized), false);
         }
     }
@@ -113,7 +142,11 @@ try {
 
 modules.forEach(module => {
     const meta = module.packageJson;
-    const nodics = meta.nodics || {};
+    const nodics = configUtils.getNodicsMetadata(meta);
+    assert.strictEqual(typeof nodics.runtimeModule, 'boolean', module.relativePath);
+    if (Object.hasOwn(nodics, 'loadableByNodicsModuleLoader')) {
+        assert.strictEqual(typeof nodics.loadableByNodicsModuleLoader, 'boolean', module.relativePath);
+    }
     assert(meta.type === undefined || ['module', 'commonjs'].includes(meta.type),
         'Only Node.js package format belongs in package.json type: ' + module.relativePath);
     assert.strictEqual(meta.runtimeModule, undefined, 'Use package.json.nodics.runtimeModule: ' + module.relativePath);
@@ -135,12 +168,14 @@ modules.forEach(module => {
             'Sales Channel application reference requires an installed application or content pack: ' + module.relativePath);
         assert(application && Object.getPrototypeOf(application) === Object.prototype);
         const fields = ['applicationCodePath', 'applicationProfilePath'].filter(key => Object.hasOwn(application, key));
-        assert(fields.length === 1 && Object.keys(application).length === 2 &&
+        assert(fields.length <= 1 && Object.keys(application).length === fields.length + 1 &&
             typeof application.sourceModule === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(application.sourceModule) &&
-            typeof application[fields[0]] === 'string' && application[fields[0]].length <= 192 &&
-            /^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(application[fields[0]]),
-            'Sales Channel application must reference one existing owner identity path: ' + module.relativePath);
+            (fields.length === 0 || typeof application[fields[0]] === 'string' && application[fields[0]].length <= 192 &&
+            /^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(application[fields[0]])),
+            'Sales Channel application requires an owner recipe or a single identity path: ' + module.relativePath);
         const source = configUtils.resolveConfigurationModuleName(application.sourceModule, moduleRegistry);
+        assert(moduleRegistry[source]?.metaData?.nodics?.salesChannelSources?.length,
+            'Sales Channel application requires an installed source declaration: ' + module.relativePath);
         assert(nodics.extends === undefined || Array.isArray(nodics.extends) &&
             nodics.extends.map(name => configUtils.resolveModuleExtension(name, moduleRegistry)).includes(source),
             'Sales Channel application must identify its declared source owner: ' + module.relativePath);
@@ -171,12 +206,25 @@ modules.forEach(module => {
     }
     if (nodics.applicationBuilder !== undefined && customerProject && module.relativePath === '.') {
         const catalogue = require('../src/service/applicationBuilder/defaultApplicationBuilderCatalogueService');
-        catalogue.readBuilderMetadata(rootPath);
+        const framework = path.resolve(__dirname, '../../../..');
+        const packages = Object.values(moduleRegistry).filter(record => record.path.startsWith(framework + path.sep))
+            .map(record => ({ ...record.metaData, moduleRoot: path.relative(framework, record.path) }));
+        const groups = catalogue.builderGroups(packages, group => catalogue.readOwnerComposition(group, framework));
+        catalogue.readBuilderMetadata(rootPath, groups, selector => configUtils.resolveConfigurationModuleName(selector, moduleRegistry));
     } else if (!customerProject && nodics.kind === 'group' && nodics.applicationBuilder !== undefined) {
-        assert.deepStrictEqual(Object.keys(nodics.applicationBuilder), ['presets']);
-        for (const preset of Object.values(nodics.applicationBuilder.presets)) {
+        const catalogue = require('../src/service/applicationBuilder/defaultApplicationBuilderCatalogueService');
+        assert(Object.keys(nodics.applicationBuilder).every(key => ['presets', 'defaultPreset', 'frontends'].includes(key)));
+        const [group] = catalogue.builderGroups([{ ...meta, moduleRoot: module.relativePath }],
+            owner => catalogue.readOwnerComposition(owner, rootPath));
+        assert(group && (!group.defaultPreset || Object.hasOwn(group.presets, group.defaultPreset)));
+        for (const preset of Object.values(group.presets)) {
             assert(Array.isArray(preset.domains) && Array.isArray(preset.renderers));
+            assert(Array.isArray(preset.selected) && preset.selected.some(selector =>
+                configUtils.resolveConfigurationModuleName(selector, moduleRegistry) === module.name));
             assert(!Object.hasOwn(preset, 'packs') && !Object.hasOwn(preset, 'market'));
+        }
+        for (const frontend of group.frontends || []) {
+            assert(!Object.hasOwn(frontend, 'dataPacks') && !Object.hasOwn(frontend, 'corsOrigins'));
         }
     } else if (nodics.applicationBuilder !== undefined) {
         assert.strictEqual(nodics.kind, 'content-pack', 'Framework Builder pack opt-in requires a content-pack owner: ' + module.relativePath);
@@ -207,7 +255,7 @@ modules.forEach(module => {
 
     if (['framework', 'setup', 'tooling'].includes(nodics.kind)) {
         assert.strictEqual(nodics.runtimeModule, false, nodics.kind + ' package must not be runtime loadable: ' + module.relativePath);
-        assert.strictEqual(nodics.loadableByNodicsModuleLoader, false, nodics.kind + ' package must not be module-loader loadable: ' + module.relativePath);
+        assert.strictEqual(configUtils.isRuntimeModule(meta), false, nodics.kind + ' package must not be module-loader loadable: ' + module.relativePath);
         assert.strictEqual(nodics.runtime.router, false, nodics.kind + ' package must not expose routers: ' + module.relativePath);
         assert.strictEqual(nodics.runtime.publish, false, nodics.kind + ' package must not be publish gated: ' + module.relativePath);
         assert.strictEqual(nodics.runtime.web, false, nodics.kind + ' package must not be web gated: ' + module.relativePath);
@@ -218,7 +266,7 @@ modules.forEach(module => {
         assert(!nodics.owns.includes('configuration'), 'Structural groups cannot own runtime configuration: ' + module.relativePath);
         assert(!normalizer.inferOwns(module, nodics.kind).includes('configuration'),
             'The standard config directory must not give a structural group configuration ownership: ' + module.relativePath);
-        assert.strictEqual(nodics.loadableByNodicsModuleLoader, false, 'structural group must not be module-loader loadable: ' + module.relativePath);
+        assert.strictEqual(configUtils.isRuntimeModule(meta), false, 'structural group must not be module-loader loadable: ' + module.relativePath);
     }
 
     if (nodics.kind === 'publish') {
@@ -252,7 +300,7 @@ modules.forEach(module => {
 
     if (module.relativePath !== '.') {
         const normalized = normalizer.inferOwns(module, nodics.kind);
-        for (const kind of ['data', 'test', 'composition', 'schema']) {
+        for (const kind of ['data', 'test', 'composition', 'schema', 'schemaContribution', 'utility', 'interceptor']) {
             assert.strictEqual(normalized.includes(kind), nodics.owns.includes(kind),
                 'Re-normalization must preserve verified ' + kind + ' ownership: ' + module.relativePath);
         }

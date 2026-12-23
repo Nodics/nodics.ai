@@ -116,6 +116,7 @@ describe("Bounded setup status fanout", function () {
       DefaultMediaLibraryService: mediaLibrary,
       DefaultMediaReadinessService: mediaService,
       DefaultSecuredRequestPipelineService: {
+        ...require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
         getGrantedPermissions: () => [],
         isPermissionGranted: (permission) =>
           permission === "media.upload.create",

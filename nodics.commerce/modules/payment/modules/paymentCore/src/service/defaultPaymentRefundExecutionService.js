@@ -208,11 +208,14 @@ module.exports = {
   },
   /** Retains the existing Payment-owned operational service identity, never manufacturing customer authorization. */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
+      enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
+      entCode: request.enterpriseCode ?? request.authData?.entCode,
+      tenant: request.tenant ?? request.authData?.tenant,
       principalId: "commercePaymentRefundExecutionService", code: "commercePaymentRefundExecutionService",
       loginId: "commercePaymentRefundExecutionService", principalType: "service",
       userGroups: ["serviceAccountUserGroup"], groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
   /** Adds generated operational metadata without accepting caller transaction codes. */
   persistenceModel: function (model) {

@@ -16,24 +16,6 @@ module.exports = {
     "active": true,
     "ownerModule": "cms"
   },
-  "record1": {
-    "code": "cms.backoffice.manage",
-    "name": "cms.backoffice.manage",
-    "active": true,
-    "ownerModule": "cms"
-  },
-  "record2": {
-    "code": "cms.publication.emergencyOverride",
-    "name": "cms.publication.emergencyOverride",
-    "active": true,
-    "ownerModule": "cms"
-  },
-  "record3": {
-    "code": "cms.delivery.public.read",
-    "name": "cms.delivery.public.read",
-    "active": true,
-    "ownerModule": "cms"
-  },
   "record4": {
     "code": "cms.delivery.authenticated.read",
     "name": "cms.delivery.authenticated.read",

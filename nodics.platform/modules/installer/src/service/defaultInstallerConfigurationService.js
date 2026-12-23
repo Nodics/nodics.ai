@@ -51,6 +51,54 @@ module.exports = {
     return typeof code === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(code);
   },
 
+  /** Uses installed group declarations only. Invalid or ambiguous selections cannot offer an accelerator. */
+  installedAccelerators: function (runtime) {
+    const sources = Object.values(runtime?.getRawModules?.() || {});
+    const project = sources.find(item => item.metaData?.name === runtime.getEnvironmentName?.());
+    if (!project) return [];
+    const home = runtime.getNodicsHome?.();
+    const framework = home && path.dirname(home);
+    const packages = sources.filter(item => item.metaData?.nodics?.kind === "group" &&
+      (!framework || item.path?.startsWith(framework + path.sep)))
+      .map(item => ({ ...item.metaData, moduleRoot: framework && path.relative(framework, item.path) }));
+    const resolve = selector => runtime.resolveConfigurationModuleName?.(selector) ?? selector;
+    try {
+      const catalogue = require("../../../../../nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderCatalogueService");
+      const groups = catalogue.builderGroups(packages, group => framework &&
+        catalogue.readOwnerComposition(group, framework, global.SERVICE?.DefaultFrameworkInitializerService));
+      const { metadata, owners } = catalogue.resolveBuilderPresets(
+        project.metaData.nodics?.applicationBuilder, groups, resolve);
+      return Object.entries(metadata.presets).filter(([code, preset]) => {
+        const group = owners.get(code);
+        if (!group || !Array.isArray(preset.selected) ||
+            !preset.selected.some(selector => resolve(selector) === group.name)) return false;
+        const domains = group.presets[code].domains;
+        const composed = metadata.compositions.filter(item =>
+          item.code === preset.composition && item.frontend === preset.storefront);
+        if (!Array.isArray(domains) || !domains.length || !domains.every(domain => typeof domain === "string") ||
+            !Array.isArray(preset.domains) || composed.length !== 1) return false;
+        const supported = new Set(domains.map(domain => domain.toLowerCase()));
+        const matches = values => Array.isArray(values) && values.length === supported.size &&
+          new Set(values).size === supported.size && values.every(domain => supported.has(domain));
+        return supported.size === domains.length && matches(composed[0].domains) &&
+          matches(preset.domains.map(domain => domain.toLowerCase()));
+      }).map(([code]) => code);
+    } catch {
+      return [];
+    }
+  },
+
+  /** Narrows the planning list independently of the explicit build allowlist and permission. */
+  planningChoices: function (planning) {
+    const choices = this.installedAccelerators(global.NODICS);
+    const supportedAccelerators = planning.supportedAccelerators === undefined ? choices :
+      choices.filter(code => Array.isArray(planning.supportedAccelerators) && planning.supportedAccelerators.includes(code));
+    const defaultAccelerator = planning.defaultAccelerator === undefined
+      ? (supportedAccelerators.length === 1 ? supportedAccelerators[0] : undefined)
+      : (supportedAccelerators.includes(planning.defaultAccelerator) ? planning.defaultAccelerator : undefined);
+    return { ...planning, supportedAccelerators, defaultAccelerator };
+  },
+
   /**
    * Resolves Application Builder configuration from framework defaults, layered runtime config and trusted overrides.
    * @param {Object} overrides Optional configuration overrides for tests or controlled runtime calls.
@@ -107,13 +155,13 @@ module.exports = {
         frontendCode: buildExecution.frontendCode ?? null,
         allowedPresets,
       },
-      planning: Object.assign(
+      planning: this.planningChoices(Object.assign(
         {},
         defaults.planning,
         runtimeConfig.planning || {},
         (overrides && overrides.planning) || {},
         { defaultEnvironment: environment.code ?? null },
-      ),
+      )),
       presentation: Object.assign(
         {},
         defaults.presentation,

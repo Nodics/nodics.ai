@@ -36,7 +36,6 @@ module.exports = {
       return ["auth.internal.token.read", "profile.enterprise.search"];
     return [
       "auth.internal.token.read",
-      "auth.internal.token.read.anyTenant",
       "profile.enterprise.search",
       "profile.customer.register",
       "profile.address.reference.read",
@@ -123,9 +122,7 @@ module.exports = {
     const request = await this.administratorRequest();
     await this.ensureRuntimeAssignments(request);
     const permissions = [
-      "axis.view",
       "axis.dashboard.view",
-      "axis.application.read",
       "backoffice.bootstrap.view",
       "backoffice.contract.view",
       "backoffice.registry.view",

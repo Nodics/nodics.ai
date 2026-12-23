@@ -45,17 +45,6 @@ module.exports = {
       },
     },
     internal: {
-      reverse: {
-        secured: true,
-        authTokenTypes: ["internal"],
-        accessGroups: ["serviceAccountUserGroup"],
-        permission: "commerce.promotion.redeem",
-        apiExposure: "internal",
-        key: "/internal/promotions/redemptions/:redemptionCode/reverse",
-        method: "POST",
-        controller: "DefaultPromotionController",
-        operation: "reverse",
-      },
       restoreOperational: {
         secured: true,
         authTokenTypes: ["access"],

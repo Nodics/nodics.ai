@@ -12,11 +12,23 @@
 "use strict";
 const sourceDiagnostics = require("../utils/couponSourceDiagnostics");
 const crypto = require("node:crypto"), { isDeepStrictEqual: same } = require("node:util");
+/** Named owner operations shared by dispatch and service discovery. */
+const operationRequest = require("../utils/utils").couponAcquisition();
+
 /** @module wasteCore/service/defaultWasteCertificateCouponService
  * @description Reserves and consumes canonical certificates for source-proven Commerce coupon acquisitions without moving rewards, carbon or custody.
  * @owner wasteCore @layer service @override Framework configuration selects the trusted Commerce evidence target; domain adapters supply fresh admission.
  */
 module.exports = {
+  /** Check only the selected Commerce connection and limits before discovery. */
+  sourceAvailable: function (policy) {
+    const authority = policy?.targetAuthority;
+    return authority?.publication === 'OPERATIONAL' &&
+      (policy.connectionName === undefined || !!policy.connectionName) &&
+      Number.isSafeInteger(policy.timeoutMs) && policy.timeoutMs > 0 &&
+      Object.entries(authority).every(([key, value]) => ['publication', 'server', 'environment'].includes(key) &&
+        typeof value === 'string' && !!value.trim() && value === value.trim());
+  },
   /**
    * Uses the shared inspected asset/event persistence owner.
    * @returns {Object} Effective existing mutation owner; does not itself mutate records.
@@ -78,15 +90,13 @@ module.exports = {
   source: async function (r, command, phase) {
     await this.authorize(r);
     const p = CONFIG.get("waste", r.tenant)?.certificateCoupons?.commerce;
-    if (!p || (p.connectionName !== undefined && !p.connectionName) || !p.targetAuthority || p.targetAuthority.publication !== 'OPERATIONAL' ||
-            Object.keys(p.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
-            Object.values(p.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()) || !Number.isSafeInteger(p.timeoutMs) || p.timeoutMs < 1)
+    if (!this.sourceAvailable(p))
       throw new Error("Certificate coupon evidence target is unavailable");
     let value;
     try {
-      value = await SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, local: false, moduleName: "digitalCore",
+      value = await SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, local: false, moduleName: operationRequest.moduleName,
         connectionName: p.connectionName, targetAuthority: p.targetAuthority, methodName: "POST", tenant: r.tenant,
-        apiName: "/internal/coupons/acquisition/source", request: { tenant: r.tenant },
+        apiName: operationRequest.apiName, request: { tenant: r.tenant },
         requestBody: { ...command, phase, enterpriseCode: r.enterpriseCode },
         header: { "Idempotency-Key": command.operationKey, "X-Correlation-Id": r.correlationId || command.operationKey },
         timeoutMs: p.timeoutMs, maxAttempts: 1 });

@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Domain Commerce Core",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "storefrontCors": {
       "receivers": [
         { "moduleName": "profile", "publication": "OPERATIONAL" },
@@ -37,12 +36,6 @@
       "test",
       "llm",
       "data"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
-  },
-  "scripts": {}
+    ]
+  }
 }

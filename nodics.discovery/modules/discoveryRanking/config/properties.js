@@ -15,6 +15,9 @@
  * @layer config
  * @owner discoveryRanking
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryRanking defaults remain the base.
+ * @property {Object} dataResetProvider Lists discoveryRanking resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} discovery Configures discovery projections, publication, queries and result ranking.
+ * @property {Object} schemaPolicies Supplies named discoveryRanking policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

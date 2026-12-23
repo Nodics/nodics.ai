@@ -87,7 +87,7 @@ function createProjectConfigurationTestHarness({ projectRoot, frameworkRoot = pa
       NODICS.getActiveModules = () => runtimeGraphs.get(properties);
       NODICS.getRawModule = name => rawSources[name];
       NODICS.getRawModules = () => rawSources;
-      if (profile?.siteCode === undefined) {
+      if (profile?.siteCode === undefined || profile?.type === "WEBSITE_BUNDLE") {
         const services = "nodics.foundation/modules/nData/nImport/import/src/service";
         SERVICE.DefaultDataReleaseService = require(path.join(frameworkRoot, services,
           "release/defaultDataReleaseService"));

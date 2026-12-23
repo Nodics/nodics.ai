@@ -14,10 +14,10 @@
     "kind": "capability",
     "displayName": "Waste Carbon",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
+      "interceptor",
       "service",
       "router",
       "controller",
@@ -28,9 +28,7 @@
       "llm"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   },
   "scripts": {

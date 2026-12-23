@@ -113,6 +113,11 @@ const service = require(path.join(coreRoot, 'modules/nDatabase/database/test/hel
     let descriptor = (await SERVICE.DefaultSchemaUtilityService.getSchema(request, 'media')).data;
     for (const stage of ['STAGED', 'ONLINE', 'OPERATIONAL']) {
         publicationContext = stage;
+        const files = (await SERVICE.DefaultSchemaUtilityService.getSchema(request, 'media')).data;
+        assert(!files.operations.includes('delete'));
+        assert(!files.fields.some(field => field.name === 'legalHold'));
+        assert.throws(() => SERVICE.DefaultSchemaAuthoringPolicyService.assertMutationAllowed('media', 'media', 'delete'),
+            error => error.code === 'ERR_AUTH_00003');
         for (const schemaName of ['mediaPlacement', 'mediaTransferManifest', 'mediaPublicationReceipt', 'mediaPhysicalArtifact', 'mediaReplicationQueue', 'mediaCleanupCandidate']) {
             const described = (await SERVICE.DefaultSchemaUtilityService.getSchema(request, schemaName)).data;
             assert.equal(described.mutationMode, 'READ_ONLY', `${schemaName} evidence must not be authored generically in ${stage}`);
@@ -195,7 +200,6 @@ const service = require(path.join(coreRoot, 'modules/nDatabase/database/test/hel
         ownerReference: 1,
         reusable: 1,
         retentionUntil: 1,
-        legalHold: 1,
     });
     console.log('media Schema Workbench contract validated');
 })().catch((error) => {

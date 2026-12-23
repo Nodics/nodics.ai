@@ -964,14 +964,17 @@ installed-owner acceptance. No runtime migration, mail send or switch was run.
   existing reconcile-committed command. Ambiguous operations cannot be unlocked.
 - GET `/enterprise-access/applications/:applicationCode/recovery` inspects one
   authorized application under `applications.review.operatorRecoveryQualified`.
-  Axis sends only reviewed RETRY_REVIEW_START/RETRY_NOTIFICATION and inspected
-  revision through the existing actions route. Approval stays Process-owned.
+  Require the existing application review permission and fresh administrator
+  scope. Axis offers start or retirement retry with `process.instance.retry`
+  and notification retry with `communication.delivery.retry`. Recheck the
+  target and revision on the server. Approval stays Process-owned.
   Uncertain outcomes require inspection; no automatic retry or parallel cancellation.
 - The notification owner freezes recipient, resource inputs and idempotency key
   in private assignment lifecycleNotifications. Invitation creation and completed
   registration/membership acceptance request separately qualified events. POST
   `/enterprise-team/retry-notification` takes assignmentCode/revision/kind under
-  current administrator admission. Profile checks the same revision before freezing
+  current administrator admission with `communication.delivery.retry`.
+  Profile checks the same revision before freezing
   a retry and keeps the assignment, Enterprise, tenant, email and responsibility
   fixed through delivery reconciliation. A withdrawal, changed recipient or
   stale retry requires fresh inspection. Communication owns delivery.
@@ -1012,7 +1015,7 @@ disabled independently of their qualification flags.
 | ----------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | GET `/enterprise-memberships`                         | no selectors                                          | fresh canonical person; at most 100 outcomes                                                |
 | GET `/enterprise-memberships/workspace`               | no selectors                                          | fresh canonical person; inert own task and actions                                          |
-| GET `/enterprise-team/workspace`                      | no selectors                                          | current enterprise administration and assignment permission                                 |
+| GET `/enterprise-team/workspace`                      | no selectors                                          | current enterprise administration and access search permission                                 |
 | POST `/enterprise-memberships/accept`                 | assignmentCode, revision                              | original authenticated PASSWORD person and current invitation                               |
 | POST `/employee/browser/switch-enterprise`            | assignmentCode, revision                              | matching PASSWORD Employee access/refresh context, exact origin and CSRF                    |
 | POST `/enterprise-team/suspend`, `/revoke`, `/resume` | assignmentCode, revision, operationId                 | current human administrator and assignment permission                                       |
@@ -1238,7 +1241,8 @@ they must preserve these proofs and use the same Team owner. See
 
 `GET /enterprise-team/workspace` is an access-token, no-store Profile command.
 It requires fresh enterprise administration authority and
-`profile.enterpriseAccess.assign`; the enterprise comes from the signed access
+`profile.enterpriseAccess.search`. Only assignment holders receive membership
+actions or business access edit fingerprints. The Enterprise comes from the signed access
 context, never a query selector. Inventory is bounded to 100 active assignments
 in the admitted enterprise and tenant. Unreconciled legacy administrator coverage
 fails closed. Responses expose business rows and revisions, inert labels and
@@ -1479,3 +1483,11 @@ POST /customer/browser/recover accepts loginId, recoveryCode and password under 
 ## One physical guest purchase
 
 The active site signup policy controls POST /customer/browser/guest. Require HTTPS, approved origin, qualified private capture, rate controls, Store and express consent. Issue an individual Profile customer with a reserved generated login and random password. The login is opaque and cannot become a contact address. Restrict initial and refreshed access to the PHYSICAL_PURCHASE subset of existing permissions and bind the Store to the customer, Enterprise and tenant. A returning purchaser uses the original private proof through normal browser authentication. Never share a customer record.
+
+## Operator review during recovery
+
+Namespace binding review returns a confirmation digest for an exact successor.
+Historical link inspection returns private audit progress. Both retain the existing
+migration duty and original operator checks. Confirm the operator again after the
+grant or audit read, before returning the result or appending a successor.
+Reject a different audit code even when the candidate fingerprint matches.

@@ -9,7 +9,6 @@
 
  */
 
-const _ = require("lodash");
 
 /**
  * @module nodics.platform/modules/profile/src/controller/customer/DefaultCustomerController
@@ -187,7 +186,12 @@ module.exports = {
      */
 
   isCustomerExist: function (request, callback) {
-    request = _.merge(request, request.httpRequest.body || {});
+    // Only the account identifier comes from this form. Retain the authenticated scope.
+    request.loginId = request.httpRequest.body?.loginId;
+    if (typeof request.loginId !== "string" || !request.loginId.trim()) {
+      const error = new CLASSES.NodicsError("ERR_PRFL_00003", "Customer login is required");
+      return callback ? callback(error) : Promise.reject(error);
+    }
     if (callback) {
       return FACADE.DefaultCustomerFacade.isCustomerExist(request).then(success => callback(null, success), callback);
     } else {

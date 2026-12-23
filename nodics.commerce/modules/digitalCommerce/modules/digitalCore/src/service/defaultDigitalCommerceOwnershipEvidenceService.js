@@ -15,6 +15,8 @@ const { isCompleteGeneratedFind } = require('../../../../../../../nodics.foundat
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const admissions = new WeakMap();
+
+const configuration = require("../utils/configuration");
 /** @module digitalCore/service/defaultDigitalCommerceOwnershipEvidenceService
  * @description Protected exact ownership evidence and domain-reviewed binding admission; owns no sale, refund or wallet state.
  * @layer service @owner digitalCore
@@ -41,7 +43,8 @@ const owner = {
   /** Admits only an explicitly approved scoped runtime, never a generic service group or request-selected owner. */
   authorize: async function (request, input) {
     const policy = structuredClone(CONFIG.get("digitalCore", request.tenant)?.ownershipEvidence);
-    if (!policy || (policy.enabled !== undefined && policy.enabled !== true) ||
+    if ((policy !== undefined && (!policy || typeof policy !== "object" || Array.isArray(policy))) ||
+        (policy?.enabled !== undefined && policy.enabled !== true) ||
         (SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") ||
         SERVICE.DefaultLoggerService?.hasPrivateCaptureProtection?.(request) !== true) this.fail();
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "digitalCore");
@@ -55,10 +58,10 @@ const owner = {
         [request.enterpriseCode, request.entCode, request.httpRequest?.headers?.["x-enterprise-code"]]
           .some(value => value !== undefined && value !== auth.entCode)) this.fail();
     const original = structuredClone(input);
-    const binding = input.kind === "ADMIT_BINDING", bindingEnabled = policy.bindingAdmission?.enabled;
+    const binding = input.kind === "ADMIT_BINDING", bindingEnabled = policy?.bindingAdmission?.enabled;
     if (binding && bindingEnabled !== undefined && bindingEnabled !== true) this.fail();
     const approval = await SERVICE.DefaultRuntimeReceiverApprovalService.open(request, 'digitalCore', 'ownershipEvidence', {
-      requireAdopted: policy.enabled !== true || (binding && bindingEnabled !== true),
+      requireAdopted: true,
     });
     if (!isDeepStrictEqual(input, original) || !isDeepStrictEqual(CONFIG.get("digitalCore", auth.tenant)?.ownershipEvidence, policy)) this.fail();
     const grants = approval.entries.filter(grant =>
@@ -87,7 +90,7 @@ const owner = {
         NODICS.getSelectedEnvironmentName() !== proof.auth.runtimeScope.environmentCode ||
         SERVICE.DefaultLoggerService.hasPrivateCaptureProtection(proof.request) !== true ||
         context.tenant !== proof.auth.tenant || context.enterpriseCode !== context.input.enterpriseCode ||
-        (proof.bindingDestination && !isDeepStrictEqual(proof.bindingDestination, this.bindingDestination(proof.policy.bindingAdmission, proof.auth.tenant)))) this.fail();
+        (proof.bindingDestination && !isDeepStrictEqual(proof.bindingDestination, this.bindingDestination(proof.policy?.bindingAdmission, proof.auth.tenant)))) this.fail();
     return proof;
   },
   /** Fixed generated reads use canonical persistence only after signed private admission; no auth mutation escapes this owner. */
@@ -275,7 +278,7 @@ const owner = {
     const connectionName = override ?? peer?.connectionName;
     const server = authority.server ?? peer?.server;
     if (!this.identifier(connectionName) || ["default", "options"].includes(connectionName) || !this.identifier(server)) this.fail();
-    return { moduleName: owner.moduleName, apiName: owner.apiName, connectionName, targetAuthority: { ...authority, server } };
+    return { ...require("../utils/utils").digitalBindingRequest(owner), connectionName, targetAuthority: { ...authority, server } };
   },
   /** Admits one deterministic binding only from a freshly re-fetched configured domain plan and current Product pins. */
   admitBinding: async function (request, input) {
@@ -289,9 +292,9 @@ const owner = {
         !Number.isSafeInteger(p.selectors.expectedAssetRevision) || p.selectors.expectedAssetRevision < 0 ||
         !Array.isArray(p.selectors.locales) || !p.selectors.locales.length || p.selectors.locales.length > 20 ||
         p.selectors.locales.some(value => !this.identifier(value)) || new Set(p.selectors.locales).size !== p.selectors.locales.length) this.fail();
-    const owner = this.bindingDestination(policy.bindingAdmission, context.tenant);
+    const owner = this.bindingDestination(policy?.bindingAdmission, context.tenant);
     admissions.get(context).bindingDestination = owner;
-    let plan = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: owner.moduleName, connectionName: owner.connectionName,
+    let plan = await SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, local: false, moduleName: owner.moduleName, connectionName: owner.connectionName,
       targetAuthority: owner.targetAuthority, apiName: owner.apiName, methodName: "POST", tenant: context.tenant,
       request: { tenant: context.tenant }, requestBody: { ...structuredClone(p.selectors), enterpriseCode: context.enterpriseCode },
       timeoutMs: 15000, maxAttempts: 1, followRedirects: false, secureTransport: { required: true } });

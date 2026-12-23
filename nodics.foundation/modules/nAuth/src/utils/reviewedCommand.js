@@ -24,16 +24,18 @@ module.exports = {
         const { NativeHumanAdministratorGroup } = require('./enums');
         const auth = request.authData;
         const security = SERVICE.DefaultSecuredRequestPipelineService;
-        const permissions = security.getGrantedPermissions(request);
-        const dedicated = auth.tenant !== (CONFIG.get('defaultTenant') || 'default') &&
-            auth.authenticationMethod === 'PASSWORD' && !auth.sessionContext && !auth.externalIdentityLinkCode &&
-            security.getEffectiveUserGroupCodes(auth.userGroups || []).some(group => NativeHumanAdministratorGroup.definition.includes(group)) &&
-            permissions.includes('profile.enterpriseAccess.assign');
+        const { permissions, platform } = security.getAuthorizationView(request);
+        const groups = auth.tenant !== (CONFIG.get('defaultTenant') || 'default')
+            ? security.getEffectiveUserGroupCodes(auth.userGroups || []) : [];
+        const dedicated = auth.authenticationMethod === 'PASSWORD' && !auth.sessionContext && !auth.externalIdentityLinkCode &&
+            !groups.includes(CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup) &&
+            groups.some(group => NativeHumanAdministratorGroup.definition.includes(group));
         if (CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' || !auth.entCode ||
+            auth.apiKeyScopes !== undefined || auth.accessRestriction !== undefined ||
             auth.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope ||
             request.tenant !== auth.tenant || [request.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
             [auth.enterpriseCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== auth.entCode) ||
-            (!security.hasPlatformFullAccess(request) && !dedicated) ||
+            (!platform && !dedicated) ||
             !security.isPermissionGranted(permission, permissions, {})) SERVICE.DefaultRuntimeReceiverApprovalService.fail();
     },
 

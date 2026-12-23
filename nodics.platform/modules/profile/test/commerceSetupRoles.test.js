@@ -35,16 +35,16 @@ const auth = require("../../../../nodics.foundation/modules/nAuth/config/propert
 const security = require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService");
 global.CONFIG = { get: () => undefined };
 global.UTILS = { isObject: () => false };
-const common = ["backoffice.application.initialization.view", "backoffice.application.initialization.initiate", "axis.view", "axis.dashboard.view", "backoffice.bootstrap.view"];
+const common = ["backoffice.application.initialization.view", "backoffice.application.initialization.initiate", "axis.dashboard.view", "backoffice.bootstrap.view"];
 const fixtures = [
   {
     role: "COMMERCE_SETUP_PUBLISHER", owner: "product", prefix: "commerceSetupPublisher",
-    groupChecksum: "e702568a18f90f8f7a20e75434f8a6a0415e18e221b975afc3b58b2e7dd98a01",
+    groupChecksum: "0675cfa743435c4a725d33eb93bd3c1a981522436df2911e345348291627f866",
     permissions: ["publish.lifecycle.create", "publish.lifecycle.view", "publish.lifecycle.validate", "publish.lifecycle.requestApproval", "commerce.product.publish", "commerce.product.read", "commerce.promotion.read", "profile.scope.read", ...common],
   },
   {
     role: "COMMERCE_COUPON_ISSUER", owner: "promotion", prefix: "commerceCouponIssuer",
-    groupChecksum: "490b9cee8df6a20e71f9dd7f20845af0b97028f83b045a9b6d9e88ec81be35f7",
+    groupChecksum: "7921404fb1186dc1b3c5b67b2baece7dbb24c8440dd0b5fbc0388b4c86d7c429",
     permissions: ["commerce.promotion.manage", "commerce.coupon.seller.manage", "commerce.promotion.read", "profile.scope.read", "import.sample.run", "import.release.view", "import.release.validate", ...common],
   },
 ];

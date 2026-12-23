@@ -174,12 +174,6 @@ module.exports = {
     validate: function (request, callback) { return this.invoke('validate', request, callback); },
     /** Requests workflow approval. */
     requestApproval: function (request, callback) { return this.invoke('requestApproval', request, callback); },
-    /** Applies service-authorized approval. */
-    approve: function (request, callback) { return this.invoke('approve', request, callback); },
-    /** Applies service-authorized rejection. */
-    reject: function (request, callback) { return this.invoke('reject', request, callback); },
-    /** Activates an approved publication. */
-    activate: function (request, callback) { return this.invoke('activate', request, callback); },
     /** Retries a recoverable publication. */
     retry: function (request, callback) { return this.invoke('retry', request, callback); },
     /** Rolls a publication back. */

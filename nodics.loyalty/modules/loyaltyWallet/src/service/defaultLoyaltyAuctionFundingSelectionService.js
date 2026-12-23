@@ -65,7 +65,7 @@ module.exports = {
         [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== tenant) ||
         headerPin.some(([key, value]) => key.toLowerCase() === "authorization" && value !== authorization ||
           key.toLowerCase() === "x-enterprise-code" && value !== auth.entCode || key.toLowerCase() === "x-tenant-code" && value !== tenant) ||
-        !security.isPermissionGranted(permission, security.getGrantedPermissions(request), security.getRouteActionAuthorizationConfig())) this.fail("FORBIDDEN");
+        !security.isPermissionGranted(permission, security.getGrantedPermissions(request))) this.fail("FORBIDDEN");
     };
     bound();
     this.service("DefaultLoggerService").assertSensitiveRequest(request);

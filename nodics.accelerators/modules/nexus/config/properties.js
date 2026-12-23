@@ -9,7 +9,9 @@
 
  */
 
-/** @module nexus/config/properties @description Owns reusable Nexus configuration. @layer config @owner nexus @override Later project and deployment layers may override intentional differences. */
+/** @module nexus/config/properties @description Owns reusable Nexus configuration. @layer config @owner nexus @override Later project and deployment layers may override intentional differences.
+ * @property {Object} httpHardening Supplies the Nexus origin to eligible public site receivers.
+ */
 module.exports = {
   httpHardening: {
     cors: {

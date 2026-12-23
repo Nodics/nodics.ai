@@ -23,6 +23,7 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import {
   parseAcceptanceResponse, authenticateAcceptanceEmployee,
+  classifyAcceptanceOwnerOperation, classifyAcceptanceScenario, ACCEPTANCE_STATUSES,
   waitForAcceptanceReady, stopAcceptanceChildren, probeAcceptancePort,
 } from "../src/service/project/defaultProjectAcceptanceService.mjs";
 import {
@@ -273,4 +274,79 @@ test('command acceptance unwraps only confirmed owner evidence and binds refusal
   assert.throws(() => unwrapAcceptanceOwnerData({data:[payload]}), {code:'OWNER_RESPONSE_REFUSED'});
   assert.deepEqual(unwrapAcceptanceOwnerData({data:[payload]}, {allowArray:true}), [payload]);
   assert.deepEqual(unwrapAcceptanceOwnerData({data:{result:payload},errors:[]}),payload);
+});
+
+test("owner commands pass only on exit zero", () => {
+  const operation = { command: "acceptance:example" };
+  assert.deepEqual(
+    classifyAcceptanceOwnerOperation(operation, {
+      exitCode: 1,
+      stdout:
+        'project output\n{"status":"API_CHECKS_PASSED","fullAcceptance":false}',
+    }),
+    { status: ACCEPTANCE_STATUSES.FAIL },
+  );
+  assert.deepEqual(
+    classifyAcceptanceOwnerOperation(operation, {
+      exitCode: 1,
+      stdout: '{"status":"FAIL","fullAcceptance":false}',
+    }),
+    { status: ACCEPTANCE_STATUSES.FAIL },
+  );
+  assert.deepEqual(
+    classifyAcceptanceOwnerOperation(operation, {
+      exitCode: 0,
+      stdout: "owner pass",
+    }),
+    { status: ACCEPTANCE_STATUSES.PASS },
+  );
+});
+
+test("only a complete composition without an external boundary can pass", () => {
+  const classify = (operationResults, scenarioDefinition = {}) =>
+    classifyAcceptanceScenario({ execute: true, operationResults, scenarioDefinition });
+  const successful = [{ status: "PASS" }];
+  assert.equal(classify(successful), "PASS");
+  assert.equal(classify([]), "BLOCKED");
+  assert.equal(classify(successful, { externalBoundary: "Independent provider" }), "BLOCKED");
+  assert.equal(classify(successful, { gap: "Not covered" }), "BLOCKED");
+  assert.equal(classify([...successful, { status: "FAIL" }]), "FAIL");
+});
+
+test("transitive shared prerequisites fail closed in either order without blocking unrelated owners", async () => {
+  const { parseAcceptanceScenarioArguments, runAcceptanceScenarios } = await import("../src/service/project/defaultProjectAcceptanceService.mjs");
+  const selection = { label: "Project", ownerLabel: "Project", environment: "isolated", operationNamespace: "example",
+    scenarios: { x: { operations: ["a", "b"] }, y: { operations: ["b", "c"] }, z: { operations: ["d"] } },
+    operations: Object.fromEntries(["a", "b", "c", "d"].map(command => [command, { command }])) };
+  assert.throws(() => parseAcceptanceScenarioArguments(["--approve=constructor"], selection), /Unknown/);
+  assert.throws(() => parseAcceptanceScenarioArguments(["--scenario=__proto__"], selection), /Unknown/);
+  for (const scenarios of ["x,y,z", "z,y,x"]) {
+    const parsed = parseAcceptanceScenarioArguments(["--execute", "--run-id=example", "--scenario=" + scenarios,
+      "--approve=a", "--approve=b", "--approve=d"], selection);
+    const calls = [];
+    const report = await runAcceptanceScenarios(parsed, selection, {
+      roots: { projectRoot: "/project", frameworkRoot: "/framework" },
+      executeOperation: async ({ command }) => { calls.push(command); return { exitCode: 0 }; },
+    });
+    assert.deepEqual(calls, ["d"]);
+    assert.equal(report.summary.BLOCKED, 2);
+    assert.equal(report.summary.PASS, 1);
+  }
+});
+
+test("shared owner selection and adapter paths reject escapes, directories and oversized files", async t => {
+  const { readAcceptanceSelection, acceptanceProjectFile } = await import("../src/service/project/defaultProjectAcceptanceService.mjs");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "owner-selection-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const project = path.join(root, "project");
+  await fs.mkdir(project);
+  await fs.writeFile(path.join(project, "selection.json"), '{"ok":true}');
+  await fs.writeFile(path.join(root, "outside"), "{}");
+  await fs.symlink(path.join(root, "outside"), path.join(project, "link"));
+  assert.deepEqual(readAcceptanceSelection(project, "selection.json"), { ok: true });
+  assert.throws(() => readAcceptanceSelection(project, "selection.json", 2), /bounded/);
+  assert.throws(() => readAcceptanceSelection(project, "../outside"), /inside/);
+  assert.throws(() => readAcceptanceSelection(project, "link"), /symlink/);
+  assert.throws(() => acceptanceProjectFile(project, "link", "adapter"), /symlink/);
+  assert.throws(() => acceptanceProjectFile(project, ".", "adapter"), /regular/);
 });

@@ -29,7 +29,7 @@ function fixture(change = () => {}, deny = '') {
   const options = {
     execute: true,
     environment: { NODICS_AUTH_TOKEN: 'isolated-token', NODICS_ACCEPTANCE_ORIGIN: 'https://partner.invalid' },
-    configuration: { topology: { groups: { backends: [{ role: 'ENGAGEMENT', server: 'engage', host: 'engage.invalid', protocol: 'https', port: 1234 }] } } },
+    configuration: { topology: { groups: { backends: [{ role: 'PROCESS', functionalModules: ['engagementApi'], server: 'engage', host: 'engage.invalid', protocol: 'https', port: 1234 }] } } },
     fetch: async (url, request) => {
       const route = new URL(url).pathname;
       calls.push({ route, request });

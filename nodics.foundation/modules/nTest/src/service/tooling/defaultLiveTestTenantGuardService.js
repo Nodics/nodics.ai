@@ -17,35 +17,49 @@
  * @override Projects may configure protected tenants through environment variables or explicitly replace the owning test command.
  */
 
-
 let exportedService;
 module.exports = exportedService = {
-    /** Implements collectTenantGuardFailures as an overrideable service operation. */
+    /**
+     * List reasons the selected live test tenant cannot be used.
+     * @param {Object} options Operation options.
+     * @returns {Array}
+     */
     collectTenantGuardFailures: function (options) {
-    let failures = [];
-    let tenant = options.tenant;
-    let protectedTenants = (this.getProtectedTenants || exportedService.getProtectedTenants).call(this, options.env);
-    let allowProtectedTenant = options.env.NODICS_TEST_ALLOW_PROTECTED_TENANT === 'true' ||
-        options.env.NODICS_TEST_ALLOW_DEFAULT_TENANT === 'true';
+        let failures = [];
+        let tenant = options.tenant;
+        let protectedTenants = (this.getProtectedTenants || exportedService.getProtectedTenants).call(
+            this,
+            options.env
+        );
+        let allowProtectedTenant =
+            options.env.NODICS_TEST_ALLOW_PROTECTED_TENANT === 'true' ||
+            options.env.NODICS_TEST_ALLOW_DEFAULT_TENANT === 'true';
 
-    if (!tenant) {
-        failures.push('NODICS_TEST_TENANT');
+        if (!tenant) {
+            failures.push('NODICS_TEST_TENANT');
+            return failures;
+        }
+
+        if (protectedTenants.includes(tenant) && !allowProtectedTenant) {
+            failures.push(
+                'NODICS_TEST_TENANT must be a dedicated test tenant. Protected tenants: ' +
+                    protectedTenants.join(', ') +
+                    '. Set NODICS_TEST_ALLOW_PROTECTED_TENANT=true only for explicit local debugging.'
+            );
+        }
         return failures;
-    }
+    },
 
-    if (protectedTenants.includes(tenant) && !allowProtectedTenant) {
-        failures.push('NODICS_TEST_TENANT must be a dedicated test tenant. Protected tenants: ' +
-            protectedTenants.join(', ') +
-            '. Set NODICS_TEST_ALLOW_PROTECTED_TENANT=true only for explicit local debugging.');
-    }
-    return failures;
-},
-
-    /** Implements getProtectedTenants as an overrideable service operation. */
+    /**
+     * Read the protected tenant set from the supplied environment.
+     * @param {Object} env Process environment.
+     * @returns {Array}
+     */
     getProtectedTenants: function (env) {
-    let configured = env.NODICS_TEST_PROTECTED_TENANTS || 'default';
-    return configured.split(',')
-        .map(value => value.trim())
-        .filter(value => !!value);
-}
+        let configured = env.NODICS_TEST_PROTECTED_TENANTS || 'default';
+        return configured
+            .split(',')
+            .map(value => value.trim())
+            .filter(value => !!value);
+    },
 };

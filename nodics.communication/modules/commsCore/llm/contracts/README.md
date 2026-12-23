@@ -87,12 +87,7 @@ success does not send a Telegram message or qualify a deployment.
 
 ## Receiver contribution defaults
 
-commsCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.commsCore.accessDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers.
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -106,6 +101,14 @@ rejected, narrowing/removal and no-execution examples.
 
 ## Outbound channel selections
 
+Require existing verified Platform full access for the sender and delivery
+workspaces, Telegram and employee SMTP selections, and trusted sender
+changes. Route, navigation and owner service use the same Profile requirement.
+The nSystem schema editor uses `runtime.config.update` to save credentials.
+Use `communication.template.manage` with verified Platform or dedicated human
+administration for a specific template version, channel and locale. Keep retry
+and execution separate. The permission catalogue assigns no new authority.
+
 Comms consumes separate private receiver approvals for Telegram delivery and
 the controlled employee SMTP transport. Telegram resolves the same exact
 outbound slot for delivery and the nSystem credential field. Profile sign-in,
@@ -116,6 +119,14 @@ Neither decision carries credential values, changes audience or qualifies
 production sending. Revoked, malformed and unavailable decisions refuse
 provider invocation. Until adoption, an acknowledged absence preserves
 the existing deployment selection.
+
+Return the saved owner decision separately from the transport selection.
+Use the same resolver for inspection and dispatch. Distinguish inheritance,
+withdrawal, sandbox, missing provider and deployment denial. A selected provider
+makes no claim about launch qualification or actual delivery. Suggest only one
+eligible logical Telegram reference and require explicit confirmation. Keep
+credentials out of the response. Conflicts block sending while an authorized
+operator can still withdraw the saved decision. A revoked source remains closed.
 
 ## Rights reminders
 

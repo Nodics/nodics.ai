@@ -47,7 +47,8 @@ function fixture(t) {
       serviceType: 'service', serviceGroup: 'serviceAccountUserGroup', minimumServiceApiKeyLength: 32 } } };
   global.CONFIG = { get: key => config[key] };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
-  global.UTILS = { isObject: value => value && typeof value === 'object' };
+  global.UTILS = { ...require('../../../../nodics.foundation/modules/nCommon/src/utils/utils'),
+    isObject: value => value && typeof value === 'object' };
   const person = { _id: 'native-admin-id', code: 'admin', loginId: 'admin', active: true, principalType: 'human',
     userGroups: ['adminGroup', 'runtimeConfigAdminUserGroup', 'retainedMembership'], password: 'credential-reference', authVersion: 7 };
   const records = [person], permissions = [{ _id: 'full', code: '*', name: 'Full', ownerModule: 'profile', active: true }];
@@ -99,8 +100,7 @@ function fixture(t) {
     DefaultIdentityCatalogueService: catalogue, DefaultIdentityCatalogueGovernanceService: catalogueGovernance,
     DefaultPrincipalSecurityStampGovernanceService: stamps,
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
-    DefaultEnterpriseManagementService: { isPlatformAdministrator: auth => auth.entCode === 'PLATFORM' && auth.userGroups.includes('adminGroup') },
-    DefaultAuthenticationProviderService: { resolveSessionUserGroups: person => person.userGroups.map(group => group.code || group) },
+    DefaultEnterpriseManagementService: require('../src/service/enterprise/defaultEnterpriseManagementService'),
     DefaultEnterpriseMembershipService: {
       verifyAuthenticatedActor: async () => { if (!state.fresh) throw new Error('stale actor'); },
       read: async () => structuredClone(person),
@@ -140,6 +140,35 @@ test('full access is explicit active vocabulary; shared enterprise groups and ro
   await assert.rejects(catalogueGovernance.validateRecord('enterpriseRole', {
     code: 'ENTERPRISE_ADMIN', name: 'Enterprise', active: true, scopeType: 'ENTERPRISE', delegable: true,
     groupCodes: [groupCode], assignmentPermissions: [] }));
+});
+
+test('service grants require current Platform membership and an effective grant on the same human', async t => {
+  const f = fixture(t);
+  SERVICE.DefaultSecuredRequestPipelineService =
+    require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
+  f.request.authData.userGroups = [groupCode];
+  f.request.authData.permissions = ['*'];
+  const authorize = () => catalogueGovernance.authorize(f.request, { fullAccess: true });
+  await assert.rejects(authorize());
+  f.person.userGroups.push(groupCode);
+  assert.equal(await authorize(), true);
+  for (const extra of [{ tenantCode: 'other' }, { enterpriseCode: 'other' }, { entCode: 'other' }])
+    await assert.rejects(catalogueGovernance.authorize({ ...f.request, ...extra }, { fullAccess: true }));
+  f.permissions[0].active = false;
+  await assert.rejects(authorize());
+  f.permissions[0].active = true;
+  f.request.authData.permissions = [];
+  await assert.rejects(authorize());
+  f.request.authData.permissions = ['*'];
+  const group = f.groups.find(row => row.code === groupCode);
+  group.active = false;
+  await assert.rejects(authorize());
+  group.active = true;
+  group.permissions = [];
+  await assert.rejects(authorize());
+  group.permissions = ['*'];
+  f.state.fresh = false;
+  await assert.rejects(authorize(), /stale actor/);
 });
 
 test('principal assignment rejects service, customer, business tenant, enterprise and linked identity paths', async t => {

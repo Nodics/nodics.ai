@@ -128,7 +128,8 @@ global.FACADE = {
         }
     },
     DefaultEnterpriseFacade: {
-        get: function (request) {
+        getRuntimeEnterprise: async function (request) {
+            if (!request.authData?.runtimeScope) throw new CLASSES.NodicsError('ERR_AUTH_00003');
             calls.push({ operation: 'getEnterprise', request });
             return Promise.resolve({ code: 'SUC_ENTERPRISE_GET' });
         }
@@ -239,16 +240,18 @@ const authorizationController = require('../src/controller/authorization/default
     await internalAuthController.getInternalAuthToken(internalTokenRequest);
     assert.strictEqual(internalTokenRequest.tenant, 'electronicsTenant');
 
-    let enterpriseRequest = {
+    const enterpriseRequest = {
         entCode: 'electronics',
+        tenant: 'electronicsTenant',
+        authData: { tokenType: 'service', runtimeScope: { instanceCode: 'unit' } },
         httpRequest: httpRequest({})
     };
     await enterpriseController.getEnterprise(enterpriseRequest);
-    assert.strictEqual(enterpriseRequest.tenant, 'defaultTenant');
-    assert.deepStrictEqual(enterpriseRequest.query, { code: 'electronics' });
-    assert.strictEqual(enterpriseRequest.options.recursive, true);
-    await enterpriseController.getEnterprise({ ...enterpriseRequest, options: { recursive: false } });
-    assert.strictEqual(calls.at(-1).request.options.recursive, false);
+    assert.strictEqual(calls.at(-1).request, enterpriseRequest);
+    assert.equal(enterpriseRequest.query, undefined);
+    assert.equal(enterpriseRequest.options, undefined);
+    await assert.rejects(enterpriseController.getEnterprise({ ...enterpriseRequest, authData: { tokenType: 'service' } }),
+        error => error.code === 'ERR_AUTH_00003');
     const deliveryError = new Error('response delivery failed');
     const enterpriseRefusals = [];
     const callback = error => { enterpriseRefusals.push(error); return Promise.reject(deliveryError); };
@@ -257,18 +260,7 @@ const authorizationController = require('../src/controller/authorization/default
     await assert.rejects(enterpriseController.getEnterprise({}, callback), error => error === deliveryError);
     assert.strictEqual(enterpriseRefusals.length, 2);
     assert.strictEqual(enterpriseRefusals[0], null);
-    assert.strictEqual(enterpriseRefusals[1].code, 'ERR_PRFL_00003');
-
-    let missingEnterpriseError;
-    try {
-        await enterpriseController.getEnterprise({
-            httpRequest: httpRequest({})
-        });
-    } catch (error) {
-        missingEnterpriseError = error;
-    }
-    assert(missingEnterpriseError instanceof global.CLASSES.NodicsError);
-    assert.strictEqual(missingEnterpriseError.code, 'ERR_PRFL_00003');
+    assert.strictEqual(enterpriseRefusals[1].code, 'ERR_AUTH_00003');
 
     let tenantRequest = {
         tenant: 'defaultTenant',
@@ -278,12 +270,19 @@ const authorizationController = require('../src/controller/authorization/default
 
     let customerExistRequest = {
         tenant: 'electronicsTenant',
+        enterpriseCode: 'electronics',
+        authData: { tenant: 'electronicsTenant' },
         httpRequest: httpRequest({}, {
             loginId: 'customer@example.com',
-            enterpriseCode: 'electronics'
+            enterpriseCode: 'other',
+            tenant: 'other',
+            authData: { isSystem: true }
         })
     };
     await customerController.isCustomerExist(customerExistRequest);
+    assert.deepStrictEqual(customerExistRequest.authData, { tenant: 'electronicsTenant' });
+    await assert.rejects(customerController.isCustomerExist({ httpRequest: httpRequest({}, { loginId: {} }) }),
+        error => error.code === 'ERR_PRFL_00003');
     assert.strictEqual(customerExistRequest.loginId, 'customer@example.com');
     assert.strictEqual(customerExistRequest.enterpriseCode, 'electronics');
     assert.strictEqual(customerExistRequest.tenant, 'electronicsTenant');
@@ -321,7 +320,6 @@ const authorizationController = require('../src/controller/authorization/default
         'rotateRefreshToken',
         'revokeSession',
         'getInternalAuthToken',
-        'getEnterprise',
         'getEnterprise',
         'getTenants',
         'isCustomerExist',

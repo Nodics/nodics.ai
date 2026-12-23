@@ -16,8 +16,8 @@
  * code - String - fatch all detail from status service
  * error as Error - assign default code and message from status service and name, message, stack from Error
  * error as JSON - code is mandate
- * @param {*} error 
- * @param {*} message 
+ * @param {*} error
+ * @param {*} message
  */
 
 let assert = require('assert');

@@ -26,7 +26,7 @@ const discovery = require('../package.json');
 
 assert.equal(discovery.name, 'nodics.discovery');
 assert.equal(discovery.index, '75.99');
-assert.equal(discovery.nodics.functionalModule.identity, 'nodics.discovery');
+assert.equal(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(discovery).functionalModule.identity, 'nodics.discovery');
 assert.deepEqual(discovery.requiredModules, [
     'discoveryConfig',
     'discoverySource',

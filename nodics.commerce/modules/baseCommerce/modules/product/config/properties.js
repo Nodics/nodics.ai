@@ -15,6 +15,15 @@
  * @layer config
  * @owner product
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The product defaults remain the base.
+ * @property {Object} search Configures search participation for the product module.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists product resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} product Controls product authoring, catalogue discovery and publication.
+ * @property {Object} schemaPolicies Supplies named product policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for product. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies product releases used by guided preparation before application activation.
  */
 module.exports = {
   // Search participation follows this capability, independently of runtime role labels.
@@ -31,8 +40,8 @@ module.exports = {
             "name": "publication",
             "cases": {
               "STAGED": undefined,
-              "ONLINE": "DefaultProductPublicationVersionProviderService",
-              "OPERATIONAL": "DefaultProductPublicationVersionProviderService"
+              "ONLINE": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
+              "OPERATIONAL": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider
             }
           }
         }
@@ -55,7 +64,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultProductPublicationVersionProviderService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -77,9 +86,6 @@ module.exports = {
       "domains": {
         "product": {
           "definitionCode": "productPublicationApproval",
-          "ownerModule": "product",
-          "actionKey": "product.applyPublicationDecision",
-          "sourcePublication": "STAGED",
           "employeeReview": {
             "definitionCode": "productEmployeePublicationApproval",
             "reviewNodeCode": "productReview",
@@ -93,11 +99,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "product.applyPublicationDecision": {
-          moduleName: "product",
-          operation: "applyPublicationDecision",
           remote: {
             target: "product",
-            moduleName: "product",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyPublicationDecision",
             requiresCompletedTask: true,
@@ -406,52 +409,23 @@ module.exports = {
         "product:businessAccessRoles": {
           "kind": "Product business access levels",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "product:enterpriseRoles": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "product:productPublicationWorkflow": {
           "kind": "Product publication approval workflow",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "product:accessGroups": {
           "kind": "Enterprise-scoped Commerce setup publisher role",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        product: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "accessGroups",
-              "enterpriseRoles",
-              "permissionCatalogue",
-              "businessAccessRoles",
-              "businessAccessGroups"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "productPublicationWorkflow",
-              "productEmployeePublicationWorkflow"
-            ]
-          },
-        },
       },
     },
   },

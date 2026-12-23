@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Location Core",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "data",
@@ -28,10 +27,7 @@
       "llm"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
-  },
-  "scripts": {}
+  }
 }

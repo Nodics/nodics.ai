@@ -39,12 +39,9 @@ Partners adopt those terms through an explicit release. Read the [customer metho
 contract](llm/contracts/README.md#customer-fulfillment-methods) for inactive
 records, confirmed absence and existing deployment policies.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.fulfillmentCore.accessDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 The outbound sandbox carrier adapter reads `fulfillmentCore.carrierProvider`
 for the routed tenant when invoked without an explicit adapter configuration.

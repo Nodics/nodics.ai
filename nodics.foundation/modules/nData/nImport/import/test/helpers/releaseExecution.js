@@ -46,6 +46,7 @@ module.exports = function releaseExecution({ modules, configuration, environment
         return { validationOnly: request.options.validateOnly };
     };
     global.SERVICE = {
+        DefaultSecuredRequestPipelineService: require("../../../../../nRouter/src/service/request/defaultSecuredRequestPipelineService"),
         DefaultSchemaAuthoringPolicyService: require("../../../../../nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService"),
         DefaultDataInstallationService: {
             get: async request => {

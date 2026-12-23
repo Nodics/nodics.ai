@@ -710,7 +710,7 @@ module.exports = {
     },
 
 
-    // Indexer pipelines 
+    // Indexer pipelines
 
     indexerInitializerPipeline: {
         startNode: "validateRequest",

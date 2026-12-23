@@ -69,6 +69,14 @@ global.NODICS = {
 };
 
 const generator = require('../src/service/tooling/defaultOpenapiContractGeneratorService');
+global.NODICS.getServerPath = () => '/example/receiver';
+global.NODICS.getGeneratedArtifactPath = kind => {
+    assert.strictEqual(kind, 'openapi');
+    return '/example/receiver/selected/api';
+};
+assert.strictEqual(generator.getDefaultOutputDir(), '/example/receiver/selected/api');
+delete global.NODICS.getGeneratedArtifactPath;
+delete global.NODICS.getServerPath;
 const defaultOptions = generator.createOptions([]);
 assert.strictEqual(defaultOptions.defaultEnvironment, undefined);
 assert.strictEqual(defaultOptions.defaultServer, undefined);
@@ -225,9 +233,9 @@ assert.deepStrictEqual(configured['x-nodics'].authTokenTypes, ['service']);
 assert.strictEqual(configured.requestBody.content['application/json'].schema.properties.enabled.type, 'boolean');
 assert(configured.responses.default.$ref);
 assert.strictEqual(document.paths['/nodics/sample/v0/health/live'].get['x-nodics'].publicProbe, true);
-assert.strictEqual(document.paths['/nodics/sample/v0/health/live'].get.security, undefined);
+assert.deepStrictEqual(document.paths['/nodics/sample/v0/health/live'].get.security, []);
 assert.strictEqual(document.paths['/nodics/sample/v0/contract/openapi'].get['x-nodics'].publicAccess, true);
-assert.strictEqual(document.paths['/nodics/sample/v0/contract/openapi'].get.security, undefined);
+assert.deepStrictEqual(document.paths['/nodics/sample/v0/contract/openapi'].get.security, []);
 assert(document.paths['/nodics/sample/v0/administration/reconcile'].post);
 assert.strictEqual(document.paths['/nodics/sample/v0/administration/reconcile'].post['x-nodics'].source, 'common-router');
 assert.strictEqual(document.paths['/nodics/sample/v0/administration/reconcile'].post['x-nodics'].moduleName, 'sample');

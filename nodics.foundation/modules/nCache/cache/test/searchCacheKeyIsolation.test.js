@@ -57,3 +57,23 @@ test('generated schema item keys retain the original enterprise, principal, perm
     assert.notEqual(service.createItemKey({ ...original, query: { updated: new Date(1000) } }), key);
     assert.equal(service.createItemKey({ ...original, authData: { ...original.authData, password: 'not-key-material' } }), key);
 });
+
+test('permission withdrawals and actor changes separate API, item and search results without retaining credentials', () => {
+    const base = { ...request(), schemaModel: { schemaName: 'article' }, enterpriseCode: 'shared-target', originalUrl: '/article' };
+    delete base.authData.permissions;
+    base.authData.userGroupPermissions = ['knowledge.read'];
+    for (const method of ['createApiKey', 'createItemKey', 'createSearchKey']) {
+        const key = extra => service[method]({ ...base, authData: { ...base.authData, ...extra } });
+        const original = key({});
+        const hydrated = { userGroups: [{ code: 'reviewer', permissions: ['knowledge.read'] }] };
+        assert.notEqual(key({ ...hydrated, userGroupPermissions: undefined }), key({ ...hydrated, userGroupPermissions: [] }));
+        const runtime = { runtimeScope: { assignmentCode: 'one', instanceCode: 'two' } };
+        assert.notEqual(key({ ...runtime, modules: ['article'] }), key({ ...runtime, modules: [] }));
+        for (const delta of [{ permissions: [] }, { userGroupPermissions: [] }, { apiKeyScopes: [] },
+            { enterpriseCode: 'another-actor' }, { authVersion: 2 }, { sessionContext: { version: 2 } },
+            { allUserGroupCodes: ['serviceAccountUserGroup'] }, { accessRestriction: { purpose: 'activate' } }]) {
+            assert.notEqual(key(delta), original, method);
+        }
+        assert.equal(key({ token: 'never-key-on-a-token', password: 'never-key-on-a-password' }), original);
+    }
+});

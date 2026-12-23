@@ -9,7 +9,10 @@
 
  */
 
-/** @module wasteCompliance/config/properties @description Provides Waste Compliance schema policy defaults. @layer config @owner wasteCompliance @override Partner modules may add jurisdiction-specific profiles. */
+/** @module wasteCompliance/config/properties @description Provides Waste Compliance schema policy defaults. @layer config @owner wasteCompliance @override Partner modules may add jurisdiction-specific profiles.
+ * @property {Object} dataResetProvider Lists wasteCompliance resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named wasteCompliance policy fragments that nDatabase merges before schema inheritance.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {

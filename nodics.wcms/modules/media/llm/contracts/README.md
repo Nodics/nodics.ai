@@ -119,13 +119,8 @@ Media publication enforces the effective positive asset count, per-asset byte li
 
 ## Receiver contribution defaults
 
-media owns the complete reusable section lists at `data.dataReleases.contributionDefaults.media.accessDefinitions` and `data.dataReleases.contributionDefaults.media.processDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions.
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -141,8 +136,9 @@ rejected, narrowing/removal and no-execution examples.
 
 In Axis, open Media Management, then Media. Under Customer photo access,
 check direct or delegated uploads independently for the signed Enterprise.
-A signed administrator needs `media.folder.policy.manage`, `profile.enterpriseAccess.assign`
-and `import.sample.run`. Record a reason to allow or block one path. Staged
+A signed administrator needs `media.folder.policy.manage` to inspect each path.
+Media returns `canChange` for Axis and rechecks the policy permission, exact
+Enterprise and selected path before saving. Record a reason to allow or block one path. Staged
 checks Profile placement and the observed revision, saves the change and
 verifies the result. Check again after an uncertain reply.
 
@@ -164,7 +160,7 @@ A confirmed absence of historical approval leaves this protection in force,
 including in a new partition. A historical `RETAINED` selection keeps its
 original scope and replay. Revocation, inconsistent role, explicit denial and
 unavailable evidence block operation and cleanup. Mutable delivery is never
-a fallback. Continue to require exact storage, transfer, rights and hold checks.
+a fallback. Continue to require exact storage, transfer, rights and permission checks.
 
 ### Staged public image set Samples
 
@@ -187,10 +183,21 @@ Compare the reviewed use with a detached lookup. Recheck each storage binding af
 
 ## Asset intake and repair review
 
-Keep intake rights checks separate from publication. An optional provider inspection must confirm the exact clean bytes. Keep cleanup notices, holds and readiness plans distinct from execution.
+Keep intake rights checks separate from publication. An optional provider inspection must confirm the exact clean bytes. Keep cleanup notices, retirement and readiness plans distinct from execution.
 
-After a confirmed removal, an uncertain metadata update requires an uncached read of the exact checksum, partition, active flag, hold and deleted state. Failed attempts without proof that storage was never called stay held for owner reconciliation. Retained or versioned Media stays protected.
+After a confirmed removal, an uncertain metadata update requires an uncached read of the exact checksum, partition, active flag and deleted state. Failed attempts without proof that storage was never called stay held for owner reconciliation. Retained or versioned Media stays protected.
 
 ## Staged image inspection and repair
 
 Keep intake scoped to the exact human, owner, asset, use and current version. PNG upload checks framing, dimensions and CRC. Staged draft previews use the active thumbnail format and verify original bytes, access and unchanged version. Only noninterlaced 8-bit RGB and RGBA without a transparency key are rendered. This does not establish scanner clearance. A Media intervention requires a signed Staged employee, current owner permission, one target and an unchanged proposal. Reference suspension and activation require distinct reviews. Cleanup acknowledgement is internal review only. Never infer delivery, approval or disposal.
+
+## Evidence photo access
+
+The customer photo endpoint verifies the signed customer and file owner or a
+current employee with Media read access. Resolve active staff membership from
+the current user groups with nRouter and require `media.customer.read`.
+An inactive group or a retained alias cannot authorize a reviewer.
+Require the same Enterprise for a
+private original. A public preview must have an allowed type. A runtime
+reference lookup cannot substitute for the human session. The separate
+internal endpoint still requires a current runtime and its evidence duty.

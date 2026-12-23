@@ -36,7 +36,7 @@ module.exports = {
     "label": "Operator",
     "description": "Runs day-to-day enterprise operations inside the assigned enterprise boundary.",
     "groupCodes": [
-      "axisViewerUserGroup"
+      "axisOperationalUserGroup"
     ],
     "scopeType": "ENTERPRISE",
     "delegable": true,

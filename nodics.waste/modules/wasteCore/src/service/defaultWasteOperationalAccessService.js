@@ -398,17 +398,19 @@ module.exports = {
     await this.context(request);
     const tenant = request.authData.tenant;
     const policy = this.settings(tenant);
+    const permissions = this.permissions(request);
+    const allowed = duty => SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted(duty, permissions, {});
+    const canVerify = allowed("waste.verification.record");
+    const canApprove = allowed("waste.review.approve");
     return {
       impactAssessment: { labels: (CONFIG.get('wasteImpact', tenant) || {}).assessments?.presentation || {} },
       principalCode: request.authData.loginId,
       presentation: policy.presentation || {},
-      canVerify: this.granted(request, "waste.verification.record"),
-      canApprove: this.granted(request, "waste.review.approve"),
-      canReadEvidence: this.granted(request, "waste.review.evidence.read"),
-      canAudit: this.granted(request, "waste.audit.read"),
-      canAssign:
-        this.granted(request, "waste.verification.record") ||
-        this.granted(request, "waste.review.approve"),
+      canVerify,
+      canApprove,
+      canReadEvidence: allowed("waste.review.evidence.read"),
+      canAudit: allowed("waste.audit.read"),
+      canAssign: canVerify || canApprove,
       reviewWorkspace: SERVICE.DefaultWasteReviewWorkspaceService?.presentation
         ? SERVICE.DefaultWasteReviewWorkspaceService.presentation(tenant)
         : (CONFIG.get("waste", tenant) || {}).reviewWorkspace || {},

@@ -59,6 +59,8 @@ function fixture(t) {
         },
     };
     global.SERVICE = {
+        DefaultCopilotPolicyService: require('../../../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+        DefaultSecuredRequestPipelineService: require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultCopilotUsageService: usage,
         DefaultCopilotUsagePeriodService: store,
     };
@@ -77,6 +79,7 @@ function fixture(t) {
     const request = {
         tenant: 'tenant',
         authData: {
+            tenant: 'tenant', tokenType: 'access',
             loginId: 'employee',
             principalType: 'human',
             enterpriseCode: 'enterprise',
@@ -450,7 +453,7 @@ function recurringFixture(t) {
     const actor = {
         tenant: scope.tenantCode,
         authData: { tenant: scope.tenantCode, entCode: scope.enterpriseCode, loginId: 'employee',
-            tokenType: 'access', principalType: 'human', permissions: ['profile.enterpriseAccess.assign'] },
+            tokenType: 'access', principalType: 'human', permissions: ['copilot.budget.enterprise.manage', 'copilot.budget.user.manage'] },
     };
     const superAdmin = { ...actor, authData: { ...actor.authData, permissions: ['*'] } };
     const configuration = { accounting: policy, default: { profile: 'conversation' },
@@ -468,15 +471,19 @@ function recurringFixture(t) {
             if ((person.loginId === 'foreignEmployee') !== (enterprise.code === 'foreign'))
                 throw new Error('Profile denied employee enterprise');
         } },
+        DefaultSecuredRequestPipelineService: {
+            getGrantedPermissions: request => request.authData.permissions,
+            isPermissionGranted: (code, permissions) => permissions.includes(code) || permissions.includes('*'),
+        },
         DefaultEnterpriseMembershipService: {
             read: async (_, tenant, { loginId }) => {
                 if (loginId === 'admin') return person(loginId);
                 const people = tenant === 'foreign-tenant' ? [{ person: person('foreignEmployee') }] : employees;
                 return people.find(row => row.person.loginId === loginId)?.person;
             },
-            verifyAdministrator: async ({ authData }, enterprise) => {
+            verifyEnterpriseOperator: async ({ authData }, enterprise, permission) => {
                 if (!authData.permissions.includes('*') &&
-                    (!authData.permissions.includes('profile.enterpriseAccess.assign') || authData.entCode !== enterprise))
+                    (!authData.permissions.includes(permission) || authData.entCode !== enterprise))
                     throw new Error('Profile denied');
             },
         },
@@ -542,7 +549,7 @@ test('reviewed recurring API forwards to the existing Profile authority and exac
     const api = require('../../../../copilotApi/src/facade/defaultCopilotFacade');
     const routes = require('../../../../copilotApi/src/router/routers');
     const route = routes.copilotApi.budgets.previewRecurringBudget;
-    assert.equal(route.permission, 'profile.enterpriseAccess.assign');
+    assert.deepEqual(route.permissions, ['copilot.budget.enterprise.manage', 'copilot.budget.user.manage']);
     assert.equal(route.secured, true);
     SERVICE.DefaultCopilotOrchestrationService = core;
     const foreign = f.body('ENTERPRISE', { enterpriseCode: 'foreign' });
@@ -550,7 +557,10 @@ test('reviewed recurring API forwards to the existing Profile authority and exac
     await assert.rejects(f.preview(f.body('ENTERPRISE', { tenant: 'foreign-tenant' })), { code: 'ERR_CPP_00005' });
     await assert.rejects(f.preview(f.body('ENTERPRISE'), {
         ...f.actor, authData: { ...f.actor.authData, permissions: [] },
-    }), /Profile denied/);
+    }), { code: 'ERR_CPP_00002' });
+    await assert.rejects(f.preview(f.body('ENTERPRISE'), {
+        ...f.actor, authData: { ...f.actor.authData, permissions: ['copilot.budget.user.manage'] },
+    }), { code: 'ERR_CPP_00002' });
     const review = await api.previewRecurringBudget({ ...f.superAdmin, body: foreign });
     assert.equal(review.data.enterpriseCode, 'foreign');
     assert.equal(f.records.size, 0);

@@ -16,12 +16,15 @@ const deliveryStatuses = [
   "ACCEPTED", "SUPPRESSED", "QUEUED", "DELIVERING", "DELIVERED", "FAILED",
   "CANCELLED", "RETRY_PENDING", "UNCERTAIN", "DEAD_LETTER", "UNCONFIGURED",
 ];
+
 /**
  * @module eWaste/service/defaultEWasteOutcomeCommunicationService
  * @description Composes persisted Waste decisions with Communication-owned delivery; source metadata stores references and a safe status projection, never a second delivery ledger.
  * @owner eWaste @layer service
  * @override Configure templates and owning endpoint. Recipient and comment always come from authorized immutable source records.
  */
+const outcomes = require("../utils/utils");
+
 module.exports = {
   /**
    * Routes a protected outcome request to the active Operational Communication owner.
@@ -53,7 +56,7 @@ module.exports = {
         !Number.isSafeInteger(pointer.revision) || pointer.revision < 0)
         throw Error("Recorded intent required");
       const result = await this.invokeCommunication(request, experience.settings(request.tenant).outcomeCommunication,
-        "/internal/communications/" + encodeURIComponent(pointer.intentCode) + "/diagnostic",
+        outcomes.diagnoseCommunication(pointer.intentCode).apiName,
         { sourceModule: "eWaste", sourceType: "wasteSubmission", sourceCode: record.code });
       const diagnostic = result?.diagnostic;
       const classes = ["ATTEMPT_NOT_RECORDED", "TRANSPORT_ACK_UNCONFIRMED", "DELIVERY_INTERRUPTED", "INVALID_PROVIDER_OUTCOME",
@@ -100,7 +103,12 @@ module.exports = {
       if (!active.includes("eWaste") || SERVICE.DefaultModuleService?.isLocalModuleActive?.("eWaste") !== true) return null;
       const owner = NODICS.getRawModule?.("eWaste");
       const frontend = endpoints.storefrontFrontend(owner?.metaData?.nodics?.storefrontCors);
-      if (!frontend || frontend.packageName !== application.frontendModuleName) return null;
+      const binding = NODICS.getRawModule?.(pack)?.metaData?.nodics?.salesChannelApplication;
+      const selected = owner?.name === "eWaste" && binding?.sourceModule === owner.name &&
+        binding.applicationCodePath === owner.name + ".application.code";
+      const expected = application.frontendModuleName === undefined && selected
+        ? frontend?.packageName : application.frontendModuleName;
+      if (!frontend || frontend.packageName !== expected) return null;
       code = frontend.endpoints.browser;
     }
     const originDefaults = cors.originDefaults || {};
@@ -191,7 +199,7 @@ module.exports = {
     const intentCode = communicationIntentCode(tenant, idempotencyKey);
     try {
       const value = await this.invokeCommunication(request, config,
-        "/internal/communications/" + intentCode + "/diagnostic",
+        outcomes.diagnoseCommunication(intentCode).apiName,
         { sourceModule: "eWaste", sourceType: "wasteSubmission", sourceCode: submission.code });
       if (!value || !deliveryStatuses.includes(value.status)) return null;
       return this.assertDelivery({ intentCode: value.intentCode, status: value.status, revision: value.revision }, { intentCode });
@@ -246,11 +254,11 @@ module.exports = {
         delivery = await this.recoverOriginal(request, config, submission, idempotencyKey);
         if (!delivery) return submission;
       } else if (existing?.intentCode) {
-        delivery = await this.invokeCommunication(request, config, '/internal/communications/' + encodeURIComponent(existing.intentCode) + '/retry', {});
+        delivery = await this.invokeCommunication(request, config, outcomes.retryCommunication(existing.intentCode).apiName, {});
       } else delivery = await this.invokeCommunication(
         request,
         config,
-        "/internal/communications",
+        outcomes.requestCommunication().apiName,
         {
           sourceModule: "eWaste",
           sourceType: "wasteSubmission",
@@ -287,9 +295,7 @@ module.exports = {
         const retried = await this.invokeCommunication(
           request,
           config,
-          "/internal/communications/" +
-            encodeURIComponent(delivery.intentCode) +
-            "/retry",
+          outcomes.retryCommunication(delivery.intentCode).apiName,
           {},
         );
         stage = "ACKNOWLEDGEMENT";
@@ -358,9 +364,7 @@ module.exports = {
     const delivery = this.assertDelivery(await this.invokeCommunication(
       request,
       config,
-      "/internal/communications/" +
-        encodeURIComponent(pointer.intentCode) +
-        "/resolution",
+      outcomes.resolveCommunication(pointer.intentCode).apiName,
       {
         action: payload.action,
         confirmed: payload.confirmed === true,

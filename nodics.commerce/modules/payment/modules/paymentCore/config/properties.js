@@ -15,6 +15,9 @@
  * @layer config
  * @owner paymentCore
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The paymentCore defaults remain the base.
+ * @property {Object} dataResetProvider Lists paymentCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} commerce Contributes payment methods and provider selection for checkout.
+ * @property {Object} schemaPolicies Supplies named paymentCore policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
@@ -43,18 +46,4 @@ module.exports = {
         tenantOwned: { accessGroups: { adminGroup: 10, commerceOperatorUserGroup: 10, serviceAccountUserGroup: 10 } },
         customerOwned: { accessGroups: { adminGroup: 10, commerceOperatorUserGroup: 10, serviceAccountUserGroup: 10, customerUserGroup: 10 }, ownership: { enabled: true, ownerProperty: 'ownerId', bypassGroups: { adminGroup: true, commerceOperatorUserGroup: true, serviceAccountUserGroup: true }, subjectGroups: { customerUserGroup: true }, principalTypes: { customer: true } } }
     } },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        paymentCore: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
-      },
-    },
-  },
 };

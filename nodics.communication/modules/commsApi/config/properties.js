@@ -8,7 +8,12 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsApi/config/properties @description Defines Communication API projections and callback replay policy. @layer config @owner commsApi @override Projects may narrow projections and callback providers. */
+/** @module commsApi/config/properties @description Defines Communication API projections and callback replay policy. @layer config @owner commsApi @override Projects may narrow projections and callback providers.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} bodyParserHandler Registers parsers that convert supported request bodies into route input.
+ * @property {Object} communicationApi Limits inbox queries and the fields projected to employees.
+ * @property {Object} apiExposure Defines route categories for commsApi. The router checks exposure separately from caller permissions.
+ */
 module.exports = {
   tooling: {
     commands: {

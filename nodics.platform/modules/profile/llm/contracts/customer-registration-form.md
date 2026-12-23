@@ -27,7 +27,9 @@ Regulated KYC is a separately selected business requirement, not a framework-wid
 requirement inferred from the default eligibility service's name.
 The response is only
 `registered: true`; shared browser sign-in remains a separate Profile operation.
-The existing structured `/customer/signup` contract remains compatible.
+Structured `/customer/signup` and the `/customer/exist` precheck require a
+service token with `profile.customer.register`. The precheck takes only the login
+identifier from the submitted form. Profile retains the verified scope.
 
 Anonymous browser consumers use `POST /customer/browser/register`, never the
 service-authenticated form route or an embedded service credential. The existing

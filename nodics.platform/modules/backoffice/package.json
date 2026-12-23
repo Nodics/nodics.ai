@@ -9,7 +9,6 @@
     "nodics": {
         "kind": "capability",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "data",
@@ -27,12 +26,8 @@
             "llm"
         ],
         "runtime": {
-            "router": true,
-            "publish": false,
-            "web": false
+            "router": true
         },
         "displayName": "Back Office"
-    },
-    "scripts": {},
-    "dependencies": {}
+    }
 }

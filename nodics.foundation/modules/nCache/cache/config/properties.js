@@ -15,6 +15,8 @@
  * @layer config
  * @owner cache
  * @override Project, environment, server, and node modules may replace engines and channels while preserving the declared adapter capability contract.
+ * @property {Object} cache Supplies cache engine options, entry policy or invalidation behavior for this module.
+ * @property {Object} defaultErrorCodes Maps failure categories to the default codes used when reporting errors.
  */
 
 module.exports = {

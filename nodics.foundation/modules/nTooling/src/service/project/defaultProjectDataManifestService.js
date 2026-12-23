@@ -387,7 +387,9 @@ module.exports = {
         const project = JSON.parse(
             fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'),
         );
-        if (!project.nodics || project.nodics.kind !== 'application')
+        const generatedProject = project.nodics?.kind === 'project' &&
+            typeof project.groupName === 'string' && project.groupName.trim().length > 0;
+        if (!generatedProject && project.nodics?.kind !== 'application')
             throw new Error(
                 'Select a customer application project for manifest generation',
             );

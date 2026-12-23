@@ -126,7 +126,7 @@ test('ordinary source descriptor refuses obsolete role/connection and incomplete
  const source=require('../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/config/properties');
  assert.equal(source.communication.runtimeRoleProfiles,undefined);
  assert.equal(Object.hasOwn(source.digitalCore.couponReminders,'enabled'),false);
- assert.deepEqual(source.digitalCore.couponReminders.dispatchCallers,[]);
+ assert.equal(source.digitalCore.couponReminders.dispatchCallers, undefined);
 });
 
 test('a refused or ambiguous owner envelope cannot establish source eligibility', async () => {

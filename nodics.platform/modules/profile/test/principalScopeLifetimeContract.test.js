@@ -23,6 +23,7 @@ const source = require('../src/service/identity/defaultPrincipalScopeGovernanceS
 const policy = require('../config/properties').principalAuthorizationScopes;
 global.CONFIG = { get: key => key === 'principalAuthorizationScopes' ? policy : undefined };
 global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
+const security = require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService');
 const auth = { principalType: 'human', loginId: 'member@example.test', userGroups: [] };
 const at = '2026-09-30T08:00:00.000Z';
 const scope = (changes = {}) => ({ code: 'member-scope', principalType: 'human', principalCode: auth.loginId,
@@ -75,4 +76,28 @@ test('valid owner reads bypass item cache and retain exact principal scope', asy
 test('valid DENY precedence survives lifetime validation', () => {
     const result = source.resolveAssignments(auth, [scope(), scope({ code: 'deny', effect: 'DENY' })], { now: at });
     assert.equal(result.scopeCount, 0); assert.equal(result.deniedScopes.length, 1);
+});
+
+test('current inherited groups select the same DENY at query and match time, with no stale alias or mid-read change', async () => {
+    const employee = { ...auth, userGroups: [{ code: 'staff', parentGroups: ['team', { code: 'inactive', active: false }] }] };
+    const request = { tenant: 'exampleTenant', authData: employee };
+    let reads = 0;
+    global.SERVICE = {
+        DefaultSecuredRequestPipelineService: security,
+        DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service' }) },
+        DefaultPrincipalScopeAssignmentService: { get: async input => {
+            reads++;
+            assert.deepEqual(input.query.$or[1].groupCode.$in, ['staff', 'team']);
+            if (reads === 2) employee.userGroups = [];
+            return { code: 'SUC_FIND_00000', result: [scope(),
+                scope({ code: 'team-denial', principalType: 'group', principalCode: undefined, groupCode: 'team', effect: 'DENY' })] };
+        } },
+    };
+    const result = await source.getEffectiveScopes(request);
+    assert.equal(result.scopeCount, 0);
+    assert.equal(result.deniedScopes[0].code, 'team-denial');
+    await assert.rejects(source.getEffectiveScopes(request), { code: 'ERR_AUTH_00003' });
+    employee.allUserGroupCodes = ['team'];
+    assert.throws(() => source.getEffectiveScopes(request), { code: 'ERR_AUTH_00003' });
+    assert.equal(reads, 2);
 });

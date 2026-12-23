@@ -78,7 +78,8 @@ for (const owner of owners) test(owner + ': source correction uses an immutable 
             assert.equal(contract.sha256(exactMember(path.join(zeroRoot, file), hash)), hash, file);
         assert.equal(retained.version, '0.0.4');
         contract.validateGeneration(zero, retained);
-        assert.equal(require('../config/properties').cms.publication.baselines['docs-shoppinglist'].releaseVersion, active.version);
+        assert.equal(require('../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService').contentPackBaselineSite(
+        require('../config/properties').cms.publication.baselines['docs-shoppinglist'], active, active.version), active.sites[0]);
     } else contract.validateGeneration(selected, retained);
     assert.equal(contract.releaseChecksum(active.generatedHashes), active.releaseChecksum);
     for (const [file, expected] of Object.entries(active.generatedHashes))

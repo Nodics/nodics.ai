@@ -15,6 +15,11 @@
  * @layer config
  * @owner testimonial
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists testimonial resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named testimonial policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} testimonial Controls candidate intake, consent-sensitive publication and recovery.
+ * @property {Object} publish Registers testimonial adapters and version readers with the publication service.
+ * @property {Object} data Describes the release sections that other modules can select for testimonial.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

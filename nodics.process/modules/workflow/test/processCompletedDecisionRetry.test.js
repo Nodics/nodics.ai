@@ -124,7 +124,11 @@ function governedRequeue(f, tenant = 'default') {
     const entries = ['deadLetterRequeue'];
     const permission = { granted: true };
     const config = CONFIG.get;
-    CONFIG.get = key => key === 'runtimeRole' ? role : config(key);
+    // Each fixture has an independent authority partition. No token crosses partitions.
+    const authorityConfig = { runtimeRole: role, defaultTenant: tenant, defaultEnterprise: 'enterprise',
+        identityGovernance: { principalPolicy: { serviceGroup: 'serviceAccountUserGroup' } },
+        apiExposure: { categories: { processManagement: { enabled: true } } } };
+    CONFIG.get = key => authorityConfig[key] ?? config(key);
     Object.assign(NODICS, {
         getModule: () => ({ rawSchema: { workflowRuntimeReceiverApproval: schema } }),
         getEnvironmentName: () => receiver.project,
@@ -139,12 +143,17 @@ function governedRequeue(f, tenant = 'default') {
     f.incident.attempt = 3;
     Object.assign(SERVICE, {
         DefaultRuntimeReceiverApprovalService: authority,
+        DefaultProcessCommandCapabilityService: require('../src/service/operation/defaultProcessCommandCapabilityService'),
+        DefaultRouterConfigurationService: { getRawRouters: () => require('../src/router/routers') },
+        DefaultRequestHandlerPipelineService: { validateApiExposure(request, response, process) {
+            if (CONFIG.get('apiExposure').categories[request.router.apiExposure]?.enabled) process.nextSuccess();
+            else process.error();
+        } },
         DefaultProcessInstanceCommandReceiptService: journal,
         DefaultModelCommandReceiptService: { fail() { throw new CLASSES.NodicsError('DENIED'); } },
         DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
         DefaultSecuredRequestPipelineService: {
-            getEffectiveUserGroupCodes: groups => groups,
-            getGrantedPermissions: () => [],
+            ...require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
             getRouteActionAuthorizationConfig: () => ({}),
             isPermissionGranted: code => code !== 'process.instance.retry' || permission.granted,
         },
@@ -184,7 +193,8 @@ function governedRequeue(f, tenant = 'default') {
                 selectionPolicy: 'EXPLICIT', destinationRole: 'PROCESS', lifecycle: 'REFERENCE', moduleName: 'reference',
                 releaseCode: action === 'ADOPT' ? 'reference:adoptRecovery' : 'reference:revokeRecovery', version: '0.0.0',
                 checksum: (action === 'ADOPT' ? 'a' : 'b').repeat(64) };
-            await authority.installContribution({ ...f.request, contribution });
+            await authority.installContribution({ ...f.request, authData: { ...f.request.authData,
+                authenticationMethod: 'PASSWORD', userGroups: ['platformAdministratorUserGroup'], permissions: ['*'] }, contribution });
         },
     };
 }
@@ -534,11 +544,24 @@ function governedRequeue(f, tenant = 'default') {
         const change = (enabled, expectedRevision) => lifecycle.requeueAdmission({
             ...f.request, runtimeOperation: { enabled, expectedRevision, reason: 'Reviewed recovery window' },
         }, true);
-        assert.equal((await inspect()).enabled, false);
-        f.request.authData.userGroups = ['employeeUserGroup'];
-        assert.equal((await inspect()).mayManage, false);
+        f.request.authData.permissions = ['process.instance.retry'];
+        for (const groups of [['adminGroup'], ['employeeUserGroup'], ['platformAdministratorUserGroup'],
+            [{ code: 'runtimeConfigAdminUserGroup', active: false }], ['runtimeConfigAdminUserGroup', 'serviceAccountUserGroup']]) {
+            f.request.authData.userGroups = groups;
+            await assert.rejects(inspect());
+            await assert.rejects(change(true, 0));
+        }
+        f.request.authData.userGroups = ['runtimeConfigAdminUserGroup'];
+        const status = await inspect();
+        assert.equal(status.enabled, false);
+        assert.equal(status.mayManage, false);
+        assert.equal(Object.hasOwn(status, 'revision'), false);
         await assert.rejects(change(true, 0));
-        f.request.authData.userGroups = ['adminGroup'];
+        Object.assign(f.request.authData, { authenticationMethod: 'PASSWORD', userGroups: ['platformAdministratorUserGroup'], permissions: ['*'] });
+        const permission = SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted;
+        SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted = code =>
+            code !== 'import.sample.run' && code !== 'profile.enterpriseAccess.assign' && permission(code);
+        assert.equal((await inspect()).revision, 0);
         await change(true, 0);
         await assert.rejects(change(false, 0));
         await change(false, 1);
@@ -553,10 +576,12 @@ function governedRequeue(f, tenant = 'default') {
         f.instance.startEnterpriseCode = 'enterprise';
         assert.equal(f.incident.status, 'DEAD_LETTER');
         f.request.authData.userGroups = ['employeeUserGroup'];
+        f.request.authData.permissions = ['process.instance.retry'];
         await lifecycle.retryInstance(f.request);
         assert.equal(f.incident.requeueCount, 1);
         assert.equal(f.incident.status, 'RESOLVED');
-        f.request.authData.userGroups = ['adminGroup'];
+        SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted = permission;
+        Object.assign(f.request.authData, { userGroups: ['platformAdministratorUserGroup'], permissions: ['*'] });
         await owner.install();
         await owner.install('REVOKE');
         await assert.rejects(change(true, 3));

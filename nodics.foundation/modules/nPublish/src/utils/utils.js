@@ -11,11 +11,25 @@
 
 /**
  * @module nPublish/utils/utils
- * @description Reserved utility contribution for publish/version promotion helpers.
+ * @description Resolve the publication callback claim for enabled Staged domains.
  * @layer module
  * @owner publish
  * @override Project modules may add later publishing utilities.
  */
-module.exports = {
+const { serviceClient } = require("../../../nService/src/utils/utils");
 
+module.exports = {
+    /** Consume only the matching action claim, independently of Workflow start authority. */
+    nPublishActionClaim: serviceClient(() => require("../../../../../nodics.process/modules/workflow/src/utils/utils").workflowActionClaim(), {
+        on: 'STAGED', authority: 'publish.approvalWorkflow.target',
+        when: discovery => {
+            const domains = discovery.setting('publish', 'publish', 'approvalWorkflow.domains');
+            const workflow = require('../service/defaultPublicationApprovalWorkflowService');
+            return Object.entries(domains || {}).some(([name, domain]) => {
+                if (!domain || domain.enabled === false || !discovery.callback(name, 'applyPublicationDecision')) return false;
+                const policy = workflow.completeDomain(name, domain, parts => discovery.capabilityProperty(name, parts));
+                return workflow.validDomain(policy);
+            });
+        },
+    }),
 };

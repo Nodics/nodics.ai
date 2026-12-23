@@ -17,19 +17,19 @@
  * @override A later active module can extend DefaultEngagementCapabilityActivationService through the service loader using the same artifact name.
  */
 
+const engagement = require('../utils/utils');
 const settingReads = new WeakSet();
 const { isDeepStrictEqual } = require('node:util');
 const { isCompleteGeneratedFind } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
 module.exports = {
     /** Read this domain's participation flag after the consumer has verified its original route or delivery context. */
-    ownerSetting: async function (scope, owner) {
+    ownerSetting: async function (scope, owner, target = scope.scopeCode) {
         const authority = SERVICE.DefaultRuntimeReceiverApprovalService;
         const { tenant, receiver, scopeCode } = scope;
         const model = owner === 'customerReview' ? SERVICE.DefaultCustomerReviewOperationControlService :
             owner === 'customerFeedback' ? SERVICE.DefaultCustomerFeedbackOperationControlService : undefined;
         if (!model || receiver.moduleName !== owner) authority.fail();
-        const target = scopeCode;
         const code = 'operation-' + authority.digest([scope.code, target]);
         const input = { tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
             query: { code }, options: { recursive: false, skipItemCache: true }, searchOptions: { pageNumber: 1, pageSize: 2 } };
@@ -45,7 +45,7 @@ module.exports = {
             !isDeepStrictEqual(record.subject, { receiver, scopeCode, target }) ||
             typeof record.reason !== 'string' || !record.reason.trim() || typeof record.changedBy !== 'string' || !record.changedBy)
             authority.fail();
-        return { enabled: record.enabled };
+        return { enabled: record.enabled, revision: record.revision };
     },
 
     /** The only readers are this private projection and the signed administrator's existing guarded service. */
@@ -61,18 +61,35 @@ module.exports = {
         if (!permission || !['public', 'signed'].includes(operation) || CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL')
             approval.fail();
         const scope = operation + 'Activation';
+        const platform = SERVICE.DefaultSecuredRequestPipelineService.hasPlatformFullAccess(request);
+        const enterpriseCode = platform ? undefined : engagement.enterpriseCode(request);
         return approval.manageSelection(request, change, owner, scope, 'engagementManagement', permission, async actor => {
             const prior = await approval.selectionDecision(request, owner, scope, scope);
             const allowed = () => CONFIG.get('engagement')?.capabilities?.[owner] !== false &&
                 CONFIG.get('engagement', request.tenant)?.capabilities?.[owner] !== false;
             if (prior.adopted && !isDeepStrictEqual(prior.entries, ['ENABLED'])) approval.fail();
             const enabled = prior.current.enabled ?? (prior.adopted || CONFIG.get('engagement')?.capabilities?.[owner] === true);
-            return { current: prior.current, enterpriseCode: actor.entCode, enabled, eligible: allowed(),
+            const eligible = allowed();
+            const verify = async () => {
+                await prior.verify();
+                if (allowed() !== eligible || (change && request.httpRequest.body?.enabled && !eligible)) approval.fail();
+            };
+            if (platform) return { current: prior.current, enterpriseCode: actor.entCode, enabled, eligible, verify };
+
+            // The shared decision is an upper bound. First use inherits it without writing another record.
+            const local = await approval.selectionDecision(request, owner, scope, { enterpriseCode });
+            const shared = eligible && enabled;
+            return {
+                current: local.current, enterpriseCode, participation: true, canChange: shared,
+                enabled: shared && local.current.enabled !== false, eligible: shared,
+                expectedCode: 'operation-' + approval.digest([local.current.code, prior.current.revision, prior.adopted]),
                 verify: async () => {
-                    await prior.verify();
-                    if (change && request.httpRequest.body?.enabled && !allowed()) approval.fail();
-                } };
-        });
+                    await local.verify();
+                    await verify();
+                    if (actor.entCode !== enterpriseCode || engagement.enterpriseCode(request) !== enterpriseCode) approval.fail();
+                },
+            };
+        }, enterpriseCode);
     },
 
     /** Verifies a routed public operation or the original signed tenant. */
@@ -94,15 +111,22 @@ module.exports = {
         const approval = SERVICE.DefaultRuntimeReceiverApprovalService;
         const scopeCode = publicOperation === undefined ? "signedActivation" : "publicActivation";
         try {
+            const enterpriseCode = engagement.enterpriseCode(request);
             const scope = approval.scope(tenant, owner, scopeCode);
             const decision = await approval.read(scope);
             if (!this.matchesRequest(request, tenant, publicOperation) ||
                 scope.code !== approval.scope(tenant, owner, scopeCode).code) return false;
             if (decision && (decision.status !== "APPROVED" || !isDeepStrictEqual(decision.entries, ["ENABLED"]))) return false;
             const setting = await this.ownerSetting(scope, owner);
-            if (!this.matchesRequest(request, tenant, publicOperation) ||
-                !isDeepStrictEqual(decision, await approval.read(scope)) || !this.matchesRequest(request, tenant, publicOperation)) return false;
-            return setting?.enabled ?? (Boolean(decision) || legacySelection === true);
+            if (!(setting?.enabled ?? (Boolean(decision) || legacySelection === true))) return false;
+            const target = { enterpriseCode };
+            const local = await this.ownerSetting(scope, owner, target);
+            if (local?.enabled === false || !isDeepStrictEqual(setting, await this.ownerSetting(scope, owner)) ||
+                !isDeepStrictEqual(local, await this.ownerSetting(scope, owner, target)) ||
+                !isDeepStrictEqual(decision, await approval.read(scope))) return false;
+            return this.matchesRequest(request, tenant, publicOperation) &&
+                engagement.enterpriseCode(request) === enterpriseCode &&
+                scope.code === approval.scope(tenant, owner, scopeCode).code;
         } catch (_) {
             return false;
         }

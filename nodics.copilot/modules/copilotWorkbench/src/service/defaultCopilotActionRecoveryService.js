@@ -318,7 +318,19 @@ module.exports = {
       const owner = standalone
         ? SERVICE.DefaultCopilotInvitationActionService
         : SERVICE.DefaultCopilotEnterpriseActionService;
-      owner.authorize(request, configuration, true);
+      // Inspect the recorded row only. Any remaining write re-enters the action owner's authorization.
+      const context = core.securityContext(request, configuration);
+      const permission = row.schema === "enterprise"
+        ? "profile.enterprise.create"
+        : "profile.enterpriseAccess.search";
+      if (
+        context.channel !== "EMPLOYEE" ||
+        !context.tenant ||
+        !context.enterprise ||
+        !context.actor ||
+        !SERVICE.DefaultCopilotPolicyService.hasPermission(context, permission)
+      )
+        this.fail();
       target = owner.target(configuration, true);
       moduleName = target.moduleName;
       if (row.schema === "enterprise" && !standalone) {
@@ -465,7 +477,7 @@ module.exports = {
           SERVICE.DefaultCopilotOrchestrationService.employeeExecutionHeaders(
             request,
           ),
-        request: selected.body,
+        requestBody: selected.body,
       });
       verify();
       if (

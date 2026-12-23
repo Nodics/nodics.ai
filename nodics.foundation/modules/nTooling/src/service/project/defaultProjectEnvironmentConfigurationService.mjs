@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import tooling from '../defaultToolingCommandService.js';
 import path from 'node:path';
+import runtimeProperties from '../../../../nConfig/config/properties.js';
 import routerProperties from '../../../../nRouter/config/properties.js';
 import httpHardening from '../../../../nRouter/src/service/defaultHttpHardeningService.js';
 import configurationBindings from '../../../../nConfig/src/service/defaultConfigurationBindingService.js';
@@ -39,13 +40,15 @@ export function readProjectEnvironmentConfiguration(projectRoot, environmentCode
   const environment = selected.code;
   const properties = selected.properties;
   const environmentRoot = path.join(projectRoot, 'envs', environment);
-  const canonicalProjection = readProjectPackage(projectRoot).nodics?.loadableByNodicsModuleLoader === true;
+  const project = readProjectPackage(projectRoot).nodics;
+  const canonicalProjection = project?.runtimeModule !== false && project?.loadableByNodicsModuleLoader !== false &&
+    (project?.runtimeModule === true || project?.loadableByNodicsModuleLoader === true);
   const runtimeCors = {};
   const backends = fs.readdirSync(environmentRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
     const packageFile = path.join(environmentRoot, entry.name, 'package.json');
     if (!fs.existsSync(packageFile)) return [];
     const metadata = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-    if (metadata.nodics?.kind !== 'server' || metadata.nodics.runtimeModule !== true || metadata.nodics.retired === true) return [];
+    if (metadata.nodics?.kind !== 'server' || metadata.nodics.runtimeModule !== true || metadata.nodics.loadableByNodicsModuleLoader === false || metadata.nodics.retired === true) return [];
     const projected = canonicalProjection
       ? configurationProbe.read({ projectRoot, environment, server: entry.name, variables: environmentVariables })
       : { properties: configuration.readDeploymentConfiguration({ projectRoot, environmentCode: environment, serverCode: entry.name, environmentVariables }) };
@@ -61,9 +64,13 @@ export function readProjectEnvironmentConfiguration(projectRoot, environmentCode
     const endpoint = runtime.servers?.default?.endpoint;
     if (!endpoint || !Number.isSafeInteger(endpoint.httpPort) || endpoint.httpPort < 1 || endpoint.httpPort > 65535)
       throw new Error('Runtime requires a valid configured HTTP port: ' + entry.name);
+    // Reuse the runtime diagnostic limits without exposing transport settings or changing the application sink.
+    const limits = runtime.log?.transports?.file?.fileErrorLog?.options;
+    const defaults = runtimeProperties.log.transports.file.fileErrorLog.options;
+    const consoleLimits = { bytes: Number(limits?.maxsize ?? defaults.maxsize), files: Number(limits?.maxFiles ?? defaults.maxFiles) };
     return [{ code: entry.name, moduleIndex: metadata.index, label: metadata.nodics.displayName || metadata.name,
       ...(launch.script ? {} : { command: 'nodics', args: ['start', '--environment=' + environment, '--server=' + entry.name] }),
-      ...launch, port: endpoint.httpPort, host: endpoint.httpHost || 'localhost', server: entry.name,
+      ...launch, consoleLimits, port: endpoint.httpPort, host: endpoint.httpHost || 'localhost', server: entry.name,
       httpsHost: endpoint.httpsHost, httpsPort: endpoint.httpsPort,
       ...(projected.ownershipEvidence ? { functionalModules: projected.ownershipEvidence.registrations
         .filter(registration => registration.ownershipScope === 'functional' && registration.clientCallable === true)
@@ -80,7 +87,7 @@ export function readProjectEnvironmentConfiguration(projectRoot, environmentCode
   const moduleOrder = configuration.sortModules(backends.map(runtime => runtime.moduleIndex));
   backends.sort((left, right) => (left.order ?? moduleOrder.indexOf(left.moduleIndex)) - (right.order ?? moduleOrder.indexOf(right.moduleIndex)));
   const topology = properties.tooling?.topology || {};
-  const stateDirectory = topology.stateDirectory || `envs/${environment}/generated/local-topology`;
+  const stateDirectory = topology.stateDirectory || tooling.environmentOutput(environment, 'local-topology');
   return {
     projectCode: resolveProjectCode(projectRoot),
     environment,
@@ -100,21 +107,22 @@ export function readProjectEnvironmentConfiguration(projectRoot, environmentCode
  * @param {Object} configuration Existing selected environment projection.
  * @param {string|Object} selection Exact server or unique semantic runtime role.
  * @param {Object} environmentVariables Explicit test input bindings, never command arguments containing secrets.
+ * @param {string[]} [inputNames] Requested fixture groups for this receiver only.
  * @returns {Object} Detached acceptance inputs without activating providers or listeners.
  */
-export function projectRuntimeAcceptance(projectRoot, configuration, selection, environmentVariables = process.env) {
-  return projectRuntimeAcceptanceContext(projectRoot, configuration, selection, environmentVariables).acceptance;
+export function projectRuntimeAcceptance(projectRoot, configuration, selection, environmentVariables = process.env, inputNames) {
+  return projectRuntimeAcceptanceContext(projectRoot, configuration, selection, environmentVariables, inputNames).acceptance;
 }
 
 /** Read a selected receiver once for offline commands that need both fixture inputs and layered owner policy. */
-export function projectRuntimeAcceptanceContext(projectRoot, configuration, selection, environmentVariables = process.env) {
+export function projectRuntimeAcceptanceContext(projectRoot, configuration, selection, environmentVariables = process.env, inputNames) {
   const runtime = projectRuntime(configuration, selection);
   const effective = configurationProbe.read({
     projectRoot, environment: configuration.environment, server: runtime.server,
     variables: environmentVariables,
   });
   const defaults = configurationBindings.merge(configuration.acceptance || {}, effective.properties.tooling?.acceptance || {});
-  const acceptance = readProjectAcceptanceInputs(projectRoot, configuration, runtime, defaults, effective.properties, environmentVariables);
+  const acceptance = readProjectAcceptanceInputs(projectRoot, configuration, runtime, defaults, effective.properties, environmentVariables, inputNames);
   return { acceptance, properties: effective.properties };
 }
 
@@ -126,10 +134,11 @@ export function projectRuntimeAcceptanceContext(projectRoot, configuration, sele
  * @param {Object} defaults Existing Framework/runtime acceptance policy.
  * @param {Object} properties Effective nConfig values available to ordinary references.
  * @param {Object} environmentVariables Explicit binding inputs; defaults to the launch environment.
+ * @param {string[]} [inputNames] Limit resolution to named input groups for the selected receiver.
  * @returns {Object} Detached command inputs; no startup configuration, authority or execution is created.
  * @override Callers may still pass their existing acceptance/acceptanceConfiguration objects directly.
  */
-export function readProjectAcceptanceInputs(projectRoot, environmentProfile, runtime, defaults = {}, properties = {}, environmentVariables = process.env) {
+export function readProjectAcceptanceInputs(projectRoot, environmentProfile, runtime, defaults = {}, properties = {}, environmentVariables = process.env, inputNames) {
   const root = fs.realpathSync(projectRoot);
   const environment = environmentProfile.environment;
   if (typeof environment !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(environment) ||
@@ -138,7 +147,12 @@ export function readProjectAcceptanceInputs(projectRoot, environmentProfile, run
     path.join(root, 'test/fixtures/acceptance.json'),
     path.join(root, 'test/fixtures/acceptance', environment + '.json'),
   ];
-  let selected = configurationBindings.merge({}, defaults);
+  if (inputNames !== undefined && (!Array.isArray(inputNames) ||
+    inputNames.some(name => typeof name !== 'string' || !name.trim())))
+    throw new Error('Select named acceptance input groups');
+  const select = values => inputNames === undefined ? values :
+    Object.fromEntries(Object.entries(values).filter(([name]) => inputNames.includes(name)));
+  let selected = configurationBindings.merge({}, select(defaults));
   let context;
   for (const file of files) {
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -149,7 +163,7 @@ export function readProjectAcceptanceInputs(projectRoot, environmentProfile, run
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Acceptance input must contain a named input object: ' + file);
     context ||= configuration.deploymentPropertyContext({ projectRoot: root, environmentCode: environment, serverCode: runtime.server, environmentVariables });
-    const resolved = configurationBindings.resolve(input, properties, {
+    const resolved = configurationBindings.resolve(select(input), properties, {
       ...context, roots: { ...context.roots, file: path.dirname(file) },
     });
     selected = configurationBindings.merge(selected, resolved);

@@ -9,7 +9,9 @@
 
  */
 
-/** @module ollamaProvider/config/properties @description Contributes the selected Ollama adapter, local connection, model, generation, streaming, and health configuration. @layer config @owner ollamaProvider @override Later runtime layers may disable Ollama or override its locally installed model. */
+/** @module ollamaProvider/config/properties @description Contributes the selected Ollama adapter, local connection, model, generation, streaming, and health configuration. @layer config @owner ollamaProvider @override Later runtime layers may disable Ollama or override its locally installed model.
+ * @property {Object} copilot Supplies model and connection defaults for the ollamaProvider adapter.
+ */
 module.exports = {
     copilot: {
         providers: {

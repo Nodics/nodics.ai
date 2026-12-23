@@ -15,6 +15,12 @@
  * @layer config
  * @owner auth
  * @override Later layers may tighten security policy; permission contributions belong in module-owned data packs, never configuration grants.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} data Maps release types to their owner installation handlers.
+ * @property {Object} defaultAuthDetail Identifies the initial service authentication context before request-specific resolution.
+ * @property {Object} authSecurity Sets credential, session and authorization checks for authenticated requests.
+ * @property {Object} cache Registers cache channels for authentication state.
+ * @property {Object} identityGovernance Defines principal, administrative group and service scope rules used in identity checks.
  */
 
 module.exports = {

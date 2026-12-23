@@ -27,7 +27,7 @@ const profileSecurity = require('../../../../../../nodics.platform/modules/profi
 global.CONFIG = {
     get: function (key) {
         if (key === 'defaultTenant') return 'default';
-        if (key === 'data') return { dataDirName: 'temp' };
+        if (key === 'data') return {};
         if (key === 'bootstrapIdentity') return {
             source: 'test',
             adminPassword: 'test-admin-password-12345',

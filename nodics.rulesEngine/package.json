@@ -16,25 +16,17 @@
     "kind": "group",
     "displayName": "Nodics Rules Engine",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "test",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       "foundation"
     ],
     "functionalModule": {
-      "identity": "nodics.rulesEngine",
       "displayName": "Rules Engine",
-      "type": "STANDARD",
       "protected": false
     }
   },

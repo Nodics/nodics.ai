@@ -63,8 +63,8 @@ test('delivery caps, folder overrides, new checksum policy and local fallback re
     assert.equal(utils.mediaUploadChecksum({ checksumAlgorithm: 'sha512' }), 'sha512');
     assert.throws(() => utils.mediaUploadChecksum({ checksumAlgorithm: 'unavailable' }));
     const selection = { ...root, resolveServerRoot: () => '/selected-server' };
-    assert.equal(selection.resolveLocalRoot({}), '/selected-server/scoped-media');
-    assert.equal(selection.resolveLocalRoot({ provider: { fallbackRelativeBasePath: 'different' } }), '/selected-server/different');
+    assert.equal(selection.resolveLocalRoot({}), '/selected-server/runtimeData/scoped-media');
+    assert.equal(selection.resolveLocalRoot({ provider: { fallbackRelativeBasePath: 'different' } }), '/selected-server/runtimeData/different');
 });
 
 test('folder and format intake management use the protected tenant throughout the policy and context routes', async t => {
@@ -117,22 +117,25 @@ test('scan and purge share the tenant cleanup batch and require a verified negat
     t.after(() => { delete global.CONFIG; delete global.CLASSES; delete global.SERVICE; });
     const selected = { cleanup: { scanBatchSize: 3, passiveRetentionDays: 2, removableStatuses: [] },
         delivery: { allowedStatuses: [] }, referenceLookup: { activeMediaStatuses: [] }, importSource: { allowedStatuses: [] } };
-    global.CONFIG = { get: (key, tenant) => tenant === 'east' ? selected : defaults };
+    global.CONFIG = { get: (key, tenant) => key === 'authSecurity' ? {internalToken:{routePermission:'internal.run'}} :
+        tenant === 'east' ? selected : defaults };
     global.CLASSES = { NodicsError: Error };
     const seen = [];
     const get = async request => { seen.push(request); return { result: [] }; };
-    global.SERVICE = { DefaultMediaService: { get }, DefaultMediaCleanupCandidateService: { get },
+    const authData = {tenant:'east',tokenType:'service'};
+    global.SERVICE = { DefaultMediaLibraryService: {permitted:(_, p) => p === 'internal.run'},
+        DefaultMediaService: { get }, DefaultMediaCleanupCandidateService: { get },
         DefaultMediaLifecycleCoordinationService: { assertPhysicalCleanup: async () => true } };
     await cleanup.scanCandidates({ tenant: 'east' });
-    await cleanup.runRetentionCleanup({ tenant: 'east' });
+    await cleanup.runRetentionCleanup({ authData, tenant: 'east' });
     assert.deepEqual(seen.map(row => [row.tenant, row.searchOptions.pageSize]), [['east', 3], ['east', 3]]);
     assert.deepEqual(delivery.policy('east').allowedStatuses, []);
     assert.deepEqual(importSource.policy('east').allowedStatuses, []);
     assert.deepEqual(reference.policy('east').activeMediaStatuses, []);
-    await assert.rejects(cleanup.runRetentionCleanup({ tenant: 'east', batchSize: 0 }));
+    await assert.rejects(cleanup.runRetentionCleanup({ authData, tenant: 'east', batchSize: 0 }));
     await assert.rejects(cleanup.scanCandidates({ tenant: 'east', batchSize: -1 }));
     delete SERVICE.DefaultMediaLifecycleCoordinationService;
-    await assert.rejects(cleanup.runRetentionCleanup({ tenant: 'east' }));
+    await assert.rejects(cleanup.runRetentionCleanup({ authData, tenant: 'east' }));
     assert.equal(seen.length, 2);
     for (const response of [undefined, { result: [], success: false }, { result: [], error: true }]) {
         SERVICE.DefaultMediaReferenceService = { get: async () => response };

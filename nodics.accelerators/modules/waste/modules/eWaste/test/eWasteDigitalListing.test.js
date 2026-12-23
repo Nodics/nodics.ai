@@ -41,8 +41,7 @@ function fixture(t) {
     transferPolicyCode: "transfer", rewardSettlementPolicyCode: "reward", carbonSettlementPolicyCode: "carbon",
     expectedAssetRevision: 0, idempotencyKey: "original_listing", locales: ["en", "ar"] };
   const request = { tenant: "t", authData: { tenant: "t", enterpriseCode: "e", tokenType: "service", principalType: "service", principalId: "commerce" }, payload: p };
-  const config = { marketplace: { digitalOwnership: { enabled: false, qualified: false, allowedServicePrincipals: ["commerce"],
-    customerEvidenceApiName: "/internal/source-test/customer-evidence",
+  const config = { marketplace: { digitalOwnership: { enabled: false, qualified: false,
     targets: { commerce: { runtimeRole: "COMMERCE" }, profile: { runtimeRole: "PLATFORM" } } } } };
   const row = value => ({ tenant: "t", active: true, ...value });
   const rows = {
@@ -79,7 +78,7 @@ function fixture(t) {
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ unique: true, key: { code: 1 } }] }) },
     DefaultModelConcurrencyService: concurrency,
     DefaultRuntimeReceiverApprovalService: {
-      open: () => ({ entries: config.marketplace.digitalOwnership.allowedServicePrincipals }),
+      open: () => ({ entries: ["commerce"] }),
       assertCurrent: async () => undefined,
     },
     DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => ["waste.asset.marketplace.project"], isPermissionGranted: (key, grants) => grants.includes(key) },
@@ -89,19 +88,15 @@ function fixture(t) {
       if (input.apiName === "/internal/products/listings/store-context") return { data: state.storeContext };
       if (input.apiName === "/internal/products/listings/source-evidence") return { data: state.sourceEvidence };
       if (input.apiName === "/publication/policy/row-evidence") return { data: state.priceEvidence };
-      if (input.apiName === "/internal/source-test/customer-evidence") return { data: { contractVersion: 1, tenant: "t", enterpriseCode: "e",
+      if (input.apiName === "/internal/customer-evidence") return { data: { contractVersion: 1, tenant: "t", enterpriseCode: "e",
         customer: structuredClone(rows.customer.find(value => value.code === input.requestBody.identifier || value.loginId === input.requestBody.identifier)) } };
       if (input.apiName === "/internal/ownership/evidence/query") {
         const p = input.requestBody;
+        if (p.kind === "LISTING") state.pointerReads++;
         if (p.kind === "LISTING") return { data: { contractVersion: 1, kind: p.kind, store: structuredClone(rows.store[0]), products: structuredClone(rows.productSearchProjection),
-          publication: { version: state.version, revision: 1, scope: { tenant: "t", productCode: p.productCode, storeCode: p.storeCode } } } };
+          publication: { version: state.drift && state.pointerReads % 2 === 0 ? "b".repeat(64) : state.version, revision: 1, scope: { tenant: "t", productCode: p.productCode, storeCode: p.storeCode } } } };
         assert.equal(p.kind, "BINDING");
         return { data: { contractVersion: 1, kind: p.kind, binding: structuredClone(rows.digitalProductBinding.find(value => value.code === p.bindingCode)) } };
-      }
-      if (input.apiName === "/internal/products/publication/status") {
-        state.pointerReads++;
-        return { data: { version: state.drift && state.pointerReads % 2 === 0 ? "b".repeat(64) : state.version,
-          revision: 1, scope: input.requestBody.scope } };
       }
       unexpectedRemoteRoutes.push(input.apiName);
       throw new Error("No typed evidence fixture for " + input.apiName);
@@ -357,7 +352,8 @@ test("preview uses authoritative current Online pointers and current policies wi
     revisionOwner: schema === "wasteAssetOwnershipEvent" ? "DOMAIN" : "MANAGED",
   })));
   assert.equal(f.state.writes, 0); assert.equal(f.rows.digitalProductBinding.length, 0);
-  assert.ok(f.calls.every(value => value.methodName === "POST"));
+  assert.ok(f.calls.every(value => value.methodName === "POST" && value.moduleName !== "product"));
+  assert.ok(f.state.pointerReads >= 2);
 });
 test("listing persistence preflight requires all fixed ownership resources without writes or changed command digest", async t => {
   const f = fixture(t), original = structuredClone(f.rows), preview = await listing.preview(f.request);

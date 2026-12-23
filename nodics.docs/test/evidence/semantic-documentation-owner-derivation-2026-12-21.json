@@ -1,0 +1,116 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Source review and offline projections only. No content changes, publication or live acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "Axis setup and user-safe error contracts",
+      "Import/export provider guides",
+      "Documentation publishing runbook",
+      "Service runtime and override precedence",
+      "Release and upgrade compatibility",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 6,
+    "retainedCurrentItems": 16,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-setup-selectors-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "assessment": "Checked the BackOffice resolver and setup contract against the existing readiness and operator guidance. A derived profile resolves ownership before display. An absent source cannot enable it. Explicit opt-outs and conditional site checks remain separate. The three selected preparation sequences, review, actor and recovery boundaries are unchanged.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked setup readiness, dependencies, recovery and publication displays against BackOffice and the observation contract. Derived labels are materialized before the profile digest. Displayed receivers cannot authorize a release, bypass a Media blocker or change a retry.",
+        "evidenceFile": "semantic-documentation-setup-selectors-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": {
+          "before": "31ca8fbfd383ac16a96ab6a071edd6bd4b6030f74146f492b643ce6cef2d6ea2",
+          "after": "64871081a5e0f76de1f4b3e7b6c5a0e0fb7849b327e5a92959c59ad381608e8a",
+          "proof": "Compared selected documentation identities, denials and the prepared setup sequences."
+        },
+        "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md": {
+          "before": "95c107659d1d1a59f86bf8ce955c3c1e85cc62300ff697819462ada879c6e34c",
+          "after": "c3eb53af2668afd5ac5230d5e7a2a4da0dff3e88d1e801e01e95474f86dc800f",
+          "proof": "Reviewed selected application defaults and their limits against the setup service."
+        }
+      }
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "assessment": "Compared the selected Platform documentation identities and WCMS Staged descriptors with the previous projection. nImport checks the contained source, selected site, manifest checksum and package identity. The historical Apparel pack resolves to agoraCatalog. CMS publication, delegated human review and rollback ownership remain unchanged.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the documented review and publication path against setup identity resolution. The same 66 keyed documentation selections resolve. A current manifest provides the version. Explicit pins and sibling site identities still apply. CMS still owns publication.",
+        "evidenceFile": "semantic-documentation-setup-selectors-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService.js": {
+          "before": "0088634ff3e9d35d9d75697373db2105654148898ed5823ad9da38e7ee01d153",
+          "after": "43a52ddab3bd25b22de4a67ad0af2df6c3330fd77abedb0c84f4ce09f3fe5d10",
+          "proof": "Traced confined aggregate selection, checksums and owner validation."
+        },
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": {
+          "before": "31ca8fbfd383ac16a96ab6a071edd6bd4b6030f74146f492b643ce6cef2d6ea2",
+          "after": "64871081a5e0f76de1f4b3e7b6c5a0e0fb7849b327e5a92959c59ad381608e8a",
+          "proof": "Compared selected documentation identities, denials and the prepared setup sequences."
+        }
+      }
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Reviewed early composition collection and the later module reader against service precedence guidance. The package reader only fills the mapping of a group with a declared runtime composition and one matching domain. It leaves the cached source and explicit mappings intact. Service registration, node precedence and reset behavior are unchanged.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the configuration merge path and package walk. Module precedence and generated service loading remain unchanged. Collection replacement is recorded on the active configuration so discovery respects a deliberate exclusion. Recursive package discovery skips generated output and the default runtime storage tree. Directly selected tooling projects remain loadable.",
+        "evidenceFile": "semantic-documentation-setup-selectors-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+          "before": "af477a88495afca9632ba544cb9466c16bc3f240e9742cc275217abfbd3f4869",
+          "after": "df9739d3ce662dd19b4b3ad0341911370817827840de5307be2aea3a0df4fce1",
+          "proof": "Compared bootstrap composition and module reads with explicit, absent and ambiguous mappings."
+        }
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Checked remote action discovery, allowed actions and publication decision binding. Selection verifies the contributor before filling omitted identities. The target, governed-only restrictions, pinned definition, completed review, single-use claim and incident history remain distinct. The local CMS callback remains with Process.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The workflow service and configuration retain their original definitions, runtime actions and task transitions.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "f41d289c0d127cb2a1aab21aa96fda90df414d3edb3d03c040059e64ceafe882",
+          "after": "74e7eda2c4700df7b2838226352571d41e716d778b69353090a05baa485c70bb",
+          "proof": "Checked owner validation, remote target separation, governed-only actions and completed-task admission."
+        }
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "Reviewed application selection and step resolution against release planning and receipt checks. An exact selected manifest supplies the sample type and role. Staged Media retains separate routing. Mismatches stop setup. These reads do not change release selection, force replay, checksum drift or recovery rules.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked section discovery and typed prerequisites against release selection. Manifest metadata supplies the type before lookup. Wrong types remain invalid. Discovery grants no install authority and leaves completed receipt, checksum, forced replay and recovery checks intact.",
+        "evidenceFile": "semantic-documentation-setup-selectors-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": {
+          "before": "810fe930bc25145e31a597dd50fa3a1bf3699d8410aeb7f97673a8a01df53078",
+          "after": "168afdafaa5992b13ccf1629551119a8c0008b2019d6220b9461d3dbffea6d70",
+          "proof": "Compared the selected pack, type and receiver projection with existing release and recovery checks."
+        }
+      }
+    }
+  ]
+}

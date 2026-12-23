@@ -54,6 +54,14 @@ project-owned selection and project-owned republish adapter, or their equivalent
 runtime environment selections. The adapter must call canonical Product authority;
 the Bidding command never edits Product records itself.
 
+A coordinator can call `inspectBiddingAuctionWindow` with the selected
+receiver's Bidding settings. The six cases require reserve-on-bid and a
+seller grace period that fits the reviewed wait. Keep the receiver's policy
+intact when the selection is incompatible. During approved execution the
+runner checks all six seller publications, variants and Stores before opening
+the first round and rechecks each publication at open. Current funding and
+settlement evidence still come from the owners.
+
 Source implementation persists rounds and checkpoints through generated owner
 services. Focused tests use isolated persistence/funds/listing/Checkout doubles
 and real Bidding, identity and Pricing source. They do not establish installed

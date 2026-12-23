@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require("node:crypto"), { isDeepStrictEqual: same } = require("node:util");
 /**
  * @module digitalCore/service/defaultDigitalCouponReminderDeliveryService
@@ -28,9 +29,12 @@ const crypto = require("node:crypto"), { isDeepStrictEqual: same } = require("no
  * opt-in/source checks.
  * @see ../../llm/contracts/coupon-expiry-reminders.md
  */
-const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { intentCode: communicationIntentCode } = require("../../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const configuration = require("../utils/configuration");
+/** Named owner operations shared by dispatch and service discovery. */
+const recipientRequest = require("../utils/utils").reminderRecipient();
+const operationRequest = require("../utils/utils").digitalNotification();
+
 module.exports = {
   /**
    * Refuses unavailable evidence without substituting a recipient or reporting delivery.
@@ -135,7 +139,7 @@ module.exports = {
    * buyer/actor.
    */
   recipients: async function (r, source, p) {
-    const result = await this.rpc(r, "profile", "/internal/coupons/notification-recipients", { source, channel: "IN_APP" }, p);
+    const result = await this.rpc(r, recipientRequest.moduleName, recipientRequest.apiName, { source, channel: "IN_APP" }, p);
     if (result.contractVersion !== 1 || result.tenant !== r.tenant || !same(result.source, source) ||
         result.channel !== "IN_APP" || typeof result.eligible !== "boolean" || !Array.isArray(result.recipients) ||
         result.recipients.length > p.maximumRecipients || !result.eligible && result.recipients.length ||
@@ -205,7 +209,7 @@ module.exports = {
         stage = "SUBMISSION";
         attempted = true;
         const idempotencyKey = this.key(source, recipient.recipientId);
-        const result = await this.rpc(r, "commsApi", "/internal/communications", { sourceModule: "digitalCore",
+        const result = await this.rpc(r, operationRequest.moduleName, operationRequest.apiName, { sourceModule: "digitalCore",
           sourceType: "DIGITAL_COUPON_EXPIRING", sourceCode: this.sourceCode(source), templateCode: p.templateCode,
           ...recipient, purpose: "DIGITAL_COUPON_EXPIRING", channel: "IN_APP", locale: p.locale,
           idempotencyKey, expiresAt: proof.expiresAt, requiresSourceEligibility: true,

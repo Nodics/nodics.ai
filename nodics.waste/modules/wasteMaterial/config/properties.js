@@ -9,7 +9,12 @@
 
  */
 
-/** @module wasteMaterial/config/properties @description Provides Waste Material schema policy defaults. @layer config @owner wasteMaterial @override Partner modules may add taxonomy seed/configuration. */
+/** @module wasteMaterial/config/properties @description Provides Waste Material schema policy defaults. @layer config @owner wasteMaterial @override Partner modules may add taxonomy seed/configuration.
+ * @property {Object} dataResetProvider Lists wasteMaterial resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} wasteMaterial Defines the material descriptor used to identify waste inputs.
+ * @property {Object} schemaPolicies Supplies named wasteMaterial policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies wasteMaterial releases used by guided preparation before application activation.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {
@@ -32,8 +37,7 @@ module.exports = {
       "wasteMaterial:core-v001": {
         "kind": "Waste material foundation",
         "required": true,
-        "trigger": "USER",
-        "dataType": "core"
+        "trigger": "USER"
       }
     },
   },

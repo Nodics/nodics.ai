@@ -12,6 +12,7 @@
 const _ = require('lodash');
 const fs = require('fs');
 const path = require('path');
+const defaultStorage = require('../../config/properties').servers.default.storage;
 
 /**
  * @module config/utils/utils
@@ -39,11 +40,87 @@ module.exports = {
     },
 
 
+    /**
+     * Resolves a directory under the selected server without creating it.
+     * Owners supply their layered path and decide when files are needed.
+     * @param {string} serverRoot Absolute selected server directory.
+     * @param {string} directory Server-relative path or absolute descendant.
+     * @returns {string} Verified output path.
+     */
+    resolveServerDirectory: function (serverRoot, directory) {
+        if (!path.isAbsolute(serverRoot) || typeof directory !== 'string' || !directory.trim() ||
+            /[\x00-\x1f]/.test(directory) || directory.split(/[\\/]/).includes('..') ||
+            (path.sep === '/' && (directory.includes('\\') || /^[a-z]:/i.test(directory)))) {
+            throw new TypeError('Invalid server directory');
+        }
+        const target = path.resolve(serverRoot, directory);
+        if (!path.relative(serverRoot, target) || !module.exports.isUnlinkedOwnedPath(serverRoot, target)) {
+            throw new Error('Workspace must remain inside the selected server without symbolic links');
+        }
+        return target;
+    },
+
+    /**
+     * Resolves an owner directory below the selected runtime root, or an explicit
+     * absolute deployment destination. Callers supply configuration, never request paths.
+     * No directory is created and no tenant-specific value is read.
+     * @param {string} directory Owner-selected destination.
+     * @param {string} [server] Selected server directory.
+     * @returns {string} Absolute path to the owner directory.
+     */
+    resolveRuntimeDirectory: function (directory, server = global.NODICS?.getServerPath?.()) {
+        const configured = global.CONFIG?.get?.('servers')?.default?.storage?.root;
+        const root = configured === undefined ? defaultStorage.root : configured;
+        const resolve = (parent, value) => {
+            if (typeof value !== 'string' || !value.trim() || /[\x00-\x1f]/.test(value) ||
+                value.split(/[\\/]/).includes('..') || (path.sep === '/' && value.includes('\\')) ||
+                (/^[a-z]:/i.test(value) && !path.isAbsolute(value))) {
+                throw new TypeError('Invalid server directory');
+            }
+            if (!path.isAbsolute(value)) {
+                if (!parent) throw new Error('Runtime storage requires a selected server');
+                return module.exports.resolveServerDirectory(parent, value);
+            }
+            const absolute = path.resolve(value);
+            const stat = fs.lstatSync(absolute, { throwIfNoEntry: false });
+            if (absolute === path.parse(absolute).root || (stat && !stat.isDirectory())) {
+                throw new Error('Invalid absolute storage directory');
+            }
+            if (server && module.exports.isProjectDirectoryOrAncestor(server, absolute)) {
+                return module.exports.resolveServerDirectory(server, absolute);
+            }
+            return absolute;
+        };
+        if (typeof directory === 'string' && path.isAbsolute(directory)) return resolve(server, directory);
+        return resolve(resolve(server, root), directory);
+    },
+
     /** Returns whether the module directory is the project directory or one of its lexical ancestors. */
     isProjectDirectoryOrAncestor: function (modulePath, projectPath) {
         if (!modulePath || !projectPath) return false;
         const relative = path.relative(modulePath, projectPath);
         return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+    },
+
+    /**
+     * Lists private storage boundaries for source walkers without creating directories.
+     * Only the runtime root has a default here. Relative writer paths already lie under it.
+     * @param {string} server Selected server path.
+     * @param {Function} read Reads a property path from active configuration or static source.
+     * @returns {string[]} Absolute storage directories to exclude.
+     */
+    privateStoragePaths: function (server, read) {
+        const root = read('servers.default.storage.root') ?? defaultStorage.root;
+        const paths = [path.resolve(server, root)];
+        const keys = ['search.storage.directory', 'data.import.directory', 'data.contentPacks.stagingDirectory'];
+        for (const group of ['log.storage.providers', 'media.storage.providers']) {
+            for (const code of Object.keys(read(group) || {})) keys.push(group + '.' + code + '.basePath');
+        }
+        for (const key of keys) {
+            const directory = read(key);
+            if (typeof directory === 'string' && path.isAbsolute(directory)) paths.push(path.resolve(directory));
+        }
+        return paths;
     },
 
     /** Returns fresh relative paths for build outputs shared by the nodes of a selected server. */
@@ -143,7 +220,17 @@ module.exports = {
      * @returns {Object} `package.json.nodics` or an empty object.
      */
     getNodicsMetadata: function (metaData) {
-        return metaData && metaData.nodics ? metaData.nodics : {};
+        const source = metaData?.nodics;
+        if (!source) return {};
+        const { runtime, functionalModule } = source;
+        if (runtime !== undefined && (!runtime || typeof runtime !== 'object' || Array.isArray(runtime))) {
+            throw new Error('Invalid nodics.runtime for ' + metaData.name);
+        }
+        const metadata = { ...source, runtime: { router: false, publish: false, web: false, ...runtime } };
+        if (functionalModule && typeof functionalModule === 'object' && !Array.isArray(functionalModule)) {
+            metadata.functionalModule = { identity: metaData.name, type: 'STANDARD', ...functionalModule };
+        }
+        return metadata;
     },
 
     /**
@@ -328,6 +415,7 @@ module.exports = {
             typeof metadata.name !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,191}$/.test(metadata.name)) {
             throw new Error('Invalid installed source package identity');
         }
+        if (metadata.nodics) metadata.nodics = this.getNodicsMetadata(metadata);
         return metadata;
     },
 
@@ -344,7 +432,8 @@ module.exports = {
         let metaDataPath = path.join(folder, 'package.json');
         const sourceMetadata = sourceDiscovery ? this.readInstalledSourceMetadata(folder, sourceDiscovery) : undefined;
         if (sourceDiscovery ? sourceMetadata : fs.existsSync(metaDataPath)) {
-            let metaData = sourceDiscovery ? sourceMetadata : require(metaDataPath);
+            const manifest = sourceDiscovery ? sourceMetadata : require(metaDataPath);
+            const metaData = sourceDiscovery ? manifest : { ...manifest, nodics: this.getNodicsMetadata(manifest) };
             if (this.isRuntimeModule(metaData)) {
                 record = { name: metaData.name, path: folder, index: metaData.index, metaData: metaData,
                     physicalParent: parentRecord, children: [] };
@@ -357,7 +446,7 @@ module.exports = {
         if (sourceDiscovery) {
             // Installed module structure only: never search source, data, generated output or test fixtures.
             children = fs.readdirSync(folder, { withFileTypes: true })
-                .filter(entry => entry.name[0] !== '.' && !['node_modules', 'templates', 'docs'].includes(entry.name))
+                .filter(entry => this.isModuleDiscoveryChild(folder, entry.name))
                 .filter(entry => entry.isDirectory() || entry.isSymbolicLink())
                 .map(entry => path.join(folder, entry.name))
                 .filter(child => path.basename(child) === 'modules' ||
@@ -442,7 +531,7 @@ module.exports = {
         for (const [key, descriptor] of Object.entries(modules)) {
             const metadata = descriptor?.metaData;
             if (!this.isRuntimeModule(metadata) || this.getModuleKind(metadata) !== 'group') continue;
-            const identity = metadata.nodics.functionalModule?.identity;
+            const identity = this.getNodicsMetadata(metadata).functionalModule?.identity;
             if (typeof identity !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(identity)) continue;
             const registered = sourceRecords ? descriptor.name : key;
             if (identity === name || (short && identity.endsWith('.' + name))) owners.push(registered);
@@ -501,20 +590,6 @@ module.exports = {
             ? group : undefined;
     },
 
-    /** Reads the business domain declared for an exact pack by installed project presets. */
-    referencePackDomain: function (pack, presets) {
-        const domains = new Set(presets
-            .filter(preset => Array.isArray(preset?.packs) && preset.packs.includes(pack) &&
-                Object.hasOwn(preset.packDomains || {}, pack))
-            .map(preset => preset.packDomains[pack]));
-        if (domains.size > 1) throw new Error('Conflicting domain declarations for reference pack ' + pack);
-        if (!domains.size) return undefined;
-        const [domain] = domains;
-        if (typeof domain !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(domain))
-            throw new Error('Invalid domain declaration for reference pack ' + pack);
-        return domain;
-    },
-
     /** Builds canonical runtime identities and the compatibility registry after duplicate-safe discovery. */
     indexModuleRecords: function (records, modulesList) {
         let counts = Object.create(null);
@@ -541,6 +616,12 @@ module.exports = {
         });
     },
 
+    /** Skip private output during recursive discovery. An explicit project root is still scanned directly. */
+    isModuleDiscoveryChild: function (folder, name) {
+        if (name[0] === '.' || ['node_modules', 'templates', 'docs'].includes(name)) return false;
+        return path.basename(folder) === 'modules' || (name !== 'generated' && name !== defaultStorage.root);
+    },
+
     /**
      * Lists traversable child directories while excluding dependencies, templates, and hidden folders.
      * @param {string} folder Parent directory.
@@ -548,8 +629,8 @@ module.exports = {
      */
     subFolders: function (folder) {
         return fs.readdirSync(folder)
+            .filter(subFolder => this.isModuleDiscoveryChild(folder, subFolder))
             .filter(subFolder => fs.statSync(path.join(folder, subFolder)).isDirectory())
-            .filter(subFolder => subFolder !== 'node_modules' && subFolder !== 'templates' && subFolder !== 'docs' && subFolder[0] !== '.')
             .map(subFolder => path.join(folder, subFolder));
     },
 
@@ -564,7 +645,8 @@ module.exports = {
         let moduleName = null;
         let metaDataPath = path.join(folder, 'package.json');
         if (fs.existsSync(metaDataPath)) {
-            let metaData = require(metaDataPath);
+            const manifest = require(metaDataPath);
+            const metaData = { ...manifest, nodics: this.getNodicsMetadata(manifest) };
             if (this.isRuntimeModule(metaData)) {
                 modulesList[metaData.name] = {
                     name: metaData.name,

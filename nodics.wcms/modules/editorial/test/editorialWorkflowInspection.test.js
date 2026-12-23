@@ -46,9 +46,8 @@ function fixture() {
         DefaultEditorialWorkflowAdapterService: adapter,
         DefaultEditorialDraftCommandService: drafts,
         DefaultSecuredRequestPipelineService: {
-            getEffectiveUserGroupCodes: groups => groups,
+            ...require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
             getGrantedPermissions: () => ['editorial.workflow.read'],
-            isPermissionGranted: (permission, permissions) => permissions.includes(permission),
         },
         DefaultEditorialArticleService: {
             get: async input => { reads.push(input); return { code: 'SUC_FIND_00000', result: [structuredClone(article)] }; },

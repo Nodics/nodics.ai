@@ -228,3 +228,8 @@ Legacy source refresh must await the existing Discovery/nSearch visibility ackno
 ## Retrieval scope across Discovery
 
 Follow the [owner contract](llm/contracts/secure-ingestion-and-retrieval-contract.md#retrieval-scope-across-discovery). Keep the authorized registry scope, index placement, retrieval selection and publication mode stable across search.
+
+Exclude `.nodics` and the selected server's effective runtime storage before
+enumerating source or accounting for file budgets. Reject a private directory
+as a source root even when selected by a module binding. Keep source allowlists,
+secret inspection and employee access checks independent.

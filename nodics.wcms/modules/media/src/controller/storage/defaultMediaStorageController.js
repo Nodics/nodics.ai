@@ -567,7 +567,8 @@ module.exports = {
     /** Previews media cleanup candidates without persistence. */
     previewCleanupCandidates: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
-        let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { mediaCode: body.mediaCode, batchSize: body.batchSize,
+            tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.previewCleanupCandidates(input).then(success => callback(null, success), callback);
         } else {
@@ -577,7 +578,8 @@ module.exports = {
     /** Scans and persists media cleanup candidates. */
     scanCleanupCandidates: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
-        let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { mediaCode: body.mediaCode, batchSize: body.batchSize,
+            tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.scanCleanupCandidates(input).then(success => callback(null, success), callback);
         } else {
@@ -588,7 +590,8 @@ module.exports = {
     markCleanupCandidatePassive: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
         let params = request && request.httpRequest && request.httpRequest.params || {};
-        let input = Object.assign({}, body, params, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { candidateCode: params.candidateCode, reason: body.reason,
+            tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.markCleanupCandidatePassive(input).then(success => callback(null, success), callback);
         } else {
@@ -598,7 +601,8 @@ module.exports = {
     /** Runs approved passive-retention cleanup. */
     runPassiveRetentionCleanup: function (request, callback) {
         let body = request && request.httpRequest && request.httpRequest.body || {};
-        let input = Object.assign({}, body, { tenant: request && request.tenant, authData: request && request.authData });
+        const input = { candidateCode: body.candidateCode, statuses: body.statuses, batchSize: body.batchSize,
+            tenant: request.tenant, authData: request.authData };
         if (callback) {
             return FACADE.DefaultMediaStorageFacade.runPassiveRetentionCleanup(input).then(success => callback(null, success), callback);
         } else {

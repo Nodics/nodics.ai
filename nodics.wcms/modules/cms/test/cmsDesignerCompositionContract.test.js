@@ -39,35 +39,35 @@ assert.strictEqual(wcmsProperties.cms, undefined, 'WCMS group must not select a 
 const cmsProperties = require('../config/properties');
 assert.deepStrictEqual(cmsProperties.cms.designerAuthoring.draftDefaults, {});
 assert.deepStrictEqual(cmsProperties.cms.designerAuthoring.componentKinds, []);
-assert(permissions.includes('cms.backoffice.manage'),
-    'cms.backoffice.manage must be in the governed permission catalog');
-assert(permissions.includes('cms.publication.emergencyOverride'),
-    'cms.publication.emergencyOverride must be in the governed permission catalog');
-assert(groups.contentUserGroup.permissions.includes('cms.backoffice.manage'),
-    'content authors must receive explicit CMS authoring permission through CMS-owned data');
-assert(groups.adminGroup.permissions.includes('cms.publication.emergencyOverride'),
-    'admin operators retain explicit CMS publication emergency override permission through Profile-managed data');
+for (const duty of ['cms.authoring.write', 'cms.authoring.delete']) {
+    assert(permissions.includes(duty), duty + ' must be in the governed permission catalog');
+    assert(groups.contentUserGroup.permissions.includes(duty), 'content authors need ' + duty);
+}
+assert(!permissions.includes('cms.publication.emergencyOverride'),
+    'A strict single-review task has no emergency branch');
+assert(!groups.adminGroup.permissions.includes('cms.publication.emergencyOverride'),
+    'The current admin group must omit the retired override');
 
 [
     ['getAuthoringModel', 'GET', '/designer/composition/model', 'cms.backoffice.view'],
     ['listDraftPages', 'GET', '/designer/composition/pages', 'cms.backoffice.view'],
     ['getDraftComposition', 'GET', '/designer/composition/draft', 'cms.backoffice.view'],
-    ['validateDraftComposition', 'POST', '/designer/composition/validate', 'cms.backoffice.manage'],
-    ['saveDraftComposition', 'PUT', '/designer/composition/draft', 'cms.backoffice.manage'],
-    ['addSection', 'POST', '/designer/composition/sections', 'cms.backoffice.manage'],
-    ['updateSection', 'PUT', '/designer/composition/sections', 'cms.backoffice.manage'],
-    ['deleteSection', 'POST', '/designer/composition/sections/delete', 'cms.backoffice.manage'],
-    ['reorderSection', 'POST', '/designer/composition/sections/reorder', 'cms.backoffice.manage'],
-    ['addComponent', 'POST', '/designer/composition/components', 'cms.backoffice.manage'],
-    ['updateComponent', 'PUT', '/designer/composition/components', 'cms.backoffice.manage'],
-    ['deleteComponent', 'POST', '/designer/composition/components/delete', 'cms.backoffice.manage'],
-    ['reorderComponent', 'POST', '/designer/composition/components/reorder', 'cms.backoffice.manage'],
-    ['associateMedia', 'POST', '/designer/composition/media', 'cms.backoffice.manage'],
-    ['detachMedia', 'POST', '/designer/composition/media/delete', 'cms.backoffice.manage'],
-    ['assignRoute', 'PUT', '/designer/composition/route', 'cms.backoffice.manage'],
-    ['assignNavigation', 'PUT', '/designer/composition/navigation', 'cms.backoffice.manage'],
-    ['validatePublishReadiness', 'POST', '/designer/composition/publish-readiness', 'cms.backoffice.manage'],
-    ['submitForPublication', 'POST', '/designer/composition/publication-request', 'cms.backoffice.manage']
+    ['validateDraftComposition', 'POST', '/designer/composition/validate', 'cms.authoring.write'],
+    ['saveDraftComposition', 'PUT', '/designer/composition/draft', 'cms.authoring.write'],
+    ['addSection', 'POST', '/designer/composition/sections', 'cms.authoring.write'],
+    ['updateSection', 'PUT', '/designer/composition/sections', 'cms.authoring.write'],
+    ['deleteSection', 'POST', '/designer/composition/sections/delete', 'cms.authoring.delete'],
+    ['reorderSection', 'POST', '/designer/composition/sections/reorder', 'cms.authoring.write'],
+    ['addComponent', 'POST', '/designer/composition/components', 'cms.authoring.write'],
+    ['updateComponent', 'PUT', '/designer/composition/components', 'cms.authoring.write'],
+    ['deleteComponent', 'POST', '/designer/composition/components/delete', 'cms.authoring.delete'],
+    ['reorderComponent', 'POST', '/designer/composition/components/reorder', 'cms.authoring.write'],
+    ['associateMedia', 'POST', '/designer/composition/media', 'cms.authoring.write'],
+    ['detachMedia', 'POST', '/designer/composition/media/delete', 'cms.authoring.delete'],
+    ['assignRoute', 'PUT', '/designer/composition/route', 'cms.authoring.write'],
+    ['assignNavigation', 'PUT', '/designer/composition/navigation', 'cms.authoring.write'],
+    ['validatePublishReadiness', 'POST', '/designer/composition/publish-readiness', 'cms.authoring.write'],
+    ['submitForPublication', 'POST', '/designer/composition/publication-request', 'cms.authoring.write']
 ].forEach(([operation, method, key, permission]) => {
     assert(routers[operation], operation + ' route must be registered');
     assert.strictEqual(routers[operation].secured, true, operation + ' must be secured');
@@ -76,8 +76,7 @@ assert(groups.adminGroup.permissions.includes('cms.publication.emergencyOverride
     assert.strictEqual(routers[operation].key, key, operation + ' key is incorrect');
     assert.strictEqual(routers[operation].controller, 'DefaultCmsDesignerCompositionController');
     assert.strictEqual(routers[operation].operation, operation);
-    assert.strictEqual(routers[operation].permission, ['getAuthoringModel', 'listDraftPages', 'getDraftComposition'].includes(operation) ? permission :
-        ['deleteSection', 'deleteComponent', 'detachMedia'].includes(operation) ? 'cms.authoring.delete' : 'cms.authoring.write');
+    assert.strictEqual(routers[operation].permission, permission);
 });
 
 ['ERR_CMS_00100', 'ERR_CMS_00101', 'ERR_CMS_00102', 'ERR_CMS_00103',
@@ -238,6 +237,54 @@ const context = { tenant: 'tenant-a', authorization: 'Bearer cms-author-token', 
 const scope = { enterpriseCode: 'enterprise-a', siteCode: draft.siteCode, catalogCode: draft.catalogCode };
 
 (async () => {
+    // Exercise both consumers with the same later-loaded utility and exact history.
+    {
+        const reader = require('../src/service/designer/defaultCmsDesignerReadService');
+        const utilities = require('../src/utils/utils');
+        const validator = {
+            ...require('../src/service/validation/defaultCmsContractValidationService'),
+            associationRecords: async (_request, query) => query.code ? rows : [rows[0]],
+            error: code => Object.assign(new Error(code), { code }),
+        };
+        const rows = [
+            { code: 'hero', versionId: 1, active: true },
+            { code: 'hero', versionId: 2, active: false },
+        ];
+        const request = { model: { code: 'placement', source: 'home', target: 'banner', index: 0 } };
+        assert.deepStrictEqual(utilities.cmsCurrentRecordHeads(rows), [rows[1]]);
+        for (const invalid of [null, [null], [rows[0], rows[0]], [rows[0], { code: 'hero' }], [{ code: 'x', versionId: -1 }]]) {
+            assert.throws(() => utilities.cmsCurrentRecordHeads(invalid), TypeError);
+        }
+        const original = Object.getOwnPropertyDescriptor(global, 'UTILS');
+        let calls = 0;
+        try {
+            global.UTILS = {
+                ...utilities,
+                /**
+                 * Verify the effective receiver and the complete authorized history.
+                 * @param {Object[]} input Slot history before filtering.
+                 * @returns {Object[]} Latest versions selected by the CMS owner.
+                 */
+                cmsCurrentRecordHeads: function (input) {
+                    assert.strictEqual(this, global.UTILS);
+                    assert.strictEqual(input, rows);
+                    calls++;
+                    return utilities.cmsCurrentRecordHeads(input);
+                },
+            };
+            assert.deepStrictEqual(reader.heads(rows), [rows[1]]);
+            assert.strictEqual(await validator.validateAssociation(request), true);
+            assert.strictEqual(calls, 2);
+            global.UTILS.cmsCurrentRecordHeads = null;
+            const denied = { access: () => ({ deny: () => { throw new Error('denied'); } }) };
+            assert.throws(() => reader.heads.call(denied, rows), /denied/);
+            await assert.rejects(validator.validateAssociation(request), { code: 'ERR_CMS_00104' });
+        } finally {
+            if (original) Object.defineProperty(global, 'UTILS', original);
+            else delete global.UTILS;
+        }
+    }
+
     const mapping = 'nexus.component.page-hero';
     SERVICE.DefaultCmsTypeCode2RendererService = generatedService([{
         code: 'nexusPageHeroType', renderer: mapping, active: true,

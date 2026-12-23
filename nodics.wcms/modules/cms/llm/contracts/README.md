@@ -1,5 +1,18 @@
 # cms AI Contracts
 
+## Current records
+
+Resolve the complete authorized history before filtering by active status, slot
+or page criteria. Both designer reads and slot validation use the effective
+`UTILS.cmsCurrentRecordHeads(rows)` registered through `src/utils/utils.js`.
+For standalone source checks the CMS registry supplies the default.
+A later module may override this named method. Preserve one head per code,
+ascending code order, the highest safe nonnegative integer version and the
+single-row unversioned case. Reject duplicate versions, malformed identities
+and ambiguous histories. Never substitute an older active record when the
+latest one is inactive. The utility grants no access and performs no writes.
+See `test/cmsDesignerCompositionContract.test.js` for both callers.
+
 ## Navigation Import Dependencies
 
 Navigation PAGE/ROUTE targets require nonempty scalar codes and fresh uncached
@@ -300,7 +313,12 @@ any separate submission. Do not add generic CRUD fallback, impact claims, lifecy
 revision locking or transactions that these existing owner commands do not provide.
 ## Authenticated baseline publication requests
 
-Axis and BackOffice send the scoped BackOffice runtime bearer in the standard Authorization header for baseline initiation and approval reconciliation. On these two fixed, private HTTPS operations, the write-only JSON field `authToken` carries the employee access token. CMS consumes the credential at ingress and removes it from the parsed body before calling the business owner. The standard nConfig redaction and private-route capture qualification apply. CMS uses the same wire contract only for the fixed Process approval start. The request’s `requestedBy` must equal the employee’s verified login ID. CMS checks both credentials independently, including the employee’s current authorization, tenant and Enterprise. Baseline publication uses the employee’s signed grants. The request body cannot supply permissions or role membership.
+Axis and BackOffice send the scoped BackOffice runtime bearer in the standard Authorization header for initiation, approval reconciliation, content-pack installation, rollback and retirement. On each of these fixed, private HTTPS operations, the write-only JSON field `authToken` carries the employee access token. CMS consumes the credential at ingress and removes it from the parsed body before calling the business owner. The standard nConfig redaction and private-route capture qualification apply. CMS uses the same wire contract only for the fixed Process approval start. The request’s `requestedBy` must equal the employee’s verified login ID. CMS checks both credentials independently, including the employee’s current authorization, tenant and Enterprise. Baseline publication uses the employee’s signed grants. The request body cannot supply permissions or role membership.
+Check the effective employee permission for the requested operation. Content-pack
+installation uses application initiation. The separate Axis initiation right
+covers only its configured baseline. Bind proof to the request and baseline.
+Use the verified employee for import and lifecycle commands, keeping the
+publication revision check. Status remains a read-only runtime operation.
 
 On the transition to pending approval, CMS saves the verified login, stable creator identity, Enterprise and tenant in the existing nPublish revision journal. The fixed Process start receives the same signed employee and the CMS runtime proof. Retrying that revision requires the same bound identity. Already-pending historical instances retain their original version. A reviewer’s eligibility and completion still depend on current `cms.publication.approve` and the pinned Process policy.
 
@@ -449,6 +467,12 @@ Media association, route/navigation assignment, readiness and publication submis
 Full control additionally has `cms.authoring.delete` for section/component/Media
 association retirement. Retirement saves an inactive version; it does not erase
 published history. Publication approval and Online deployment remain independent.
+
+Declare the effective duty on each Designer operation. A nested command
+retains the original identity, Site, Catalog and all earlier duties. Evaluate
+each distinct duty against one fresh permission view per call. For a
+documentation reader, enforce both the record and policy access modes when
+they differ. An inherited mode needs one evaluation.
 
 Designer commands require canonical human/access authentication and the signed
 tenant/enterprise. Writes are Staged-only and carry `siteCode` and `catalogCode`.
@@ -701,10 +725,11 @@ standard foundation steps and CMS retains the governed publication checks.
 
 ## Receiver contribution defaults
 
-cms owns the complete reusable section lists at `data.dataReleases.contributionDefaults.cms.accessDefinitions` and `data.dataReleases.contributionDefaults.cms.processDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
+CMS owns the bounded Profile access list at
+`data.dataReleases.contributionDefaults.cms.accessDefinitions`.
+Keep the CMS workflow definition and its callback with CMS. Workflow matches
+the selected Staged bridge to the exact Init manifest section used at first
+installation. Do not repeat the Process selection in CMS or WCMS defaults.
 nImport can discover this module’s access definitions when the receiver selects
 an Init profile that includes access definitions from eligible peers. An operational
 Workflow receiver can also discover Process definitions for admitted peer actions.

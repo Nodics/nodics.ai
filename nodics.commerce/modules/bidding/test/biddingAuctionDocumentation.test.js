@@ -18,6 +18,7 @@
  * @owner bidding
  * @override Extend the bidding test fixtures and expectations when this owner contract changes.
  */
+const assertReleaseMembers = require('../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/assertReleaseMembers.cjs');
 const exactMember = require("../../../../nodics.docs/test/fixtures/releaseZeroLibraryReview/exactMember.cjs");
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
 const fs = require('node:fs');
@@ -67,11 +68,10 @@ test('Staged author correction preserves the predecessor receipt and all four pu
   assert.equal(manifest.version, '0.0.0');
   assert.equal(reviewed.version, fixture.successorVersion);
   contract.validateGeneration(previous, reviewed);
-  assert.deepEqual(manifest.generatedHashes, reviewed.generatedHashes);
-  assert.equal(manifest.releaseChecksum, reviewed.releaseChecksum);
+  assertReleaseMembers(path.join(root, 'data'), manifest, reviewed);
   assert.equal(contract.releaseChecksum(previous.generatedHashes), previous.releaseChecksum);
   for (const [file, checksum] of Object.entries(previous.generatedHashes)) {
-    const source = manifest.generatedHashes[file] === checksum
+    const source = reviewed.generatedHashes[file] === checksum
       ? path.join(root, 'data', file)
       : path.join(__dirname, 'fixtures/documentationProvenancePredecessor', file);
     assert.equal(contract.sha256(exactMember(source, checksum)), checksum, file);

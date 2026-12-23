@@ -10,18 +10,12 @@
     "kind": "capability",
     "displayName": "Email Communication Provider",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "utility",
       "service",
       "test",
       "llm"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
+    ]
   }
 }

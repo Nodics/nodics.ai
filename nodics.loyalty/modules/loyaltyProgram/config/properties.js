@@ -15,6 +15,10 @@
  * @layer config
  * @owner loyaltyProgram
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyProgram defaults remain the base.
+ * @property {Object} loyalty Contributes reward amount, eligibility, reservation or wallet rules to loyalty operations.
+ * @property {Object} schemaPolicies Supplies named loyaltyProgram policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} dataResetProvider Lists loyaltyProgram resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
  */
 module.exports = {
   loyalty: {

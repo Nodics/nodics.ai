@@ -29,5 +29,23 @@ module.exports = {
     "name": "discovery.generation.write",
     "active": true,
     "ownerModule": "discoveryPublication"
+  },
+  "discoveryRetirementReceiptErase": {
+    "code": "discovery.retirement-receipt.erase",
+    "name": "discovery.retirement-receipt.erase",
+    "active": true,
+    "ownerModule": "discoveryPublication"
+  },
+  "discoveryRetirementReceiptExecute": {
+    "code": "discovery.retirement-receipt.execute",
+    "name": "discovery.retirement-receipt.execute",
+    "active": true,
+    "ownerModule": "discoveryPublication"
+  },
+  "discoveryRetirementReceiptRead": {
+    "code": "discovery.retirement-receipt.read",
+    "name": "discovery.retirement-receipt.read",
+    "active": true,
+    "ownerModule": "discoveryPublication"
   }
 };

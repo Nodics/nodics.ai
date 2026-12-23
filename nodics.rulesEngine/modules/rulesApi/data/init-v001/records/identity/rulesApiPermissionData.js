@@ -64,18 +64,6 @@ module.exports = {
     "active": true,
     "ownerModule": "rulesApi"
   },
-  "record9": {
-    "code": "rules.definition.schedule",
-    "name": "rules.definition.schedule",
-    "active": true,
-    "ownerModule": "rulesApi"
-  },
-  "record10": {
-    "code": "rules.definition.disable",
-    "name": "rules.definition.disable",
-    "active": true,
-    "ownerModule": "rulesApi"
-  },
   "record11": {
     "code": "rules.definition.audit",
     "name": "rules.definition.audit",

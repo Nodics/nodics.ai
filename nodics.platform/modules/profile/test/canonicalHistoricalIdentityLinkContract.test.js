@@ -1121,3 +1121,32 @@ test("prepare storage and response never receive detached plaintext or credentia
     assert.equal(JSON.stringify(result).includes(secret), false);
   }
 });
+
+test("private inspection binds the exact audit and current operator across the read", async () => {
+  for (const mode of ["current", "changed", "revoked", "foreign"]) {
+    const auditCode = "canonical-link-" + "a".repeat(40);
+    const fingerprint = "b".repeat(64);
+    let afterRead = false;
+    const owner = {
+      ...source,
+      fail: () => { throw Error("closed"); },
+      member: () => ({ base: () => ({ input: value => value }) }),
+      digest: value => value.recordId || fingerprint,
+      operator: async () => {
+        if (afterRead && mode === "revoked") throw Error("revoked");
+        return { identity: { recordId: afterRead && mode === "changed" ? "new" : "original" } };
+      },
+      audit: async code => {
+        afterRead = true;
+        return {
+          code: mode === "foreign" ? "another" : code, status: "PREPARED",
+          snapshot: { canonicalHistoricalLink: {} }, preview: { fingerprint },
+        };
+      },
+    };
+    const pending = sensitive(owner, "inspect", { body: { auditCode, fingerprint } });
+    if (mode === "current") assert.equal((await pending).phase, "PREPARED");
+    else await assert.rejects(pending, /closed/);
+    assert.equal(afterRead, true);
+  }
+});

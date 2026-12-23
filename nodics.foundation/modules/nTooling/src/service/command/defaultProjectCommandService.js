@@ -37,9 +37,15 @@ module.exports = {
         if (operation === 'validate') {
             this.validateProject(context.home, environment);
             const projectCode = this.resolveProjectCode(context.home);
+            const review = (context.args || []).includes('--remote-modules');
+            if (review && !environment) throw new Error('Remote module review requires --environment');
+            const remoteModuleReview = review
+                ? require('../project/defaultProjectRemoteModuleReviewService').review(context.home, environment)
+                : undefined;
             console.log(JSON.stringify({
                 projectCode: projectCode,
                 ...(environment === undefined ? {} : { environment }),
+                ...(review && { remoteModuleReview }),
                 commandCount: Object.keys(this.resolveCommands(context.home)).length,
                 state: 'PASSED'
             }, null, 2));
@@ -125,6 +131,7 @@ module.exports = {
         const configurationFailures = [];
         require('../quality/defaultDesignPrincipleAuditService').auditConfigurationSources(configurationFailures, projectRoot, { customerProject: true, environment });
         require('../quality/defaultDesignPrincipleAuditService').auditReferenceDemoModules(configurationFailures, projectRoot);
+        require('../quality/defaultDesignPrincipleAuditService').auditServiceExportStyle(configurationFailures, undefined, projectRoot);
         if (configurationFailures.length) throw new Error('Configuration coding restrictions failed: ' + configurationFailures.join('; '));
     },
 
@@ -143,7 +150,7 @@ module.exports = {
      * @returns {Object} Command alias map.
      */
     defaultCommands: function (projectRoot) {
-        return Object.assign({
+        const commands = Object.assign({
             "docs:generate": {
                 "type": "frameworkCommand",
                 "command": "project:documentation-content",
@@ -325,6 +332,24 @@ module.exports = {
                 "args": ["dockerLocal", "acceptance", "--expect-documentation-not-installed"]
             }
         }, this.discoverRuntimeStartCommands(projectRoot), this.discoverAcceptanceCommands(projectRoot), this.frameworkAcceptanceCommands());
+        if (projectRoot && !this.containerAvailable(projectRoot, 'dockerLocal')) {
+            for (const [name, command] of Object.entries(commands)) {
+                if (command.command?.startsWith('project:container') && command.args?.[0] === 'dockerLocal') delete commands[name];
+            }
+        }
+        return commands;
+    },
+
+    /** Use the execution selector so neither absent nor ambiguous container profiles become project choices. */
+    containerAvailable: function (projectRoot, code) {
+        const { selectEnvironmentConfiguration } = require('../project/defaultProjectContainerConfigurationService.mjs');
+        try {
+            const selected = selectEnvironmentConfiguration(projectRoot, code, true);
+            return Boolean(selected.properties.tooling?.container);
+        } catch (error) {
+            if (error.code === 'ENVIRONMENT_SELECTION_REQUIRED') return false;
+            throw error;
+        }
     },
 
     /** Reuses capability-owned canonical commands; no project script may shadow these aliases. */

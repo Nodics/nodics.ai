@@ -63,10 +63,10 @@ function fixture(t) {
 
 test('store terms bind an existing signed runtime, exact Store and active Tax jurisdiction', async t => {
   fixture(t);
-  CONFIG.get = key => key === "runtimeRole" ? { publication: "OPERATIONAL" } : undefined;
+  CONFIG.get = key => key === "authSecurity" ? require("../../../../nodics.foundation/modules/nAuth/config/properties").authSecurity : key === "runtimeRole" ? { publication: "OPERATIONAL" } : undefined;
   const request = { tenant: "tenant", payload: { storeCode: "store" },
     authData: { tenant: "tenant", principalType: "service", tokenType: "service", serviceId: "existing-service",
-      entCode: "caller", runtimeInstanceId: "instance", modules: ["bidding"], permissions: ["commerce.bid.participate"],
+      entCode: "caller", runtimeInstanceId: "instance", modules: ["bidding"], permissions: ["auth.internal.token.read"],
       runtimeScope: { projectCode: "project", environmentCode: "local", serverCode: "reader",
         instanceCode: "instance", assignmentCode: "existing" } } };
   const policy = SERVICE.DefaultBiddingStorePolicyService;
@@ -91,6 +91,8 @@ test('store terms bind an existing signed runtime, exact Store and active Tax ju
   await assert.rejects(policy.publicTerms({ ...request, payload: { storeCode: "other" } }));
   await assert.rejects(policy.publicTerms({ ...request, authData: { ...request.authData, permissions: [] } }));
   await assert.rejects(policy.publicTerms({ ...request, tenant: "foreign" }));
+  for (const patch of [{modules: []}, {enterpriseCode: "foreign"}, {permissions: ["commerce.bid.participate"]}])
+    await assert.rejects(policy.publicTerms({ ...request, authData: { ...request.authData, ...patch } }));
   SERVICE.DefaultTaxPublicationService.readConfigured = async () => [tax, tax];
   await assert.rejects(policy.publicTerms(request));
   policy.read = async () => null;
@@ -114,6 +116,7 @@ test('Staged adopts only its exact Store reader scope and never enables seller-o
   CONFIG.get = key => configuration[key];
   SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ service: 'owner' }) };
   SERVICE.DefaultSecuredRequestPipelineService = {
+    getAuthorizationView: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService').getAuthorizationView,
     hasPlatformFullAccess: request => request.authData.loginId === 'operator',
     getGrantedPermissions: () => ['import.sample.run', 'commerce.bid.manage'],
     isPermissionGranted: (permission, granted) => granted.includes(permission),

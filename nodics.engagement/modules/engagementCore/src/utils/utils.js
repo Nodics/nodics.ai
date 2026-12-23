@@ -17,6 +17,30 @@
  * @override Later modules may override business services; shared sanitization invariants must not be weakened.
  */
 module.exports = {
+    /** Bind signed work to the original principal and public work to the Enterprise resolved by nRouter. */
+    enterpriseCode: function (request) {
+        const { tenant, authData, enterprise } = request;
+        const signed = authData?.entCode ?? authData?.enterpriseCode;
+        const code = authData?.tokenType ? signed : enterprise?.code;
+        if (!tenant || typeof code !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(code) ||
+            (authData?.tokenType && authData.tenant !== tenant) ||
+            (!authData?.tokenType && (request.entCode !== code || enterprise?.tenant?.code !== tenant)) ||
+            enterprise?.active === false || enterprise?.tenant?.active === false ||
+            [request.entCode, request.enterpriseCode, enterprise?.code, authData?.entCode, authData?.enterpriseCode]
+                .some(value => value !== undefined && value !== code) ||
+            [request.tenantCode, authData?.tenant, authData?.tenantCode, enterprise?.tenant?.code]
+                .some(value => value !== undefined && value !== tenant))
+            throw Object.assign(new Error('Engagement Enterprise is unavailable'), { code: 'ERR_ENG_00003' });
+        return code;
+    },
+    /** Generated reads and writes must match the signed Enterprise or the owner's bound public source. */
+    recordEnterprise: function (tenant, authData, source) {
+        const code = authData ? this.enterpriseCode({ tenant, authData }) : source;
+        if (!tenant || typeof code !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(code) ||
+            (source !== undefined && source !== code))
+            throw Object.assign(new Error('Engagement record Enterprise differs'), { code: 'ERR_ENG_00003' });
+        return code;
+    },
     /** Returns a non-empty trimmed string or an empty value. */
     normalizeString: function (value) {
         return value === undefined || value === null ? '' : String(value).trim();
@@ -72,7 +96,7 @@ module.exports = {
     savedRecord: function (response, model, errorCode) {
         const wrapped = response && Object.hasOwn(response, 'result');
         const row = wrapped ? response.result : response;
-        const fields = ['tenant', 'code', 'ownerId', 'reviewCode', 'status', 'revision', 'targetType', 'targetCode'];
+        const fields = ['tenant', 'enterpriseCode', 'code', 'ownerId', 'reviewCode', 'status', 'revision', 'targetType', 'targetCode'];
         if (!this.acknowledged(response, wrapped ? 'SUC_SAVE_00000' : undefined) || !this.acknowledged(row) ||
             !fields.every(key => model[key] === undefined || row[key] === model[key]))
             throw Object.assign(new Error('Engagement save evidence unavailable'), { code: errorCode });

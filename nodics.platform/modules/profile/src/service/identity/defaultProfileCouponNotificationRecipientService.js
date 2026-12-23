@@ -12,6 +12,9 @@
 /* Copyright (c) 2026 Nodics. Governed by the root LICENSE. */
 "use strict";
 const crypto = require("node:crypto"), { isDeepStrictEqual: same } = require("node:util");
+/** Named owner operations shared by dispatch and service discovery. */
+const operationRequest = require("../../utils/utils").couponReminderProof();
+
 /**
  * @module profile/service/identity/defaultProfileCouponNotificationRecipientService
  * @description Resolves source-proven coupon owners to current opted-in Customer or explicitly authorized Employee inboxes; no purchase actor or contact fallback.
@@ -53,8 +56,8 @@ module.exports = {
   },
   /** Independent Digital callback binds current entitlement, coupon, original owner and expiry. */
   source: async function (scope, body, p, checkpoint = () => {}) {
-    const call = { local: false, moduleName: "digitalCore", connectionName: p.sourceConnectionName, targetAuthority: { publication: "OPERATIONAL" },
-      apiName: "/internal/coupons/reminder-source", methodName: "POST", tenant: scope.tenant, request: { tenant: scope.tenant },
+    const call = { local: false, moduleName: operationRequest.moduleName, connectionName: p.sourceConnectionName, targetAuthority: { publication: "OPERATIONAL" },
+      apiName: operationRequest.apiName, methodName: "POST", tenant: scope.tenant, request: { tenant: scope.tenant },
       requestBody: { ...body.source, channel: body.channel }, requireInternalAuth: true, timeoutMs: p.timeoutMs,
       maxAttempts: 1, maxResponseBytes: p.maxResponseBytes, followRedirects: false,
       secureTransport: { required: true } };

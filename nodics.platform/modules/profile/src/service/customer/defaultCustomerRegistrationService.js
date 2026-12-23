@@ -1195,26 +1195,13 @@ module.exports = {
       { ...person, userGroups: [registration.group] },
     ]);
     const groups = await m.groups(enterprise.tenant.code, [registration.group]);
-    if (
-      SERVICE.DefaultIdentityGovernanceService.hasAdministrativeAccess({
-        userGroups:
-          SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups(
-            { userGroups: groups },
-          ),
-      })
-    )
+    const userGroups = SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups({ userGroups: groups });
+    if (SERVICE.DefaultIdentityGovernanceService.hasAdministrativeAccess({ userGroups }))
       m.fail("FORBIDDEN");
     const effective =
       await SERVICE.DefaultPrincipalScopeGovernanceService.getEffectiveScopes({
         tenant: enterprise.tenant.code,
-        authData: {
-          principalType: "customer",
-          loginId: person.loginId,
-          userGroups:
-            SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups(
-              { userGroups: groups },
-            ),
-        },
+        authData: { principalType: "customer", loginId: person.loginId, userGroups },
       });
     if (
       !effective ||

@@ -16,7 +16,6 @@
  * @owner dataCore
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
-const defaultDirectory = require('../../config/properties').data.dataDirName;
 module.exports = {
     /** Selects an explicitly registered, nonempty pipeline name from the active processors. */
     importFilePipeline: function (extension) {
@@ -41,13 +40,5 @@ module.exports = {
         if (!(await fs.lstat(physical)).isDirectory() || await fs.realpath(physical) !== physical)
             throw new Error('Import directory is unavailable');
         return path.join(root, segment);
-    },
-    /** Shared physical server root; individual business tenants do not select a filesystem path. */
-    dataDirectoryName: function () {
-        const configured = CONFIG.get('data')?.dataDirName;
-        const directory = configured === undefined ? defaultDirectory : configured;
-        if (typeof directory !== 'string' || !directory.trim())
-            throw new TypeError('Invalid data.dataDirName');
-        return directory;
     }
 };

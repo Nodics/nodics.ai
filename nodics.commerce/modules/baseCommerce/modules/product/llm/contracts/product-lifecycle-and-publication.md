@@ -559,7 +559,11 @@ Key/digest are 64 lowercase hex. `expectedRevision` is the current asset revisio
 the returned proof's `requestRevision` is the distinct original intent revision.
 No editable Product command, namespace, owner, price, policy or endpoint is accepted.
 
-Product independently consumes the fixed `/internal/listing-requests/proof`
+Product reads the selected provider's `listingHandoff.listingRequestProof`
+service operation. Either the employee listing route or the service evidence
+route can require this proof. When both close, remove the proof from first-use
+selection. Verify the exact operation and bounded transport at dispatch
+and consume the owner-defined path
 through `product.marketplaceAuthoring.intentSource` using its own runtime token,
 never the human bearer or an enterprise header. The configured source owner must
 authorize its narrow intent-read capability for that deployment; Product does
@@ -759,3 +763,10 @@ all partial prefixes, changed terms, concurrent identical/conflicting commands,
 lost acknowledgements, history failure and missing capability coverage. Native
 authentication, installed persistence and downstream publication still require
 separate operator qualification.
+
+## Publisher placement before graph access
+
+A human publisher with inconsistent tenant or Enterprise claims must stop before
+any generated graph read. Do not route malformed identity through the ordinary
+reader path when the security pipeline returns no permissions. The publication
+permission still controls the owner's limited graph persistence context.

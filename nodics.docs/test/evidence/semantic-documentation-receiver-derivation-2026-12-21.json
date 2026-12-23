@@ -1,0 +1,126 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Source review and offline projections only. No content changes, publication or live acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "Axis setup and user-safe error contracts",
+      "Documentation publishing runbook",
+      "Service runtime and override precedence",
+      "Workflow and BPM source map",
+      "Release and upgrade compatibility"
+    ],
+    "requalifiedItems": 5,
+    "retainedCurrentItems": 17,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-owner-derivation-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Commerce Search guide",
+      "assessment": "Confirmed that access discovery now uses the pinned Init prerequisites. Index participation, ranking and the independent query authorization boundary remain owned by Commerce Search.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The module still contributes its own index and ranking options. Documenting that contribution does not authorize a search result or publish a product.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/config/properties.js": {
+          "before": "36fb0fc858dca7674d9b0fe540d043c1516d9738b74dedaf2a77d6846d2591ca",
+          "after": "673d2a6bd46070133f56420972c22a386e5549c828254a01da45bc7041bb1506",
+          "proof": "Compared removed access defaults with their pinned Platform Init sections and checked the remaining owner settings."
+        }
+      }
+    },
+    {
+      "item": "Payment Core and provider split",
+      "assessment": "Checked the receiver guidance against access discovery. It describes how to select the Init definitions. It changes no payment provider, transaction, authorization or refund behavior.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Payment asks the selected adapter to confirm the provider and retained capture mode before using the original capture for refunds. Stripe limits that answer to its own code and sandbox mode. The documented capture, refund and live settlement boundaries hold.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/payment/modules/paymentCore/llm/contracts/README.md": {
+          "before": "1dcff5ab9ee3f7b8beb0a8804059f83c86ea41f96cd8c205db9e7c1835db47d8",
+          "after": "2d6b7881e999e5922ac199cea9ea4c65d261cdf0182a5109218ee87396c3ba9d",
+          "proof": "Read the Payment Core contribution contract against the new receiver selection path."
+        }
+      }
+    },
+    {
+      "item": "Shopping List Commerce boundary",
+      "assessment": "Checked the Shopping List customer API, principal restrictions and Platform Init catalogue. Derivation retains the access release without changing customer scope, route selection or ownership of saved items.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The customer API settings still live with Shopping List and the same schema fragments apply. The comments do not move shopping intent or user identity to another owner.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js": {
+          "before": "aa185743af30ceee4d3bf61d8cf6d83a1e255ad3b262bea539bd8a05adbf965b",
+          "after": "74b78e434fd756d2d97c7a3afa2b7276f2c04e7ad44bf11ceb4c6c1e3c3a2fb3",
+          "proof": "Compared removed access defaults with their pinned Platform Init sections and checked the remaining owner settings."
+        }
+      }
+    },
+    {
+      "item": "NMS runtime monitoring",
+      "assessment": "Checked the Cronjob contribution against the Platform Init projection. Its access release is still present via exact prerequisites. The removed list did not supply probe settings, node state or scheduling authority.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Node startup, probe handling, timeout settings, state changes and scheduled work retain the same executable statements and configured values.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/cronjob/config/properties.js": {
+          "before": "1007fee9184c48a0d2d99df5953e3918b67d0ece47b73abd4a15b3e6af064170",
+          "after": "6fb8be6b165d5a23c3027a7e48f514954bfe51b51fe6a051aa086760e524c5bd",
+          "proof": "Compared removed access defaults with their pinned Platform Init sections and checked the remaining owner settings."
+        }
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Reviewed the Workflow access prerequisite and owner review discovery. Only verified deployed actions with exact owner definitions qualify. The original and employee review codes remain distinct when required. Completed tasks, reviewer restrictions, historical claims and revocations still use the execution path.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked remote action discovery, allowed actions and publication decision binding. Selection verifies the contributor before filling omitted identities. The target, governed-only restrictions, pinned definition, completed review, single-use claim and incident history remain distinct. The local CMS callback remains with Process.",
+        "evidenceFile": "semantic-documentation-owner-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "74e7eda2c4700df7b2838226352571d41e716d778b69353090a05baa485c70bb",
+          "after": "c02b07b0c5d69359b4fa8f7440f8f9ced284335d6f72de72b70b4479f98612b9",
+          "proof": "Traced the deployed binding and owner definition lookup separately from the execution and claim checks."
+        },
+        "nodics.process/modules/workflow/config/properties.js": {
+          "before": "68fe768166ab6e167f06ddaadf8f234a4b17b187d1def42c6541de6f07aef549",
+          "after": "3c060994afd04c7ebf96f29a79901bdc4af7cc2ca286642ea4a8d37e561931eb",
+          "proof": "Compared removed access defaults with their pinned Platform Init sections and checked the remaining owner settings."
+        }
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "Checked eligible peer access pins and Process manifest inspection against the release graph. All seven ordered Init projections retain their release codes, checksums, positions and selection policies with Apparel enabled or disabled. Discovery does not admit new recovery requests or change receipt handling.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed application selection and step resolution against release planning and receipt checks. An exact selected manifest supplies the sample type and role. Staged Media retains separate routing. Mismatches stop setup. These reads do not change release selection, force replay, checksum drift or recovery rules.",
+        "evidenceFile": "semantic-documentation-owner-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": {
+          "before": "168afdafaa5992b13ccf1629551119a8c0008b2019d6220b9461d3dbffea6d70",
+          "after": "1d06fe50131746fc6c97f33a6d247e998d5f4965133ab51cf1267392dd9e330c",
+          "proof": "Inspected the deployed graph, exact prerequisite pins, receiver checks, explicit overrides and confined review source selection."
+        }
+      }
+    }
+  ]
+}

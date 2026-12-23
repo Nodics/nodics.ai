@@ -75,7 +75,8 @@ for (const [owner, archive, seal, articleIds] of cases) {
         contract.validateGeneration(prior, forward);
         assert.equal(current.version, '0.0.0');
         assertReleaseMembers(composition.fileRoot, current, forward);
-        assert.equal(baseline.releaseVersion, current.version);
+        assert.equal(require('../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService').contentPackBaselineSite(
+        baseline, current, current.version), current.sites[0]);
         const records = family => contract.readReleaseRecords(composition, family).records;
         const pages = records('PageMetadata'), nodes = records('Node'), indices = records('SearchMetadata');
         const states = records('PublicationState');

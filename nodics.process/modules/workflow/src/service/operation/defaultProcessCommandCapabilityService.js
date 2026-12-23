@@ -110,11 +110,6 @@ module.exports = {
   get: async function (request) {
     const receipts = SERVICE.DefaultProcessTriggerCommandReceiptService;
     let newRecording = "UNAVAILABLE";
-    try {
-      const enabled = SERVICE.DefaultModelCommandReceiptService.enabled("workflow");
-      if (enabled === true) newRecording = "ENABLED";
-      else if (enabled === false) newRecording = "DISABLED";
-    } catch { /* Unavailable policy never enables keyed commands. */ }
     const inspection = await this.routeAuthorization(request, "inspectTriggerCommand");
     const triggerCommands = {};
     for (const kind of ["create", "update", "archive", "execute"]) {
@@ -125,13 +120,20 @@ module.exports = {
         authorization = await this.routeAuthorization(request, operation.method);
         receiptInspection = inspection;
         if (receiptInspection === "AUTHORIZED") {
-          // Original receipts independently require the exact native grant, even
-          // when deployment route authorization uses legacy compatibility mode.
+          // The inspection route cannot substitute for the original command's current permission.
           try { await receipts.authorize(request, kind); }
           catch { receiptInspection = "DENIED"; }
         }
       } catch { /* Missing native owner never grants command or inspection. */ }
       triggerCommands[kind] = { authorization, receiptInspection };
+    }
+    // A read-only employee can see personal availability without learning the recording policy.
+    if (Object.values(triggerCommands).some(command => command.authorization === "AUTHORIZED")) {
+      try {
+        const enabled = SERVICE.DefaultModelCommandReceiptService.enabled("workflow");
+        if (enabled === true) newRecording = "ENABLED";
+        else if (enabled === false) newRecording = "DISABLED";
+      } catch { /* Unavailable policy never enables keyed commands. */ }
     }
     return {
       code: "SUC_PROCESS_00000",

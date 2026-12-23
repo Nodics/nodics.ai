@@ -238,9 +238,10 @@ module.exports = {
             this.fail('FORBIDDEN', 'Trusted tenant and principal are required');
         this.actor(request);
         const security = SERVICE.DefaultSecuredRequestPipelineService;
-        if (!security || !security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))
+        const access = security?.getAuthorizationView?.(request);
+        if (!access || !security.isPermissionGranted(permission, access.permissions, {}))
             this.fail('FORBIDDEN', 'Carbon permission is required');
-        if (auth.principalType === 'service' || security.hasPlatformFullAccess?.(request) === true) return;
+        if (auth.principalType === 'service' || access.platform) return;
         this.fail('FORBIDDEN', 'An authorized owner service or native Platform administrator is required');
     },
     /**

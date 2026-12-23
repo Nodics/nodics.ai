@@ -99,11 +99,8 @@ module.exports = {
   },
   /** Tests a trusted resolved permission list; never accepts model or body grants. @param {Object} request Authenticated request. @param {string} permission Required permission. @returns {boolean} Whether granted. */
   permitted: function (request, permission) {
-    const permissions = (request.authData || {}).permissions;
-    return (
-      Array.isArray(permissions) &&
-      (permissions.includes("*") || permissions.includes(permission))
-    );
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    return security.isPermissionGranted(permission, security.getGrantedPermissions(request));
   },
   /** Returns a secret-safe, explicitly bounded snapshot. @param {Object} request Trusted API request. @param {Object} configuration Effective Copilot configuration. @returns {Promise<Object>} Personal dashboard projection. */
   get: async function (request, configuration) {

@@ -14,7 +14,7 @@ runtime discovery and activation.
 A runtime module belongs in Foundation when it provides reusable framework behavior
 available to Nodics product runtimes. A non-runtime package may live under
 `modules` when Foundation is the authoritative distribution point, but it must set
-`runtimeModule: false` and `loadableByNodicsModuleLoader: false`.
+`nodics.runtimeModule: false`.
 
 ## Exclusion rule
 

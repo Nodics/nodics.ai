@@ -72,11 +72,11 @@ module.exports = {
                 auth[key] !== undefined && !this.validPermissions(auth[key])) ||
             [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== request.tenant) ||
             [auth.entCode, request.enterpriseCode, request.entCode].some(value => value !== undefined && value !== enterpriseCode) ||
-            !security?.getGrantedPermissions || !security?.isPermissionGranted || !security?.getEffectiveUserGroupCodes ||
-            !(security.getEffectiveUserGroupCodes(auth.userGroups).includes('employeeUserGroup') ||
-                security.hasPlatformFullAccess?.(request) === true) ||
-            !security.isPermissionGranted(permission, security.getGrantedPermissions(request), {})) this.deny();
-        if (permission !== 'cms.backoffice.view' && CONFIG.get('runtimeRole')?.publication !== 'STAGED') this.deny();
+            !security?.getAuthorizationView || !security?.isPermissionGranted || !security?.getEffectiveUserGroupCodes) this.deny();
+        const { permissions: grants, platform } = security.getAuthorizationView(request);
+        if (!platform && !security.getEffectiveUserGroupCodes(auth.userGroups).includes('employeeUserGroup')) this.deny();
+        const staged = CONFIG.get('runtimeRole')?.publication === 'STAGED';
+        if (!security.isPermissionGranted(permission, grants, {}) || permission !== 'cms.backoffice.view' && !staged) this.deny();
         for (const input of [request.cmsDesigner, request.body].filter(Boolean)) {
             if (['tenant', 'tenantCode', 'enterpriseCode', 'entCode'].some(key => input[key] !== undefined &&
                 input[key] !== (key.startsWith('tenant') ? request.tenant : enterpriseCode))) this.deny();
@@ -92,11 +92,11 @@ module.exports = {
             !_.isEqual(admitted.originalScope, this.inputScope(admitted.original)) ||
             !_.isEqual(admitted.originalAliases, this.inputAliases(admitted.original)) ||
             admitted.scope && !_.isEqual(admitted.scope, this.inputScope(request))) this.deny();
-        admitted.permissions.add(permission);
         for (const required of admitted.permissions) {
-            if (!security.isPermissionGranted(required, security.getGrantedPermissions(request), {}) ||
-                required !== 'cms.backoffice.view' && CONFIG.get('runtimeRole')?.publication !== 'STAGED') this.deny();
+            if (required !== permission && (!security.isPermissionGranted(required, grants, {}) ||
+                required !== 'cms.backoffice.view' && !staged)) this.deny();
         }
+        admitted.permissions.add(permission);
         return { enterpriseCode, tenant: request.tenant };
     },
 

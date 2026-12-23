@@ -31,7 +31,7 @@ const source = require('../config/properties');
 const manifest = require('../data/manifest.json');
 
 test('Axis keeps source admission in configuration and the guided Staged recipe in the manifest', () => {
-    const policy = binding.merge({}, source).data.dataReleases;
+    const policy = binding.merge({}, binding.resolve(source)).data.dataReleases;
     assert.equal(policy.runtimeRoleProfiles, undefined);
     assert.deepEqual(policy.contributions, [{ moduleName: 'axis', sections: ['axisBaseline'] }]);
     assert.equal(policy.initializationProfiles, undefined);
@@ -146,15 +146,15 @@ test('both archived releases reconstruct exactly and release zero respects the e
 
 test('release selector composition leaves parent-owned CMS baseline and other namespaces unchanged', () => {
     const before = structuredClone(source);
-    const effective = binding.merge({}, source);
+    const effective = binding.merge({}, binding.resolve(source));
     assert.deepEqual(effective.cms, before.cms);
     assert.deepEqual(effective.backoffice, before.backoffice);
     for (const key of Object.keys(source).filter(key => key !== 'data')) assert.deepEqual(effective[key], before[key]);
     assert.deepEqual(source, before);
-    const narrowed = binding.merge(effective, { data: { dataReleases: { contributions: {
+    const narrowed = binding.merge(effective, binding.resolve({ data: { dataReleases: { contributions: {
         $config: 'keyed', key: 'moduleName', entries: [{ moduleName: 'axis',
             sections: { $config: 'replace', value: [] } }], remove: []
-    } } } });
+    } } } }, effective));
     assert.deepEqual(narrowed.data.dataReleases.contributions[0].sections, []);
     assert.deepEqual(effective.data.dataReleases.contributions[0].sections, ['axisBaseline']);
     assert.deepEqual(narrowed.cms, before.cms);

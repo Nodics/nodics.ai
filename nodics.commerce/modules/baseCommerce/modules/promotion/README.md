@@ -157,13 +157,10 @@ policy capture is a projection, not immutable storage proof. Mutable restoration
 is disabled. STAGED selects the owner’s source providers. Target activation
 requires qualified storage, retained policy, durable receipts and pointer CAS.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.promotion.accessDefinitions` and `data.dataReleases.contributionDefaults.promotion.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 - [Compatibility and report evidence](llm/contracts/README.md#compatibility-and-report-evidence). Both promotions must declare compatiblePromotionCodes for combined simulation.
 

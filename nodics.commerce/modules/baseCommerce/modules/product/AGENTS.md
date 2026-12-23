@@ -274,13 +274,10 @@ original actor or internal credentials as specified by each API, signed caller
 grants, tenant/business binding, enablement and qualification. Routing descriptors
 do not activate owners or providers. Tests must express these boundaries explicitly.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.product.accessDefinitions` and `data.dataReleases.contributionDefaults.product.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 Keep acceptance scenarios and retained evidence in project testing inputs.
 The existing projectRuntimeAcceptance API supplies them only when the owner

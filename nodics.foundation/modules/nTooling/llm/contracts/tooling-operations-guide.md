@@ -101,7 +101,7 @@ separate operational responsibilities.
 
 Tooling is non-runtime. It can inspect, generate, validate, and report, but application startup must not depend on the tooling module being loaded as a runtime capability.
 
-Application Builder asks business questions through the customer-selected presets.
+Application Builder uses the selected project presets or the standard owner templates.
 `builder:answers-template` and `builder:questionnaire` feed the same guide/dry-run
 path. Review the resolved capabilities, frontends, renderers, data packs and
 customer-owned outputs before approving generation. Guide output is review data;
@@ -112,8 +112,9 @@ Release manifests bind content digests; upgrade planning does not mutate the
 application. Detailed command and approval semantics live in the existing
 [Builder contract](application-builder.md).
 Builder takes `--frontend=/path/to/frontend` and
-`--customer=/path/to/customer`. Customer package metadata declares presets,
-frontend choices, compositions and data-pack participation. Optional
+`--customer=/path/to/customer`. Without a project declaration, Commerce is
+the default and Apparel is an available starter. A project can select its
+presets, frontend choices and compositions. Packs opt in individually. Optional
 `--experience` uses the workspace's existing `apps.json`; multiple storefronts
 require `--frontend-code`. Missing repositories are errors, including in CI.
 See [Builder contracts](application-builder.md) and the

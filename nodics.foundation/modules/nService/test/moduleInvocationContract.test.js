@@ -49,21 +49,21 @@ global.CLASSES = {
     NodicsError: NodicsError
 };
 global.CONFIG = {
-	    get: key => {
-	        if (key === 'backofficeRegistration') return { maxModulesPerRegistration: 8 };
-            if (key === 'defaultContentType') return 'application/json';
-	        if (key === 'defaultTenant') return 'default';
-	        if (key === 'contextRoot') return 'nodics';
-	        if (key === 'runtimeRole') return { code: 'INVENTORY', publication: 'OPERATIONAL' };
-	        if (key === 'serviceCommunication') return {
-	            timeoutMs: 1000,
-	            connectionPool: {},
-	            retry: { maxAttempts: 1 },
-	            circuitBreaker: { enabled: false }
-	        };
-	        return undefined;
-	    }
-	};
+    get: key => {
+        if (key === 'backofficeRegistration') return { maxModulesPerRegistration: 8 };
+        if (key === 'defaultContentType') return 'application/json';
+        if (key === 'defaultTenant') return 'default';
+        if (key === 'contextRoot') return 'nodics';
+        if (key === 'runtimeRole') return { code: 'INVENTORY', publication: 'OPERATIONAL' };
+        if (key === 'serviceCommunication') return {
+            timeoutMs: 1000,
+            connectionPool: {},
+            retry: { maxAttempts: 1 },
+            circuitBreaker: { enabled: false }
+        };
+        return undefined;
+    }
+};
 global.NODICS = {
     isModuleActive: moduleName => activeModules.includes(moduleName),
     getInternalAuthToken: tenant => tenant === 'default' ? 'service-token' : undefined
@@ -136,32 +136,33 @@ const service = Object.assign({}, definition, {
     assert.strictEqual(fetchedRequest, undefined, 'Active modules must use local service when available');
     assert.strictEqual(service.getTransportDiagnostics().moduleInvocation.local, 1);
 
-	    await assert.rejects(() => service.invokeModule({
-	        moduleName: 'inventory',
-	        serviceName: 'DefaultMissingInventoryService',
-	        operationName: 'reserve',
-	        request: {}
-	    }), /Local module service is not available/);
+    await assert.rejects(() => service.invokeModule({
+        moduleName: 'inventory',
+        serviceName: 'DefaultMissingInventoryService',
+        operationName: 'reserve',
+        request: {}
+    }), /Local module service is not available/);
 
-	    availableEndpoints = ['inventoryOnline'];
-	    let authorityRemote = await service.invokeModule({
-	        moduleName: 'inventory',
-	        connectionName: 'inventoryOnline',
-	        targetAuthority: { publication: 'ONLINE' },
-	        serviceName: 'DefaultInventoryService',
-	        operationName: 'reserve',
-	        apiName: '/inventory/reservations',
-	        request: { tenant: 'default', sku: 'SKU-2' },
-	        responseSelector: response => response.result[0]
-	    });
-	    assert.deepStrictEqual(authorityRemote, { code: 'ENT' });
-	    assert.strictEqual(capturedRequest.connectionName, 'inventoryOnline');
-	    assert.strictEqual(capturedRequest.targetAuthority.publication, 'ONLINE');
-	    assert.strictEqual(fetchedRequest.uri, 'http://remote.test/nodics/inventory/v0/inventory/reservations');
-	    assert.strictEqual(service.getTransportDiagnostics().moduleInvocation.staticFallback, 1);
+    availableEndpoints = ['inventoryOnline'];
+    let authorityRemote = await service.invokeModule({ requireInternalAuth: true,
+        moduleName: 'inventory',
+        connectionName: 'inventoryOnline',
+        targetAuthority: { publication: 'ONLINE' },
+        serviceName: 'DefaultInventoryService',
+        operationName: 'reserve',
+        apiName: '/inventory/reservations',
+        request: { tenant: 'default', sku: 'SKU-2' },
+        responseSelector: response => response.result[0]
+    });
+    assert.deepStrictEqual(authorityRemote, { code: 'ENT' });
+    assert.strictEqual(capturedRequest.connectionName, 'inventoryOnline');
+    assert.strictEqual(capturedRequest.targetAuthority.publication, 'ONLINE');
+    assert.strictEqual(fetchedRequest.uri, 'https://remote.test:4301/nodics/inventory/v0/inventory/reservations');
+    assert.strictEqual(service.getTransportDiagnostics().moduleInvocation.staticFallback, 1);
 
-	    availableEndpoints = ['profile'];
-	    let remote = await service.invokeModule({
+    availableEndpoints = ['profile'];
+    assert.deepEqual(fetchedRequest.body, {}, 'A local request is never the wire body');
+    let remote = await service.invokeModule({ requireInternalAuth: true,
         moduleName: 'profile',
         serviceName: 'DefaultEnterpriseService',
         operationName: 'get',
@@ -174,12 +175,12 @@ const service = Object.assign({}, definition, {
     assert.strictEqual(capturedRequest.apiName, '/enterprise');
     assert.strictEqual(capturedRequest.methodName, 'POST');
     assert.strictEqual(fetchedRequest.headers.Authorization, 'Bearer service-token');
-    assert.strictEqual(fetchedRequest.uri, 'http://remote.test/nodics/profile/v0/enterprise');
+    assert.strictEqual(fetchedRequest.uri, 'https://remote.test:4301/nodics/profile/v0/enterprise');
 
     activeModules = ['inventory'];
     remoteOnlyConnections = ['inventoryRemote'];
     availableEndpoints = ['inventoryRemote'];
-    const remoteOnly = await service.invokeModule({
+    const remoteOnly = await service.invokeModule({ requireInternalAuth: true,
         moduleName: 'inventory', connectionName: 'inventoryRemote',
         serviceName: 'DefaultInventoryService', operationName: 'reserve', apiName: '/inventory/reservations',
         request: { tenant: 'default', sku: 'REMOTE-ONLY' }
@@ -187,16 +188,16 @@ const service = Object.assign({}, definition, {
     assert.deepStrictEqual(remoteOnly, { result: [{ code: 'ENT' }] });
     assert.equal(capturedRequest.connectionName, 'inventoryRemote');
     remoteOnlyConnections = [];
-    assert.deepStrictEqual(await service.invokeModule({ moduleName: 'inventory', serviceName: 'DefaultInventoryService',
+    assert.deepStrictEqual(await service.invokeModule({ requireInternalAuth: true, moduleName: 'inventory', serviceName: 'DefaultInventoryService',
         operationName: 'reserve', request: { sku: 'LOCAL-AGAIN' } }), { mode: 'local', sku: 'LOCAL-AGAIN' });
     availableEndpoints = [];
-    await assert.rejects(() => service.invokeModule({
+    await assert.rejects(() => service.invokeModule({ requireInternalAuth: true,
         moduleName: 'checkout',
         apiName: '/cart',
         request: { tenant: 'default' }
     }), /Remote module endpoint is unavailable/);
     try {
-        await service.invokeModule({
+        await service.invokeModule({ requireInternalAuth: true,
             moduleName: 'checkout',
             targetAuthority: { publication: 'ONLINE' },
             apiName: '/cart',
@@ -213,11 +214,11 @@ const service = Object.assign({}, definition, {
     registryOwners = [{
         moduleName: 'checkout',
         instanceId: 'checkout-online-1',
-        endpoint: 'http://registry.test/nodics/checkout',
+        endpoint: 'https://registry.test/nodics/checkout',
         runtimeRole: { code: 'CHECKOUT_ONLINE', publication: 'ONLINE' },
         state: 'UP'
     }];
-    let registryRemote = await service.invokeModule({
+    let registryRemote = await service.invokeModule({ requireInternalAuth: true,
         moduleName: 'checkout',
         targetAuthority: { publication: 'ONLINE' },
         apiName: '/cart',
@@ -226,7 +227,7 @@ const service = Object.assign({}, definition, {
         responseSelector: response => response.result[0]
     });
     assert.deepStrictEqual(registryRemote, { code: 'ENT' });
-    assert.strictEqual(fetchedRequest.uri, 'http://registry.test/nodics/checkout/v0/cart');
+    assert.strictEqual(fetchedRequest.uri, 'https://registry.test/nodics/checkout/v0/cart');
     assert.strictEqual(fetchedRequest.nodicsContext.layer, 'runtime-registry');
     assert.strictEqual(fetchedRequest.nodicsContext.instanceId, 'checkout-online-1');
     assert.strictEqual(service.getTransportDiagnostics().moduleInvocation.runtimeRegistry, 1);
@@ -247,14 +248,14 @@ const service = Object.assign({}, definition, {
             return { ...scopeStore, node: authority.node };
         }
     };
-    const coldRequest = { moduleName: 'inventory', targetAuthority: online, apiName: '/placements',
+    const coldRequest = { requireInternalAuth: true, moduleName: 'inventory', targetAuthority: online, apiName: '/placements',
         methodName: 'GET', local: false, secureTransport: { required: true }, followRedirects: false };
     await service.invokeModule(coldRequest);
     assert.equal(capturedRequest.connectionName, 'newDelivery');
     assert.equal(fetchedRequest.uri, 'https://remote.test:4301/nodics/inventory-api/v0/placements');
     assert.equal(fetchedRequest.headers.Authorization, 'Bearer service-token');
     assert.equal(service.getTransportDiagnostics().moduleInvocation.lastResolution.server, 'newDeliveryServer');
-    await service.invokeModule({ ...coldRequest, targetAuthority: exactNode, connectionName: 'newDelivery' });
+    await service.invokeModule({ requireInternalAuth: true, ...coldRequest, targetAuthority: exactNode, connectionName: 'newDelivery' });
     assert.equal(capturedRequest.nodeId, 'replica');
     const prior = fetchedRequest;
     for (const invalid of [
@@ -263,7 +264,7 @@ const service = Object.assign({}, definition, {
         { targetAuthority: { ...exactNode, environment: 'wrong' } },
         { connectionName: 'differentRuntime' }, { connectionName: 'default' }
     ]) {
-        await assert.rejects(() => service.invokeModule({ ...coldRequest, ...invalid }),
+        await assert.rejects(() => service.invokeModule({ requireInternalAuth: true, ...coldRequest, ...invalid }),
             error => error.metadata.runtimeInvocationDiagnostic.phase === 'runtimeResolution');
         assert.strictEqual(fetchedRequest, prior);
     }
@@ -274,32 +275,34 @@ const service = Object.assign({}, definition, {
     delete SERVICE.DefaultDeploymentModuleOwnershipService;
 
     registryOwners = [{ moduleName: 'workflow', instanceId: 'process-one',
-        endpoint: 'http://registry.test/enterprise/process', runtimeRole: { code: 'PROCESS' }, state: 'UP' }];
-    await service.invokeModule({ moduleName: 'workflow', connectionName: 'processRemote', local: false,
+        endpoint: 'https://registry.test/enterprise/process', runtimeRole: { code: 'PROCESS' }, state: 'UP' }];
+    await service.invokeModule({ requireInternalAuth: true, moduleName: 'workflow', connectionName: 'processRemote', local: false,
         apiName: '/instances/example/actions/claim', request: { tenant: 'default' } });
-    assert.strictEqual(fetchedRequest.uri, 'http://registry.test/enterprise/process/v0/instances/example/actions/claim');
+    assert.strictEqual(fetchedRequest.uri, 'https://registry.test/enterprise/process/v0/instances/example/actions/claim');
     assert.strictEqual(fetchedRequest.nodicsContext.moduleName, 'workflow');
     assert.strictEqual(fetchedRequest.headers.Authorization, 'Bearer service-token');
     NODICS.getRawModule = name => name === 'workflow' ? { metaData: { prefix: 'process' } } : undefined;
     registryOwners[0].endpoint = 'https://registry.test';
-    await service.invokeModule({ moduleName: 'workflow', local: false, apiName: '/private' });
+    await service.invokeModule({ requireInternalAuth: true, moduleName: 'workflow', local: false, apiName: '/private' });
     const outcome = () => service.recentPeerOutcomes(30000).find(row => row.instanceId === 'process-one');
     assert.equal(outcome().outcome, 'RESPONDED');
     const fetch = service.fetch;
     service.fetch = async () => { throw Object.assign(new Error('private'), { status: 403 }); };
-    await assert.rejects(service.invokeModule({ moduleName: 'workflow', local: false, apiName: '/private' }));
+    await assert.rejects(service.invokeModule({ requireInternalAuth: true, moduleName: 'workflow', local: false, apiName: '/private' }));
     assert.equal(outcome().outcome, 'DENIED');
     assert.doesNotMatch(JSON.stringify(outcome()), /private|service-token|registry.test/);
     assert.equal(service.recentPeerOutcomes(0).length, 0);
     service.fetch = fetch;
-    registryOwners[0].endpoint = 'http://registry.test';
-    await service.invokeModule({ moduleName: 'workflow', local: false, apiName: '/instances/example/actions/claim' });
-    assert.strictEqual(fetchedRequest.uri, 'http://registry.test/nodics/process/v0/instances/example/actions/claim');
+    registryOwners[0].endpoint = 'https://registry.test';
+    await service.invokeModule({ requireInternalAuth: true, moduleName: 'workflow', local: false, apiName: '/instances/example/actions/claim' });
+    assert.strictEqual(fetchedRequest.uri, 'https://registry.test/nodics/process/v0/instances/example/actions/claim');
     delete NODICS.getRawModule;
     registryOwners = [];
     availableEndpoints = ['publicCatalog'];
     activeModules = [];
-    NODICS.getInternalAuthToken = () => undefined;
+    assert.throws(() => service.buildInternalAuthorizationHeader({ moduleName: 'profile' }));
+    assert.throws(() => service.buildInternalAuthorizationHeader({ header: { Authorization: '' }, requireInternalAuth: true }));
+    assert.throws(() => service.buildInternalAuthorizationHeader({ authToken: undefined, requireInternalAuth: true }));
     await service.invokeModule({
         moduleName: 'publicCatalog',
         apiName: '/health',
@@ -309,9 +312,10 @@ const service = Object.assign({}, definition, {
     });
     assert.strictEqual(fetchedRequest.headers.Authorization, undefined,
         'Explicit unauthenticated remote calls must not invent service credentials');
+    NODICS.getInternalAuthToken = () => undefined;
     await assert.rejects(async () => {
         await service.invokeModule({
-            moduleName: 'secureCatalog',
+            requireInternalAuth: true, moduleName: 'secureCatalog',
             apiName: '/internal-health',
             methodName: 'GET',
             request: { tenant: 'default' }

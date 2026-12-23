@@ -128,7 +128,7 @@ These reads are not an atomic snapshot or payment/refund execution proof.
 
 An optional exact `enterpriseCode` selector is supported by both evidence APIs.
 Without it scope remains the original signed enterprise. A different enterprise
-requires exactly one `loyalty.api.readEvidence.callers` grant matching tenant,
+requires exactly one `loyaltyWallet.readEvidence` owner grant matching tenant,
 principalEnterpriseCode, enterpriseCode, serviceId and every original runtime
 project/environment/server/instance/assignment coordinate. The receiving runtime
 role must match the owner selection. Defaults contain no grants. Header-only

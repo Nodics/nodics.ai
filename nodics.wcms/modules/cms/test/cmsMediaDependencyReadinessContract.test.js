@@ -490,7 +490,7 @@ describe('CMS retained Media dependency readiness', () => {
             }
         };
         request.baseline = { ...request.baseline, requestedBy: 'admin' };
-        await require('./helpers/signedBaselineOperator')(request);
+        await require('./helpers/signedBaselineOperator')(request, 'initiate', 'site');
         const result = await owner.initiate('site', request);
         assert.equal(result.readiness, 'PUBLICATION_PENDING');
         assert.equal(result.publication.state, 'PENDING_APPROVAL');

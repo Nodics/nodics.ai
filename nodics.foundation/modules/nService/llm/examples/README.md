@@ -10,18 +10,11 @@ For topology customization, override the smallest member of
 retaining atomic preparation, then prove the effective override with a focused
 project test. Do not create another topology container or mutate `CONFIG`.
 
-A separate runtime can request protected remote APIs through explicit
-`runtimeIdentity.remoteModules` (for example `['profile', 'inventory']`).
-The provider adds these bounded codes to its active-module request. This does
-not activate source modules or establish local ownership. Every requested code
-still requires the same Profile deployment grant and route permission. Configure
-remote endpoints through the existing server topology, including its abstract
-endpoint; an endpoint alone never grants capability access. Missing remote scope
-fails during protected calls rather than silently broadening the credential.
-
-For an Inventory runtime with remote Profile, request `remoteModules: ['profile']`
-under `runtimeIdentity`; approve that same module and `profile.enterprise.search`
-through Profile's deployment assignment. Set the shared authentication namespace
+For an Inventory caller, set its instance identity and activate Inventory.
+The graph resolves the remote Profile receiver. First-use Profile Init grants
+startup access with the internal token permission and `profile.enterprise.search`.
+Review additional access in Axis. Never paste the discovered list into a package.
+Set the shared authentication namespace
 on both runtimes to the active `auth` module and enable its distributed auth
 channel with fallback disabled. Retain separate per-instance proof. Runtime
 bootstrap reads the existing `/enterprise/get` capability; it cannot enumerate
@@ -65,3 +58,12 @@ A trusted route carrying a different Enterprise fails before a level change. Ign
 ## Independent diagnostics review
 
 A different ticket, node, level, Enterprise or principal alias cannot authorize trace. Restart requires a new proposal.
+
+## Employee placement
+
+A Product administrator edits the catalogue for their current Enterprise.
+After checking the business permission and target, the owner calls
+`await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(actor.entCode, request)`
+and requires equality with the original signed tenant. Repeat inside the
+revision check. If Profile refuses, end the command. The independent listing
+writer still uses the service lookup. See [placement](../contracts/README.md#runtime-enterprise-placement).

@@ -96,6 +96,7 @@ function fixture(t, kind = "create") {
       loginId: "employee",
       principalType: "human",
       tokenType: "access",
+      userGroups: ["employeeUserGroup"],
       permissions: [
         "copilot.mutation.prepare",
         "copilot.mutation.execute",
@@ -247,6 +248,7 @@ function fixture(t, kind = "create") {
     },
     DefaultLoggerService: { inheritRequestPrivacy: () => {} },
     DefaultSecuredRequestPipelineService: {
+      ...require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
       getGrantedPermissions: (r) => r.authData.permissions,
       getRouteActionAuthorizationConfig: () => ({}),
       isPermissionGranted: (grant, grants) => grants.includes(grant),
@@ -268,7 +270,7 @@ function fixture(t, kind = "create") {
             httpRequest: undefined,
             triggerCode: "trigger-one",
             command: kind,
-            runtimeOperation: r.request,
+            runtimeOperation: r.requestBody,
           });
         assert.equal(r.methodName, kind === "update" ? "PATCH" : "POST");
         assert.equal(

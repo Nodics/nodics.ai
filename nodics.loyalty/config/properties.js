@@ -9,7 +9,9 @@
 
  */
 
-/** @module nodics.loyalty/config/properties @description Composes Loyalty baseline data-release contributions. @layer config @owner nodics.loyalty @override Later layers may select release placement for deployment-specific programmes. */
+/** @module nodics.loyalty/config/properties @description Composes Loyalty baseline data-release contributions. @layer config @owner nodics.loyalty @override Later layers may select release placement for deployment-specific programmes.
+ * @property {Object} data Contributes release selections consumed by nImport during initialization.
+ */
 module.exports = {
   data: {
     dataReleases: {
@@ -43,8 +45,7 @@ module.exports = {
               "path": "data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions"
             }
           }
-        ],
-        "remove": []
+        ]
       },
     },
   },

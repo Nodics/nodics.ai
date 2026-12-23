@@ -27,7 +27,7 @@
           "moduleName": "nexus.web",
           "sectionCode": "nexusCorporateMediaReferences",
           "version": "0.0.0",
-          "checksum": "5fb7ac96328c9ad39300a4e8ffbebacf39541345aa75ddd5351abfbcb994e0dd"
+          "checksum": "28c2ea979298a3b90b0389de42c66165c345405cd3b77365c0c1f3872484db49"
         }
       ],
       "files": {
@@ -149,7 +149,7 @@
       "initialPublicationPolicy": "ADMIN_INITIATED",
       "removalPolicy": "UNPUBLISH_OR_RETIRE",
       "files": {
-        "sample-v001/content/assets/nexus-cms-media/assetManifest.js": "093a063b6e7d7bb747b664d19c83a7ca84783be1763e9795efc28e406e00770d",
+        "sample-v001/content/assets/nexus-cms-media/assetManifest.js": "51c47c27d943ddc2dc92e72789aed43217f973a96c91e00f64c3c2855bfcdd80",
         "sample-v001/content/assets/nexus-cms-media/files/nexusBlogAxisOperations.png": "4329ba0ef6ef42eb7726d2b5b12ed0be9cd449380c0401ff008107cc8e6fb019",
         "sample-v001/content/assets/nexus-cms-media/files/nexusBlogCustomerEngagement.png": "124fdb3c40c1b3e399276f465abe62732a9d3f7d3f081db9d96b3d27f938946e",
         "sample-v001/content/assets/nexus-cms-media/files/nexusBlogEditorialPublication.png": "7db5044d450d3010f3a0b40ebc3a600d46b248d1c04ec7e8b7f27d6954fe9abc",
@@ -175,9 +175,9 @@
         "sample-v001/content/assets/nexus-cms-media/files/nodicsSecureHero.png": "c24d18f224dc1b408278c347888779861476e720e55139367b7ff8701f9cccc5",
         "sample-v001/content/assets/nexus-cms-media/files/oxaviaHeroTwo.jpg": "730b287a38999e9048e9526c9363bd9135e51a21944885a9c2ec7c21f94a76c9",
         "sample-v001/content/headers/media/nexusMediaReferenceHeader.js": "08bb88d54151a9dd7d53476acf65f35b6bc9141077706ee77e6ed07ab810da72",
-        "sample-v001/content/records/media/nexusComponentMediaData.js": "a5aec8127abe984abe2cea6f3279abd3ed9de8ec3d5dfff0490576e36810ddb5",
-        "sample-v001/content/records/media/nexusMediaData.js": "aef7d5269771e2ae7595ed1a14055d88cb995443c931e888efad16b50461cb79",
-        "sample-v001/content/records/media/nexusMediaReferenceData.js": "7e31f880affa28baacc656c98f58df8b04e6534f448293776d6f9e893fb13acd",
+        "sample-v001/content/records/media/nexusComponentMediaData.js": "a87d4596e8a0e1c9042dfaff4b898ab6543950143deb458b7516e0f18b85ac5a",
+        "sample-v001/content/records/media/nexusMediaData.js": "69df93cff700a8afee63a1b6dab36fe17a9c407f482632fdd1098b271cec7f0c",
+        "sample-v001/content/records/media/nexusMediaReferenceData.js": "260aa7508073efabd5fedea206fd319939f00c9c54cd080673e84d43773768d8",
         "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-waste-home.png": "2b935b72d0351a263b89cabd49bf6d1ffe601e9e4a650172b38a4e7fc28eca5c",
         "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-waste-mobile.png": "6a5a83e68f48608dd0046850c2ca3fe3566fa30aae462d0d0754d0ae6c709ec5",
         "sample-v001/content/assets/nexus-cms-media/files/nexusProduct-waste-shop.png": "5e90422a1213378c6c271b3ac17896e08c73493e34263ccb0a1f26d37fc75d4b",
@@ -213,7 +213,7 @@
           "moduleName": "nexus.web",
           "sectionCode": "nexusCorporateMediaReferences",
           "version": "0.0.0",
-          "checksum": "5fb7ac96328c9ad39300a4e8ffbebacf39541345aa75ddd5351abfbcb994e0dd"
+          "checksum": "28c2ea979298a3b90b0389de42c66165c345405cd3b77365c0c1f3872484db49"
         }
       ],
       "files": {

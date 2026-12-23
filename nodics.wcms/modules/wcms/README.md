@@ -33,9 +33,13 @@ Framework startup waits for nImport to install each selected mandatory Init rele
 
 An extension that calls `wcms.importStartupData()` directly uses the settings in this module’s `config/properties.js`. Setting either `wcmsStartupImport.enabled` or `wcmsStartupImport.importInitDataOnReady` to `false` skips that explicit call. With both enabled, the helper passes the active modules, configured default tenant and `wcmsStartupImport.source` to nImport. The source identifies the caller. The installer still enforces the release destination, receipt and replay checks.
 
-## Native Local delivery-policy maintenance
+## Delivery on a fresh receiver
 
-Use the signed maintenance command during a planned outage of the selected WCMS Online receiver. Leave Profile running. After changing Framework or project source, build the selected receiver with its normal project build command and current release sources before starting maintenance. The normal startup manifest validator also runs in the maintenance process. The command starts the receiver through its normal Framework launcher, verifies each reviewed release through its owners, reports its durable receipt, and shuts down the maintenance worker. Restore the ordinary receiver launcher afterward. All normal startup checks and the Online `dataImport` denial apply.
+CMS serves immutable content and Media retains published versions automatically on participating receivers. Skip maintenance during normal setup. No delivery Sample, extra permission or outage is required. An existing denial still stops delivery.
+
+## Optional maintenance for an independently supplied release
+
+Only use the signed command for an independently supplied, explicitly selected release. The loader checks the exact release and pins before checking stopped ports or launching the worker. Leave Profile running. After changing Framework or project source, build the selected receiver with its normal project build command and current release sources before starting maintenance. The normal startup manifest validator also runs in the maintenance process. The command starts the receiver through its normal Framework launcher, verifies each reviewed release through its owners, reports its durable receipt, and shuts down the maintenance worker. Restore the ordinary receiver launcher afterward. All normal startup checks and the Online `dataImport` denial apply.
 
 From the customer project root, invoke the installed Framework's `nodics.wcms/modules/wcms/src/service/maintenance/defaultWcmsDeliveryMaintenanceCommand.mjs` with `--environment`, `--server` and `--mode=preflight` or `--mode=execute`. For one instruction, pass `--enterprise`, `--release`, `--version` and `--checksum` using the `--name=value` form. Supply the signed human access token on private standard input. For a group, omit the four single-release options and pipe a private JSON array of objects with `enterpriseCode`, `releaseCode`, `version`, `checksum` and `token`. Each instruction uses its own current human and Profile resolves the Enterprise placement.
 

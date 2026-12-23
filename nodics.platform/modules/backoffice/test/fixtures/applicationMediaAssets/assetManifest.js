@@ -18,7 +18,7 @@
  * @owner backoffice
  * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
-module.exports = Object.freeze([
+module.exports = [
     { mediaCode: 'sample-product-media', fileName: 'sample-product-media.svg', name: 'Sample product media',
         businessPurpose: 'PRODUCT_PRIMARY_IMAGE', ownerType: 'PRODUCT', ownerCode: 'sampleProduct' }
-]);
+];

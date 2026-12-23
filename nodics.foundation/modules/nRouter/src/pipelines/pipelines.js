@@ -33,7 +33,7 @@ module.exports = {
         startNode: "validateApiExposure",
         hardStop: true, //default value is false
         handleError: 'handleError',
-        // define this node, within node definitions, 
+        // define this node, within node definitions,
         //else will take default 'handleError' one
 
         nodes: {

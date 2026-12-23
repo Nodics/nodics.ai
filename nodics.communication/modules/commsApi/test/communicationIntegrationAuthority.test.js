@@ -58,12 +58,14 @@ test.beforeEach(() => {
   global.CONFIG = {
     get: (key) =>
       key === "communication"
-        ? { trustedSourceModules: ["profile", "order"] }
+        ? {}
         : { projections: { operation: ["intentCode", "status"] } },
   };
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["profile", "order"] }),
     DefaultLoggerService: { hasPrivateCaptureProtection: () => true },
     DefaultCommunicationRuntimeService: {
+      sourceApproval: runtime.sourceApproval,
       request: async (r, command) => {
         effects.push(["request", command.sourceModule, r.tenant]);
         return { intentCode, status: "QUEUED" };
@@ -90,7 +92,16 @@ test.beforeEach(() => {
   };
 });
 
-test("configured and signed source authority admits one private request", async () => {
+test("a stale property cannot replace a missing Communication owner or decision service", async () => {
+  CONFIG.get = () => ({ trustedSourceModules: ["profile"] });
+  delete SERVICE.DefaultRuntimeReceiverApprovalService;
+  await assert.rejects(facade.requestCommunication(request()), /ERR_COMMS_INTEGRATION_CONTEXT/);
+  delete SERVICE.DefaultCommunicationRuntimeService.sourceApproval;
+  assert.throws(() => facade.requestCommunication(request()), /ERR_COMMS_INTEGRATION_CONTEXT/);
+  assert.deepEqual(effects, []);
+});
+
+test("owner-selected and signed source authority admits one private request", async () => {
   assert.equal((await facade.requestCommunication(request())).status, "QUEUED");
   assert.deepEqual(effects, [["request", "profile", "test"]]);
 });
@@ -104,7 +115,6 @@ test("configured source names cannot impersonate another signed module", () => {
 });
 
 test("stored receiver selection is separate from signed source admission", async () => {
-  CONFIG.get = () => ({ trustedSourceModules: [] });
   const owner = SERVICE.DefaultCommunicationRuntimeService;
   let allowed = true;
   owner.sourceApproval = async (original, source, scope) => {
@@ -183,7 +193,8 @@ function resolutionRequest() {
   };
   intents = [{ code: intentCode, sourceModule: "eWaste", sourceCode: "WST_TEST",
     status: "UNCERTAIN", revision: 4, attempt: 1 }];
-  CONFIG.get = () => ({ trustedSourceModules: ["eWaste", "profile"], maximumAttempts: 3 });
+  CONFIG.get = () => ({ maximumAttempts: 3 });
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["eWaste", "profile"] });
   SERVICE.DefaultLoggerService.assertSensitiveRequest = () => {};
   SERVICE.DefaultCommunicationCoreService = require("../../commsCore/src/service/defaultCommunicationCoreService");
   global.FACADE = { DefaultCommunicationApiFacade: facade };

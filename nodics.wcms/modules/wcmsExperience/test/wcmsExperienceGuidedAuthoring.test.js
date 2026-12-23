@@ -38,6 +38,7 @@ test('real CMS admission retains the original GET selection through nested scope
  const f=fixture(),access=require('../../cms/src/service/designer/defaultCmsDesignerAccessService');
  const security=SERVICE.DefaultSecuredRequestPipelineService;
  security.getEffectiveUserGroupCodes=()=>['employeeUserGroup'];security.getGrantedPermissions=r=>r.authData.permissions;
+ security.getAuthorizationView=r=>({permissions:security.getGrantedPermissions(r),platform:false});
  security.isPermissionGranted=(permission,permissions)=>permissions.includes(permission);
  SERVICE.DefaultCmsDesignerAccessService={...SERVICE.DefaultCmsDesignerAccessService,authorize:access.authorize.bind(access)};
  const originalScope=SERVICE.DefaultCmsDesignerAccessService.scope;

@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Discovery Mapping",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "schema",
@@ -19,9 +18,6 @@
             "llm"
         ],
         "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false,
             "ownership": "functional"
         }
     }

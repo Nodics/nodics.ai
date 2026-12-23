@@ -252,8 +252,8 @@ arrays/maps wholesale:
 | Existing property                                                                 | Default/inert selection              | Required approved selection                                          |
 | --------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
 | `communicationVerification.stored.enabled`                                        | false                                | true after actual store qualification                                |
-| `communicationVerification.stored.trustedSourceModules`                           | No newly granted profile source      | Includes profile                                                     |
-| `communication.trustedSourceModules`                                              | No newly granted profile source      | Includes profile                                                     |
+| `commsSchema.verificationSources` owner decision | No implicit source | Include Profile on the exact Verification receiver |
+| `commsSchema.intentSources` owner decision | No implicit source | Include Profile on the exact sending receiver |
 | `communication.templateResources.modules.profile`                                 | false/absent unless already reviewed | true if Profile is discovered but not indexed in the sending runtime |
 | `communication.templateResources.selections["profile.contact.emailVerification"]` | false/absent                         | true for approved EMAIL                                              |
 | `communication.templateResources.selections["profile.contact.smsVerification"]`   | false/absent                         | true for approved SMS                                                |

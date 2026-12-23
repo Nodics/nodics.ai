@@ -225,7 +225,7 @@ module.exports = {
         controller: "DefaultEWasteExperienceController",
         operation: "acceptanceReadiness",
         apiExposure: "eWasteCustomer",
-        authTokenTypes: ["access", "service"],
+        authTokenTypes: ["access"],
         accessGroups: ["runtimeConfigAdminUserGroup", "adminGroup"],
         permission: "waste.review.queue.read",
         cache: { enabled: false },

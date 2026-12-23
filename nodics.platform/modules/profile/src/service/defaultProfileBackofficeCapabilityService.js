@@ -619,7 +619,7 @@ module.exports = {
         team.label = configuration.teamAdministration.presentation.title;
         team.requiredPermissions = [
           "profile.backoffice.view",
-          "profile.enterpriseAccess.assign",
+          "profile.enterpriseAccess.search",
         ];
         team.backendWorkspace = {
           contractVersion: 1,
@@ -652,7 +652,7 @@ module.exports = {
         featureState: "ACTIVE",
         requiredPermissions: [
           "profile.backoffice.view",
-          "profile.enterpriseAccess.assign",
+          "profile.enterpriseAccess.search",
         ],
         backendWorkspace: {
           contractVersion: 1,
@@ -719,7 +719,7 @@ module.exports = {
         featureState: "ACTIVE",
         requiredPermissions: [
           "profile.backoffice.view",
-          configuration.applications.review.decisionPermission,
+          configuration.applications.reviewPermission,
         ],
         backendWorkspace: {
           contractVersion: 1,
@@ -761,6 +761,23 @@ module.exports = {
       });
     }
     effective.navigation.push(...this.reviewSettings());
+    const deploymentRole = CONFIG.get("runtimeRole");
+    const access = require("../router/routers").profile.principalScopes.deploymentAccess;
+    if (deploymentRole?.publication === "OPERATIONAL" && deploymentRole.code && typeof SERVICE !== "undefined" &&
+        SERVICE.DefaultModuleService?.isLocalModuleActive?.("profile") === true &&
+        access.active === true && access.secured && access.permission &&
+        CONFIG.get("apiExposure")?.categories?.[access.apiExposure]?.enabled === true &&
+        SERVICE.DefaultBackofficeCapabilityDefinitionService?.nativeWorkspace) {
+      effective.navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
+        id: "profile-deployments", label: "Runtime access", order: 1851,
+        route: "/administration/profile-deployments", moduleName: "profile",
+        group: { id: "runtime-delegations", label: "Service access", order: 1850 },
+        permission: access.permission, summary: "Review integrations and permissions for one runtime.",
+        backendWorkspace: { contractVersion: 1, renderer: "axis.workspace.native", workspaceCode: "profile.delegations",
+          viewCode: "administration", title: "Runtime access",
+          ownerSelector: { runtimeRoleCode: deploymentRole.code, publicationRole: deploymentRole.publication } },
+      }));
+    }
     return effective;
   },
 };

@@ -46,7 +46,17 @@ let readinessContributor;
 let publishedAlerts = [];
 let auditEvents = [];
 let publishedEvents = [];
-global.SERVICE = { DefaultDeploymentModuleOwnershipService: { runtimePlacements: () => [
+const operator = { loginId: 'operator', tenant: 'default', entCode: 'default', principalType: 'human', tokenType: 'access',
+    userGroups: ['runtimeConfigAdminUserGroup'], permissions: ['waste.review.queue.read'] };
+const readiness = require('../../../../nodics.accelerators/modules/waste/modules/eWaste/src/router/routers').eWaste.experience.acceptanceReadiness;
+global._ = require('lodash');
+global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+    DefaultRequestHandlerPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultRequestHandlerPipelineService'),
+    DefaultDeploymentModuleOwnershipService: {
+    functionalModuleReceiver: () => ({ server: 'waste' }),
+    receiverRoutes: () => [{ definition: readiness, route: readiness, exposure: { default: { enabled: true } } }],
+    runtimePlacements: () => [
     { projectCode: 'test-project', environmentCode: 'kickoffLocal', serverCode: 'platformServer', instanceCode: 'platformServer:backoffice', modules: ['backoffice'] },
     { projectCode: 'test-project', environmentCode: 'kickoffLocal', serverCode: 'processServer', instanceCode: 'processServer:workflow', modules: ['workflow'] }
 ] }, AuditPublisher: { record: () => Promise.resolve(true) },
@@ -231,7 +241,7 @@ async function validateDeliveryAndProductionPolicy() {
         blockers: [],
         nextAction: 'Circa/eWaste acceptance readiness is clear.'
     }) };
-    let aggregateReport = await service.operationalReadinessReport({ tenant: 'default', httpRequest: { headers: { authorization: 'Bearer operator-token' } } }, {
+    let aggregateReport = await service.operationalReadinessReport({ authData: operator, tenant: 'default', httpRequest: { headers: { authorization: 'Bearer operator-token' } } }, {
         startupValidation: missingReport,
         modules: { backoffice: [{ instanceId: 'platformServer:backoffice', moduleName: 'backoffice', state: 'ACTIVE',
             environment: 'kickoffLocal', server: 'platformServer', node: 'default',
@@ -500,8 +510,11 @@ async function validateDeliveryAndProductionPolicy() {
         };
         return [];
     } };
+    assert.strictEqual(await service.eWasteAcceptanceSection({
+        tenant: 'default', authData: { ...operator, userGroups: ['wasteEnterpriseAdministratorUserGroup'] }
+    }), undefined);
     let remoteEWasteSection = await service.eWasteAcceptanceSection(
-        { tenant: 'default', httpRequest: { headers: { authorization: 'Bearer operator-token' } } },
+        { authData: operator, tenant: 'default', httpRequest: { headers: { authorization: 'Bearer operator-token' } } },
         {}
     );
     assert.strictEqual(remoteEWasteSection.businessStatus, 'READY');
@@ -509,10 +522,15 @@ async function validateDeliveryAndProductionPolicy() {
     let remoteEWasteCall = moduleInvocationCalls.find(call => call.moduleName === 'eWaste'
         && call.apiName === '/readiness/acceptance');
     assert(remoteEWasteCall);
+    assert.strictEqual(remoteEWasteCall.request.authData, operator);
     assert.strictEqual(remoteEWasteCall.connectionName, undefined);
     assert.strictEqual(remoteEWasteCall.targetAuthority.server, undefined);
     assert.deepStrictEqual(remoteEWasteCall.targetAuthority, { publication: 'OPERATIONAL' });
     assert.strictEqual(remoteEWasteCall.header.Authorization, 'Bearer operator-token');
+    assert.strictEqual(remoteEWasteCall.header.tenant, operator.tenant);
+    assert.strictEqual(remoteEWasteCall.header['x-enterprise-code'], operator.entCode);
+    assert.equal(remoteEWasteCall.followRedirects, false);
+    assert.equal(remoteEWasteCall.secureTransport.required, true);
     global.SERVICE.DefaultModuleService = originalModuleService;
     global.SERVICE.DefaultEWasteAcceptanceReadinessService = originalEWasteReadinessService;
 

@@ -144,5 +144,5 @@ The private `commsSchema.intentSources` receiver approval supplies the complete
 current source selection. The signed `communication.request` permission,
 signed tenant and both signed module scopes are still checked at the API. The
 owner rechecks the same tenant/receiver admission before creating or dispatching
-an intent. For an existing deployment, an acknowledged missing record may use
-the configured selection; revoked or unreadable evidence refuses the request.
+an intent. Missing authority, missing selection, revocation or unreadable
+evidence refuses the request. Configuration cannot supply source names.

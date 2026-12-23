@@ -309,3 +309,20 @@ with moduleName publish. This consumer adoption does not migrate reviewed plan r
 identities, authorize a topology, or rewrite installed observation evidence.
 
 Read-only release review projections preserve nImport's canonical selectionPolicy, including EXPLICIT source selection. Dropping it cannot turn an explicitly selected Staged source into a default source. Review metadata remains inert: current destination/schema/source admission is independently enforced by nImport, and no observation grants import or publication authority.
+
+## Shared service identity
+
+A Commerce publication owner contributes its version service once in
+`nodics.publicationDeliveryPolicy.versionProvider` in its package. Its declarative
+publication cases reuse that identity independently for Staged versions and
+target observations. A target has no Staged adapter or workflow through this
+selection. Preserve independent service overrides, permissions, the Product
+adapter and exact receipt checks.
+
+## Initial coordinator duty
+
+Only the selected operational coordinator hosting BackOffice and nPublish
+can project the read duty from its own approved plan. Verify the reference,
+checksum, tenant, profile and placement. Honor explicit caller restrictions.
+This is a revocable observation permission. It cannot import, approve,
+publish or replay a stage.

@@ -36,7 +36,7 @@ function fixture(available = '49.00') {
     transactions: { enabled: true, moduleName: 'loyaltyWallet' } };
   const grant = { tenant: 't', serviceId: 'commerce', entCode: 'platform', projectCode: 'project',
     environmentCode: 'Test', serverCode: 'commerce', instanceCode: 'instance', assignmentCode: 'assignment' };
-  loyalty.reservationDecisions = { callers: [grant], maximumLedgerEntries: 10000 };
+  loyalty.reservationDecisions = { maximumLedgerEntries: 10000 };
   global.CONFIG = { get: key => key === 'loyalty' ? loyalty : key === 'database'
     ? { transactions: { enabled: true, failClosed: true, maximumCommitTimeMs: 1000 } } : undefined };
   const request = { tenant: 't', authData: { tenant: 't', principalType: 'service', tokenType: 'service',
@@ -49,7 +49,7 @@ function fixture(available = '49.00') {
     entryType: 'EARN', amount: available };
   let db = { Balance: [{ ...operations.initialBalance(request), available, earned: available, revision: 1 }],
     Ledger: [genesis], Reservation: [], Decision: [], Redemption: [] };
-  let version = 0, loseCommit = false, failWrite, corruptRead = false, governedEntries, revoked = false;
+  let version = 0, loseCommit = false, failWrite, corruptRead = false, governedEntries = [grant], revoked = false;
   const database = {}, models = {};
   for (const [moduleName, schema] of [['loyaltyReservation', 'rewardReservationDecision'], ['loyaltyReservation', 'rewardReservation'],
     ['loyaltyWallet', 'loyaltyWalletRewardBalance'], ['loyaltyLedger', 'rewardLedgerEntry']]) {
@@ -66,7 +66,7 @@ function fixture(available = '49.00') {
       open: async (_request, owner, scope) => {
         assert.equal(owner, 'loyaltyWallet'); assert.equal(scope, 'reservationDecisions');
         if (revoked) throw Error('Reservation caller approval revoked');
-        return { entries: clone(governedEntries ?? loyalty.reservationDecisions.callers ?? []) };
+        return { entries: clone(governedEntries) };
       },
       assertCurrent: async () => { if (revoked) throw Error('Reservation caller approval revoked'); }
     },
@@ -112,7 +112,7 @@ function fixture(available = '49.00') {
   return { request, get db() { return db; }, genesis, models, loyalty,
     loseCommit: () => { loseCommit = true; }, failWrite: name => { failWrite = name; },
     corruptRead: () => { corruptRead = true; },
-    adopt: entries => { governedEntries = clone(entries); }, revoke: () => { revoked = true; } };
+    grant, adopt: entries => { governedEntries = clone(entries); }, revoke: () => { revoked = true; } };
 }
 
 test('governed reservation decisions refuse unmatched or revoked callers without changing accounting history', async () => {
@@ -121,7 +121,7 @@ test('governed reservation decisions refuse unmatched or revoked callers without
   f.adopt([]);
   await assert.rejects(operations.reserve(f.request));
   assert.deepEqual(f.db, before);
-  f.adopt(f.loyalty.reservationDecisions.callers);
+  f.adopt([f.grant]);
   const save = SERVICE.DefaultRewardReservationDecisionService.save;
   SERVICE.DefaultRewardReservationDecisionService.save = async request => {
     const result = await save(request);
@@ -261,7 +261,7 @@ test('AUTHORIZED replay never reserves again when original receipt rows disappea
   }
 });
 test('unselected, stale and same-tenant foreign runtime callers cannot fence another source', async () => {
-  for (const corrupt of [f => { f.loyalty.reservationDecisions.callers = []; },
+  for (const corrupt of [f => { f.adopt([]); },
     f => { f.request.authData.serviceId = 'other'; }, f => { f.request.authData.permissions = []; },
     f => { f.request.authData.runtimeScope = { ...f.request.authData.runtimeScope, assignmentCode: 'stale' }; }]) {
     const f = fixture(); corrupt(f);
@@ -293,6 +293,7 @@ function readinessFixture() {
       authenticationMethod: 'PASSWORD', authVersion: 1, userGroups: ['platformAdministratorUserGroup'],
       permissions: ['loyalty.wallet.testCredit'] } };
   SERVICE.DefaultSecuredRequestPipelineService = {
+    getAuthorizationView: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService').getAuthorizationView,
     hasPlatformFullAccess: r => r.authData.userGroups?.includes('platformAdministratorUserGroup') === true,
     getGrantedPermissions: r => r.authData.permissions,
     isPermissionGranted: (permission, permissions) => permissions?.includes(permission) === true,
@@ -559,7 +560,7 @@ for (const corruption of ['balance', 'revision', 'missing-ledger', 'hold', 'post
   if (corruption === 'hold') f.db.Reservation.push({ code: decisions.code(f.request) });
   if (corruption === 'posting') f.db.Ledger.push({ code: 'unexpected', idempotencyKey: f.request.idempotencyKey });
   if (corruption === 'ambiguous-read') f.corruptRead();
-  if (corruption === 'caller') f.loyalty.reservationDecisions.callers = [];
+  if (corruption === 'caller') f.adopt([]);
   if (corruption === 'contract') delete f.request.reservationDecisionContract;
   const before = clone(f.db);
   await assert.rejects(decisions.reconcile(f.request)); assert.deepEqual(f.db, before);

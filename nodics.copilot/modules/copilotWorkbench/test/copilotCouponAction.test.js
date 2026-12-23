@@ -46,6 +46,7 @@ beforeEach(() => {
     tenant: "tenant",
     sensitive: true,
     authData: {
+      tenant: "tenant", tokenType: "access", principalType: "human",
       loginId: "employee",
       enterpriseCode: "ACME",
       permissions: [
@@ -91,6 +92,7 @@ beforeEach(() => {
     },
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotOrchestrationService: core,
     DefaultCopilotCouponActionService: coupon,
     DefaultCopilotPolicyService: policy,

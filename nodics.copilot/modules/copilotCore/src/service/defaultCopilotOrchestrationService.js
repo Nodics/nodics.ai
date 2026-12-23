@@ -494,13 +494,14 @@ module.exports = {
         "copilot.mutation.prepare",
         "copilot.mutation.execute",
         "copilot.activity.read",
-      ].map((permission) => ({
-        permission,
-        allowed: policy.hasPermission(context, permission),
-        reasonCode: policy.hasPermission(context, permission)
-          ? "COPILOT_GRANT_ONLY"
-          : "COPILOT_PERMISSION_REQUIRED",
-      })),
+      ].map((permission) => {
+        const allowed = policy.hasPermission(context, permission);
+        return {
+          permission,
+          allowed,
+          reasonCode: allowed ? "COPILOT_GRANT_ONLY" : "COPILOT_PERMISSION_REQUIRED",
+        };
+      }),
       presentation: { ...configuration.core.conversationContext },
     };
   },
@@ -771,25 +772,14 @@ module.exports = {
   securityContext: function (request, configuration) {
     const auth = request.authData || {};
     const core = (configuration && configuration.core) || {};
-    return {
-      channel: "EMPLOYEE",
-      actor: auth.loginId,
-      principalType: "USER",
-      tenant: request.tenant,
-      enterprise: auth.enterpriseCode || auth.entCode || null,
+    return SERVICE.DefaultCopilotPolicyService.employeeContext(request, {
       customerProject: auth.customerProject || core.customerProject ||
         (typeof CONFIG !== "undefined" && CONFIG.get("runtimeIdentity")?.projectCode) ||
         (typeof NODICS !== "undefined" && NODICS.getEnvironmentName?.()) || null,
       environment: auth.environment || core.environment || null,
-      permissions: Array.isArray(auth.permissions) ? auth.permissions : [],
       roles: Array.isArray(auth.roles) ? auth.roles : [],
-      groups: Array.isArray(auth.groups)
-        ? auth.groups
-        : Array.isArray(auth.userGroups)
-          ? auth.userGroups
-          : [],
       correlationId: request.correlationId || null,
-    };
+    });
   },
   /** Serializes only authorized evidence into a provider instruction block. */
   evidencePrompt: function (knowledge) {
@@ -1245,7 +1235,7 @@ module.exports = {
         ...this.employeeExecutionHeaders(request),
         "Idempotency-Key": idempotencyKey,
       },
-      request: model,
+      requestBody: model,
     });
   },
   /** Preserves the employee credential; never falls back to a privileged service token for business mutations. */

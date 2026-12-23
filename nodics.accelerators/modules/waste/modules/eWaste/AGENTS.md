@@ -58,7 +58,8 @@ original historical sale evidence. The accelerator owns the locale default and
 uses retained Product locale for offers. Incomplete bindings cannot produce
 purchase DTOs.
 
-The eWaste records share the existing Waste runtime database namespace. Adding
+The eWaste records share the existing Waste runtime database namespace. Keep
+`schemaContribution` in `nodics.owns` for those source definitions. Adding
 `schema` to package `nodics.owns` enrolls an independent `database.eWaste` scope
 in nConfig and changes the exact namespace candidate for installed tenants.
 Such a storage change requires a governed Profile namespace migration.
@@ -180,7 +181,7 @@ The eWaste contribution to Digital Core declares receiver-owned qualification fo
 the exact private sale route. Keep the Waste receiver's independent activation,
 qualification and signed phase checks with its implementation.
 Use the private eWaste `digitalOwnership` receiver approval for that exact grant.
-The existing compatibility list applies only on acknowledged record absence.
+An absent or revoked grant cannot be replaced through configuration.
 Use the separate `digitalOwnershipServicePrincipals` approval for the service
 identity check in same-Enterprise, delegated, and legacy calls. Revocation blocks
 fallback. Approval leaves the signed runtime request, delegated Enterprise scope,

@@ -10,16 +10,10 @@
     "kind": "capability",
     "displayName": "Cash On Delivery Payment",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "service",
       "llm"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
+    ]
   }
 }

@@ -12,12 +12,35 @@
 
 /**
  * @module nRouter/utils/utils
- * @description Router utility helpers for route/model cache eligibility decisions.
+ * @description Router utility helpers for permission matching and route/model cache eligibility.
  * @layer module
  * @owner router
  * @override Project modules may provide additional router utilities through later module layers; cache policy should remain configurable.
  */
 module.exports = {
+    /** Match one duty against already projected grants. Authentication owns the reserved full-access grant. */
+    isPermissionGranted: function (requiredPermission, grantedPermissions) {
+        return grantedPermissions.some(grantedPermission => {
+            return grantedPermission === requiredPermission ||
+                grantedPermission === '*' ||
+                module.exports.matchesWildcardPermission(requiredPermission, grantedPermission);
+        });
+    },
+
+    /**
+     * Matches a wildcard permission such as runtime.config.*.
+     *
+     * @param {string} requiredPermission Required permission.
+     * @param {string} grantedPermission Granted permission.
+     * @returns {boolean} True when wildcard grant matches.
+     */
+    matchesWildcardPermission: function (requiredPermission, grantedPermission) {
+        if (typeof grantedPermission !== 'string' || !/^[A-Za-z][A-Za-z0-9_.:-]*\.\*$/.test(grantedPermission)) {
+            return false;
+        }
+        let prefix = grantedPermission.replace(/\*$/, '');
+        return requiredPermission.indexOf(prefix) === 0;
+    },
 
     /**
      * Determines whether an API route result is eligible for route-level caching.

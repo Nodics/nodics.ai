@@ -94,8 +94,10 @@ function fixture(t) {
     },
     CLASSES: { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } },
     SERVICE: {
-      DefaultEnterpriseProviderService: { loadEnterprise: async ({ entCode }) =>
-        ({ active: true, code: entCode, tenant: { active: true, code: "default" } }) },
+      DefaultEnterpriseProviderService: { resolveEnterpriseTenant: async (enterpriseCode, employee) => {
+        assert.equal(enterpriseCode, employee.authData.entCode);
+        return "default";
+      } },
       DefaultCopilotKnowledgeRuntimeService: runtime,
       DefaultCopilotPolicyService: policy,
       DefaultCopilotKnowledgeSourceRegistryService: registry,
@@ -176,6 +178,23 @@ test("Knowledge rejects failed inventory and a different draft receipt", async t
   await assert.rejects(definition.saveDraft({
     ...request, body: { draft: { name: "Product guidance", sources: [source] } },
   }), { code: "ERR_CPK_00026" });
+});
+
+test("a lost employee placement after reading a Knowledge revision prevents the update", async t => {
+  const { request, records } = fixture(t);
+  const draft = { name: "Product guidance", sources: [source] };
+  const saved = await definition.saveDraft({ ...request, body: { draft } });
+  const before = structuredClone(records.get(saved.code));
+  let reads = 0;
+  SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant = async (code, original) => {
+    assert.equal(original.authData.entCode, code);
+    return ++reads === 1 ? request.tenant : "moved";
+  };
+  await assert.rejects(definition.saveDraft({
+    ...request, body: { code: saved.code, revision: saved.revision, draft: { ...draft, name: "New" } },
+  }), { code: "ERR_CPK_00002" });
+  assert.equal(reads, 2);
+  assert.deepEqual(records.get(saved.code), before);
 });
 
 test("a matched but unconfirmed approval cannot dispatch a Knowledge build", async t => {

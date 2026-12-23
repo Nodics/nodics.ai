@@ -9,6 +9,10 @@ task queue pagination contract in `llm/contracts/README.md` and
 
 CMS publication starts must retain the native employee proof through the fixed private Process entry. Validate the declared Staged owner and exact employee scope before first-use installation, a new protected task or a successor repair. Preserve each existing task’s published version and the independent reviewer permission. See the workflow runtime governance contract and `test/processCmsEmployeeStart.test.js`.
 
+Discover CMS approval only for the selected Staged callback. Match the fixed
+first-use identity to one verified owner Init release. Keep discovery separate
+from installation and employee approval. See [owner review discovery](llm/contracts/workflow-runtime-governance.md#owner-review-discovery).
+
 The CMS approval lazy installer selects its exact contribution version from the
 existing nImport catalogue and passes that observed version to execution. Never
 hard-code release pins or bypass drift checks; existing definitions are not
@@ -148,12 +152,9 @@ original signed runtime scope, completed task evidence and one-use claim CAS.
 The separate CMS decision callback retains its exact API/payload and requires
 explicit STAGED; never infer WCMS_STAGED or migrate stored workflow evidence.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.workflow.accessDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 ## Scheduled firing identity
 

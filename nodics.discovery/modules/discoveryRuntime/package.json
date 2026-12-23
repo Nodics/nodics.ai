@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Discovery Runtime",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "service",
@@ -19,9 +18,6 @@
             "data"
         ],
         "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false,
             "ownership": "sourceOnly"
         }
     },

@@ -224,7 +224,7 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "loyaltyWallet",
@@ -263,7 +263,7 @@
           "moduleName": "loyaltyWallet",
           "sectionCode": "specialAccessGroups",
           "version": "0.0.0",
-          "checksum": "07ffca720e7aa2804a2f05b7ad275bd00a3a7a00a265b473868be1294d8e038e"
+          "checksum": "667386b0c05676681b60053ebf1fd31651c2fddcad286fb661b93abc9634233d"
         }
       ]
     },
@@ -295,7 +295,7 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451",
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5",
           "partition": "DEFAULT"
         },
         {

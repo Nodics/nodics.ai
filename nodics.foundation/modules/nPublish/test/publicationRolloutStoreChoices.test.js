@@ -44,7 +44,9 @@ test('Store selection uses the authorized tenant and a bounded ordered owner pag
     global.SERVICE = {
         DefaultPublicationDeliverySelectionService: owner,
         DefaultModuleService: { isLocalModuleActive: name => ['pricing', 'store'].includes(name) },
-        DefaultSecuredRequestPipelineService: { hasPlatformFullAccess: () => admitted,
+        DefaultSecuredRequestPipelineService: {
+            getAuthorizationView: require('../../nRouter/src/service/request/defaultSecuredRequestPipelineService').getAuthorizationView,
+            hasPlatformFullAccess: () => admitted,
             getGrantedPermissions: () => ['publish.lifecycle.withdraw'],
             isPermissionGranted: (permission, grants) => grants.includes(permission) },
         DefaultLoggerService: { isSensitiveRequest: () => true },

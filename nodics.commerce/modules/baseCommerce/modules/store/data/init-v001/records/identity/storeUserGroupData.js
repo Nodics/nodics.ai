@@ -18,11 +18,9 @@ module.exports = {
       "employeeUserGroup"
     ],
     "permissions": [
-      "commerce.backoffice.view",
       "commerce.store.read",
       "commerce.product.read",
       "commerce.search.read",
-      "commerce.catalog.read",
       "commerce.pricing.read",
       "commerce.tax.read",
       "commerce.promotion.read",

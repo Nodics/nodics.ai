@@ -9,7 +9,9 @@
 
  */
 
-/** @module mockProvider/config/properties @description Contributes deterministic mock adapter metadata to the provider-neutral configuration tree. @layer config @owner mockProvider @override Tests may tune deterministic invocation data without changing the adapter contract. */
+/** @module mockProvider/config/properties @description Contributes deterministic mock adapter metadata to the provider-neutral configuration tree. @layer config @owner mockProvider @override Tests may tune deterministic invocation data without changing the adapter contract.
+ * @property {Object} copilot Supplies model and connection defaults for the mockProvider adapter.
+ */
 module.exports = {
     copilot: { providers: { adapters: { mock: {
         enabled: true, contractVersion: 1, handler: 'DefaultCopilotMockProviderAdapterService',

@@ -1,0 +1,15 @@
+{
+  "contractVersion": 2,
+  "module": "copilotPolicy",
+  "sections": {
+    "backoffice-capability": {
+      "kind": "SOURCE_CONTRIBUTION",
+      "version": "0.0.0",
+      "description": "Copilot administration labels read by the owner configuration for Axis.",
+      "sourceRoot": "backoffice",
+      "files": {
+        "backoffice/administrationPresentation.json": "b6c584842885664327f108546e023632ab7a288a3e2680cd620d91fda1b1b064"
+      }
+    }
+  }
+}

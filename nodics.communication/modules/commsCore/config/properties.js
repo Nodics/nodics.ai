@@ -8,7 +8,11 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsCore/config/properties @description Defines provider-neutral Communication intent, rendering and delivery defaults. @layer config @owner commsCore @override Projects configure providers and stricter policy through secured layered configuration. */
+/** @module commsCore/config/properties @description Defines provider-neutral Communication intent, rendering and delivery defaults. @layer config @owner commsCore @override Projects configure providers and stricter policy through secured layered configuration.
+ * @property {Object} runtimeConfigurationSchemas Describes settings available for governed runtime edits and validation.
+ * @property {Object} activeModules Defines named module selections that the loader expands before resolving dependencies.
+ * @property {Object} communication Contributes dispatch eligibility, message resources or provider settings for communications.
+ */
 module.exports = {
   runtimeConfigurationSchemas: {
     telegramDelivery: {
@@ -62,7 +66,6 @@ module.exports = {
       maximumPayloadDepth: 16,
       maximumPayloadNodes: 4096,
     },
-    trustedSourceModules: [],
     // Domain modules contribute fixed source-type validators; no delivery is enabled here.
     dispatchEligibilityOwners: {},
     sourceEligibilityTransport: {
@@ -106,20 +109,6 @@ module.exports = {
       dateTime: { locale: "en-GB", timeZone: "UTC" },
       maximumVariables: 50,
       maximumRenderedBytes: 65536,
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        commsCore: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
-      },
     },
   },
 };

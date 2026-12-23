@@ -41,3 +41,7 @@ A foreign operator Enterprise reference cannot become valid through a second ali
 ## Collection point owner aliases
 
 Use the signed Workbench point query with moduleName and schemaName and the same Enterprise code as an existing module and schema reference. A conflicting alias must fail the workbench check in wasteBusinessWorkbench.
+
+## Simulation access
+
+A Carbon reviewer can see a selected qualification with generation enabled and consumption disabled. Neither status supplies an edit revision. A separate Material Value choice never changes either Carbon decision.

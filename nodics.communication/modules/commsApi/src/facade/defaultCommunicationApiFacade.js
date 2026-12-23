@@ -104,7 +104,8 @@ module.exports = {
     this.requirePrivateEntry(request, "ERR_COMMS_VERIFY_CONTEXT");
     return SERVICE.DefaultCommunicationVerificationOperationService.execute(request);
   },
-  /** Resolves only an explicitly confirmed recorded uncertainty. */ resolveDelivery:
+  /** Resolves only an explicitly confirmed recorded uncertainty. */
+  resolveDelivery:
     async function (request) {
       this.requirePrivateEntry(request);
       const payload = request.payload || {};
@@ -123,18 +124,15 @@ module.exports = {
         payload,
       );
     },
-  /** Requests a private durable intent for a trusted integration. */ requestCommunication:
+  /** Requests a private durable intent for a trusted integration. */
+  requestCommunication:
     function (request) {
       this.requirePrivateEntry(request);
       if (typeof request.payload?.sourceModule !== "string")
         throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
       const payload = { ...request.payload };
-      const admission = this.authorizeSource(request, payload.sourceModule);
-      const invoke = () => SERVICE.DefaultCommunicationRuntimeService.request(
-        request,
-        payload,
-      );
-      return admission ? admission.then(invoke) : invoke();
+      return this.authorizeSource(request, payload.sourceModule).then(() =>
+        SERVICE.DefaultCommunicationRuntimeService.request(request, payload));
     },
   /**
    * Requires signed runtime delegation for Communication and the selected domain.
@@ -174,14 +172,8 @@ module.exports = {
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
     if (sourceModule === undefined) return;
     const owner = SERVICE.DefaultCommunicationRuntimeService;
-    // Keep synchronous authorization for standalone integrations without a schema registry.
-    if (!owner?.sourceApproval && (typeof NODICS === "undefined" || typeof NODICS.getModule !== "function")) {
-      const sources = CONFIG.get("communication", auth.tenant)?.trustedSourceModules;
-      if (Array.isArray(sources) && sources.includes(sourceModule)) return;
-    }
     try {
-      const approval = owner.sourceApproval(request, sourceModule, "intentSources");
-      if (approval) return approval.then(confirm => confirm?.()).catch(() => {
+      return owner.sourceApproval(request, sourceModule, "intentSources").then(confirm => confirm()).catch(() => {
         throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
       });
     } catch {
@@ -211,7 +203,8 @@ module.exports = {
       throw new CLASSES.NodicsError("ERR_COMMS_INTEGRATION_CONTEXT");
     return rows[0];
   },
-  /** Projects allow-listed fields. */ project: function (value, name, tenant) {
+  /** Projects allow-listed fields. */
+  project: function (value, name, tenant) {
     const fields = CONFIG.get("communicationApi", tenant)?.projections?.[name];
     const permitted = require("../../config/properties").communicationApi.projections[name];
     if (!Array.isArray(fields) || !Array.isArray(permitted) || fields.some(field => !permitted.includes(field))) {
@@ -230,7 +223,8 @@ module.exports = {
    * @param {Object} request Router-admitted customer access identity and exact HTTP bearer.
    * @returns {Promise<Array>} Allowlisted inbox DTOs with recipient-matched source selectors.
    * @override Later layers may enrich projections, never replace bearer admission or recipient isolation.
-   */ listInbox:
+   */
+   listInbox:
     async function (request) {
       if (request.authData?.principalType === "human") return this.listEmployeeInbox(request);
       const auth = request.authData;
@@ -431,7 +425,8 @@ module.exports = {
         request.tenant,
       );
     },
-  /** Delegates retry to the governed API service. */ retryDelivery:
+  /** Delegates retry to the governed API service. */
+  retryDelivery:
     async function (request) {
       await this.authorizeIntent(request);
       return this.project(
@@ -440,7 +435,8 @@ module.exports = {
         request.tenant,
       );
     },
-  /** Delegates callback verification and reconciliation. */ receiveCallback:
+  /** Delegates callback verification and reconciliation. */
+  receiveCallback:
     async function (request) {
       return this.project(
         await SERVICE.DefaultCommunicationOperationsService.callback(request),

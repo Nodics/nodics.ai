@@ -401,3 +401,15 @@ for (const mutate of [
     mutate(records);
     assert.strictEqual(service.publicationHandoff({ documentation: { records } }).status, 'BLOCKED');
 }
+
+// An inherited reader mode has a single decision. A separate, narrower policy must still pass.
+{
+    let checks = 0;
+    const reader = { ...service, admitsReader(...args) { checks++; return service.admitsReader(...args); } };
+    const principal = { authenticated: true, groups: [] };
+    assert.equal(reader.canView({}, { accessMode: 'AUTHENTICATED' }, principal), true);
+    assert.equal(checks, 1);
+    assert.equal(reader.canView({ accessMode: 'AUTHENTICATED' },
+        { accessMode: 'GROUP_BASED', allowedGroups: ['staff'] }, principal), false);
+    assert.equal(checks, 3);
+}

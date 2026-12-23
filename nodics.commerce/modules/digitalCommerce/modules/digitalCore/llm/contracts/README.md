@@ -1,5 +1,16 @@
 # Digital Core Contracts
 
+## Enterprise participation
+
+Require the signed administrator of the active Enterprise and the existing
+Digital workspace permission `commerce.digital.bundle.configure`. Holding
+that permission alone cannot appoint a caller or execute a coupon operation.
+Limit participation changes to an existing approval for the exact Enterprise,
+caller and effect. Check each coupon phase, ownership evidence kind, reminder
+source, sweep and dispatch independently. At execution keep the signed service,
+owner transaction evidence, privacy and recovery checks. A withdrawal or
+suspension must block subsequent use of that effect.
+
 For [payment denial cleanup](../../../../../checkout/modules/checkoutCore/llm/contracts/payment-denial-cleanup.md),
 Digital independently inspects the original Payment/Loyalty decision and rejects
 copied receipts, unknown historical effects and any original Order/capture.
@@ -245,13 +256,7 @@ activationDataRouting.test.js for default, override, replica and refusal coverag
 
 ## Receiver contribution defaults
 
-digitalCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.digitalCore.accessDefinitions` and `data.dataReleases.contributionDefaults.digitalCore.processDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions.
+Digital retains `data.dataReleases.contributionDefaults.digitalCore.accessDefinitions`. Workflow discovers user-triggered reminders through the Digital routes. Both the linked trigger and local Cron job must be inactive. Discovery never schedules the job.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -262,3 +267,11 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Remote evidence and recipients
+
+Use the binding client's selected plan request for discovery and the same
+typed phase route for execution. Restrict merchant enrichment to Profile's
+Enterprise projection. Check the approved source, recipient, purpose,
+consent and prior delivery through their owners. A reminder does not grant
+transfer access or consent for other notifications.

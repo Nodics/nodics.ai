@@ -15,6 +15,17 @@
  * @layer config
  * @owner media
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} schemaPolicies Supplies named media policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists media resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} bodyParserHandler Registers parsers that convert supported request bodies into route input.
+ * @property {Object} responseHandler Registers response writers for the content types served by this module.
+ * @property {Object} media Defines storage, format, folder and upload restrictions for Media operations.
+ * @property {Object} apiExposure Defines route categories for media. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies media releases used by guided preparation before application activation.
+ * @property {Object} data Registers media installation handlers and selectable release sections.
  */
 module.exports = {
   schemaPolicies: {
@@ -47,9 +58,6 @@ module.exports = {
       domains: {
         media: {
           definitionCode: "mediaPublicationApproval",
-          ownerModule: "media",
-          actionKey: "media.applyPublicationDecision",
-          sourcePublication: "STAGED",
           requesterBinding: "NATIVE_ACTOR",
           reviewNodeCode: "mediaReview",
           reviewPermission: "publish.lifecycle.approve",
@@ -62,11 +70,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "media.applyPublicationDecision": {
-          moduleName: "media",
-          operation: "applyPublicationDecision",
           remote: {
             target: "media",
-            moduleName: "media",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyPublicationDecision",
             requiresCompletedTask: true,
@@ -169,8 +174,7 @@ module.exports = {
         local: {
           enabled: true,
           service: "DefaultLocalMediaStorageProviderService",
-          basePath: "",
-          fallbackRelativeBasePath: "temp/media",
+          basePath: "media",
           baseUrl: "/nodics/media/v0/content",
         },
         nas: {
@@ -265,7 +269,7 @@ module.exports = {
         retentionDays: 0,
       },
       importSources: {
-        storagePrefix: "data/import",
+        storagePrefix: "import",
         access: "PRIVATE",
         allowedExtensions: ["csv", "json", "xls", "xlsx"],
         allowedMimeTypes: [
@@ -278,7 +282,7 @@ module.exports = {
         retentionDays: 30,
       },
       exportFiles: {
-        storagePrefix: "data/export",
+        storagePrefix: "export",
         access: "PRIVATE",
         allowedExtensions: ["csv", "json", "pdf", "xls", "xlsx", "zip"],
         allowedMimeTypes: [
@@ -338,7 +342,7 @@ module.exports = {
         targetRequired: true,
         manualUploadEnabled: true,
         storageRouteTemplate:
-          "data/import/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
+          "import/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
       },
       dataExports: {
         sourceType: "Data exports",
@@ -353,7 +357,7 @@ module.exports = {
         targetRequired: true,
         manualUploadEnabled: false,
         storageRouteTemplate:
-          "data/export/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
+          "export/{tenant}/{enterprise}/{schema}/{yyyy}/{mm}/{mediaCode}.{extension}",
       },
       productMedia: {
         sourceType: "Product media",
@@ -513,8 +517,7 @@ module.exports = {
         "media:mediaPublicationWorkflow": {
           "kind": "Media publication approval workflow",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },
@@ -522,22 +525,6 @@ module.exports = {
   data: {
     dataReleases: {
       installers: { MEDIA_PUBLIC_IMAGE_SET: 'DefaultMediaSetSampleContributionService' },
-      contributionDefaults: {
-        media: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "mediaPublicationWorkflow"
-            ]
-          },
-        },
-      },
     },
   },
 };

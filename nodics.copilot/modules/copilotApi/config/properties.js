@@ -15,17 +15,18 @@
  * @layer config
  * @owner copilotApi
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} responseHandler Registers response writers for the content types served by this module.
+ * @property {Object} copilot Controls exposure of the assistant API independently of model selection.
+ * @property {Object} apiExposure Defines route categories for copilotApi. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   process: {
     actionAdapters: {
       definitions: {
         "copilotApi.refreshKnowledge": {
-          moduleName: "copilotApi",
-          operation: "refreshKnowledge",
           description: "Refresh one explicitly assigned knowledge source",
           remote: {
-            moduleName: "copilotApi",
             target: "copilotKnowledge",
             targetAuthority: { publication: "OPERATIONAL" },
             apiName: "/workflow/actions/refreshKnowledge",

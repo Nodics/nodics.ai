@@ -215,8 +215,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js",
-    "sourceChecksum": "17c0fbed412fa8fe3eb31cb7bf5a16459a99e7ff6c52342771dcb652dd02e422",
-    "sourceWordCount": 647,
+    "sourceChecksum": "9132f52e9ee14ba8dabb17b7dc650c4d2c0be600ed90263f9967b4850ee418e9",
+    "sourceWordCount": 695,
     "audience": [
       "business",
       "architect",
@@ -241,7 +241,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 647,
+    "wordCount": 695,
     "sourceEvidence": [
       "../../../nodics.docs/data/manifest.json",
       "../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
@@ -457,8 +457,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/mediaDocumentationRelease005ComponentData.js",
-    "sourceChecksum": "3465012a830d08f041d492bcf856ac369a8d66af65b8e00574df04453603e425",
-    "sourceWordCount": 1783,
+    "sourceChecksum": "03eb4bcdc0a4887984ced0033c6142282a19b2c8f8c7353647f33259a8f4f891",
+    "sourceWordCount": 1770,
     "audience": [
       "business",
       "architect",
@@ -483,7 +483,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 1783,
+    "wordCount": 1770,
     "sourceEvidence": [
       "../../../nodics.docs/data/manifest.json",
       "../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",

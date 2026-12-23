@@ -10,16 +10,10 @@
     "kind": "capability",
     "displayName": "Agora Core",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "salesChannelSources": [
       {
         "code": "browser",
@@ -28,6 +22,5 @@
         "channelType": "WEB"
       }
     ]
-  },
-  "scripts": {}
+  }
 }

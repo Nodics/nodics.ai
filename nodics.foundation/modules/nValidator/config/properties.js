@@ -15,6 +15,7 @@
  * @layer config
  * @owner validator
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists validator resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

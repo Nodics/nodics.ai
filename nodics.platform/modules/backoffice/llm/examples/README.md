@@ -66,3 +66,7 @@ A retry with another blocker cannot reuse a completed receipt. Inspect the origi
 ## Owner proposal checks
 
 A changed proposal fails before acquiring a new target lock. A completed durable claim can replay after the owner record changes. Verify both in backofficeDurableRepairEvidence.
+
+## Service access visibility
+
+Register the same Pricing providers once. A signed pricing administrator can see the serving Enterprise choices. Only an eligible receiver administrator also sees the Staged service targets. The stored leases remain identical across both views.

@@ -68,6 +68,17 @@ test("private Init adoption applies one exact scope transition and is idempotent
   assert.equal(f.updates(), 1);
 });
 
+test("an equivalent service grant in a different order needs no write or credential rotation", async () => {
+  const f = fixture();
+  const original = [...desired].reverse();
+  f.drift(Object.freeze([...original]));
+  const version = f.person().authVersion;
+  await f.owner.adoptRuntimeServiceScopesAll(f.request);
+  assert.deepEqual(f.person().apiKeyScopes, original);
+  assert.equal(f.person().authVersion, version);
+  assert.equal(f.updates(), 0);
+});
+
 test("copied authority, drift and wildcard scopes are rejected without mutation", async () => {
   const denied = fixture();
   denied.deny();

@@ -34,7 +34,7 @@ function composed(t) {
     const auth = { tenant: 't', entCode: 'runtime', principalType: 'service', tokenType: 'service', serviceId: 'cron',
         runtimeInstanceId: 'instance', modules: ['promotion', 'digitalCore'], permissions: ['commerce.promotion.analytics'],
         runtimeScope: { projectCode: 'project', environmentCode: 'unit', serverCode: 'cron', instanceCode: 'instance', assignmentCode: 'assignment' } };
-    p.refresh.callers = [{ tenant: 't', principalEnterpriseCode: 'runtime', serviceId: 'cron', ...auth.runtimeScope }];
+    f.approvedEntries = [{ tenant: 't', principalEnterpriseCode: 'runtime', serviceId: 'cron', ...auth.runtimeScope }];
     const definition = clone(require('../data/init-v001/records/jobs/promotionAcquisitionRefreshJobData').record1);
     definition.tenant = 't'; definition.jobDetail.channelCode = 'channel';
     const db = { DefaultDigitalEntitlementService: [], DefaultCartService: [], DefaultCheckoutCheckpointService: [], DefaultDigitalDeliveryService: [] };
@@ -62,11 +62,11 @@ function composed(t) {
             open: async (_request, ownerName, scopeCode, options) => {
                 assert.equal(ownerName, 'promotion'); assert.equal(scopeCode, 'acquisitionRefresh');
                 if (options?.requireAdopted && !f.approvedEntries) throw new Error('No adopted refresh');
-                return { entries: clone(f.approvedEntries ?? p.refresh.callers) };
+                return { entries: clone(f.approvedEntries ?? []) };
             },
             assertCurrent: async proof => {
                 if (f.approvalRevoked) throw new Error('Promotion acquisition caller approval revoked');
-                assert.deepEqual(proof.entries, f.approvedEntries ?? p.refresh.callers);
+                assert.deepEqual(proof.entries, f.approvedEntries ?? []);
             },
         },
         DefaultServiceTokenService: require(path.join(root, 'nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService')),
@@ -96,6 +96,8 @@ function composed(t) {
 
 test('an adopted manual refresh works without enabling the Cron sender', async t => {
     const f = composed(t);
+    const entries = f.approvedEntries;
+    delete f.approvedEntries;
     f.p.enabled = defaults.promotion.acquisitionReporting.enabled;
     delete f.p.refresh.enabled;
     const invoke = () => controller.refresh({ tenant: 't', authData: clone(f.auth),
@@ -104,7 +106,7 @@ test('an adopted manual refresh works without enabling the Cron sender', async t
     await assert.rejects(f.run());
     assert.equal(f.calls.length, 0);
     assert.equal(f.reads.length, 0);
-    f.approvedEntries = clone(f.p.refresh.callers);
+    f.approvedEntries = entries;
     assert.equal((await invoke()).data.status, 'COMPLETE');
     f.p.enabled = false;
     await assert.rejects(invoke());
@@ -180,10 +182,13 @@ test('disabled or invalid framework policy rejects; inherited defaults and expli
         p => { p.refresh.target.timeoutMs = 300001; }, p => { p.refresh.target.maxAttempts = 2; },
         p => { p.refresh.target.apiName = '/injected'; }, p => { p.refreshIntervalSeconds = Infinity; },
         p => { p.refresh.target.connectionName = 'default'; },
-        p => { p.refresh.target.targetAuthority.publication = 'STAGED'; },
-        p => { p.refresh.callers = []; }]) {
+        p => { p.refresh.target.targetAuthority.publication = 'STAGED'; }]) {
         const original = clone(f.p); change(f.p); await assert.rejects(f.run()); Object.assign(f.p, original);
     }
+    const approved = f.approvedEntries;
+    f.approvedEntries = [];
+    await assert.rejects(f.run());
+    f.approvedEntries = approved;
     f.p.refresh.validation.timeoutMs.maximum = 400000; f.p.refresh.target.timeoutMs = 300001;
     f.p.refresh.target.connectionName = 'promotionOperations';
     assert.equal((await f.run()).status, 'COMPLETE');
@@ -203,7 +208,7 @@ test('definition, principal, credential and policy drift refuse; mid-source poli
 });
 
 test('confirmed Promotion approval is authoritative and revocation during a refresh withholds the projection', async t => {
-    const f = composed(t), authored = clone(f.p.refresh.callers);
+    const f = composed(t), authored = clone(f.approvedEntries);
     const approvals = require(path.join(root, 'nodics.foundation/modules/nAuth/src/service/identity/defaultRuntimeReceiverApprovalService'));
     const rawSchema = require('../src/schemas/schemas').promotion;
     const get = CONFIG.get;
@@ -235,7 +240,6 @@ test('confirmed Promotion approval is authoritative and revocation during a refr
     row = { code: scope.code, tenant: scope.tenant, receiver: scope.receiver, scopeCode: scope.scopeCode,
         status: 'APPROVED', active: true, adoptedBy: 'reviewer', adoptionSource: source,
         entries: foreign, digest: approvals.digest(foreign) };
-    f.p.refresh.callers = [];
     await assert.rejects(f.run(), /ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED/);
     assert.equal(f.projection(), undefined);
     row = { ...row, entries: authored, digest: approvals.digest(authored) };

@@ -518,21 +518,21 @@ module.exports.commsApi.internal.executeVerification = {
 
 module.exports.commsApi.delegations = {
     reviewDelegation: {
-        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'communication.delivery.retry', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['platformAdministratorUserGroup'],
+        permission: '*', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/delegations', method: 'POST', controller: 'DefaultCommsSchemaDelegationController', operation: 'review',
     },
 };
 
 module.exports.commsApi.commsSchemaParticipation = {
     read: {
-        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'runtime.config.update', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['platformAdministratorUserGroup'],
+        permission: '*', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/delivery/:operation', method: 'GET', controller: 'DefaultCommsSchemaParticipationController', operation: 'read',
     },
     change: {
-        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'runtime.config.update', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['platformAdministratorUserGroup'],
+        permission: '*', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/delivery/:operation', method: 'POST', controller: 'DefaultCommsSchemaParticipationController', operation: 'change',
     },
 };
@@ -541,7 +541,7 @@ module.exports.commsApi.commsSchemaParticipation = {
 module.exports.commsApi.reviewSettings = {
     templates: {
         active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'runtime.config.update', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        permission: 'communication.template.manage', apiExposure: 'communicationManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/review/templates', method: 'POST', controller: 'DefaultCommsApiReviewSettingsController', operation: 'templates',
     },
 };

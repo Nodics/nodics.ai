@@ -118,10 +118,12 @@ function fixture() {
     throw new NodicsError("ERR_DBS_00004");
   };
   global.CLASSES = { NodicsError };
+  global.CONFIG = { get: () => undefined };
   global.SERVICE = {
     DefaultSecuredRequestPipelineService: {
+      ...require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
       isPermissionGranted: (permission, grants) => grants.includes(permission),
-      getGrantedPermissions: (request) => request.grants || [],
+      getGrantedPermissions: (request) => request.authData?.permissions ?? request.grants ?? [],
       getRouteActionAuthorizationConfig: () => ({}),
     },
     DefaultModelCommandReceiptService: {
@@ -270,8 +272,13 @@ test("inspection authorizes original input and never invokes lifecycle", async (
     definitionCode: "flow",
     command: "publish",
     processDefinition: { command: {}, idempotencyKey: "key" },
-    grants: ["process.definition.publish"],
+    tenant: "local",
+    authData: { loginId: "original", tenant: "local", entCode: "business", principalType: "human",
+      tokenType: "access", userGroups: ["employeeUserGroup"],
+      permissions: ["process.definition.publish", "process.definition.read"] },
   };
+  for (const grants of [["process.definition.read"], ["process.definition.publish"]])
+    await assert.rejects(definitionOwner.inspect({ ...request, authData: { ...request.authData, permissions: grants } }));
   const result = await definitionOwner.inspect(request);
   assert.equal(result.data.resultIdentity, "flow");
   assert.deepEqual(f.inspections, ["definition.publish"]);

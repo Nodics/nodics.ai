@@ -25,7 +25,12 @@ const createPorts = require("../../../../nodics.foundation/modules/nData/nImport
 
 test("Platform discovers inactive Program permission and includes it in default initialization", async () => {
   const bindings = require("../../../../nodics.foundation/modules/nConfig/src/service/defaultConfigurationBindingService");
-  const contributions = bindings.merge({}, require("../../../config/properties")).data.dataReleases.contributions;
+  const initializer = require("../../../../nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService");
+  const framework = path.resolve(__dirname, "../../../..");
+  const context = { roots: { framework, project: framework } };
+  context.readModuleProperty = initializer.createModulePropertyReader(context);
+  const layer = bindings.resolve(require("../../../config/properties"), {}, context);
+  const contributions = bindings.merge({}, layer).data.dataReleases.contributions;
   const selected = contributions.filter(item => item.moduleName === "loyaltyProgram");
   assert.deepEqual(selected, [{ moduleName: "loyaltyProgram", sections: ["partnerEligibilityAdministrationPermission"] }]);
   const profileRoot = path.resolve(__dirname, "../../../../nodics.platform/modules/profile");
@@ -48,6 +53,6 @@ test("Platform discovers inactive Program permission and includes it in default 
   const profile = await service.buildInitializationProfile("platformFoundation", { steps: [{ dataType: "init" }] }, {});
   assert(profile.steps[0].releases.some(item => item.releaseCode === code));
   assert.equal(state.imports.length, 0);
-  assert.equal(require("../package.json").nodics.runtime.router, false);
+  assert.equal(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(require("../package.json")).runtime.router, false);
   assert.equal(require("../../loyaltyWallet/data/manifest.json").sections.specialAccessRoles.selectionPolicy, "EXPLICIT");
 });

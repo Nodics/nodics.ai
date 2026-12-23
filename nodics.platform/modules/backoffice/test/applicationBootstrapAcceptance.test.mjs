@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { parse } from 'acorn';
 import { runApplicationBootstrapAcceptance, validateBootstrapSelection } from '../src/service/acceptance/defaultApplicationBootstrapAcceptanceService.mjs';
+import { runtimeLaunch, runtimeLaunchEnvironment } from '../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectRuntimeLaunchService.mjs';
 import { projectEndpointUrl } from '../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const require = createRequire(import.meta.url);
@@ -195,17 +196,53 @@ test('fresh reset refuses busy selected backend ports without stopping their lis
   assert.deepEqual(probes, []);
 });
 
-test('managed startup is opt-in, preserves external listeners and uses declared commands', async () => {
+test('managed startup selects the declared server, preserves overrides and leaves external listeners alone', async () => {
+  const runtime = { server: 'admin', label: 'Partner', port: 4567, httpsPort: 4568, script: 'start:partner', readyPath: '/ready' };
+  const launch = runtimeLaunch('/fixture/partner', runtime);
+  assert.deepEqual([launch.command, ...launch.args], ['npm', 'run', 'start:partner']);
+  const baseUrl = 'https://partner.invalid:4568';
   for (const [managedStartupEnabled, listening, expectedStarts] of [[false, false, 0], [true, true, 0], [true, false, 1]]) {
-    const starts = [], waits = [];
-    const ensure = isolated('ensureProcess', { managedStartupEnabled, portListening: async () => listening,
-      environmentProfile: { topology: { groups: { backends: [{ port: 4567, script: 'start:partner' }] } } },
-      projectRoot: '/fixture/partner', startProcess: (...args) => starts.push(args), waitForHttp: async (...args) => waits.push(args) });
-    await ensure('Partner', 4567, '/ignored', 'ignored', 'https://partner.invalid', '/ready');
+    const starts = [], waits = [], probes = [];
+    const context = { managedStartupEnabled, dropLocalDb: false, launches: new Map([['admin', launch]]),
+      portListening: async port => { assert.equal(port, 4567); return listening; },
+      startProcess: (...args) => { starts.push(args); return { launchFailure: new Promise(() => {}) }; },
+      waitUntilReady: async (...args) => probes.push(args), waitForHttp: async (...args) => waits.push(args) };
+    await isolated('ensureProcess', context)(runtime, baseUrl);
     assert.equal(starts.length, expectedStarts);
-    assert.deepEqual(waits, [['https://partner.invalid', '/ready', 'Partner']]);
-    if (expectedStarts) assert.deepEqual(starts[0], ['Partner', '/fixture/partner', 'npm', ['run', 'start:partner'], 4567]);
+    assert.deepEqual(waits[0].slice(0, 3), [baseUrl, '/ready', 'Partner']);
+    assert.equal(probes.length, expectedStarts);
+    if (expectedStarts) {
+      assert.deepEqual(starts[0], ['Partner', launch]);
+      assert.deepEqual(probes[0].slice(0, 2), [launch, 90000]);
+    }
+    if (managedStartupEnabled && listening) await assert.rejects(
+      isolated('ensureProcess', { ...context, dropLocalDb: true })(runtime, baseUrl), /exclusive startup/);
   }
+});
+
+test('managed startup shares direct launch arguments, credential precedence and readiness failure with topology', async () => {
+  const root = '/fixture/partner';
+  const runtime = { code: 'worker', server: 'workerServer', command: 'nodics',
+    args: ['start', '--environment=qa', '--server=workerServer'], cwd: '{projectRoot}/runtime',
+    env: { CUSTOM_ROOT: '{projectRoot}', CUSTOM_PORT: 9000 }, readinessTimeoutMs: 180000, port: 4321 };
+  const launch = runtimeLaunch(root, runtime);
+  assert.deepEqual(launch.args, runtime.args);
+  assert.equal(launch.cwd, root + '/runtime');
+  assert.deepEqual(runtimeLaunchEnvironment(root, 'qa', launch, { CUSTOM_PORT: '1', AXIS_PASSWORD: 'fixture' }),
+    { CUSTOM_ROOT: root, CUSTOM_PORT: '9000', AXIS_PASSWORD: 'fixture' });
+  const child = { launchFailure: new Promise(() => {}) };
+  const ensure = isolated('ensureProcess', { managedStartupEnabled: true, portListening: async () => false,
+    launches: new Map([[runtime.server, launch]]), startProcess: (label, selected) => {
+      assert.equal(selected, launch);
+      return child;
+    }, waitUntilReady: async (selected, timeout, handle) => {
+      assert.equal(handle, child);
+      assert.equal(timeout, 180000);
+      throw new Error('readiness failed');
+    } });
+  await assert.rejects(ensure(runtime, 'http://localhost:4321'), /readiness failed/);
+  await assert.rejects(ensure({ ...runtime, server: 'missing' }, 'http://localhost:4321'), /Missing selected/);
+  assert.throws(() => runtimeLaunch(root, { code: 'missing' }), /declared runtime startup command/);
 });
 
 test('selected backend topology starts Location or custom roles without resolving unselected domains', async () => {
@@ -215,7 +252,7 @@ test('selected backend topology starts Location or custom roles without resolvin
   await isolated('startSplitRuntimes', { environmentProfile: { topology: { groups: { backends } } }, projectRoot: '/fixture/partner',
     projectEndpointUrl: (profile, selected) => `http://localhost:${backends.find(item => item.server === selected.server).port}`,
     urlPort: value => Number(new URL(value).port), ensureProcess: async (...args) => calls.push(args) })();
-  assert.deepEqual(calls.map(args => args[3]), ['start:maps', 'start:custom']);
+  assert.deepEqual(calls.map(([runtime]) => runtime.server), ['maps', 'custom']);
 });
 
 test('fresh reset port inventory is derived only from enabled selected backends', () => {

@@ -96,7 +96,7 @@ module.exports = {
      * Cleans a configured provider-relative path prefix.
      *
      * Folder storage prefixes are backend-owned configuration and may contain
-     * safe nested path segments such as `data/import` or `data/export`. Each
+     * safe nested path segments such as `media/content` or `media/product`. Each
      * segment is still sanitized independently and the final key is validated
      * by `assertSafeStorageKey`, so traversal tokens remain blocked.
      *

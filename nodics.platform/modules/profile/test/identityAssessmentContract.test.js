@@ -41,6 +41,7 @@ function fixture(environmentVariables = { NODICS_IDENTITY_ASSESSMENT_ENABLED: 't
         principalType: 'human', loginId: 'private-admin', tenant: 'root', entCode: 'platform',
         userGroups: ['runtimeConfigAdminUserGroup'], permissions: ['identity.migration.preview'] } };
     global.SERVICE = {
+        DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
         DefaultEnterpriseManagementService: { ...management },
         DefaultIdentityGovernanceMigrationService: service,
         DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) }
@@ -361,4 +362,27 @@ test('the contact page budget applies across all reference batches and never per
     f.data.set('root:businessContacts', refs.map(code => ({ _id: code, code, type: 'PHONE', active: true })));
     await assert.rejects(f.service.assessIdentities(f.request), { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
     assert.equal(f.calls.filter(call => call.kind === 'businessContacts').length, 2);
+});
+
+test('assessment and bootstrap review use active operator groups and effective preview grants', () => {
+    for (const review of [false, true]) {
+        const f = fixture(), auth = f.request.authData;
+        auth.userGroups = [{ code: 'operator', parentGroups: ['runtimeConfigAdminUserGroup'] }];
+        auth.permissions = ['identity.migration.*'];
+        if (review) f.request.identityMigration = { confirmed: true, reviewToken: 'fixture' };
+        const check = () => f.service.assessmentContext(f.request, review);
+        assert.doesNotThrow(check);
+        auth.userGroupPermissions = ['identity.migration.preview'];
+        delete auth.permissions;
+        assert.doesNotThrow(check);
+        auth.permissions = [];
+        assert.throws(check, { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+        auth.permissions = ['identity.migration.preview'];
+        auth.apiKeyScopes = [];
+        assert.throws(check, { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+        delete auth.apiKeyScopes;
+        auth.allUserGroupCodes = ['runtimeConfigAdminUserGroup'];
+        auth.userGroups = [];
+        assert.throws(check, { code: 'ERR_PROFILE_IDENTITY_ASSESSMENT' });
+    }
 });

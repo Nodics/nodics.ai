@@ -15,6 +15,7 @@
  * @layer config
  * @owner jsonImport
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} data Registers the processor used for JSON import files.
  */
 module.exports = {
     data: {

@@ -31,7 +31,7 @@ module.exports = {
         const body = SERVICE.DefaultDiscoveryPhysicalRetirementBoundaryService.body(request, reviewDigest);
         const input = { ...body, authData: request.authData };
         SERVICE.DefaultLoggerService.inheritRequestPrivacy(input, request);
-        return SERVICE.DefaultModuleService.invokeModule({ secureTransport: { required: true }, followRedirects: false, moduleName: 'discoveryProjection',
+        return SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, secureTransport: { required: true }, followRedirects: false, moduleName: 'discoveryProjection',
             targetAuthority: SERVICE.DefaultDiscoveryDocumentProjectionService.targetAuthority(undefined, request.tenant),
             serviceName: 'DefaultDiscoveryPhysicalRetirementBoundaryService', operationName: operation,
             apiName: '/internal/retirement/' + operation, methodName: 'POST', tenant: request.tenant,

@@ -108,17 +108,23 @@ module.exports = {
         for (const [key, value] of Object.entries(settings.limits))
             if (!this.bounded(value, settings.validation[key === 'decimalDigits' ? key : key === 'providerTimeoutMs' ? 'timeoutMs' : 'operationalLimit']))
                 this.fail('CONFIGURATION', 'Invalid material-value limit');
-        if (typeof settings.evidence.allowSynthetic !== 'boolean' || !this.bounded(settings.loyalty.timeoutMs, settings.validation.timeoutMs))
+        if (typeof settings.evidence.allowSynthetic !== 'boolean')
             this.fail('CONFIGURATION', 'Invalid material-value policy');
         for (const name of ['valuationProviderService', 'paymentProviderService'])
             if (settings.evidence[name] !== null && (typeof settings.evidence[name] !== 'string' ||
                 !/^[A-Za-z][A-Za-z0-9]*Service$/.test(settings.evidence[name])))
                 this.fail('CONFIGURATION', 'Evidence provider must be a registered service name');
-        if (settings.loyalty.moduleName !== 'loyaltyApi' || !settings.loyalty.connectionName || !settings.loyalty.targetAuthority || settings.loyalty.targetAuthority.publication !== 'OPERATIONAL' ||
-            Object.keys(settings.loyalty.targetAuthority).some(key => !['publication', 'server', 'environment'].includes(key)) ||
-            Object.values(settings.loyalty.targetAuthority).some(value => typeof value !== 'string' || !value.trim() || value !== value.trim()))
+        if (!this.loyaltyAvailable(settings.loyalty, settings.validation.timeoutMs))
             this.fail('CONFIGURATION', 'Canonical Loyalty transport authority is required');
         return settings;
+    },
+    /** Check only the static Loyalty transport, before material-value evidence is available. */
+    loyaltyAvailable: function (policy, range) {
+        const authority = policy?.targetAuthority;
+        return policy?.moduleName === 'loyaltyApi' && !!policy.connectionName &&
+            this.bounded(policy.timeoutMs, range) && authority?.publication === 'OPERATIONAL' &&
+            Object.entries(authority).every(([key, value]) => ['publication', 'server', 'environment'].includes(key) &&
+                typeof value === 'string' && !!value.trim() && value === value.trim());
     },
     /** Build the built-in provider identity from the owner's registered roles and the selected qualification. */
     simulationIdentity: function (code) {
@@ -251,9 +257,10 @@ module.exports = {
      */
     authorize: function (request, permission) {
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
+        const access = security?.getAuthorizationView?.(request);
         if (!request.tenant || (auth.tenant && auth.tenant !== request.tenant) || !auth.loginId ||
-            !(auth.principalType === 'service' || security?.hasPlatformFullAccess?.(request) === true) ||
-            !security || !security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))
+            !access || !(auth.principalType === 'service' || access.platform) ||
+            !security.isPermissionGranted(permission, access.permissions, {}))
             this.fail('FORBIDDEN', 'Authorized owner service or native Platform administrator and tenant are required');
     },
     /**

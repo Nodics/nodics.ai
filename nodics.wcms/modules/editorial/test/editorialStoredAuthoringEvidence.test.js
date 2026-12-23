@@ -24,8 +24,9 @@ const readiness = require('../src/service/defaultEditorialReadinessService');
 const updates = require('../../../../nodics.foundation/modules/nDatabase/database/src/service/procs/update/defaultModelsUpdateInitializerService');
 
 let article, locales, contentType, writes, starts, reads, affected;
-const actor = Object.freeze({ loginId: 'original-employee', tenant: 'tenant-a', entCode: 'enterprise-a', tokenType: 'access', principalType: 'human' });
-const request = (extra = {}) => ({ tenant: 'tenant-a', authData: actor,
+const actor = Object.freeze({ userGroups: ['employeeUserGroup'], permissions: ['editorial.backoffice.manage'],
+    loginId: 'original-employee', tenant: 'tenant-a', entCode: 'enterprise-a', tokenType: 'access', principalType: 'human' });
+const request = (extra = {}) => ({ tenant: 'tenant-a', authData: actor, authorization: 'Bearer test',
     editorial: { article: { code: 'story', revision: 3, status: 'READY' }, ...extra } });
 beforeEach(() => {
     article = { code: 'story', revision: 3, status: 'DRAFT', contentTypeCode: 'NEWS',
@@ -43,6 +44,8 @@ beforeEach(() => {
         DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'author', active: true, status: 'ACTIVE', displayName: 'Article Author' }] }) },
         ...require('./helpers/editorialOwnerServices.js'),
         DefaultEditorialArticleAuthoringService: authoring,
+        DefaultEditorialDraftCommandService: require('../src/service/defaultEditorialDraftCommandService'),
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultEditorialValidationService: validation,
         DefaultEditorialReadinessService: readiness,
         DefaultModelsUpdateInitializerService: updates,
@@ -251,4 +254,46 @@ test('a changed, duplicated, missing, inactive or foreign author cannot authoriz
     await assert.rejects(workflow.decideReview(input, 'APPROVE'), /historical lookup/);
     assert.equal(writes.length, 0);
     assert.equal(starts.length, 0);
+});
+
+test('a Staged reader can inspect the saved revision while only a manager can write READY', async () => {
+    const actions = require('../src/router/routers').editorial.editorialAuthoring;
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const r = { ...request(), authData: { ...actor, permissions: ['editorial.backoffice.read'] } };
+    assert.equal(security.allowsHumanRoute(r, actions.evaluateReadiness), true);
+    assert.equal(security.allowsHumanRoute(r, actions.validate), false);
+    assert.equal((await authoring.evaluateReadiness(r)).articleRevision, 3);
+    await assert.rejects(authoring.validate(r), { code: 'ERR_AUTH_00003' });
+    assert.deepEqual(writes, []);
+    assert.deepEqual(starts, []);
+});
+
+test('reject changed Editorial scope before reads and withdrawn authority before returning or updating', async () => {
+    const r = request();
+    for (const invalid of [{ permissions: [] }, { enterpriseCode: 'other' }, { tenant: 'other' }, { apiKeyScopes: [] }]) {
+        await assert.rejects(authoring.evaluateReadiness({ ...r, authData: { ...actor, ...invalid } }), { code: 'ERR_AUTH_00003' });
+    }
+    assert.deepEqual(reads, []);
+    SERVICE.DefaultEditorialFeaturedMediaService = { evaluate: async () => {
+        r.authData = { ...actor, permissions: [] };
+        return { ready: true };
+    } };
+    await assert.rejects(authoring.evaluateReadiness(r), { code: 'ERR_AUTH_00003' });
+    r.authData = actor;
+    await assert.rejects(authoring.validate(r), { code: 'ERR_AUTH_00003' });
+    assert.deepEqual(writes, []);
+});
+
+test('Online and a replacement employee cannot inherit a Staged readiness decision', async () => {
+    const r = request();
+    SERVICE.DefaultEditorialFeaturedMediaService = { evaluate: async () => {
+        r.authData = { ...actor, loginId: 'another-employee' };
+        return { ready: true };
+    } };
+    await assert.rejects(authoring.evaluateReadiness(r), { code: 'ERR_AUTH_00003' });
+    reads.length = 0;
+    CONFIG.get = () => ({ publication: { runtimeRole: 'ONLINE' } });
+    await assert.rejects(authoring.evaluateReadiness(request()), { code: 'ERR_AUTH_00003' });
+    assert.deepEqual(reads, []);
+    assert.deepEqual(writes, []);
 });

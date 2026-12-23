@@ -15,6 +15,7 @@
  * @layer config
  * @owner nodics.location
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} apiExposure Defines route categories for nodics.location. The router checks exposure separately from caller permissions.
  */
 module.exports = {
 

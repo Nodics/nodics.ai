@@ -124,3 +124,12 @@ global.SERVICE = {
     SERVICE.DefaultMediaService.get = originalGet;
     console.log('media reference lookup contract validated');
 })().catch(error => { console.error(error); process.exit(1); });
+
+require('node:test')('shared storage cannot return a different Enterprise or a substituted owner reference', async () => {
+    const lookup = { ...service, loadReference: async () => ({code: 'photo', enterpriseCode: 'shop', ownerReference: 'person'}) };
+    const scope = {tenant: 't1', authData: {tenant: 't1', entCode: 'shop'}, body: {referenceType: 'MEDIA', referenceCode: 'photo'}};
+    assert.equal((await lookup.validateInternal(scope)).code, 'photo');
+    await assert.rejects(lookup.validateInternal({...scope, tenant: 't2'}));
+    await assert.rejects(lookup.validateInternal({...scope, authData: {...scope.authData, entCode: 'other'}}));
+    await assert.rejects(lookup.validateInternal({...scope, body: {...scope.body, ownerReference: 'another'}}));
+});

@@ -428,12 +428,8 @@ permissions and installed provenance unchanged; routing does not select an
 EXPLICIT release or grant access. Projects override only genuine deployment
 differences. See [activation routing](llm/contracts/README.md#activation-routing).
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.digitalCore.accessDefinitions` and `data.dataReleases.contributionDefaults.digitalCore.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
+Digital retains `data.dataReleases.contributionDefaults.digitalCore.accessDefinitions`. Workflow discovers user-triggered reminders through the Digital routes. Both the linked trigger and local Cron job must be inactive. Discovery never schedules the job.
+Explicit receiver selections and exclusions take precedence. Keep normal release admission, destination and operator checks. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 For ordinary priced coupon acquisition, use the retained Pricing row and Payment owner receipts in [the coupon acquisition contract](llm/contracts/coupon-acquisition-source.md). Keep the shopper actor, Store, original order entry and payment reference bound on recovery.

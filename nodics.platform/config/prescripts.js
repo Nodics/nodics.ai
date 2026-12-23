@@ -18,4 +18,4 @@
  * @owner nodics.platform
  * @override Customer platform startup steps should be contributed through customer module or server-level script configuration.
  */
-module.exports = Object.freeze({});
+module.exports = {};

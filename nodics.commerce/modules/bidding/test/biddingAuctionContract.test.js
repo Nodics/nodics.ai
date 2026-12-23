@@ -78,7 +78,7 @@ function request(owner, payload = {}, options = {}) {
 }
 function scheduler(code) {
   return { tenant: "test", code, authorization: "Bearer scheduler", authData: { tenant: "test", tokenType: "service",
-    principalType: "service", loginId: "cron", entCode: "market", groups: ["serviceAccountUserGroup"] } };
+    principalType: "service", loginId: "cron", entCode: "market", userGroups: ["serviceAccountUserGroup"] } };
 }
 async function open() { return auctions.open(request("seller", { productCode: "bundle", variantCode: "unit" })); }
 function stored(code) { return records.get(code); }
@@ -253,7 +253,7 @@ test.beforeEach(() => {
   product = { productCode: "bundle", variantCodes: ["unit"], price: { currency: "POINTS", unitAmount: "10" },
     startDate: new Date(clock - 1000).toISOString(), endDate: new Date(clock + 10000).toISOString(),
     localizedAttributes: { commerceBidding: { enabled: true, mode: "AUCTION", publicationCode: "publication-1", sellerRef: ref("seller") } } };
-  global.CONFIG = { get: (key) => key === "bidding" ? policy : key === "runtimeRole" ? { code: "COMMERCE", publication: "OPERATIONAL" } : undefined };
+  global.CONFIG = { get: (key) => key === "bidding" ? policy : key === "authSecurity" ? require("../../../../nodics.foundation/modules/nAuth/config/properties").authSecurity : key === "runtimeRole" ? { code: "COMMERCE", publication: "OPERATIONAL" } : undefined };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
   global.SERVICE = {
     DefaultBiddingService: negotiations, DefaultBiddingIdentityService: identities, DefaultBiddingOfferService: offers,
@@ -397,6 +397,8 @@ test('public listing projection reads the exact active publication without priva
   SERVICE.DefaultServiceTokenService = { requireRuntimePrincipal: r => r.authData };
   const r = { ...scheduler(), payload: { productCode: 'bundle', publicationCode: 'publication-1', storeCode: 'store' } };
   r.authData.permissions = ['commerce.bid.participate'];
+  await assert.rejects(auctions.publicPublication(r));
+  r.authData.permissions = ['auth.internal.token.read'];
   assert.deepEqual(await auctions.publicPublication(r), { productCode: 'bundle', publicationCode: 'publication-1',
     storeCode: 'store', roundCode: round.code, status: 'OPEN' });
   await assert.rejects(auctions.publicPublication({ ...r, payload: { ...r.payload, publicationCode: 'old' } }), /revision changed/);
@@ -990,4 +992,18 @@ test("Cron requires original authorization after the final page and an exact ret
     return { results: [], afterCode: null };
   };
   await assert.rejects(closing.sweep(input), /authority changed/);
+});
+
+test("scheduling requires active direct service membership and the current management right", () => {
+  grants = ["commerce.bid.manage"];
+  const input = scheduler("round");
+  assert.doesNotThrow(() => auctions.scheduler(input));
+  for (const change of [
+    { userGroups: undefined, groups: ["serviceAccountUserGroup"] },
+    { userGroups: [{ code: "serviceAccountUserGroup", active: false }] },
+    { userGroups: [{ code: "child", parentGroups: ["serviceAccountUserGroup"] }] },
+    { runtimeScope: {} }, { isSystem: true },
+  ]) assert.throws(() => auctions.scheduler({ ...input, authData: { ...input.authData, ...change } }));
+  grants = [];
+  assert.throws(() => auctions.scheduler(input));
 });

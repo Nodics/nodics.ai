@@ -278,10 +278,14 @@ targetReceiptContract: 'v1',
     /** Admits the real Staged publisher for this owner's fixed scoped persistence, never generic schema CRUD. */
     sourcePersistenceAuth: function (request) {
         const auth = request.authData || {}, security = SERVICE.DefaultSecuredRequestPipelineService;
-        if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted ||
-            !['publish.lifecycle.create', 'commerce.product.publish', CONFIG.get('publish', request.tenant)?.setup?.permissions?.tax]
-                .every(permission => typeof permission === 'string' && permission &&
-                    security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))) return request.authData;
+        if (auth.principalType !== 'human' || !security?.getGrantedPermissions || !security.isPermissionGranted)
+            return request.authData;
+        const required = ['publish.lifecycle.create', 'commerce.product.publish',
+            CONFIG.get('publish', request.tenant)?.setup?.permissions?.tax];
+        if (required.some(permission => typeof permission !== 'string' || !permission.trim())) return request.authData;
+        const granted = security.getGrantedPermissions(request);
+        if (![...new Set(required)].every(permission => security.isPermissionGranted(permission, granted, {})))
+            return request.authData;
         const enterpriseCode = auth.enterpriseCode || auth.entCode;
         if (auth.tokenType !== 'access' || auth.isSystem || !(auth.principalId || auth.loginId || auth.code) ||
             typeof auth.tenant !== 'string' || !auth.tenant || request.tenant !== auth.tenant ||

@@ -347,3 +347,6 @@ A whole-page edit also saves its components, translations and Media associations
 ## Online Media protection
 
 Read all current and recoverable pointers through the bounded generated service. Resolve each current and previous manifest exactly. Protect the union of recorded asset codes and concrete snapshot references. Reject partial reads, unknown manifests, malformed pages, unusable asset identities and a changed set of manifest codes before delegating to Media. Site index deployments activate child page manifests. An unexpected index pointer must stop cleanup. Preserve the existing default preview and the separate Media eligibility check. This preflight provides no atomic storage guarantee.
+
+CMS may queue an expired image for [Media review](../../../media/llm/contracts/media-lifecycle-contracts.md#object-retirement-and-storage-cleanup).
+It cannot retire the object or delete its file. Keep active and rollback images available even when a Staged page changes.

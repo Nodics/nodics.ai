@@ -40,17 +40,16 @@ const releases = [
   ["digitalCore", "participantAccessGroups"],
 ];
 
-test("Commerce exposes its exact selected identity and workflow release definitions", () => {
+test("Commerce contributes the exact identity sections and leaves review discovery to Workflow", () => {
   const selected = properties.data.dataReleases.contributions;
   assert.equal(new Set(selected.map(item => item.moduleName)).size, selected.length);
-  assert.equal(selected.reduce((sum, item) => sum + item.sections.length, 0), 38);
+  assert.equal(selected.reduce((sum, item) => sum + item.sections.length, 0), 28);
   for (const [moduleName, section] of releases) {
     assert(selected.find(item => item.moduleName === moduleName).sections.includes(section));
   }
   for (const owner of ['product', 'pricing', 'promotion', 'inventory', 'tax']) {
-    const sections = selected.find(item => item.moduleName === owner).sections;
-    assert(sections.includes(owner + 'PublicationWorkflow'));
-    assert(sections.includes(owner + 'EmployeePublicationWorkflow'));
+    const sections = selected.find(item => item.moduleName === owner)?.sections || [];
+    assert.equal(sections.some(code => code.endsWith('PublicationWorkflow')), false);
   }
   for (const [moduleName, sectionCode] of releases) {
     const modulePath =

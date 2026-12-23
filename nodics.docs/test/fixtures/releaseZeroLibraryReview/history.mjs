@@ -52,7 +52,7 @@ export function copyMember(root, file, checksum) {
     assert.fail('Missing exact reviewed member: ' + file);
 }
 
-export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false, beforeImageReview = false } = {}) {
+export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false, beforeImageReview = false, beforeRuntimeStorage = false, beforeProfileAccess = false, beforeProjectCommands = false, beforeSenderReview = false } = {}) {
     assert.ok(!currentSources || (shippingOnly && !consolidated && !beforeInlineDocumentation));
     assert.ok(!consolidated || (shippingOnly && !beforeInlineDocumentation));
     assert.ok(!beforeInlineDocumentation || shippingOnly);
@@ -82,6 +82,41 @@ export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = 
                 assert.equal(selected.releaseChecksum, inventory.previousSectionChecksum);
             }
         }
+        // Select the existing exact-member receipts when replaying the previous launch and Builder instructions.
+        if (shippingOnly && (!currentSources || beforeImageReview || beforeRuntimeStorage || beforeProfileAccess || beforeProjectCommands || beforeSenderReview)) {
+            const receipts = require('./module-frozen-source-replay.json');
+            for (const section of Object.values(sections)) {
+                for (const relative of Object.keys(section.generatedHashes)) {
+                    const key = path.posix.relative('nodics.docs', path.posix.join(containing, relative));
+                    const receipt = receipts[key];
+                    if (receipt && (!beforeSenderReview || receipt.beforeSenderReview)) {
+                        assert.equal(section.generatedHashes[relative], receipt.documentedSha256, relative);
+                        section.generatedHashes[relative] = beforeSenderReview ? receipt.beforeSenderReview : receipt.originalSha256;
+                    }
+                }
+                section.releaseChecksum = contract.releaseChecksum(section.generatedHashes);
+            }
+        }
+        // Reconstruct the original guide and search index only for reviews predating Profile access.
+        if (shippingOnly && (!currentSources || beforeImageReview || beforeRuntimeStorage || beforeProfileAccess)) {
+            if (envelope.module === 'nService') {
+                const prior = readHistoricalManifest(owner).sections.documentation;
+                for (const [file, digest] of Object.entries(prior.generatedHashes)) {
+                    if (fs.existsSync(path.join(owner, archive, file))) sections.documentation.generatedHashes[file] = digest;
+                }
+                sections.documentation.releaseChecksum = contract.releaseChecksum(sections.documentation.generatedHashes);
+            }
+            if (envelope.module === 'nodics.docs') {
+                for (const section of [sections.documentation, sections.foundation]) {
+                    for (const file of Object.keys(section.generatedHashes)) {
+                        const record = previousMembers[path.posix.join(containing, file)];
+                        if (record && fs.existsSync(path.join(owner, archive, file + '.gz')))
+                            section.generatedHashes[file] = record.documentedSha256;
+                    }
+                    section.releaseChecksum = contract.releaseChecksum(section.generatedHashes);
+                }
+            }
+        }
         // Earlier reviews included nine diagram files with no published Media record.
         // Reconstruct those selections from the archived owner, never from live data.
         if (shippingOnly && (!currentSources || beforeImageReview) && envelope.module === 'nodics.docs') {
@@ -97,6 +132,19 @@ export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = 
                 }
                 section.releaseChecksum = contract.releaseChecksum(section.generatedHashes);
                 assert.equal(section.releaseChecksum, '083f65eda0148d5e653b4173200c8e8477c5cdf769cc81675908bb020d14c86a');
+            }
+        }
+        if (shippingOnly && (!currentSources || beforeImageReview || beforeRuntimeStorage)) {
+            // Select exact owner bytes for the earlier storage and image reviews.
+            for (const section of Object.values(sections)) {
+                for (const relative of Object.keys(section.generatedHashes)) {
+                    const entry = previousMembers[path.posix.join(containing, relative)];
+                    const retained = path.join(owner, archive, relative + '.gz');
+                    if (entry && fs.existsSync(retained) && envelope.module !== 'nTooling') {
+                        section.generatedHashes[relative] = entry.documentedSha256;
+                    }
+                }
+                section.releaseChecksum = contract.releaseChecksum(section.generatedHashes);
             }
         }
         if (shippingOnly && !currentSources && envelope.module === 'nTooling') {

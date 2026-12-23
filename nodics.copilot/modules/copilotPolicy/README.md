@@ -30,3 +30,11 @@ The effective channel list can narrow the four supported identity channels. A de
 Use this README to understand what this module is for, which capability or composition boundary it owns, how it fits its parent hierarchy, and where developers or AI tools should continue reading.
 
 Follow the repository and ancestor instructions, then read the [module instructions](AGENTS.md), [contracts](llm/contracts/README.md) and [examples](llm/examples/README.md). The Framework repository’s root instructions identify the governing nSetup contracts.
+
+## Axis settings labels
+
+The [owner manifest](data/manifest.json) records the checksum of the
+[administration labels](data/backoffice/administrationPresentation.json).
+Configuration reads them directly. Override only the changed labels in
+`copilot.policy.administration.presentation` through the usual layers.
+No installation, permission change or approval is triggered by this source.

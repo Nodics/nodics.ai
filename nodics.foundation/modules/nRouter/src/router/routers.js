@@ -177,6 +177,8 @@ module.exports = {
         commonGetterOperation: {
             get: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 cache: {
                     enabled: false,
@@ -193,6 +195,8 @@ module.exports = {
             },
             post: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 cache: {
                     enabled: false,
@@ -221,6 +225,8 @@ module.exports = {
 
             getById: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 cache: {
                     enabled: false,
@@ -237,6 +243,8 @@ module.exports = {
             },
             getByCode: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 cache: {
                     enabled: false,
@@ -257,6 +265,8 @@ module.exports = {
 
             removeById: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/id/:id',
                 method: 'DELETE',
@@ -269,6 +279,8 @@ module.exports = {
             },
             removeByIds: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/id',
                 method: 'DELETE',
@@ -287,6 +299,8 @@ module.exports = {
             },
             removeByCode: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/code/:code',
                 method: 'DELETE',
@@ -299,6 +313,8 @@ module.exports = {
             },
             removeByCodes: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/code',
                 method: 'DELETE',
@@ -320,6 +336,8 @@ module.exports = {
 
             saveAll: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/all',
                 method: 'PUT',

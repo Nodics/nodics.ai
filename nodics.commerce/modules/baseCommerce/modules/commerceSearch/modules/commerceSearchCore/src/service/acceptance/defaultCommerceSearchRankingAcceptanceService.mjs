@@ -24,7 +24,7 @@ import { createAcceptanceContext, isVerifiedNativeAcceptanceEndpoint, unwrapAcce
 import { projectEndpointUrl, projectRuntimeAcceptanceContext } from '../../../../../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
 const defaultAcceptanceName = 'commerceSearchRanking';
-const defaultAcceptancePolicy = Object.freeze({ requestTimeoutMs: 30000, maximumExpectedProducts: 1000 });
+const defaultAcceptancePolicy = { requestTimeoutMs: 30000, maximumExpectedProducts: 1000 };
 const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/;
 const requireEvidence = (condition, code) => { if (!condition) throw Object.assign(new Error(code), { code }); };
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -130,7 +130,7 @@ export async function runCommerceSearchRankingAcceptance(options = {}) {
 
 export async function runConfiguredCommerceSearchRankingAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectCommerceSearchRankingAcceptance(
     receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName,

@@ -68,9 +68,7 @@ module.exports = {
         const fencePolicy = CONFIG.get('runtimePropertyGovernance')?.readFence;
         const batch = config?.lifecycle?.maximumBatch;
         if (
-            !request.authData?.permissions?.some((value) =>
-                ['*', 'copilot.activity.lifecycle.execute'].includes(value),
-            ) ||
+            !SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.activity.lifecycle.execute') ||
             (execution && config?.lifecycle?.deletionEnabled !== true) ||
             config?.writerFence?.enabled !== true ||
             (execution &&

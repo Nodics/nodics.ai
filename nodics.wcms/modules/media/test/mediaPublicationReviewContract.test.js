@@ -39,13 +39,13 @@ beforeEach(() => {
         sizeBytes: bytes.length, checksumAlgorithm: 'sha256', checksum: crypto.createHash('sha256').update(bytes).digest('hex'), enterpriseCode: 'acme' };
     manifest = { status: 'READY', artifactCount: 1, evidence: { retained: { providerCode: 'private', storageKey: 'private-retained-key' } } };
     publication = { code: 'image-review-077', domain: 'media', rootType: 'media', rootCode: asset.code, revision: 2, state: 'PENDING_APPROVAL' }; rebind();
-    request = { tenant: 'tenant-a', authData: { tenant: 'tenant-a', entCode: 'acme', principalType: 'human', tokenType: 'access',
+    request = { tenant: 'tenant-a', authData: { tenant: 'tenant-a', entCode: 'acme', loginId: 'reviewer', userGroups: ['runtimeConfigAdminUserGroup'], principalType: 'human', tokenType: 'access',
         permissions: ['media.storage.policy.view', 'publish.lifecycle.view', 'media.content.read'] } };
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     global.CONFIG = { get: key => key === 'media' ? settings : undefined };
     global.SERVICE = {
         DefaultMediaLibraryService: library, DefaultMediaPublicationReviewService: review, DefaultMediaRetainedPublicationService: retained,
-        DefaultSecuredRequestPipelineService: { getGrantedPermissions: r => r.authData.permissions, isPermissionGranted: (p, grants) => grants.includes(p) },
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultPublicationLifecycleService: { get: async r => { assert.equal(r.tenant, request.tenant); assert.equal(r.authData, request.authData); assert.equal(r.publicationCode, publication.code); return structuredClone(publication); } },
         DefaultMediaTransferManifestService: { get: async r => { metadataReads.push(r); assert.equal(r.authData, request.authData); assert.equal(r.tenant, request.tenant); return { code: 'SUC_FIND_00000', result: [structuredClone(manifest)], ...ack }; } },
         DefaultMediaStorageProviderRegistryService: { read: async r => { byteReads.push(r); assert.equal(r.tenant, request.tenant); assert.equal(r.authData, request.authData); return Buffer.from(bytes); } },
@@ -114,7 +114,66 @@ test('HTTP adapters preserve signed scope and reject caller selectors, keeping r
     http.body = { tenant: 'other' }; await assert.rejects(controller.reviewPublication({ ...request, httpRequest: http }));
     for (const operation of ['reviewPublication', 'reviewImage']) {
         assert.deepEqual(routes[operation].authTokenTypes, ['access']); assert.equal(routes[operation].publicAccess, undefined);
-        assert.deepEqual(routes[operation].accessGroups, ['runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup']);
+        assert.deepEqual(routes[operation].accessGroups, ['employeeUserGroup', 'runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup']);
         assert.equal(routes[operation].apiExposure, 'mediaManagement'); assert.equal(routes[operation].method, 'GET');
     }
+});
+
+test('a review-only employee must still own the live Process decision for this exact image', async () => {
+    const workflow = require('../../../../nodics.foundation/modules/nPublish/src/service/defaultPublicationApprovalWorkflowService');
+    const policy = { ...require('../config/properties').publish.approvalWorkflow.domains.media,
+        ownerModule: 'media', sourcePublication: 'STAGED', actionKey: 'media.applyPublicationDecision' };
+    const bridge = { ...workflow, policy: () => policy, assertSource: () => {}, target: () => ({ targetAuthority: { publication: 'OPERATIONAL' } }) };
+    SERVICE.DefaultPublicationApprovalWorkflowService = bridge;
+    Object.assign(publication, { tenantCode: request.tenant, enterpriseCode: 'acme', correlationId: 'review', requestedBy: 'author' });
+    publication.workflowRef = bridge.referenceForPolicy(publication, policy);
+    publication.auditTrail = [{ toState: 'PENDING_APPROVAL', revision: publication.revision, details: { workflow: {
+        requesterBinding: 'NATIVE_ACTOR', workflowVersion: 1, instanceCode: publication.workflowRef,
+        requestedActor: 'author', requestedBy: 'author' } } }];
+    request.authData.userGroups = ['employeeUserGroup'];
+    request.authorization = 'Bearer reviewer';
+    await assert.rejects(review.review(input(), request));
+    request.authData.permissions.push('process.backoffice.view', 'process.task.complete', 'publish.lifecycle.approve');
+    const context = bridge.context(publication, request);
+    const instance = { code: publication.workflowRef, status: 'WAITING', version: 1, definitionCode: policy.definitionCode, context };
+    const task = { code: 'open', nodeCode: policy.reviewNodeCode, instanceCode: instance.code, status: 'OPEN',
+        reviewerEligibility: { eligible: true }, reviewContext: { contractVersion: 1, owner: 'media',
+            publicationCode: publication.code, rootType: 'media', rootCode: asset.code, sourceVersion: publication.sourceVersion } };
+    let detail = { instance, tasks: [task] };
+    SERVICE.DefaultModuleService = { isLocalModuleActive: () => false, invokeModule: async options => {
+        assert.equal(options.header.Authorization, request.authorization);
+        assert.equal(options.secureTransport.required, true);
+        assert.equal(options.apiName, '/instances/' + instance.code + '/detail');
+        return options.responseSelector({ code: 'SUC_PROCESS_00000', data: detail });
+    } };
+    assert.equal((await review.review(input(), request)).mediaCode, asset.code);
+    assert.deepEqual((await review.image(input(), request)).buffer, bytes);
+    SERVICE.DefaultModuleService.isLocalModuleActive = name => name === 'workflow';
+    SERVICE.DefaultProcessCommandCapabilityService = { routeAuthorization: (actor, route) =>
+        actor === request && route === 'getInstanceDetail' ? 'AUTHORIZED' : 'DENIED' };
+    SERVICE.DefaultProcessRuntimeLifecycleService = { getInstanceDetail: async actor => {
+        assert.equal(actor.tenant, request.tenant);
+        assert.equal(actor.authData, request.authData);
+        assert.equal(actor.instanceCode, instance.code);
+        return { code: 'SUC_PROCESS_00000', data: detail };
+    } };
+    assert.equal((await review.review(input(), request)).mediaCode, asset.code);
+    const calls = byteReads.length;
+    const route = SERVICE.DefaultProcessCommandCapabilityService.routeAuthorization;
+    SERVICE.DefaultProcessCommandCapabilityService.routeAuthorization = () => 'DENIED';
+    await assert.rejects(review.image(input(), request));
+    SERVICE.DefaultProcessCommandCapabilityService.routeAuthorization = route;
+    detail = { instance, tasks: [task, { ...task, code: 'ambiguous' }] };
+    await assert.rejects(review.image(input(), request));
+    for (const invalid of [{ ...task, assignee: 'another' }, { ...task, status: 'COMPLETED' },
+        { ...task, reviewerEligibility: { eligible: false } }, { ...task, reviewContext: { ...task.reviewContext, sourceVersion: 'other' } }]) {
+        detail = { instance, tasks: [invalid] };
+        await assert.rejects(review.image(input(), request));
+    }
+    detail = { instance: { ...instance, context: { ...context, enterpriseCode: 'other' } }, tasks: [task] };
+    await assert.rejects(review.image(input(), request));
+    detail = { instance, tasks: [task] };
+    request.authData.permissions.pop();
+    await assert.rejects(review.image(input(), request));
+    assert.equal(byteReads.length, calls);
 });

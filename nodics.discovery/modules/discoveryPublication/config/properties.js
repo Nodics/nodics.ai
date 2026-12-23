@@ -15,6 +15,7 @@
  * @layer config
  * @owner discoveryPublication
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryPublication defaults remain the base.
+ * @property {Object} discovery Configures discovery projections, publication, queries and result ranking.
  */
 module.exports = {
   // Declare ownership without overriding existing unknown-category exposure policy.

@@ -26,14 +26,14 @@ assert.strictEqual(groupMetadata.name, 'nodics.platform');
 assert.strictEqual(groupMetadata.nodics.kind, 'group');
 assert(groupMetadata.requiredModules.includes('backoffice'),
     'nodics.platform must compose the BackOffice capability');
-assert.strictEqual(groupMetadata.nodics.runtime.web, false,
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupMetadata).runtime.web, false,
     'nodics.platform must remain backend/API-only');
 
 assert.strictEqual(moduleMetadata.name, 'backoffice');
 assert.strictEqual(moduleMetadata.nodics.kind, 'capability');
 assert.strictEqual(moduleMetadata.nodics.runtime.router, true,
     'BackOffice must support backend API routes');
-assert.strictEqual(moduleMetadata.nodics.runtime.web, false,
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(moduleMetadata).runtime.web, false,
     'BackOffice must not become an in-core frontend/web module');
 assert(moduleMetadata.nodics.owns.includes('service'));
 assert(moduleMetadata.nodics.owns.includes('router'));

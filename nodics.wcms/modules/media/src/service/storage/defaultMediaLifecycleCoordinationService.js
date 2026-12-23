@@ -14,10 +14,10 @@ const mediaPolicy = require('../../utils/utils');
 
 /**
  * @module media/service/storage/DefaultMediaLifecycleCoordinationService
- * @description Lets an owning capability bind retention and legal-hold policy while media alone mutates storage lifecycle.
+ * @description Lets an owning capability bind retention and purpose while media alone mutates storage lifecycle.
  * @layer service
  * @owner media
- * @override Storage providers may replace deletion mechanics while retaining purpose, hold, optimistic version, and safe result contracts.
+ * @override Storage providers may replace deletion mechanics while retaining purpose, permissions, optimistic version, and safe result contracts.
  */
 module.exports = {
     /** Completes initialization without opening an additional resource. */
@@ -50,7 +50,7 @@ module.exports = {
         if (!this.isVersioned(request)) {
             const receipt = await SERVICE.DefaultMediaService.update({ tenant: request.tenant, authData: request.authData,
                 query: { code: media.code, version: media.version ?? { $exists: false },
-                    legalHold: media.legalHold ?? { $exists: false } }, model: { $set: patch } });
+                    checksum: media.checksum ?? { $exists: false }, status: media.status ?? { $exists: false } }, model: { $set: patch } });
             if (!isConfirmedGeneratedRevisionUpdate(receipt)) throw this.error('ERR_MED_00014', 'Media metadata update was not confirmed');
             return receipt;
         }
@@ -101,7 +101,7 @@ module.exports = {
         return this.loadScoped(request, SERVICE.DefaultMediaService, request.mediaCode);
     },
 
-    /** Review one private upload at its actual version. This read grants no removal or release of a hold. */
+    /** Review one private upload at its actual version. This read grants no removal rights. */
     customerReleaseDecision: async function (request,input) {
         const auth=request.authData, security=SERVICE.DefaultSecuredRequestPipelineService;
         const deny=()=>{throw this.error('ERR_MED_00019','Customer Media release is protected');};
@@ -127,7 +127,7 @@ module.exports = {
             current.businessPurpose!=='CUSTOMER_SUBMISSION' || current.reusable!==false ||
             current.enterpriseCode && current.enterpriseCode!==auth.entCode ||
             current.checksum!==checksum || !Number.isSafeInteger(version) || version<0 ||
-            current.status!=='READY' || current.formatCode!=='original' || current.legalHold || current.publication ||
+            current.status!=='READY' || current.formatCode!=='original' || current.publication ||
             current.publishedAt || current.publicSafe || current.retained ||
             current.retentionUntil!=null && !(mediaPolicy.mediaTimestamp(current.retentionUntil)<=Date.now()) ||
             await SERVICE.DefaultMediaCleanupLifecycleService.hasActiveReferences(current,target)) deny();
@@ -333,7 +333,7 @@ module.exports = {
         const reviewDigest = require('node:crypto').createHash('sha256').update(JSON.stringify([
             request.tenant, request.authData.entCode, request.authData.loginId, review, reference.revision,
             reference.version, reference.position, reference.relationType, evidence, media.enterpriseCode,
-            media.ownerReference, media.ownerType, media.ownerModule, media.legalHold
+            media.ownerReference, media.ownerType, media.ownerModule
         ])).digest('hex');
         return { ...review, reviewDigest };
     },
@@ -475,84 +475,11 @@ module.exports = {
         const media = await this.load(request);
         if (media.businessPurpose && media.businessPurpose !== request.businessPurpose) throw this.error('ERR_MED_00001', 'Media purpose cannot be rebound.');
         if (media.ownerReference && media.ownerReference !== request.ownerReference && media.reusable !== true) throw this.error('ERR_MED_00001', 'Media owner cannot be rebound.');
-        const legalHold = media.legalHold === true || request.legalHold === true;
         const retentionUntil = request.retentionUntil ?? media.retentionUntil;
         await this.updateMetadata(request, media, { businessPurpose: request.businessPurpose, ownerType: request.ownerType,
-            ownerReference: request.ownerReference, reusable: request.reusable === true, retentionUntil, legalHold,
+            ownerReference: request.ownerReference, reusable: request.reusable === true, retentionUntil,
             version: Number(media.version || 0) + 1 });
-        return { mediaCode: media.code, businessPurpose: request.businessPurpose, retentionUntil, legalHold };
-    },
-
-    /**
-
-     * Executes the set legal hold operation within the media-owned layered contract.
-
-     *
-
-     * @param {*} request Value defined by the surrounding Nodics operation contract.
-
-     * @returns {*} The synchronous value or Promise produced by the implementation.
-
-     * @throws Propagates validation, authorization, persistence, or delegated service failures.
-
-     * @override Later project or customer modules may override this exported extension point.
-
-     */
-
-    setLegalHold: async function (request) {
-        if (typeof request.legalHold !== 'boolean') throw this.error('ERR_MED_00019', 'An explicit Media hold decision is required.');
-        const media = await this.load(request);
-        await this.updateMetadata(request, media, { legalHold: request.legalHold === true, version: Number(media.version || 0) + 1 });
-        return { mediaCode: media.code, legalHold: request.legalHold === true };
-    },
-
-    /**
-
-     * Deletes expired within the media-owned layered contract.
-
-     *
-
-     * @param {*} request Value defined by the surrounding Nodics operation contract.
-
-     * @returns {*} The synchronous value or Promise produced by the implementation.
-
-     * @throws Propagates validation, authorization, persistence, or delegated service failures.
-
-     * @override Later project or customer modules may override this exported extension point.
-
-     */
-
-    deleteExpired: async function (request) {
-        await this.assertPhysicalCleanup(request);
-        const media = require('lodash').cloneDeep(await this.load(request));
-        if (media.legalHold === true || request.legalHold === true) throw this.error('ERR_MED_00019', 'Media deletion is blocked by legal hold.');
-        const elapsed = mediaPolicy.mediaTimestamp(media.retentionUntil) <= mediaPolicy.mediaRetentionClock(request.now);
-        if (!elapsed) throw this.error('ERR_MED_00019', 'Media retention has not elapsed.');
-        if (media.status === 'DELETED') return { mediaCode: media.code, deleted: true, idempotent: true };
-        const cleanup = SERVICE.DefaultMediaCleanupLifecycleService;
-        if (typeof cleanup?.hasActiveReferences !== 'function' || await cleanup.hasActiveReferences(media, request)) {
-            throw this.error('ERR_MED_00019', 'Media deletion requires verified absence of active references.');
-        }
-        const current = require('lodash').cloneDeep(await this.load(request));
-        if (!require('lodash').isEqual(media, current) || current.legalHold === true ||
-            (current.version !== undefined && (!Number.isSafeInteger(current.version) || current.version < 0 || current.version >= Number.MAX_SAFE_INTEGER)) ||
-            (request.businessPurpose !== undefined && current.businessPurpose !== request.businessPurpose) ||
-            (request.checksum !== undefined && current.checksum !== request.checksum) ||
-            (request.version !== undefined && current.version !== request.version)) {
-            throw this.error('ERR_MED_00019', 'Media changed during cleanup.');
-        }
-        const removed = await SERVICE.DefaultMediaStorageProviderRegistryService.remove({ tenant: request.tenant,
-            authData: request.authData, providerCode: current.providerCode, storageKey: current.storageKey });
-        if (!mediaPolicy.mediaRemovalConfirmed(removed, current))
-            throw this.error('ERR_MED_00006', 'Media removal was not acknowledged.');
-        const receipt = await SERVICE.DefaultMediaService.update({ tenant: request.tenant, authData: request.authData,
-            query: { code: current.code, version: current.version ?? { $exists: false }, storageKey: current.storageKey,
-                providerCode: current.providerCode, legalHold: { $ne: true }, retentionUntil: current.retentionUntil,
-                checksum: current.checksum ?? { $exists: false } },
-            model: { $set: { status: 'DELETED', storageKey: 'deleted', version: (current.version ?? 0) + 1 },
-                $unset: { relativePath: '', fullPath: '', url: '', accessUrl: '' } } });
-        if (!isConfirmedGeneratedRevisionUpdate(receipt)) throw this.error('ERR_MED_00019', 'Media cleanup metadata was not confirmed.');
-        return { mediaCode: media.code, deleted: true, idempotent: false };
+        return { mediaCode: media.code, businessPurpose: request.businessPurpose, retentionUntil };
     },
 
     /**

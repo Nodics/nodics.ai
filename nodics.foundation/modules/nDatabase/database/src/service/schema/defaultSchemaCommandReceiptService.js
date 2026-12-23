@@ -42,7 +42,6 @@ module.exports = {
       !security?.isPermissionGranted(
         permission,
         security.getGrantedPermissions(request),
-        security.getRouteActionAuthorizationConfig(),
       )
     )
       this.receipts().fail();

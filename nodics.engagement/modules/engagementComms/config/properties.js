@@ -15,5 +15,6 @@
  * @layer config
  * @owner engagementComms
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} engagementComms Maps permitted acknowledgment purposes to message templates and delivery channels.
  */
 module.exports = { engagementComms: { enabled: true, acknowledgementTemplates: { CONTACT: 'CONTACT_ACKNOWLEDGEMENT', FEEDBACK: 'FEEDBACK_ACKNOWLEDGEMENT', REVIEW: 'REVIEW_ACKNOWLEDGEMENT', TESTIMONIAL: 'TESTIMONIAL_CONSENT_REQUEST' }, allowedPurposes: ['TRANSACTIONAL', 'SERVICE', 'CONSENT'], defaultChannel: 'EMAIL' } };

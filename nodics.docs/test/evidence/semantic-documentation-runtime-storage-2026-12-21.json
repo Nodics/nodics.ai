@@ -1,0 +1,149 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Source and CMS guidance review only. No publication, data adoption, file migration or live validation.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-19",
+    "reviewer": "Codex",
+    "scope": [
+      "Axis setup and user-safe error contracts",
+      "Media operations runbook",
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Documentation publishing runbook",
+      "Cron job data authoring",
+      "Release and upgrade compatibility"
+    ],
+    "requalifiedItems": 6,
+    "retainedCurrentItems": 16,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-setup-revalidation-2026-12-19.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "CMS exact source map",
+      "assessment": "Checked the CMS manifest contract against the current and previous page manifests. CMS can request review of an expired image. Media alone can retire an object or clean a storage location.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "CMS keeps the delivery resolver, scoped designer changes and migration checks separate. Publication verifies the manifest identity and the selected Media version. A draft or missing dependency cannot substitute for that publication evidence.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.wcms/modules/cms/llm/contracts/publication-manifest-contract.md": {
+          "before": "9e254d595fb0be9a71ec36d41a8fe697749e386ca911a1cc11426d7fe13a4d77",
+          "current": "0defad95221065df495e531adb33b6287b006f9df6af394d13fd55045e0d8388"
+        }
+      }
+    },
+    {
+      "item": "Media operations runbook",
+      "assessment": "Reviewed the Media upload, storage, lifecycle, cleanup and publication readers. The guide now separates detaching a reference, employee-authorized retirement and restricted physical cleanup. Shared keys, unknown references, retained history and incomplete provider receipts block an unsafe purge. Default storage reads earlier keys only at the default location.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked intake, publication, delivery and recovery guidance. Staged checks the scoped asset again after reading bytes. Approval for one target leaves the reference inactive until a separate decision. Withdrawal blocks reuse of that review. Retry requires confirmed owner and checksum evidence. Transfer uncertainty cannot establish an absent asset or grant a publication or deletion right.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.wcms/modules/media/src/service/storage/defaultMediaUploadService.js": {
+          "before": "1a0a632103dd6d9c071de0b46df7096ef589b5035ddab8164106dbd8e99e1fc1",
+          "current": "ef0873dc70015c5fd286ea856b7711ffacf8a15981cd4d773f9b3717f8244208"
+        },
+        "nodics.wcms/modules/media/src/service/storage/defaultMediaCleanupLifecycleService.js": {
+          "before": "6fa3016b19b48253abf706311ad29c0510ba87800c538131e82476dc7d2ef700",
+          "current": "d7afa07758f41235b033b4c15b86ae04af8c1c25d248e7a7c5843830e2624381"
+        },
+        "nodics.wcms/modules/media/src/service/storage/defaultMediaLifecycleCoordinationService.js": {
+          "before": "12ce377e8b6e6f3772ead8f8f176e9738af037c9246fcffe6fc1e3a0dd6c343f",
+          "current": "a724006a3940379d9524439737b32c4512c09fb5f707731203f674772b32e00a"
+        },
+        "nodics.wcms/modules/media/src/service/publication/defaultMediaPublicationTransferService.js": {
+          "before": "906ca1a0dd4123e0274e28cc8d2498832c9663d5e26351bfb79ef7e702cbdc32",
+          "current": "ee6a5f4db76a6967c126c8d531d43afe7ba5dca717058994eb6bfc5b840efe8d"
+        },
+        "nodics.wcms/modules/media/src/service/storage/provider/defaultLocalMediaStorageProviderService.js": {
+          "before": "ebdc0cf43b59ad4081aa0ad8b5f1ee6e47e177f59294eadedf7e287cec3650a0",
+          "current": "63dacc94d96121fb97753d0ca60fbd826d7cb5922a0a3ee01aefb36bbe3eb848"
+        }
+      }
+    },
+    {
+      "item": "Import/export provider guides",
+      "assessment": "The import workspace default belongs to nImport. Changing its directory leaves provider selection, owner validation and the managed Media sources and exports independent. The import and migration guide covers the distinct locations.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The export owner now rejects failed or conflicting source replies before producing a file. This preserves the guide's instruction to resolve authorization or provider problems before creating another artifact. Parser and masking contracts have not changed.",
+        "evidenceFile": "semantic-documentation-owner-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/config/properties.js": {
+          "before": "c799bef205b24d8ea0e1d675a61cfac28589a7d3ccdfd7e0d9997e58bab8f65e",
+          "current": "fcf11ddd92fc9b655fad78caf62da7adda1896a8aaf392e211e0739f43d8a352"
+        }
+      }
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "assessment": "Checked content pack staging under the import workspace, including a configured staging directory. Moving staging leaves source selection, review and publication independent.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the runbook and WCMS lifecycle against the BackOffice setup reader. Named releases can come from a deployed owner. The reviewed plan still requires matching publication and operation evidence from Staged and Online. Selection alone neither publishes an article nor changes rollback eligibility.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService.js": {
+          "before": "239d74e23b805e7fc785d7d0992e154328df62c4ff553c3125aa19319925c3bf",
+          "current": "0088634ff3e9d35d9d75697373db2105654148898ed5823ad9da38e7ee01d153"
+        }
+      }
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Checked runtime directory resolution against the selected server. File logging waits for the effective layers. Relative owner paths follow the runtime root, absolute ones keep their destination. Startup and runtime composition remain distinct from importing data.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The early composition reader orders physical contributions by the package index before resolving selectors. This aligns bootstrap with the documented module precedence and leaves generated and authored service composition separate.",
+        "evidenceFile": "semantic-documentation-layering-and-media-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+          "before": "f70d38dbf96237d7fcc95a0158e4bdbbc6dd77cf75b436a089c127bf43ecb407",
+          "current": "f431f1b487d480d2f16ade513ba455f19dea88aba809a804049a691f3872abfc"
+        },
+        "nodics.foundation/modules/nConfig/src/utils/utils.js": {
+          "before": "b902021f37333fce29fccfb10aa7391dfc228de9b3807849176e1c87a1cff1f9",
+          "current": "947d911c0c0615dafa07c545a8e06f32e404666df073c39337624c5fcb1e6e76"
+        }
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "The import directory selects a working location. The existing release identity and installed receipt checks remain in force when the location changes.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked import and upgrade guidance against the installer and receipt writer. Deployment ownership limits Sample discovery. The original attempt clock is reused for the same Sample version and checksum. A preview cannot start that window. No change to installed checksum protection, explicit selection, replay authority or prior effects.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
+      },
+      "changedSources": {}
+    }
+  ],
+  "articles": {
+    "wcms.media-storage-delivery": {
+      "old": "a319f05be7ba854ac9329e529a422aa61143207b1214b6e82b1ec97e0fbf3a50",
+      "new": "d33251a4d05b8d74932cf796c0b7e82ef372fcf22bf3d0ee1dc493502d38a83d"
+    },
+    "wcms.media-operations-runbook": {
+      "old": "c0c4c0009901b37ae4fb048867d98ed11dad263a248296668c7505bd2d9eddac",
+      "new": "ed9ac4d5bdeb943f2321efcc6b11330fcf1f82c7db993a4178b2a2a33a320559"
+    },
+    "framework.runtime-server-composition": {
+      "old": "6de39a835053b2fa3f0a939d5250bbdd2b61000bbeae0c03a8fd929982730938",
+      "new": "8363d18893d6606eaac9b34e8a0158e0fe80659fc7370acfdba19fb9f40344ef"
+    },
+    "data.import-export-migration": {
+      "old": "9d0a67d1f43ae44e13d73ccd30c8a309c25dd3e4fea0fcf989547d74d444ef16",
+      "new": "1d2a1d2799a198e3d3362144ba9fdbaf92ed918c4b5d483e936bf59b5e4d2e10"
+    }
+  }
+}

@@ -15,6 +15,12 @@
  * @layer config
  * @owner checkoutCore
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The checkoutCore defaults remain the base.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists checkoutCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} checkoutCore Governs coupon acceptance, bidding, bundle recovery and participant spending at checkout.
+ * @property {Object} schemaPolicies Supplies named checkoutCore policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies checkoutCore releases used by guided preparation before application activation.
+ * @property {Object} data Describes the release sections that other modules can select for checkoutCore.
  */
 module.exports = {
   tooling: {
@@ -58,8 +64,7 @@ module.exports = {
   },
 
   checkoutCore: {
-    couponAcceptance: { requestTimeoutMs: 30000, maximumCases: 12,
-      checkpointDirectory: '.nodics/acceptance/checkout-coupon' },
+    couponAcceptance: { requestTimeoutMs: 30000, maximumCases: 12 },
     auction: { purchaseValiditySeconds: 86400, cartContexts: {},
     validation: { purchaseValiditySeconds: { minimum: 1, maximum: 31536000 } } },
     bundleRecovery: { leaseMs: 60000 },
@@ -109,14 +114,12 @@ module.exports = {
         "checkoutCore:permissionCatalogue": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "checkoutCore:participantTransactionAccess": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

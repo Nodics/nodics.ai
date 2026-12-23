@@ -42,7 +42,7 @@ module.exports = {
     const owner = store.customer(request), photo = this.photo(request);
     const commandCode = operations.commandCode(owner, request.idempotencyKey);
     const code = request.code || commandCode;
-    const scope = () => ({ tenant: request.tenant, auth: request.authData, code: request.code,
+    const scope = () => ({ tenant: request.tenant, auth: request.authData, authorization: request.authorization, code: request.code,
       applicationCode: applicationCode(CONFIG.get("eWaste", request.tenant)),
       preparationCentreCode: request.preparationCentreCode || request.payload.collectionPointCode,
       key: request.idempotencyKey, revision: request.expectedRevision, arrival: request.preparationArrival });
@@ -70,16 +70,20 @@ module.exports = {
     check();
     await operations.validateFacts(request, { submittedFacts: { ...analysis.proposal, preferredCollectionPointCode: original.preparationCentreCode } });
     check();
-    // The Media receiver authenticates the calling runtime and checks the verified customer owner.
+    // Media resolves the same signed customer through Profile. Never send a selectable owner.
+    const auth = request.authData;
+    if (auth.principalType !== "customer" || auth.tokenType !== "access" || auth.tenant !== request.tenant ||
+        !auth.entCode || auth.isSystem || auth.runtimeScope || !/^Bearer \S+$/i.test(request.authorization))
+      store.fail("ERR_WASTE_EVIDENCE_INVALID", "Customer authorization is required");
     const response = await SERVICE.DefaultModuleService.invokeModule({
+      header: { Authorization: request.authorization, "X-Enterprise-Code": auth.entCode },
       secureTransport: { required: true },
       followRedirects: false,
       local: false, moduleName: "media", connectionName: "wcms",
       targetAuthority: SERVICE.DefaultEWasteExperienceService.targetAuthority("wcms", request.tenant),
-      apiName: "/internal/customer/photos/encoded", methodName: "POST",
+      apiName: "/submission/photos/encoded", methodName: "POST",
       tenant: request.tenant, request: { tenant: request.tenant }, timeoutMs: 30000, maxAttempts: 1,
-      requestBody: { mimeType: photo.mimeType, contentBase64: photo.contentBase64, originalFileName: photo.originalFileName, idempotencyKey: commandCode + ":" + photo.checksum,
-        owner: { tenant: request.tenant, code: owner.code, loginId: request.authData.loginId, principalType: "customer" } },
+      requestBody: { mimeType: photo.mimeType, contentBase64: photo.contentBase64, originalFileName: photo.originalFileName, idempotencyKey: commandCode + ":" + photo.checksum },
     });
     const media = SERVICE.DefaultEWasteExperienceService.unwrap(response);
     check();

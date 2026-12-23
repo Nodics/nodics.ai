@@ -230,13 +230,10 @@ test("startup uses registered enabled sources and fixed bounded authority, never
     assert.equal(call.securityContext.channel, "SYSTEM");
     assert.equal(call.securityContext.actor, "copilot-knowledge-startup");
     assert.equal(call.securityContext.environment, "testWest");
-    assert.deepEqual(call.securityContext.permissions, [
-      "copilot.knowledge.source.manage",
-    ]);
+    assert.deepEqual(call.securityContext.permissions || [], []);
     assert.deepEqual(call.authData, {
-      isSystem: true,
       serviceId: "copilot-knowledge-startup",
-      permissions: ["copilot.knowledge.source.manage"],
+      tenant: "test-tenant",
     });
   }
   assert.equal(f.service.state.reports.size, 2);

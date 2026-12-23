@@ -10,7 +10,7 @@
  */
 
 /**
- * @module cms/data/init-v002/process/cmsPublicationApprovalDefinitionData
+ * @module cms/data/init-v001/records/process/cmsPublicationApprovalDefinitionData
  * @description Contributes the mandatory reusable CMS publication approval workflow and secure policy defaults for installation into Process.
  * @layer data
  * @owner cms
@@ -24,7 +24,6 @@ module.exports = {
         category: 'content-governance',
         ownerModule: 'cms',
         policy: {
-            taskPermission: 'cms.publication.approve',
             actorPolicy: {
                 permission: 'cms.publication.approve',
                 enterpriseContextField: 'enterpriseCode',
@@ -38,7 +37,6 @@ module.exports = {
             },
             slaHours: 24,
             requiredApprovals: 1,
-            emergencyOverridePermission: 'cms.publication.emergencyOverride',
             requireReasonOnReject: true,
             maximumContextBytes: 65536,
             contextAllowlist: ['publicationCode', 'sourceVersion', 'tenantCode', 'enterpriseCode',

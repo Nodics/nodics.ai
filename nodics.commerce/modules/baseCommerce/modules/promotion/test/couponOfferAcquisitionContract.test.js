@@ -96,6 +96,9 @@ test('report channels adopt only through the pinned private installer and retain
     SERVICE.DefaultSecuredRequestPipelineService = {
         getEffectiveUserGroupCodes: groups => groups,
         hasPlatformFullAccess: () => false,
+        getAuthorizationView(request) {
+            return { permissions: this.getGrantedPermissions(request), platform: this.hasPlatformFullAccess(request) };
+        },
         getGrantedPermissions: r => r.authData.permissions,
         isPermissionGranted: (permission, permissions) => permissions.includes(permission),
     };

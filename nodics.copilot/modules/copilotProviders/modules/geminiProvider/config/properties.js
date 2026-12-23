@@ -14,6 +14,7 @@
  * @layer config
  * @owner geminiProvider
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The geminiProvider defaults remain the base.
+ * @property {Object} copilot Supplies model and connection defaults for the geminiProvider adapter.
  */
 module.exports = { copilot: { providers: { adapters: { gemini: {
     enabled: false, contractVersion: 1, handler: 'DefaultGeminiCopilotProviderAdapterService', locality: 'EXTERNAL',

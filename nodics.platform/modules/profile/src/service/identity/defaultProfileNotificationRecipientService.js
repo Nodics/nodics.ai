@@ -137,7 +137,7 @@ module.exports = {
     const groups = await this.groups(tenant, direct, p);
     const router = SERVICE.DefaultSecuredRequestPipelineService;
     const permissions = [...new Set(groups.flatMap(g => g.permissions || []))];
-    if (!router.isPermissionGranted(p.recipientPermission, permissions, router.getRouteActionAuthorizationConfig())) return false;
+    if (!router.isPermissionGranted(p.recipientPermission, permissions)) return false;
     // This is a local persisted-principal query, not a manufactured authenticated request or service identity.
     const effective = await SERVICE.DefaultPrincipalScopeGovernanceService.getEffectiveScopes({ tenant,
       authData: { principalType: "human", loginId: employee.loginId, code: employee.code, userGroups: groups.map(g => g.code) } });

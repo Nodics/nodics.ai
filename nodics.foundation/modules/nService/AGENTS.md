@@ -36,8 +36,13 @@ and the existing tenant preparation lock; never infer readiness from an active
 marker, trust header placement, enable remote events or retry a business command.
 See the live preparation section of `llm/contracts/README.md`.
 
-Resolve Enterprise placement through the Operational Profile owner. A locally
-owned Profile uses its existing in-process Enterprise service. Peers use the
+Resolve Enterprise placement through the Operational Profile owner. For a
+signed employee acting on their own Enterprise, use the existing self-read
+through the placement provider. Preserve the original bearer, route permission
+and owner checks. Denial ends the operation. Never substitute startup inventory
+or a runtime credential. See the placement examples in `llm/examples/README.md`.
+
+For service placement, a locally owned Profile uses its existing in-process Enterprise service. Peers use the
 retained, independently verified runtime token and HTTPS through the typed module
 target. Preserve the signed enterprise in both context and header. Put a foreign
 business code only in the fixed resolver payload. Profile requires the exact
@@ -139,8 +144,11 @@ and active/remote module scope from installed topology. Keep named permissions,
 empty JWT groups, security stamps, namespace pins and domain caller checks.
 The signed assignmentCode is a stable placement identifier for existing caller
 pins. Profile checks the current bound deployment assignment when issuing or
-renewing a credential for a provisioned dedicated namespace. Ordinary placement
-and active module membership confer no additional permissions. Profile Init includes admin, apiAdmin and the existing authority-tenant guest Customer.
+renewing every credential. Dedicated namespaces retain the binding check. Ordinary placement
+and active module membership confer no additional permissions. Standard calls come from active Framework owners and reviewed Workflow actions.
+Use the receiving service routes and owner Init permission catalogue. Keep customer
+lists optional and narrowing only. Profile Init includes admin, apiAdmin and the
+existing authority-tenant guest Customer.
 
 Activation data uses capability-owned logical receiver defaults and the existing
 canonical nConfig assignments. Keep explicit deployment overrides, source-local

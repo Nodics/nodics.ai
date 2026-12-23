@@ -15,6 +15,13 @@
  * @layer config
  * @owner tax
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The tax defaults remain the base.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} dataResetProvider Lists tax resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} tax Configures publication of tax rules to the receiving catalogue.
+ * @property {Object} schemaPolicies Supplies named tax policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for tax. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies tax releases used by guided preparation before application activation.
  */
 module.exports = {
   publish: {
@@ -29,8 +36,8 @@ module.exports = {
             "name": "publication",
             "cases": {
               "STAGED": undefined,
-              "ONLINE": "DefaultTaxPublicationService",
-              "OPERATIONAL": "DefaultTaxPublicationService"
+              "ONLINE": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
+              "OPERATIONAL": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider
             }
           }
         }
@@ -42,7 +49,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultTaxPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -53,7 +60,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultTaxPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -75,9 +82,6 @@ module.exports = {
       "domains": {
         "tax": {
           "definitionCode": "taxPublicationApproval",
-          "ownerModule": "tax",
-          "actionKey": "tax.applyPublicationDecision",
-          "sourcePublication": "STAGED",
           "employeeReview": {
             "definitionCode": "taxEmployeePublicationApproval",
             "reviewNodeCode": "policyReview",
@@ -91,11 +95,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "tax.applyPublicationDecision": {
-          moduleName: "tax",
-          operation: "applyPublicationDecision",
           remote: {
             target: "tax",
-            moduleName: "tax",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyPublicationDecision",
             requiresCompletedTask: true,
@@ -218,30 +219,8 @@ module.exports = {
         "tax:taxPublicationWorkflow": {
           "kind": "Tax publication approval workflow",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        tax: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "taxPublicationWorkflow",
-              "taxEmployeePublicationWorkflow"
-            ]
-          },
-        },
       },
     },
   },

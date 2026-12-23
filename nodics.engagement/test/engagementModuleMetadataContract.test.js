@@ -39,9 +39,9 @@ packagePaths.forEach(packageRoot => {
     const packageJson = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
     assert.strictEqual(packageJson.main, 'nodics.js');
     assert.strictEqual(packageJson.nodics.runtimeModule, true);
-    assert.strictEqual(packageJson.nodics.loadableByNodicsModuleLoader, true);
-    assert.strictEqual(packageJson.nodics.runtime.publish, false);
-    assert.strictEqual(packageJson.nodics.runtime.web, false);
+    assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').isRuntimeModule(packageJson), true);
+    assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(packageJson).runtime.publish, false);
+    assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(packageJson).runtime.web, false);
     assert(!Object.prototype.hasOwnProperty.call(packageJson, 'dependencies'));
     assert(!Object.prototype.hasOwnProperty.call(packageJson, 'devDependencies'));
     ['README.md', 'AGENTS.md', 'config/properties.js', 'config/prescripts.js', 'config/postscripts.js',
@@ -79,7 +79,7 @@ assert.equal(Object.hasOwn(contactCapabilities, 'contactSubmission'), false);
 const activation = require('../modules/engagementCore/src/service/defaultEngagementCapabilityActivationService');
 /** Checks first-use denial and each exact governed capability without performing an adoption. */
 async function checkGovernedCapabilities() {
-    const request = { tenant: 'review', authData: { tenant: 'review', tokenType: 'access' } };
+    const request = { tenant: 'review', authData: { tenant: 'review', tokenType: 'access', entCode: 'merchant' } };
     for (const owner of ['customerReview', 'customerFeedback']) {
         const configured = groupCapabilities[owner];
         assert.equal(Object.hasOwn(groupCapabilities, owner), false);
@@ -90,13 +90,15 @@ async function checkGovernedCapabilities() {
                 return { code: owner, tenant, receiver: { moduleName: owner }, scopeCode };
             },
             read: async () => decision,
-            digest: parts => parts.join('-'),
+            digest: parts => parts[1]?.enterpriseCode || parts.join('-'),
             fail: () => { throw new Error('invalid receiver scope'); },
         } };
         global.SERVICE.DefaultIdentityGovernanceService = { getSystemAuthData: () => ({ internal: true }) };
         global.SERVICE['Default' + owner[0].toUpperCase() + owner.slice(1) + 'OperationControlService'] = {
             async get(input) {
                 assert.equal(input.tenant, request.tenant);
+                if (input.query.code === 'operation-merchant')
+                    return { code: 'SUC_FIND_00000', count: 0, result: [] };
                 assert.equal(input.query.code, 'operation-' + owner + '-signedActivation');
                 assert.equal(input.options.skipItemCache, true);
                 const result = setting === undefined ? [] : [{ code: input.query.code, active: true, revision: 1,

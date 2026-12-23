@@ -17,6 +17,8 @@
  * @layer config
  * @owner installer
  * @override Customer projects may override allowlists and operation policy through normal Nodics configuration layering.
+ * @property {Object} installer Defines workspace and build constraints for the application builder.
+ * @property {Object} apiExposure Defines route categories for installer. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   installer: {
@@ -57,8 +59,6 @@ module.exports = {
       workspaceIdentityName: ".nodics-installer-identity.json",
       workspaceLockName: ".nodics-installer-lock.json",
       planning: {
-        supportedAccelerators: ["apparel"],
-        defaultAccelerator: "apparel",
         nameMaxLength: 128,
       },
       presentation: require("../data/backoffice/applicationBuilderPresentation.json"),

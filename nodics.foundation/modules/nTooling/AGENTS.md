@@ -45,6 +45,9 @@ normalizer together with the owning command parser to preserve this boundary.
 Registered tenant selection uses that same owner with exact protected durable
 pins and current explicit launch selection. Do not infer names, add wildcards,
 include shared default test databases or treat a serialized observation as proof.
+For [retirement of duplicate content bindings](llm/contracts/offline-maintenance.md#retiring-a-duplicate-content-binding),
+compare every stored channel with the current and stored parent. Never infer a
+target from the new fallback or rewrite a tenant pin.
 Derived exceptions expire with the private awaited invocation; execution still
 requires independent exclusivity and outage evidence.
 Native Local writer exclusion uses private source-selected targets, bounded
@@ -166,9 +169,12 @@ Keep command normalization, registry dispatch and startup resolution framework-o
 projects bind a compatible dependency and declare only optional aliases. See
 [installed project command](llm/contracts/README.md#installed-project-command).
 
-Application Builder reads customer choices from existing package metadata:
-`nodics.applicationBuilder` declares presets, frontends and compositions; data
-modules opt in with `applicationBuilder.dataPack: true`. Keep source roots
+Application Builder takes standard templates from owner groups and supported
+domains from their existing compositions. Only an absent project declaration
+selects the owner templates. Preserve explicit project selections and empty
+lists. Data modules opt in with `applicationBuilder.dataPack: true`.
+Keep plan evidence separate from activation, import, CORS and execution.
+Keep source roots
 explicit, reject missing sources in every environment, and never fabricate CI
 catalogues. Preserve the distinction between declared wiring, starter runtime
 qualification and external deployment evidence. See

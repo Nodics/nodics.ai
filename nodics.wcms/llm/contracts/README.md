@@ -11,11 +11,15 @@ or content lifecycle behavior.
 
 ## Explicit release contribution composition
 
-WCMS contributes the CMS approval and Media publication workflow sections to their selected Process installer. CMS Online no longer uses an empty role allowance; actual destination ownership and explicit publication admission govern availability.
-The group owns ordinary `data.dataReleases.contributions` source selectors,
-expressed with `$config: "keyed"`, `key: "moduleName"`, and explicit replacement
-of each owner's `sections`. Duplicate source entries from retired role buckets
-are combined once. No `runtimeRoleProfiles` fold or role-to-destination map remains.
+Workflow discovers the CMS approval release from its first-use identity,
+the deployed Staged decision bridge and the verified CMS Init manifest.
+Media publication reviews use the deployed Media binding and verified Init
+definitions. WCMS needs no group entry for either selection. Online admission
+still requires actual destination ownership and the correct publication context.
+
+Use keyed `data.dataReleases.contributions` only for a distinct selection.
+Replace an owner's sections as a unit. A receiver can suppress a derived
+Process recipe with an empty `processDefinitions` override.
 
 Source visibility does not activate modules, install releases or grant permissions.
 The selected immutable headers and existing nImport destination contract admit
@@ -42,8 +46,9 @@ or publication authority.
 
 ## Receiver contribution default reuse
 
-Reference an identical implementing source default through nConfig rather than
-restating its list. A genuinely narrower group composition remains explicit.
+Use eligible access prerequisites and verified Workflow definitions first.
+Reference an owner default through nConfig only when a separate selection is
+necessary. Keep a narrower group composition explicit.
 Preserve atomic replacement and all selected-owner/section and EXPLICIT gates;
 available source defaults do not enroll or activate any receiver. See nImport’s
 receiver contribution default contract.

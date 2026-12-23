@@ -21,12 +21,12 @@ const { isDeepStrictEqual: equal } = require('node:util');
  */
 module.exports = {
     /** Resolve a unique eligible root on first use. Retain exact selections and allow withdrawal after retirement. */
-    manage: function (request, change, moduleName, owner, providerName) {
+    manage: async function (request, change, moduleName, owner, providerName) {
         const auth = SERVICE.DefaultRuntimeReceiverApprovalService;
         const operation = request.httpRequest.params.operation;
         const scope = operation === 'simulate' ? 'mockEvidenceProvider' : operation === 'consume' ? 'syntheticEvidence' : null;
         if (!scope) auth.fail();
-        return auth.manageSelection(request, change, moduleName, scope, 'wasteInternal', 'waste.review.approve',
+        const view = await auth.manageSelection(request, change, moduleName, scope, 'wasteInternal', 'waste.review.approve',
             async actor => {
                 const decision = await auth.selectionDecision(request, moduleName, scope, {});
                 const { current, entries } = decision;
@@ -56,5 +56,8 @@ module.exports = {
                         check();
                     } };
             });
+        if (view.canChange) return view;
+        const { enterpriseCode, enabled, selection } = view;
+        return { enterpriseCode, enabled, selection, canChange: false };
     },
 };

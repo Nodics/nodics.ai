@@ -21,14 +21,17 @@
 module.exports = {
     /** Builds service credentials for Fulfillment-owned operational persistence. @param {Object} request Return request. @returns {Object} Service auth data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
+            enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
+            entCode: request.enterpriseCode ?? request.authData?.entCode,
+            tenant: request.tenant ?? request.authData?.tenant,
             principalId: 'commerceFulfillmentReturnExecutionService',
             code: 'commerceFulfillmentReturnExecutionService',
             loginId: 'commerceFulfillmentReturnExecutionService',
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
     /** Adds operational persistence fields expected by generated schemas. @param {Object} model Model. @returns {Object} Persistable model. */
     persistenceModel: function (model) {

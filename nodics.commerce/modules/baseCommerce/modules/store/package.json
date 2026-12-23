@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Store",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "router",
@@ -18,14 +17,13 @@
       "schema",
       "interceptor",
       "service",
+      "utility",
       "llm",
       "data",
       "test"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

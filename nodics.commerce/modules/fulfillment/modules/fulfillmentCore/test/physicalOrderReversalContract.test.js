@@ -43,7 +43,11 @@ async function fixture(resolution = 'CANCELLATION') {
             orderLifecycleRequest:[{code:'case',tenant:'t',enterpriseCode:'e',ownerId:'buyer',orderCode:'order',requestType:'DISPUTE',status:'SUBMITTED',revision:0,evidence:{requestedResolution:resolution}}]},
         cart:{cart:[{code:'cart',tenant:'t',enterpriseCode:'e',ownerId:'buyer',storeCode:'apparel-store'}]}
     };
-    const profile = { enabled:true,orderCodePrefixes:[],storeCodes:{'apparel-store':true},ownerByStore:{'apparel-store':'fulfillmentCore'} };
+    const profile = {
+        enabled: true,
+        storeCodes: { 'apparel-store': true },
+        ownerByStore: { 'apparel-store': 'fulfillmentCore' }
+    };
     const policies = {order:{disputes:{...profile},refunds:{...profile}},fulfillmentCore:{physicalOperations:{enabled:true,evidenceMode:'MANUAL_ATTESTATION',maximumLines:100,maximumReceipts:100}}};
     policies.inventory = bindings.resolve(inventoryProperties, {}, { readRuntimeProperty: () => 'OPERATIONAL' }).inventory;
     const request = {tenant:'t',code:'case',authorization:'Bearer isolated-test',authData:{tenant:'t',enterpriseCode:'e',principalType:'human',loginId:'reviewer',tokenType:'access'},

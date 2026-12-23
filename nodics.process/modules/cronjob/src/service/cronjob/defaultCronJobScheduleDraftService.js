@@ -46,7 +46,6 @@ module.exports = {
       !security.isPermissionGranted(
         "cronjob.lifecycle.manage",
         security.getGrantedPermissions(request),
-        security.getRouteActionAuthorizationConfig(),
       )
     ) {
       this.fail("ERR_JOB_00010");

@@ -20,7 +20,7 @@ const messages = Object.freeze(Object.fromEntries([
   'GATES', 'AUTH', 'ALLOCATION', 'GRANT', 'COUPON', 'ALLOCATION_BINDING',
   'COMMAND', 'PHASE', 'CONSIDERATION', 'FAILURE_PROOF', 'READBACK',
 ].map(stage => ['ERR_DIGITAL_COUPON_SOURCE_' + stage, 'Certificate coupon source proof failed: ' + stage])));
-module.exports = Object.freeze({
+module.exports = {
   messages,
   /** Selects only an exact registered code; never consumes remote text or recursively inspects causes.
    * @param {string} code Exact source-owned diagnostic code.
@@ -31,4 +31,4 @@ module.exports = Object.freeze({
     const source = this && this.messages || module.exports.messages;
     return typeof code === 'string' && Object.hasOwn(source, code) ? source[code] : undefined;
   },
-});
+};

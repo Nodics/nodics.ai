@@ -58,6 +58,7 @@ beforeEach(() => {
   request = {
     tenant: "tenant",
     authData: {
+      tenant: "tenant", tokenType: "access", principalType: "human",
       loginId: "employee",
       enterpriseCode: "ACME",
       permissions: ["copilot.knowledge.internal.read"],
@@ -82,6 +83,7 @@ beforeEach(() => {
     DefaultCopilotKnowledgeReadinessService: readiness,
     DefaultCopilotKnowledgePublicationService: publication,
     DefaultCopilotPolicyService: policy,
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotOrchestrationService: require("../../copilotCore/src/service/defaultCopilotOrchestrationService"),
     DefaultCopilotKnowledgeSourceRegistryService: require("../src/service/defaultCopilotKnowledgeSourceRegistryService"),
     DefaultDiscoveryGenerationPublicationService: {

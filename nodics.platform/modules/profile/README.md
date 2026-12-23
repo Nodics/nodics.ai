@@ -2,7 +2,10 @@
 
 Profile owns [neutral launch inputs and false qualification defaults](llm/contracts/identity-access-lifecycle.md#launch-selection-and-qualification).
 
-Profile reads the tenant from the Enterprise and checks the saved deployment approval on every lookup. Private customer evidence requires separate approval and capture qualification. [Delegated lookup ownership](llm/contracts/identity-access-lifecycle.md#local-delegated-evidence-ownership)
+[Signed employees](llm/contracts/identity-access-lifecycle.md#current-human-enterprise-display)
+can confirm their own Enterprise with the existing self-read. Profile checks
+current membership and the Enterprise's active tenant before and after reading
+scopes. A runtime looking up another Enterprise still needs its saved deployment approval. Private customer evidence requires separate approval and capture qualification. [Delegated lookup ownership](llm/contracts/identity-access-lifecycle.md#local-delegated-evidence-ownership)
 
 The default-off `profileTeam` workspace lets an authorized native administrator withdraw unused invitations through the serialized owner. Started and registered accounts retain their state. [Team scope, transport and recovery](llm/contracts/enterprise-membership.md#current-enterprise-team-workspace)
 
@@ -99,7 +102,7 @@ Deployments opt in with `NODICS_TENANT_PROVISIONING_ENABLED=true`. See the
 [tenant provisioning contract](llm/contracts/enterprise-tenant-provisioning.md#internal-transport)
 for peer inheritance, verified HTTPS transport and the separate route gate.
 
-Dedicated tenant provisioning checks the exact deployment approval and namespace binding. After binding, `profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled` defaults to true for Enterprise projection. nImport owns first installation. Later identity changes use governed Profile operations. [Identity startup](llm/contracts/identity-access-lifecycle.md#runtime-deployment-grants)
+Fresh Profile Init enrolls the active standard service connections. Use Axis for exceptions and withdrawals. Dedicated tenant provisioning checks the exact deployment approval and namespace binding. After binding, `profile.tenantProvisioning.runtimeDeploymentBootstrapEnabled` defaults to true for Enterprise projection. nImport owns first installation. Later identity changes use governed Profile operations. [Identity startup](llm/contracts/identity-access-lifecycle.md#runtime-deployment-grants)
 
 Ordinary customer signup does not require employee or paid membership. Optional
 customer eligibility uses the existing Profile enablement switch; active placement
@@ -171,6 +174,11 @@ See [Employee application intake](llm/contracts/profile-identity-onboarding-guid
 
 ## Application review recovery
 
+Workflow resolves the employee application definition from the selected Profile
+owner's `enterpriseManagement.applications.review.definitionCode`. The deployed
+review action and the verified Init callback must match. Selecting a definition
+does not grant application review permission.
+
 See [Application review recovery](llm/contracts/profile-identity-onboarding-guide.md#application-review-recovery).
 
 The [Profile manifest](data/manifest.json) selects `documentation@0.0.0`. Its source retains the article bodies, stable routes and provenance corrections reviewed in 0.0.3. Restore the prior selection from the [historical manifest](test/fixtures/preproductionDocumentationReview/manifest.json). Installation and publication require their existing owner workflows.
@@ -228,3 +236,7 @@ Axis can estimate changes to permissions, roles and groups before an Init import
 - [Customer self service and review](llm/contracts/README.md#customer-self-service-and-review). Keep the original private request through every account membership check.
 
 - [Shopper destinations and onboarding review](llm/contracts/README.md#shopper-destinations-and-onboarding-review). Use Profile customer address codes and verify the current linked owner and active customer through the original signed private request.
+
+## Checking customer sign-in
+
+In Axis, open Enterprise administration, select Customer access, choose Telegram sign-in and inspect the application code. A signed Enterprise operator can see whether enrollment is active for their current Enterprise. Changing enrollment or viewing a credential reference remains a Platform responsibility. See [Enterprise enrollment status](llm/contracts/external-customer-identity.md#enterprise-enrollment-status).

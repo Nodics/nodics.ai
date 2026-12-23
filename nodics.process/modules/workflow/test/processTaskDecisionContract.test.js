@@ -652,3 +652,23 @@ test("instance detail and later-layer projection use the same exported owner hel
     "Confirm",
   );
 });
+
+test("an explicit multi-review override uses current employee rights and the original Enterprise", t => {
+  const previous = global.SERVICE;
+  fixture();
+  t.after(() => { global.SERVICE = previous; });
+  SERVICE.DefaultSecuredRequestPipelineService = require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService");
+  const request = { tenant: "one", authData: { principalType: "human", loginId: "reviewer", tokenType: "access",
+    tenant: "one", entCode: "acme", permissions: ["review.override"] } };
+  const instance = { context: { enterpriseCode: "acme" } };
+  const version = { policy: { requiredApprovals: 2, emergencyOverridePermission: "review.override" } };
+  const complete = (changes, decision = { approved: true, emergencyOverride: true }) =>
+    lifecycle.assertTaskCompletionPolicy({ ...request, authData: { ...request.authData, ...changes } },
+      {}, instance, version, {}, { decision });
+  assert.equal(complete({}).override, true);
+  assert.equal(complete({ permissions: ["review.*"] }).override, true);
+  assert.throws(() => complete({}, { approved: true }));
+  for (const changes of [{ permissions: [], userGroupPermissions: ["review.override"] },
+    { apiKeyScopes: [] }, { principalType: "service" }, { tenant: "two" }, { entCode: "other" }])
+    assert.throws(() => complete(changes), { code: "ERR_PROCESS_00012" });
+});

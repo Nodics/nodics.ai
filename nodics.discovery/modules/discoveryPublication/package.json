@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Discovery Publication",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "service",
@@ -23,8 +22,6 @@
         ],
         "runtime": {
             "router": true,
-            "publish": false,
-            "web": false,
             "ownership": "functional"
         }
     },

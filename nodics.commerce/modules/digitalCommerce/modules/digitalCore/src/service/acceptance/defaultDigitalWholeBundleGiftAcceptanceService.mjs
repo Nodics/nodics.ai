@@ -286,7 +286,7 @@ export async function runDigitalWholeBundleGiftAcceptance(options = {}) {
 export async function runConfiguredDigitalWholeBundleGiftAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
   const receiver = options.selection && options.configuration ? { properties: options.configuration } :
-    projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+    projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectDigitalWholeBundleGiftAcceptance(
     receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName,

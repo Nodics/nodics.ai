@@ -72,13 +72,13 @@ module.exports.bidding.auctions = {
     key: '/auctions/:code/reconcile', method: 'POST', controller: 'DefaultBiddingController', operation: 'reconcileBuyerAuction',
   },
   publicPublication: {
-    secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permission: 'commerce.bid.participate',
+    secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'], permissionConfig: 'authSecurity.internalToken.routePermission',
     apiExposure: 'commerceCustomer', cache: { enabled: false },
     key: '/internal/auctions/publication', method: 'POST', controller: 'DefaultBiddingController', operation: 'publicAuctionPublication',
   },
   publicStoreTerms: {
     secured: true, authTokenTypes: ["service"], accessGroups: ["serviceAccountUserGroup"],
-    permission: "commerce.bid.participate", apiExposure: "commerceCustomer", cache: { enabled: false },
+    permissionConfig: "authSecurity.internalToken.routePermission", apiExposure: "commerceCustomer", cache: { enabled: false },
     key: "/internal/auctions/store-terms", method: "POST", controller: "DefaultBiddingController", operation: "publicAuctionStoreTerms",
   },
   closeDue: {

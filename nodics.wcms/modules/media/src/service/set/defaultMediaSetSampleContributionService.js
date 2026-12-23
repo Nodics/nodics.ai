@@ -147,6 +147,7 @@ module.exports = {
             remainingBytes -= bytes.length;
             assets.push([current.code, String(current._id), current.versionId, current.formatCode, current.folderCode,
                 current.checksum, current.sizeBytes, current.ownerType, current.ownerReference, current.reusable === true,
+                // Preserve the original receipt digest. This slot never grants or denies a Media operation.
                 current.legalHold === true, current.access, current.enterpriseCode ?? null, new Date(date).toISOString()]);
             const retained = result.result.find(row => row.code === entry.model.code);
             if (Boolean(retained) !== entry.retained) this.fail();

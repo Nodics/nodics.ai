@@ -180,7 +180,7 @@ module.exports = {
             connectionName: p.connectionName,
             tenant,
             header: { "X-Enterprise-Code": CONFIG.get("defaultEnterprise") },
-            apiName: "/internal/communications",
+            apiName: require("../../utils/utils").employeeCommunication().apiName,
             methodName: "POST",
             requestBody: {
               sourceModule: "profile",
@@ -258,7 +258,7 @@ module.exports = {
     const { assignmentCode, revision, kind } = input;
     const { item } = await m.assignment(assignmentCode, true);
     const identity = this.assignmentIdentity(item);
-    await m.administrator(request, item.enterpriseCode);
+    await m.verifyEnterpriseOperator(request, item.enterpriseCode, "communication.delivery.retry");
     if (
       item.code !== assignmentCode ||
       !Number.isSafeInteger(revision) || revision !== item.revision ||

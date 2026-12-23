@@ -6,6 +6,19 @@ admission. Inspection requires current schema write/Staged authoring authority;
 it never republishes, recalculates or creates a price. See
 [original business results](../../data/docs-v001/records/documentation/pricingDocumentationComponentData.js).
 
+## Delegation
+
+The Pricing workspace and delegation route use `commerce.pricing.publish`.
+Require verified Platform full access to change a service grant. The active
+merchant administrator with the workspace right can pause or resume its own
+approved evidence request or Store inspection. Resolve the active Store and
+sole selected price book again at confirmation. Only an exact `inspect` grant
+matches that proposal. Pricing keeps the signed caller and transaction checks.
+Bind merchant evidence, Staged source, Online target and automatic listing
+separately. Preserve caller, Enterprise, Store, price book and allowed phase
+where these are part of the decision. Product publication rights grant no
+Pricing delegation.
+
 ## Native Merchant Priced Evidence
 
 Read [native merchant priced evidence v1](native-merchant-priced-evidence-v1.md)
@@ -77,13 +90,8 @@ activationDataRouting.test.js for default, override, replica and refusal coverag
 
 ## Receiver contribution defaults
 
-pricing owns the complete reusable section lists at `data.dataReleases.contributionDefaults.pricing.accessDefinitions` and `data.dataReleases.contributionDefaults.pricing.processDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions.
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+Pricing routes its two optional administrative permission releases to Profile. nImport requires an independent access-profile pin and excludes merchant evidence.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.

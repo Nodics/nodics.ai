@@ -38,8 +38,8 @@ module.exports = {
         });
         this.prepare(cmsRequest);
         const invokeOwner = () => SERVICE.DefaultCmsPublicationBaselineService[operation](cmsRequest.baselineCode, cmsRequest);
-        const result = ['initiate', 'reconcileApproval'].includes(operation)
-            ? baselineOperator.verify(request, cmsRequest).then(invokeOwner) : invokeOwner();
+        const result = operation !== 'status'
+            ? baselineOperator.verify(request, cmsRequest, operation).then(invokeOwner) : invokeOwner();
         let promise = result.then(data => ({ code: 'SUC_CMS_00000', data: data }));
         if (!callback) return promise;
         return promise.then(result => callback(null, result), callback);

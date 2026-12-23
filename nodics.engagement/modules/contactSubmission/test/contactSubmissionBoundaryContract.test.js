@@ -28,7 +28,7 @@ const contract = fs.readFileSync(path.join(moduleRoot, 'llm/contracts/README.md'
 assert.strictEqual(packageJson.name, 'contactSubmission');
 assert.strictEqual(packageJson.nodics.kind, 'capability');
 assert.deepStrictEqual([...packageJson.nodics.owns].sort(), ["configuration","schema","service","utility","test","llm","data"].sort());
-assert.strictEqual(packageJson.nodics.runtime.router, false);
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(packageJson).runtime.router, false);
 assert(fs.existsSync(path.join(moduleRoot, 'src/schemas/schemas.js')), 'contactSubmission schemas must exist');
 const manifest = JSON.parse(fs.readFileSync(path.join(moduleRoot, 'data/manifest.json'), 'utf8'));
 const permissions = manifest.sections.permissionCatalogue;

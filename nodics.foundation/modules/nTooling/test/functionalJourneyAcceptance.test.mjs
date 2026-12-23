@@ -57,7 +57,7 @@ function fixture(fail = '') {
     options: {
       execute: true, environment: { NODICS_AUTH_TOKEN: 'fixture', NODICS_ACCEPTANCE_ORIGIN: 'https://partner.invalid' },
       configuration: { topology: { groups: { backends: ['COMMERCE', 'PROCESS', 'ENGAGEMENT'].map((role, i) =>
-        ({ role, server: role.toLowerCase(), host: 'fixture.invalid', protocol: 'https', port: 1200 + i })) } } },
+        ({ role, functionalModules: role === 'ENGAGEMENT' ? ['engagementApi'] : [], server: role.toLowerCase(), host: 'fixture.invalid', protocol: 'https', port: 1200 + i })) } } },
       fetch: async (url, request) => {
         const route = new URL(url).pathname;
         calls.push({ route, request });

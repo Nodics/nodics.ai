@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Discovery Config",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "data",
@@ -22,9 +21,7 @@
       "controller"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

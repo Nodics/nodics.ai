@@ -577,8 +577,8 @@ function businessFixture(t) {
   f.input.payload.enterpriseCode = 'issuer';
   f.grant = { tenant: 'tenant', principalEnterpriseCode: 'deployment', enterpriseCode: 'issuer',
     serviceId: f.auth.serviceId, ...f.auth.runtimeScope };
-  f.pricing = { merchantEvidence: { qualified: true, businessCallers: {
-    enabled: true, callers: [f.grant] } } };
+  f.pricing = { merchantEvidence: { qualified: true, businessCallers: { enabled: true } } };
+  f.approvedEntries = [f.grant];
   f.role = { code: "COMMERCE", publication: "OPERATIONAL" };
   f.environment = 'test';
   CONFIG.get = key => key === 'pricing' ? f.pricing : key === 'runtimeRole' ? f.role
@@ -588,11 +588,11 @@ function businessFixture(t) {
     open: async (_request, ownerName, scopeCode, options) => {
       assert.equal(ownerName, 'pricing'); assert.equal(scopeCode, 'merchantEvidence');
       if (options?.requireAdopted && !f.approvedEntries) throw new Error('Approval absent');
-      return { entries: structuredClone(f.approvedEntries ?? f.pricing.merchantEvidence.businessCallers.callers) };
+      return { entries: structuredClone(f.approvedEntries ?? []) };
     },
     assertCurrent: async proof => {
       if (f.approvalRevoked) throw new Error('Pricing merchant approval revoked');
-      assert.deepEqual(proof.entries, f.approvedEntries ?? f.pricing.merchantEvidence.businessCallers.callers);
+      assert.deepEqual(proof.entries, f.approvedEntries ?? []);
     },
   };
   return f;
@@ -751,6 +751,7 @@ test('a dedicated merchant evidence veto wins over the runtime default and prese
 test('merchant delegation without a switch uses only adopted exact callers', async t => {
   const f = businessFixture(t);
   delete f.pricing.merchantEvidence.businessCallers.enabled;
+  delete f.approvedEntries;
   await assert.rejects(owner.evaluate(f.input));
   f.approvedEntries = [f.grant];
   assert.equal((await owner.evaluate(f.input)).enterpriseCode, 'issuer');
@@ -761,7 +762,7 @@ test('merchant delegation without a switch uses only adopted exact callers', asy
 test('same-enterprise body selection needs no cross-enterprise policy and preserves legacy three selectors', async t => {
   const f = delegatedFixture(t), get = CONFIG.get;
   CONFIG.get = key => key === 'pricing' ? { merchantEvidence: { qualified: true,
-    businessCallers: { enabled: false, callers: [] } } } : get(key);
+    businessCallers: { enabled: false } } } : get(key);
   assert.equal((await owner.evaluate(f.input)).enterpriseCode, 'issuer');
   f.input.payload.enterpriseCode = 'issuer';
   assert.equal((await owner.evaluate(f.input)).enterpriseCode, 'issuer');
@@ -771,11 +772,11 @@ test('business allowlist is exact, bounded, unambiguous and never supplies runti
   const mutations = [
     f => { f.pricing.merchantEvidence.businessCallers.enabled = false; },
     f => { f.pricing.merchantEvidence.qualified = false; },
-    f => { delete f.pricing.merchantEvidence.businessCallers; },
+    f => { delete f.approvedEntries; },
     f => { f.role.publication = 'STAGED'; },
-    f => { f.pricing.merchantEvidence.businessCallers.callers = []; },
-    f => { f.pricing.merchantEvidence.businessCallers.callers.push({ ...f.grant }); },
-    f => { f.pricing.merchantEvidence.businessCallers.callers = Array.from({ length: 101 }, () => ({ ...f.grant })); },
+    f => { f.approvedEntries = []; },
+    f => { f.approvedEntries.push({ ...f.grant }); },
+    f => { f.approvedEntries = Array.from({ length: 101 }, () => ({ ...f.grant })); },
     f => { f.grant.anyEnterprise = true; },
     f => { f.grant.enterpriseCode = '*'; },
     f => { SERVICE.DefaultModuleService.isLocalModuleActive = () => false; },
@@ -904,6 +905,7 @@ test('group-free merchant admission reads actual activated Pricing pointer/recei
     };
   }
   const original = structuredClone(f.auth);
+  delete f.approvedEntries;
   await assert.rejects(owner.evaluate(f.input), /ERR_PRICING_MERCHANT_UNCONFIRMED/);
   f.approvedEntries = [f.grant];
   delete exposure.categories.commerceMerchantPricing;
@@ -944,8 +946,7 @@ function installStoreSelection() {
 
 test('framework merchant admission, exposure and monetary qualification defaults remain disabled', () => {
   const pricing = require('../config/properties'), promotion = require('../../promotion/config/properties');
-  assert.equal(pricing.pricing.merchantEvidence.qualified, undefined);
-  assert.deepEqual(pricing.pricing.merchantEvidence.businessCallers, { callers: [] });
+  assert.equal(pricing.pricing.merchantEvidence, undefined);
   assert.deepEqual(pricing.apiExposure.categories.commerceMerchantPricing, { receiverSelectable: true });
   const route = require('../src/router/routers').pricing.merchantEvidence.evaluate;
   assert.deepEqual(route.apiExposure, { category: 'commerceMerchantPricing', requireAdmission: true });

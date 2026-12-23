@@ -38,6 +38,14 @@ const governedProcessSelections = new WeakSet();
 const deployedProcessSelections = new WeakMap();
 const signedInitAdmissions = new WeakMap();
 
+/** Compare Staged operator groups against current active ancestry without changing the signed actor. */
+const operatorGroupCodes = auth => {
+  const groups = auth?.userGroups;
+  if (!Array.isArray(groups)) return [];
+  return groups.some(group => typeof group === "object")
+    ? UTILS.getUserGroupCodes(groups) : groups;
+};
+
 /**
  * @module import/service/release/DefaultDataReleaseService
  * @description Discovers immutable active-module and explicitly allowlisted destination contributions, validates installation plans, and invokes the existing nImport execution authority.
@@ -57,7 +65,7 @@ module.exports = {
       !auth ||
       auth.principalType !== "human" ||
       auth.tokenType !== "access" ||
-      typeof secured?.hasRoutePermission !== "function" ||
+      typeof secured?.allowsHumanCommand !== "function" ||
       typeof admission?.getApiExposureCategory !== "function" ||
       typeof admission.isApiExposureEnabled !== "function" ||
       !global.NODICS?.getModule?.("import") || typeof NODICS.getRouter !== "function"
@@ -86,12 +94,7 @@ module.exports = {
             router.method !== "post" || router.key !== definition.key ||
             router.operation !== definition.operation || router.controller !== definition.controller)
           return false;
-        const category = admission.getApiExposureCategory(router);
-        if (!category || admission.isApiExposureEnabled(category, {
-          requireAdmission: router.apiExposure?.requireAdmission === true,
-        }) !== true || secured.hasRoutePermission({ ...request, router: definition }) !== true ||
-            secured.hasRoutePermission({ ...request, router }) !== true)
-          return false;
+        if (!secured.allowsHumanCommand(request, definition, router)) return false;
         if (kind === "profile" && action === "install") {
           try {
             this.validateInitializationProfilePermissions(
@@ -187,7 +190,7 @@ module.exports = {
       fail();
     const category = router.getApiExposureCategory(route);
     if (!category || !router.isApiExposureEnabled(category, {
-      requireAdmission: route.apiExposure?.requireAdmission === true,
+      route, requireAdmission: route.apiExposure?.requireAdmission === true,
     })) fail();
 
     const body = this.governedReleaseBody(mode, releaseRequest);
@@ -253,7 +256,7 @@ module.exports = {
           originalRequest.tenant !== tenant || !isDeepStrictEqual(originalRequest.authData, signedActor) ||
           !isDeepStrictEqual(request.authData, signedActor) || NODICS.getRouter(routeName, "import") !== route ||
           route.active !== true || !router.isApiExposureEnabled(category, {
-            requireAdmission: route.apiExposure?.requireAdmission === true,
+            route, requireAdmission: route.apiExposure?.requireAdmission === true,
           }) || (SERVICE.DefaultRouterOperationService.isPrivateRoute(route) &&
                  !logger.hasPrivateCaptureProtection(request)) ||
           !secured.hasAcceptedTokenType(request) || !secured.hasAccessGroup(request) ||
@@ -386,13 +389,13 @@ module.exports = {
 
   /** Enforces every type-specific execution permission represented by a profile. */
   validateInitializationProfilePermissions: function (profile, request) {
-    let granted =
-      (request && request.authData && request.authData.permissions) || [];
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const granted = request?.authData && security?.getGrantedPermissions?.(request);
     if (
-      !Array.isArray(granted) ||
-      profile.requiredPermissions.some(
-        (permission) => !granted.includes(permission),
-      )
+      !Array.isArray(granted) || !Array.isArray(profile.requiredPermissions) ||
+      profile.requiredPermissions.some((permission) =>
+        typeof permission !== "string" || !permission.trim() ||
+        security.isPermissionGranted?.(permission, granted) !== true)
     ) {
       throw this.error(
         "ERR_AUTH_00003",
@@ -403,7 +406,7 @@ module.exports = {
   },
 
   /** Resolves manifest-owned plans on their declared owners without activating source modules. */
-  ownedInitializationProfiles: function () {
+  ownedInitializationProfiles: function (accessSections) {
     const runtime = typeof NODICS === "undefined" ? undefined : NODICS;
     const ownership = typeof SERVICE === "undefined" ? undefined : SERVICE.DefaultDeploymentModuleOwnershipService;
     if (!ownership?.functionalModuleReceiver || !runtime?.getActiveModules) return {};
@@ -511,15 +514,22 @@ module.exports = {
           throw this.error("ERR_IMP_00003", "Initialization profile declaration is duplicated: " + code);
         seen.add(code);
         const profile = { ...definition, ...overrides, dataTemplate: templateCode };
-        if (!profile.startup || explicit.has(code) || this.startupProfileDeployed(profile, deployed, manifestFor))
-          profiles[code] = profile;
+        const override = configuration.initializationProfiles?.[code];
+        const derive = accessSections && profile.includeAccessDefinitions === true &&
+          override?.enabled !== false && override?.includeAccessDefinitions !== false && override?.steps === undefined;
+        const checkDeployment = profile.startup && !explicit.has(code);
+        if (derive || checkDeployment) {
+          const present = this.startupProfileDeployed(profile, deployed, manifestFor, derive ? accessSections : undefined);
+          if (!present && checkDeployment) continue;
+        }
+        profiles[code] = profile;
       }
     }
     return profiles;
   },
 
-  /** A reusable startup recipe applies only when all of its declared Init data owners are deployed. */
-  startupProfileDeployed: function (profile, deployed, manifestFor) {
+  /** Check the complete Init graph before exposing any of its pinned access prerequisites. */
+  startupProfileDeployed: function (profile, deployed, manifestFor, accessSections) {
     const releaseCode = /^[A-Za-z][A-Za-z0-9._-]{0,127}:[A-Za-z][A-Za-z0-9_-]{0,127}$/;
     if (!Array.isArray(profile.steps) || !profile.steps.length || profile.steps.length > 32 ||
         profile.steps.some((step) => step?.dataType !== "init" || !Array.isArray(step.releaseCodes) ||
@@ -529,6 +539,7 @@ module.exports = {
     const visited = new Set();
     const maximumReleases = this.releaseLimit("maximumModulesPerRun");
     const pending = profile.steps.flatMap((step) => step.releaseCodes);
+    const pins = [];
     while (pending.length) {
       const code = pending.pop();
       if (visited.has(code)) continue;
@@ -540,8 +551,21 @@ module.exports = {
       const section = manifestFor(module).sections[sectionCode];
       if (section?.kind !== "DATA_RELEASE" || section.dataType !== "init")
         throw this.error("ERR_IMP_00003", "Startup data profile release is unavailable: " + code);
-      for (const prerequisite of this.validatePrerequisites(section.prerequisites))
+      for (const prerequisite of this.validatePrerequisites(section.prerequisites)) {
         pending.push(prerequisite.moduleName + ":" + prerequisite.sectionCode);
+        if (accessSections) pins.push(prerequisite);
+      }
+    }
+    for (const pin of pins) {
+      const { moduleName, sectionCode } = pin;
+      const section = manifestFor(moduleName).sections[sectionCode];
+      if (section.version !== pin.version || !section.files ||
+          this.releaseFileChecksum(section.files, this.validatePrerequisites(section.prerequisites)) !== pin.checksum)
+        throw this.error("ERR_IMP_00003", "Access prerequisite does not match its owner manifest: " + moduleName + ":" + sectionCode);
+      if (section.owningDomain !== moduleName || section.destinationRole !== "PLATFORM" ||
+          section.lifecycle !== "REFERENCE" || section.selectionPolicy !== "EXPLICIT" || section.installer) continue;
+      if (!accessSections.has(moduleName)) accessSections.set(moduleName, new Set());
+      accessSections.get(moduleName).add(sectionCode);
     }
     return true;
   },
@@ -1408,7 +1432,9 @@ module.exports = {
   previewBinding: function (request, target) {
     if (target.enabled !== true || target.indexName || !target.schemaName || !target.operation ||
         !NODICS.getActiveModules().includes(target.moduleName) || !Array.isArray(target.userGroups) ||
-        !Array.isArray(request.authData.userGroups) || !target.userGroups.some(code => request.authData.userGroups.includes(code))) return;
+        !Array.isArray(request.authData.userGroups)) return;
+    const groups = operatorGroupCodes(request.authData);
+    if (!target.userGroups.some(code => groups.includes(code))) return;
     const schema = NODICS.getModule(target.moduleName)?.rawSchema?.[target.schemaName];
     const operations = schema?.dataReleaseOperations;
     if (!operations || !Object.hasOwn(operations, target.operation)) return;
@@ -2093,7 +2119,7 @@ module.exports = {
       request?.tenant === write.release.tenant &&
       request.schemaModel?.rawSchema === write.schema &&
       request.schemaModel?.schemaName === write.schemaName &&
-      request.authData?.userGroups?.includes(write.group) === true
+      operatorGroupCodes(request.authData).includes(write.group)
     );
   },
 
@@ -2178,7 +2204,7 @@ module.exports = {
         (code) =>
           typeof code === "string" &&
           release.operatorGroups.includes(code) &&
-          operationRequest.authData?.userGroups?.includes(code),
+          operatorGroupCodes(operationRequest.authData).includes(code),
       );
     if (!group)
       return this.executeIdentityAuthorityOperation(
@@ -2326,11 +2352,7 @@ module.exports = {
           : [];
         const draft = drafts?.get(release);
         if (stagedTargets.length || draft) delete importRequest.importRun;
-        const operatorGroups = Array.isArray(request.authData?.userGroups)
-          ? request.authData.userGroups.filter(
-              (group) => typeof group === "string",
-            )
-          : [];
+        const operatorGroups = operatorGroupCodes(request.authData).filter(group => typeof group === "string");
         const actor = request.authData;
         const actorEnterprise = this.releaseActorEnterprise(actor, plan.tenant);
         const identity = {
@@ -2681,6 +2703,18 @@ module.exports = {
         "Default prerequisite partition is unavailable",
       );
     return defaultTenant;
+  },
+
+  /** Reads the declared type and destination of one selected setup step. Grants no import permission. */
+  preparationReleaseMetadata: function (code) {
+    const match = /^([A-Za-z][A-Za-z0-9._-]{0,127}):([A-Za-z][A-Za-z0-9_-]{0,127})$/.exec(code);
+    const owner = match && NODICS.getRawModule(match[1]);
+    if (!owner?.path || owner.name !== match[1]) return undefined;
+    const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+    const section = manifest?.sections?.[match[2]];
+    if (section?.kind !== "DATA_RELEASE" || !["init", "core", "sample"].includes(section.dataType))
+      return undefined;
+    return { dataType: section.dataType, destinationRole: section.destinationRole };
   },
 
   /** Resolves one explicit raw owner through the existing aggregate inspector without activating optional code. */
@@ -4040,9 +4074,12 @@ module.exports = {
     const policy = configuration.types?.init || {};
     if (policy.enabled === false) return [];
     const codes = this.selectedStartupProfileCodes(policy);
-    const owned = this.ownedInitializationProfiles();
+    const pins = new Map();
+    const owned = this.ownedInitializationProfiles(pins);
     const legacy = codes.length ? this.initializationProfiles(owned) : {};
-    if (!Object.values(owned).some(profile => profile.includeAccessDefinitions === true) &&
+    if (!Object.entries(owned).some(([code, profile]) => profile.includeAccessDefinitions === true &&
+        configuration.initializationProfiles?.[code]?.enabled !== false &&
+        configuration.initializationProfiles?.[code]?.includeAccessDefinitions !== false) &&
         !codes.some(code => legacy[code]?.includeAccessDefinitions === true)) return [];
     const topology = SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.();
     const initializer = SERVICE.DefaultFrameworkInitializerService;
@@ -4063,12 +4100,94 @@ module.exports = {
       const owner = NODICS.getRawModule(moduleName);
       if (owner?.metaData?.nodics?.kind !== "capability") return [];
       const override = definitions[moduleName]?.accessDefinitions;
-      const sections = override === undefined ? context.readModuleProperty(moduleName,
+      const authored = override === undefined ? context.readModuleProperty(moduleName,
         ["data", "dataReleases", "contributionDefaults", moduleName, "accessDefinitions"],
         { optionalProperty: true }) : override;
-      if (sections === undefined || (Array.isArray(override) && !override.length)) return [];
+      if (authored === undefined && owner.name !== moduleName) return [];
+      const sections = authored === undefined ? this.routedAccessSections(owner, peers, context, pins.get(moduleName)) : authored;
+      if (Array.isArray(sections) && !sections.length) return [];
       return [{ moduleName, sections, initOnly: true }];
     });
+  },
+
+  /** Share the existing Profile reference operation boundary with receiver discovery. */
+  isAccessReference: function (options) {
+    return options.operation === "ensureReferenceAll" &&
+      ["permission", "userGroup", "enterpriseRole"].includes(options.schemaName);
+  },
+
+  /** Read only a routed Init section, requiring its current source bytes and exact owner. */
+  routedInitRelease: function (owner, sectionCode, manifest) {
+    const section = manifest.sections[sectionCode];
+    if (section?.kind !== "DATA_RELEASE" || section.owningDomain !== owner.name ||
+        section.dataType !== "init" || section.selectionPolicy !== "EXPLICIT") return;
+    const release = this.inspectManifest(owner, "init", path.join(owner.path, "data", "manifest.json"),
+      section, sectionCode, true, manifest.retainedRoots?.[section.sourceRoot], manifest.sections);
+    if (release.checksum !== this.releaseFileChecksum(section.files, release.prerequisites))
+      throw this.error("ERR_IMP_00003", "Routed Init source differs from its manifest: " + release.releaseCode);
+    return release;
+  },
+
+  /**
+   * Extend eligible profile pins with required Profile packages and their same-owner access
+   * prerequisites. Optional capability routes require independent membership in the profile.
+   * Never project a registration route into startup execution or add unrelated permissions.
+   */
+  routedAccessSections: function (owner, peers, context, pins) {
+    const selected = new Set(pins);
+    const profile = CONFIG.get("profileModuleName");
+    const role = CONFIG.get("runtimeRole");
+    if (!profile || role?.code !== "PLATFORM" || role.publication !== "OPERATIONAL" ||
+        !NODICS.getActiveModules().includes(profile)) return [...selected];
+    const routes = SERVICE.DefaultModuleRegistrationAgentService?.peerActivationPackages?.(
+      owner, peers, context, [profile]) || [];
+    const pending = routes.filter(route => route.required || selected.size)
+      .map(route => ({ sectionCode: route.code.slice(owner.name.length + 1) }));
+    if (!pending.length) return [...selected];
+    const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+    const visited = new Map();
+    const limit = this.releaseLimit("maximumModulesPerRun");
+    while (pending.length) {
+      const { sectionCode, version, checksum } = pending.pop();
+      if (!visited.has(sectionCode) && visited.size >= limit)
+        throw this.error("ERR_IMP_00003", "Profile activation exceeds the release limit");
+      const release = visited.get(sectionCode) || this.routedInitRelease(owner, sectionCode, manifest);
+      if (!release || release.installer || release.lifecycle !== "REFERENCE" || release.destinationRole !== role.code ||
+          (checksum && (version !== release.version || checksum !== release.checksum)))
+        throw this.error("ERR_IMP_00003", "Invalid Profile activation dependency: " + owner.name + ":" + sectionCode);
+      if (visited.has(sectionCode)) continue;
+      const targets = this.releaseDestinationTargets(release);
+      if (!targets.length || targets.some(target => target.moduleName !== profile ||
+          target.indexName || !this.isAccessReference(target)))
+        throw this.error("ERR_IMP_00003", "Profile activation requires access definitions: " + release.releaseCode);
+      visited.set(sectionCode, release);
+      selected.add(sectionCode);
+      pending.push(...release.prerequisites.filter(pin => pin.moduleName === owner.name));
+    }
+    return [...selected];
+  },
+
+  /** Resolve explicitly routed optional Workflow packages without granting installation or scheduling. */
+  routedProcessSections: function (owner, peers, context, actions) {
+    const workflow = SERVICE.DefaultProcessDefinitionContributionService;
+    if (!actions.length || !workflow?.routedDefinitionSections) return [];
+    const targets = ["workflow", "cronjob"].filter(name => NODICS.getActiveModules().includes(name));
+    const routes = SERVICE.DefaultModuleRegistrationAgentService?.peerActivationPackages?.(
+      owner, peers, context, targets)?.filter(route => !route.required) || [];
+    if (!routes.length) return [];
+    const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
+    const packages = [];
+    for (const route of routes) {
+      const release = this.routedInitRelease(owner, route.code.slice(owner.name.length + 1), manifest);
+      if (!release || !this.isProcessDefinition(release)) continue;
+      if (release.installer === "PROCESS_DEFINITION" && release.destinationRole === "PROCESS" &&
+          route.targetModule === "workflow") packages.push({ release });
+      else {
+        const draft = this.inactiveWorkflowDraft(release);
+        if (draft?.moduleName === route.targetModule) packages.push({ release, draft });
+      }
+    }
+    return workflow.routedDefinitionSections(actions, packages);
   },
 
   /** Discovers owner Init recipes for admitted actions on the operational Workflow receiver. */
@@ -4092,19 +4211,51 @@ module.exports = {
     const projected = actionDeclarations === undefined && frameworkOnly
       ? (registry.availableDeployedActions?.() ?? [])
       : [];
-    const owners = new Set((projected.length ? projected : actions).map(action => action?.moduleName));
+    const selectedActions = projected.length ? projected : actions;
+    const owners = new Set(selectedActions.map(action => action?.moduleName));
+    let deployed = projected.length ? projected : undefined;
 
     return [...owners].filter(moduleName => peerModules.has(moduleName) && !alreadySelected.has(moduleName))
       .flatMap(moduleName => {
         const owner = NODICS.getRawModule(moduleName);
         if (owner?.metaData?.nodics?.kind !== "capability") return [];
         const override = configuration.contributionDefaults?.[moduleName]?.processDefinitions;
-        const sections = override === undefined ? context.readModuleProperty(moduleName,
+        let sections = override === undefined ? context.readModuleProperty(moduleName,
           ["data", "dataReleases", "contributionDefaults", moduleName, "processDefinitions"],
           { optionalProperty: true }) : override;
-        if (sections === undefined || (Array.isArray(override) && !override.length)) return [];
+        if (sections === undefined && CONFIG.get("runtimeRole")?.code === "PROCESS" &&
+            SERVICE.DefaultProcessDefinitionContributionService?.reviewSections) {
+          if (owner.name !== moduleName) return [];
+          deployed ??= registry.availableDeployedActions?.() || [];
+          const selected = deployed.filter(action => action.moduleName === moduleName &&
+            selectedActions.some(item => item?.moduleName === moduleName &&
+              (item.operation === undefined || item.operation === action.operation)));
+          sections = SERVICE.DefaultProcessDefinitionContributionService.reviewSections(selected,
+            () => this.processReviewSources(owner));
+          if (!sections.length) sections = this.routedProcessSections(owner,
+            placements.filter(runtime => runtime.serverCode !== context.serverCode), context, selected);
+        }
+        if (sections === undefined || (Array.isArray(sections) && !sections.length)) return [];
         return [{ moduleName, sections, initOnly: true, processOnly: true, requiresActionApproval: projected.length > 0 }];
       });
+  },
+
+  /** Inspect the selected owner's Process Init releases directly, without recursive catalogue discovery. */
+  processReviewSources: function (owner) {
+    const file = path.join(owner.path, "data", "manifest.json");
+    const manifest = this.readAggregateManifest(owner, file);
+    const releases = [];
+    for (const [code, section] of Object.entries(manifest?.sections || {})) {
+      if (section?.kind !== "DATA_RELEASE" || section.dataType !== "init" ||
+          section.installer !== "PROCESS_DEFINITION" || section.owningDomain !== owner.name ||
+          section.destinationRole !== "PROCESS" || !this.isProcessDefinition(section)) continue;
+      const release = this.inspectManifest(owner, "init", file, section, code, true,
+        manifest.retainedRoots?.[section.sourceRoot], manifest.sections);
+      if (release.checksum !== this.releaseFileChecksum(section.files, release.prerequisites))
+        throw this.error("ERR_IMP_00003", "Process definition source differs from its manifest: " + release.releaseCode);
+      releases.push(release);
+    }
+    return releases;
   },
 
   /** Keeps detached Process recipes on their declared Init receiver. */
@@ -4272,6 +4423,15 @@ module.exports = {
           const role = media ? selected?.runtimeRole?.code : section?.destinationRole;
           if (!receiver || !role || media && (step.manifestModule !== moduleName || !step.manifestPath) ||
               [step.targetRuntimeRole, template?.targetRuntimeRole].some(value => value !== undefined && value !== role)) throw fail();
+          if (step.preparationTemplate) {
+            if (!media) {
+              if (section?.kind !== "DATA_RELEASE" || section.dataType !== "sample" ||
+                  [step.dataType, template?.dataType].some(value => value !== undefined && value !== section.dataType))
+                throw fail();
+              step.dataType = section.dataType;
+            }
+            step.targetRuntimeRole = role;
+          }
           step.targetServer = receiver;
         }
         if (runtimeTarget !== undefined) {
@@ -4280,7 +4440,10 @@ module.exports = {
           if (typeof receiver !== "string" || !receiver) throw fail();
           context ??= options.getBindingContext();
           step.targetServer ??= context.readRuntimeProperty(receiver, ["runtimeIdentity", "serverCode"]);
-          step.targetRuntimeRole = context.readRuntimeProperty(receiver, ["runtimeRole", "code"]);
+          const targetRole = context.readRuntimeProperty(receiver, ["runtimeRole", "code"]);
+          if (step.preparationTemplate && step.targetRuntimeRole !== undefined && step.targetRuntimeRole !== targetRole)
+            throw fail();
+          step.targetRuntimeRole = targetRole;
           if (sourceModule === moduleName && step.dataType === undefined &&
               step.type !== "MEDIA_ASSET_MANIFEST") {
             const source = manifest.sections[sectionCode];
@@ -4315,7 +4478,7 @@ module.exports = {
    * @param {string[]} modules Active owners or one already selected detached pack.
    * @returns {Object} Profile declarations without activation or release permission.
    */
-  storefrontPreparationProfiles: function (configured = {}, modules) {
+  storefrontPreparationProfiles: function (configured = {}, modules, read) {
     if (!configured || typeof NODICS === "undefined" || !NODICS.getRawModule) return configured || {};
     const validCode = code => /^[a-z][a-z0-9_-]{0,63}$/.test(code);
     let declarations = configured;
@@ -4334,14 +4497,24 @@ module.exports = {
       profile.enabled !== false && validCode(code) &&
       (profile.type === undefined || profile.type === "STOREFRONT_DOMAIN_BUNDLE") &&
       ["type", "owner", "applicationCode", "baselineCode"].some(key => !Object.hasOwn(profile, key)));
-    if (!candidates.length) return declarations;
+    const discover = typeof SERVICE === "undefined" ||
+      !SERVICE.DefaultFrameworkInitializerService?.collectionReplaced?.(["backofficeApplicationInitialization", "profiles"]);
+    if (!discover && !candidates.length) return declarations;
     const profiles = {};
     for (const moduleName of modules || NODICS.getActiveModules?.() || []) {
       const owner = NODICS.getRawModule(moduleName);
       if (owner?.name !== moduleName || !owner.path || owner.metaData?.nodics?.kind !== "content-pack")
         continue;
       const manifest = this.readAggregateManifest(owner, path.join(owner.path, "data", "manifest.json"));
-      for (const [code, override] of candidates) {
+      const selected = [...candidates];
+      if (discover) {
+        for (const section of Object.keys(manifest?.sections || {})) {
+          if (!section.endsWith("PreparationRecipe")) continue;
+          const code = section.slice(0, -"PreparationRecipe".length);
+          if (validCode(code) && !Object.hasOwn(declarations, code)) selected.push([code, {}]);
+        }
+      }
+      for (const [code, override] of selected) {
         if (Object.hasOwn(override, "owner") && override.owner !== moduleName) continue;
         const sectionCode = code + "PreparationRecipe";
         if (manifest?.sections[sectionCode]?.kind !== "SOURCE_CONTRIBUTION") continue;
@@ -4349,7 +4522,19 @@ module.exports = {
         if (recipe?.applicationCode !== undefined &&
             (typeof recipe.applicationCode !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(recipe.applicationCode)))
           throw this.error("ERR_IMP_00003", "Storefront preparation application identity is invalid");
-        const applicationCode = Object.hasOwn(override, "applicationCode") ? override.applicationCode : recipe?.applicationCode;
+        if (!Object.hasOwn(declarations, code) && (typeof recipe?.baseline?.releaseCode !== "string" ||
+            !recipe.baseline.releaseCode.startsWith(moduleName + ":"))) continue;
+        // Only a selected application may contribute identity and presentation. A channel grants no access.
+        const binding = owner.metaData.nodics.salesChannelApplication;
+        let application;
+        if (binding?.sourceModule && binding.applicationCodePath === binding.sourceModule + ".application.code" &&
+            /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(binding.sourceModule)) {
+          const selectedApplication = read ? read([binding.sourceModule, "application"])
+            : CONFIG.get(binding.sourceModule)?.application;
+          if (selectedApplication?.projectModuleName === moduleName) application = selectedApplication;
+        }
+        const applicationCode = Object.hasOwn(override, "applicationCode") ? override.applicationCode
+          : recipe?.applicationCode ?? application?.code;
         if (applicationCode === undefined) continue;
         if (typeof applicationCode !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(applicationCode))
           throw this.error("ERR_IMP_00003", "Storefront preparation application identity is invalid");
@@ -4362,6 +4547,12 @@ module.exports = {
           baselineCode: code,
           ...override,
         };
+        const visual = application?.visual;
+        if (applicationCode === application?.code && visual && typeof visual.mediaCode === "string" &&
+            typeof visual.alt === "string" && override.presentation !== null &&
+            !Object.hasOwn(override.presentation || {}, "visual")) {
+          profiles[code].presentation = { ...override.presentation, visual: { mediaCode: visual.mediaCode, alt: visual.alt } };
+        }
       }
     }
     const selected = { ...declarations, ...profiles };
@@ -4369,6 +4560,18 @@ module.exports = {
       if (!Object.hasOwn(profiles, code) && !Object.keys(profile).length) delete selected[code];
     }
     return selected;
+  },
+
+  /** Applies receiver exclusions to one selected pack without admitting profiles from other owners. */
+  selectedStorefrontProfiles: function (moduleName, configured) {
+    const effective = CONFIG.get("backofficeApplicationInitialization")?.profiles;
+    if (effective === null || effective === false || configured === null || configured === false) return {};
+    const replaced = SERVICE.DefaultFrameworkInitializerService?.collectionReplaced?.(
+      ["backofficeApplicationInitialization", "profiles"]);
+    const selections = replaced ? effective || {} : { ...configured, ...effective };
+    const profiles = this.storefrontPreparationProfiles(selections, [moduleName]);
+    return Object.fromEntries(Object.entries(profiles).filter(([, profile]) =>
+      profile?.owner === moduleName && profile.type === "STOREFRONT_DOMAIN_BUNDLE" && profile.enabled !== false));
   },
 
   /** Resolves a configured Sample CMS baseline or the exact selection of its active storefront pack. */
@@ -4445,11 +4648,10 @@ module.exports = {
       if (owner?.name !== moduleName || owner.metaData?.nodics?.kind !== "content-pack") return [];
       const configured = context.readModuleProperty(moduleName,
         ["backofficeApplicationInitialization", "profiles"], { optionalProperty: true });
-      const profiles = this.storefrontPreparationProfiles(configured, [moduleName]);
+      const profiles = this.selectedStorefrontProfiles(moduleName, configured);
       const sections = new Set();
       for (const [code, profile] of Object.entries(profiles || {})) {
-        if (profile?.owner !== moduleName || profile.type !== "STOREFRONT_DOMAIN_BUNDLE" ||
-            profile.enabled === false || profile.preparationSelection !== undefined ||
+        if (profile.preparationSelection !== undefined ||
             profile.releaseSelections !== undefined) continue;
         const packages = profile.dataPackages === undefined
           ? this.applicationPreparationRecipe(moduleName, code, { declarationOnly: true })?.dataPackages
@@ -6126,11 +6328,7 @@ module.exports = {
               options.enabled !== "false" &&
               !options.indexName
             ) {
-              const reference =
-                options.operation === "ensureReferenceAll" &&
-                ["permission", "userGroup", "enterpriseRole"].includes(
-                  options.schemaName,
-                );
+              const reference = this.isAccessReference(options);
               const bootstrap =
                 options.operation === "ensureBootstrapAll" &&
                 [

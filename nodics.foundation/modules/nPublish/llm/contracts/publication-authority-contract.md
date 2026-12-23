@@ -433,8 +433,8 @@ the source authorization command. Require the actual service-token owner for thi
 module. Cross-business scope additionally requires nPublish's shared
 `openRuntimeEnterprise`, which checks the approved Enterprise in the tenant’s
 governed `publish / runtimeEnterprises` scope and rechecks its decision before
-continuing. A deployment can explicitly deny cross-Enterprise use. The prior
-compatibility list is eligible only after confirmed absence with legacy enablement.
+continuing. Explicit disablement denies cross-Enterprise use. No configuration
+value can select another Enterprise.
 
 The source independently checks its qualified Staged role and exact stored
 nPublish intent: domain, tenant, business enterprise, root, source version,
@@ -559,3 +559,11 @@ pre-fix first activation with the exact revision-zero evidence is eligible
 for [conditional pointer recovery](../examples/policy-pointer-recovery.md).
 A conflicting predecessor, new revision or uncertain identity cannot be
 repaired by selecting a later version or replaying a completed task.
+
+## Store authority selection
+
+A participating domain declares `nodics.publicationDeliveryPolicy` with
+its version provider and explicit `rootCodesRequired` decision. nPublish
+uses `DefaultStoreContextService` unless the owner specifies another valid
+`storeAuthority`. Invalid explicit values fail. Absence of the domain policy
+still excludes that domain. The service choice never grants delivery.

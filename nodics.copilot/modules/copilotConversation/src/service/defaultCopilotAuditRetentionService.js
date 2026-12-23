@@ -47,9 +47,7 @@ module.exports = {
     const fence = CONFIG.get("runtimePropertyGovernance")?.readFence;
     const policy = CONFIG.get("database", request.tenant)?.transactions;
     if (
-      !request.authData?.permissions?.some((value) =>
-        ["*", "copilot.audit.retention.execute"].includes(value),
-      ) ||
+      !SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, "copilot.audit.retention.execute") ||
       request.authData.principalType === "service" ||
       (request.authData.tokenType && request.authData.tokenType !== "access") ||
       !actor ||

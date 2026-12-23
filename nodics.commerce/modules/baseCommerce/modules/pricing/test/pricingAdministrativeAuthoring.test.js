@@ -530,6 +530,12 @@ async function nativeRowLifecycleFixture(t) {
   NODICS.getModule = name => name === "pricing" ? { rawSchema: { priceRow: {} } } : getModule?.(name);
   NODICS.getRawModule = name => name === "pricing" ? { metaData: { nodics: { runtime: { router: true } } } } : getRawModule?.(name);
   SERVICE.DefaultModuleRegistrationAgentService = { ...SERVICE.DefaultModuleRegistrationAgentService, getLocalModules: () => ["pricing"] };
+  SERVICE.DefaultDeploymentModuleOwnershipService = {
+    ...SERVICE.DefaultDeploymentModuleOwnershipService,
+    selectedModuleMetadata: (_, publication) => publication === "STAGED" ? [{ moduleName: "pricing", value: "capability" }] : [],
+    readSelectedModuleProperty: (_, path) => path[0] === "process"
+      ? properties.process.actionAdapters.definitions : properties.publish.approvalWorkflow.domains,
+  };
   f.config.publish.approvalWorkflow = { domains: structuredClone(properties.publish.approvalWorkflow.domains),
     target: { connectionName: "process", connectionType: "abstract", targetAuthority: { publication: "OPERATIONAL" }, timeoutMs: 1000 } };
   f.config.publish.providers.workflowProviders = { pricing: "DefaultPublicationApprovalWorkflowService" };
@@ -607,7 +613,8 @@ for (const completion of ["callback", "native"]) test("claimed Process decision 
   const callbackRequest = { tenant: "tenant-a", authData: { tenant: "tenant-a", entCode: "runtime",
     principalId: "process-runtime", tokenType: "service", principalType: "service", runtimeScope: {}, runtimeInstanceId: "process-instance" },
     httpRequest: { body: { instanceCode: pending.workflowRef, executionCode } } };
-  f.config.publish.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ["seller"] };
+  SERVICE.DefaultRuntimeReceiverApprovalService =
+    require('../../../../../test/helpers/policyRuntimeEnterprise').receiverFixture({ entries: ["seller"] });
   SERVICE.DefaultServiceTokenService = { requireRuntimePrincipal: (request, module) => {
     assert.equal(request, callbackRequest); assert.equal(module, "workflow"); return request.authData;
   } };

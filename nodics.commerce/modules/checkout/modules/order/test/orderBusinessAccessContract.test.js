@@ -321,3 +321,19 @@ test('maker-checker and dedicated review recovery gates survive ordinary busines
         assert.deepEqual(f.state.effects, []);
     }
 });
+
+test('Order snapshots one effective grant set at entry and rechecks staff membership after a wait', () => {
+    const { request } = fixture();
+    let reads = 0;
+    SERVICE.DefaultSecuredRequestPipelineService = { ...access.security,
+        getGrantedPermissions(input) { reads++; return access.security.getGrantedPermissions(input); } };
+    const owner = SERVICE.DefaultOrderBusinessAccessService;
+    const staff = { code: 'team', parentGroups: ['employeeUserGroup'], active: true };
+    request.authData.userGroups = [staff];
+    const context = owner.context(request, 'commerce.lifecycle.read');
+    assert.equal(reads, 1);
+    owner.assertCurrent(request, context);
+    assert.equal(reads, 2);
+    staff.active = false;
+    assert.throws(() => owner.assertCurrent(request, context), /employee scope/);
+});

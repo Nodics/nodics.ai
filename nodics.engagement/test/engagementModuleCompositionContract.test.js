@@ -37,9 +37,9 @@ assert.strictEqual(groupPackage.name, 'nodics.engagement');
 assert.strictEqual(groupPackage.index, '90.99');
 assert.deepStrictEqual(groupPackage.requiredModules, expectedModules.map(item => item[0]));
 assert.deepStrictEqual(groupPackage.nodics.extends, ['foundation']);
-assert.strictEqual(groupPackage.nodics.functionalModule.identity, 'nodics.engagement');
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupPackage).functionalModule.identity, 'nodics.engagement');
 assert.strictEqual(groupPackage.nodics.kind, 'group');
-assert.strictEqual(groupPackage.nodics.runtime.router, false);
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(groupPackage).runtime.router, false);
 assert(!fs.existsSync(path.join(groupRoot, 'src')), 'Pure Engagement group must not own runtime source');
 assert(!fs.existsSync(path.join(groupRoot, 'data')), 'Pure Engagement group must not own data');
 

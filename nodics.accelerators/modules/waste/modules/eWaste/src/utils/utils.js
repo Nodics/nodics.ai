@@ -18,7 +18,85 @@
  */
 const journeyDefaults = require('../../config/properties').eWaste.journey;
 
+const { serviceClient, servicePost } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+const routes = () => require('../router/routers').eWaste;
+const saleSettings = d => d.setting('eWaste', 'eWaste', 'marketplace.digitalOwnership');
+const canList = d => d.accepts('eWaste', routes().internalDigitalListing.internalDigitalListingInvoke);
+const canTransfer = d => require('../service/defaultEWasteDigitalSaleService').saleSelected(saleSettings(d)) &&
+  d.accepts('eWaste', routes().internalDigitalSale.internalDigitalSaleInvoke);
+const commerce = 'eWaste.targetAuthorities.commerce';
+
+/** Read and resolution remain reachable independently from sending or retrying an outcome. */
+const outcome = (method, send = false) => serviceClient(intentCode => {
+  const route = require("../../../../../../../nodics.communication/modules/commsApi/src/router/routers").commsApi.internal[method];
+  if (route?.method !== 'POST' || route.controller !== 'DefaultCommunicationApiController')
+    throw new Error('Invalid communication operation');
+  return { moduleName: 'commsApi', apiName: intentCode === undefined ? route.key :
+    route.key.replace(':intentCode', encodeURIComponent(intentCode)) };
+}, {
+  authority: 'eWaste.targetAuthorities.engagement',
+  when: d => d.available('commsApi') && (!send ||
+    [true, null].includes(d.setting('eWaste', 'eWaste', 'outcomeCommunication.enabled'))),
+});
+
 module.exports = {
+  /** The submitted photo must be resolvable by the selected Staged Media receiver. */
+  wastePhotoReference: serviceClient(() => ({ ...servicePost("media",
+      require("../../../../../../../nodics.wcms/modules/media/src/router/routers").media.referenceLookup.validate), publication: 'STAGED' }), {
+    authority: 'eWaste.targetAuthorities.wcms',
+  }),
+  /** Transfer checks the wallet before consulting the ledger. */
+  saleWallet: serviceClient(() => servicePost("loyaltyApi",
+      require("../../../../../../../nodics.loyalty/modules/loyaltyApi/src/router/routers").loyaltyApi.internal.walletEvidence), { when: canTransfer }),
+  /** A wallet balance alone cannot prove a prior reward. */
+  saleLedger: serviceClient(() => servicePost("loyaltyApi",
+      require("../../../../../../../nodics.loyalty/modules/loyaltyApi/src/router/routers").loyaltyApi.internal.ledgerEvidence), { when: canTransfer }),
+  /** Both sale and listing can require ownership proof. */
+  saleOwnership: serviceClient(() => servicePost("digitalCore",
+      require("../../../../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/router/routers").digitalCore.ownershipEvidence.queryOwnershipEvidence), {
+    authority: commerce, when: d => canList(d) || canTransfer(d),
+  }),
+  /** Refuse an incompatible evidence route at discovery and at the time of the call. */
+  saleCustomer: serviceClient(settings => {
+    const request = servicePost("profile",
+        require("../../../../../../../nodics.platform/modules/profile/src/router/routers").profile.references.customerEvidence);
+    if (settings && (!Object.hasOwn(settings, 'customerEvidenceApiName') ||
+        settings.customerEvidenceApiName === request.apiName)) return request;
+  }, {
+    when: d => (canList(d) || canTransfer(d)) && d.receiverEnabled('profile', 'profileCustomerEvidence.enabled'),
+    inputs: d => [saleSettings(d)],
+  }),
+  /** Listing checks the approved price row separately from ownership. */
+  listingPriceRow: serviceClient(() => servicePost("pricing",
+      require("../../../../../../../nodics.commerce/modules/baseCommerce/modules/pricing/src/router/routers").pricing.policyPublicationTarget.rowEvidence), { authority: commerce, when: canList }),
+  /** Browse a published auction using its public projection. */
+  auctionPointer: serviceClient(() => servicePost("bidding",
+      require("../../../../../../../nodics.commerce/modules/bidding/src/router/routers").bidding.auctions.publicPublication), { authority: commerce }),
+  /** Store terms are resolved separately from the publication pointer. */
+  auctionStoreTerms: serviceClient(() => servicePost("bidding",
+      require("../../../../../../../nodics.commerce/modules/bidding/src/router/routers").bidding.auctions.publicStoreTerms), { authority: commerce }),
+  /** Check an existing outcome without sending. */
+  diagnoseCommunication: outcome('diagnoseCommunication'),
+  /** Resolve an uncertain outcome using the original intent. */
+  resolveCommunication: outcome('resolveCommunication'),
+  /** Send an enabled outcome. */
+  requestCommunication: outcome('requestCommunication', true),
+  /** Retry only the original intent. */
+  retryCommunication: outcome('retryCommunication', true),
+  /** Each employee entry can reach settlement. Both owner pins must select the same Loyalty receiver. */
+  reviewRewards: serviceClient(() => require("../../../../../../../nodics.waste/modules/wasteReward/src/utils/utils").rewardSettlementCommands(), {
+    when: d => {
+      if (!d.available('loyaltyApi')) return false;
+      const { experience, reviewWorkspace } = routes();
+      if (![experience.review, reviewWorkspace.recover, reviewWorkspace.settlement]
+        .some(route => d.acceptsEmployee('eWaste', route))) return false;
+      const allowed = pin => pin === undefined || (pin?.publication === 'OPERATIONAL' &&
+        Object.keys(pin).every(key => ['publication', 'server', 'environment'].includes(key)) &&
+        d.available('loyaltyApi', 'OPERATIONAL', pin));
+      return allowed(d.setting('eWaste', 'eWaste', 'targetAuthorities.loyalty')) &&
+        allowed(d.setting('wasteReward', 'wasteMaterialValue', 'loyalty')?.targetAuthority);
+    },
+  }),
   /** Returns the effective customer message bound, including earlier deployments with no explicit selection. */
   conversationMessageLimit: function (journey) {
     const ceiling = journeyDefaults.conversationMaximumCharacters;

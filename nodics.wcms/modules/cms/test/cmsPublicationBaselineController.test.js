@@ -58,10 +58,12 @@ const controller = require('../src/controller/defaultCmsPublicationBaselineContr
         const input = { requestedBy:'admin', authToken:'employee-proof', ...body };
         return { ...source, body:input, httpRequest:{ ...source.httpRequest, headers, body:input } };
     };
+    const rights = ['initiate', 'reconcileApproval', 'retire', 'rollback'].map(action => 'backoffice.application.initialization.' + action);
+    SERVICE.DefaultSecuredRequestPipelineService = {hasRoutePermission: ({authData, router}) => authData.permissions.includes(router.permission)};
     SERVICE.DefaultAuthorizationProviderService = {authorizeToken:async ({authToken}) => {
         assert.equal(authToken, 'employee-proof');
         return {code:'SUC_SYS_00000',result:{tokenType:'access', principalType:'human', tenant:'default',
-            entCode:'default', loginId:'admin', principalId:'original-id', permissions:['actual-permission']}};
+            entCode:'default', loginId:'admin', principalId:'original-id', permissions:rights}};
     }};
     await controller.reconcileApproval(employeeInput());
     assert.strictEqual(received.request.authData.isSystem, true);
@@ -69,7 +71,7 @@ const controller = require('../src/controller/defaultCmsPublicationBaselineContr
     assert.throws(() => controller.reconcileApproval({ authData: { tokenType: 'service', principalId: 'foreign' } }),
         /BackOffice runtime principal required/);
     SERVICE.DefaultCmsPublicationBaselineService.installContentPack = SERVICE.DefaultCmsPublicationBaselineService.status;
-    await controller.installContentPack(source);
+    await controller.installContentPack(employeeInput());
     assert.strictEqual(received.request.authData.isSystem, true);
     assert.throws(() => controller.installContentPack({ authData: { tokenType: 'service', principalId: 'foreign' } }),
         /BackOffice runtime principal required/);
@@ -80,24 +82,51 @@ const controller = require('../src/controller/defaultCmsPublicationBaselineContr
     assert.strictEqual(route.permissionConfig, 'authSecurity.internalToken.routePermission');
     const body = route.requestBody.content['application/json'].schema;
     assert.strictEqual(body.additionalProperties, false);
-    assert.deepStrictEqual(body.required, ['requestedBy']);
+    assert.deepStrictEqual(body.required, ['authToken', 'requestedBy']);
     assert.strictEqual(body.properties.packCode, undefined);
     assert.strictEqual(principalChecks, 6);
     const scoped = require('../src/utils/publicationBaselineOperator');
     const pristine = received.request;
     await controller.reconcileApproval(employeeInput());
-    const native = scoped.request(received.request, 'Review');
+    const native = scoped.request(received.request, 'reconcileApproval', 'nexus', 'Review');
     assert.equal(native.authData.loginId, 'admin');
     assert.equal(native.authData.principalId, 'original-id');
-    assert.deepEqual(native.authData.permissions, ['actual-permission']);
+    assert.deepEqual(native.authData.permissions, rights);
     assert.equal(native.authData.isSystem, undefined);
     assert.equal(native.authData.userGroups, undefined);
     assert.equal(native.httpRequest.headers.authorization, 'Bearer employee-proof');
     assert.equal(native.httpRequest.headers.accesstoken, undefined);
-    assert.throws(() => scoped.request(pristine, 'Review'), {code:'ERR_AUTH_00003'});
+    assert.throws(() => scoped.request(pristine, 'reconcileApproval', 'nexus', 'Review'), {code:'ERR_AUTH_00003'});
     assert.equal(native.httpRequest.body.authToken, undefined);
     assert.equal(native.body.authToken, undefined);
     const verify = SERVICE.DefaultAuthorizationProviderService.authorizeToken;
+    for (const operation of ['rollback', 'retire', 'installContentPack']) {
+        SERVICE.DefaultCmsPublicationBaselineService[operation] = SERVICE.DefaultCmsPublicationBaselineService.status;
+        await assert.rejects(controller[operation](source), {code:'ERR_AUTH_00003'});
+        await controller[operation](employeeInput());
+        assert.equal(scoped.request(received.request, operation, 'nexus').authData.principalId, 'original-id');
+        assert.throws(() => scoped.request(received.request, operation, 'other'), {code:'ERR_AUTH_00003'});
+        SERVICE.DefaultAuthorizationProviderService.authorizeToken = async request => {
+            const result = await verify(request);
+            result.result.permissions = ['backoffice.application.initialization.view'];
+            return result;
+        };
+        await assert.rejects(controller[operation](employeeInput()), {code:'ERR_AUTH_00003'});
+        SERVICE.DefaultAuthorizationProviderService.authorizeToken = verify;
+    }
+    SERVICE.DefaultCmsPublicationBaselineService.initiate = SERVICE.DefaultCmsPublicationBaselineService.status;
+    SERVICE.DefaultAuthorizationProviderService.authorizeToken = async request => {
+        const proof = await verify(request);
+        proof.result.permissions = ['backoffice.axis.initialization.initiate'];
+        return proof;
+    };
+    global.CONFIG = { get: name => name === 'axis' ? { initialization: { baselineCode: 'axis' } } : undefined };
+    await assert.rejects(controller.initiate(employeeInput()), {code:'ERR_AUTH_00003'});
+    const axisInput = employeeInput();
+    axisInput.httpRequest.params = { baselineCode: 'axis' };
+    await controller.initiate(axisInput);
+    assert.equal(scoped.request(received.request, 'initiate', 'axis').authData.loginId, 'admin');
+    SERVICE.DefaultAuthorizationProviderService.authorizeToken = verify;
     for (const request of [
         employeeInput({authToken:undefined}), employeeInput({authToken:['one','two']}),
         employeeInput({authToken:'one,two'}), employeeInput({authToken:'a'.repeat(32769)}),
@@ -117,7 +146,7 @@ const controller = require('../src/controller/defaultCmsPublicationBaselineContr
         await assert.rejects(controller.reconcileApproval(employeeInput()), {code:'ERR_AUTH_00003'});
     }
     const routes = require('../src/router/routers').cms.cmsPublicationBaseline;
-    for (const route of [routes.initiate, routes.reconcileApproval]) {
+    for (const route of [routes.initiate, routes.reconcileApproval, routes.installContentPack, routes.rollback, routes.retire]) {
         assert.deepEqual(route.authTokenTypes, ['service']);
         assert.deepEqual(route.requestPrivacy, {sensitive:true});
         assert.equal(route.cache.enabled, false);

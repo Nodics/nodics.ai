@@ -384,7 +384,6 @@ function notificationFixture(t) {
     serviceId: "profile-runtime", runtimeScope, runtimeInstanceId: "instance" };
   const trusted = body => ({ tenant: "tenant", entCode: "runtime", authData: clone(auth), body: clone(body) });
   const comms = clone(require(path.join(root, "nodics.communication/modules/commsCore/config/properties")).communication);
-  comms.trustedSourceModules = ["digitalCore"];
   comms.dispatchEligibilityOwners = clone(defaults.communication.dispatchEligibilityOwners);
   for (const template of Object.values(p.templates)) comms.templateResources.selections[template] = true;
   global.CONFIG = { get: key => ({ digitalCore: f.config, communication: comms, runtimeRole: { code: "COMMERCE", publication: "OPERATIONAL" } })[key] };
@@ -398,6 +397,7 @@ function notificationFixture(t) {
     DefaultServiceTokenService: { requireRuntimePrincipal: r => {
       if (r.authData?.principalType !== "service") throw Error("Runtime required"); return r.authData;
     } },
+    DefaultRuntimeReceiverApprovalService: require("../../../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["digitalCore"] }),
     DefaultCommunicationRuntimeService: communication,
     DefaultCommunicationOperationsService: require(path.join(root, "nodics.communication/modules/commsApi/src/service/defaultCommunicationOperationsService")),
     DefaultCommunicationCoreService: require(path.join(root, "nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService")),

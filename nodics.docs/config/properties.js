@@ -17,6 +17,12 @@
  * @layer config
  * @owner nodics.docs
  * @override Projects may contribute their own documentation packs through project-owned modules or repositories.
+ * @remarks The pack descriptors share one manifest section, sibling source and site. The import reader
+ * resolves sourceFromManifest for each pack. The publication root follows the same site selection.
+ * @property {Object} tooling Defines the checks used to verify this module during acceptance.
+ * @property {Object} data Resolves documentation packs through the owner manifest for content import.
+ * @property {Object} backofficeApplicationInitialization Supplies documentation choices to the Axis setup reader.
+ * @property {Object} cms Associates documentation releases with their site publication root.
  */
 const frameworkDocumentation = require("../data/manifest.json").sections.documentation;
 
@@ -35,9 +41,7 @@ const frameworkDocumentationApplication = {
   siteCode: frameworkDocumentation.sites[0],
 };
 const frameworkPublicationRoot = {
-  rootType: "site",
   rootCode: frameworkDocumentationApplication.siteCode,
-  sourceVersion: "0",
 };
 
 module.exports = {
@@ -512,8 +516,7 @@ module.exports = {
           "source": {
             "type": "LOCAL_SIBLING",
             "repositoryName": "nodics.docs",
-            "manifestSection": "documentation",
-            "manifestPath": "data/manifest.json"
+            "manifestSection": "documentation"
           },
           "presentation": {
             "title": "Nodics documentation",
@@ -533,10 +536,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/accelerators-agora-apparel-product-data-authoring"
         },
-        "enabled": true,
-        "owner": "agoraCatalog",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "apparelProductDocumentation",
         "presentation": {
           "title": "Agora catalog documentation",
           "order": 310,
@@ -548,10 +548,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/accelerators-domain-commerce-source-map"
         },
-        "enabled": true,
-        "owner": "domainCommerceCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "domainCommerceCoreDocumentation",
         "presentation": {
           "title": "domainCommerceCore Documentation",
           "order": 311,
@@ -563,10 +560,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/applications-nexus-data-content-guide"
         },
-        "enabled": true,
-        "owner": "nexus.web",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "nexus_webDocumentation",
         "presentation": {
           "title": "nexus.web Documentation",
           "order": 313,
@@ -578,10 +572,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/accelerators/circa"
         },
-        "enabled": true,
-        "owner": "eWaste",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "eWasteDocumentation",
         "presentation": {
           "title": "eWaste Documentation",
           "order": 315,
@@ -593,10 +584,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/commerce-search-guide"
         },
-        "enabled": true,
-        "owner": "commerceSearchCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "commerceSearchCoreDocumentation",
         "presentation": {
           "title": "commerceSearchCore Documentation",
           "order": 316,
@@ -608,10 +596,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/promotion-campaigns-coupon-issuance"
         },
-        "enabled": true,
-        "owner": "promotion",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "promotionDocumentation",
         "presentation": {
           "title": "Promotion Documentation",
           "order": 370,
@@ -623,10 +608,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/cart-customer-intent-calculation"
         },
-        "enabled": true,
-        "owner": "cart",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "cartDocumentation",
         "presentation": {
           "title": "Cart Documentation",
           "order": 371,
@@ -638,10 +620,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/digital-purchase-delivery-reveal"
         },
-        "enabled": true,
-        "owner": "digitalCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "digitalCoreDocumentation",
         "presentation": {
           "title": "Digital Commerce Documentation",
           "order": 372,
@@ -653,10 +632,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/inventory-stock-management"
         },
-        "enabled": true,
-        "owner": "inventory",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "inventoryDocumentation",
         "presentation": {
           "title": "inventory Documentation",
           "order": 317,
@@ -668,10 +644,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/pricing-promotions-tax-management"
         },
-        "enabled": true,
-        "owner": "pricing",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "pricingDocumentation",
         "presentation": {
           "title": "pricing Documentation",
           "order": 318,
@@ -683,10 +656,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/catalog-product-discovery-management"
         },
-        "enabled": true,
-        "owner": "product",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "productDocumentation",
         "presentation": {
           "title": "product Documentation",
           "order": 319,
@@ -698,10 +668,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/commerce-shopping-list-commerce-boundary"
         },
-        "enabled": true,
-        "owner": "shoppingList",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "shoppingListDocumentation",
         "presentation": {
           "title": "shoppingList Documentation",
           "order": 320,
@@ -716,10 +683,7 @@ module.exports = {
             "/docs/framework/commerce-enterprise-operations"
           ]
         },
-        "enabled": true,
-        "owner": "checkoutCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "checkoutCoreDocumentation",
         "presentation": {
           "title": "checkoutCore Documentation",
           "order": 321,
@@ -734,10 +698,7 @@ module.exports = {
             "/docs/framework/commerce-returns-refunds"
           ]
         },
-        "enabled": true,
-        "owner": "order",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "orderDocumentation",
         "presentation": {
           "title": "order Documentation",
           "order": 322,
@@ -752,10 +713,7 @@ module.exports = {
             "/docs/framework/commerce-fulfillment-core-source-map"
           ]
         },
-        "enabled": true,
-        "owner": "fulfillmentCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "fulfillmentCoreDocumentation",
         "presentation": {
           "title": "fulfillmentCore Documentation",
           "order": 323,
@@ -770,10 +728,7 @@ module.exports = {
             "/docs/framework/commerce-payment-provider-boundaries"
           ]
         },
-        "enabled": true,
-        "owner": "paymentCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "paymentCoreDocumentation",
         "presentation": {
           "title": "paymentCore Documentation",
           "order": 324,
@@ -790,10 +745,7 @@ module.exports = {
             "/docs/framework/communication-durable-outcomes"
           ]
         },
-        "enabled": true,
-        "owner": "commsCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "commsCoreDocumentation",
         "presentation": {
           "title": "commsCore Documentation",
           "order": 325,
@@ -809,10 +761,7 @@ module.exports = {
             "/docs/framework/copilot/rules-inspection"
           ]
         },
-        "enabled": true,
-        "owner": "copilotCapability",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "copilotCapabilityDocumentation",
         "presentation": {
           "title": "copilotCapability Documentation",
           "order": 326,
@@ -824,10 +773,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/copilot/retention-lifecycle"
         },
-        "enabled": true,
-        "owner": "copilotConversation",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "copilotConversationDocumentation",
         "presentation": {
           "title": "copilotConversation Documentation",
           "order": 327,
@@ -843,10 +789,7 @@ module.exports = {
             "/docs/framework/copilot/knowledge-generation-recovery"
           ]
         },
-        "enabled": true,
-        "owner": "copilotKnowledge",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "copilotKnowledgeDocumentation",
         "presentation": {
           "title": "copilotKnowledge Documentation",
           "order": 328,
@@ -867,10 +810,7 @@ module.exports = {
             "/docs/framework/copilot/original-business-results"
           ]
         },
-        "enabled": true,
-        "owner": "copilotWorkbench",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "copilotWorkbenchDocumentation",
         "presentation": {
           "title": "copilotWorkbench Documentation",
           "order": 329,
@@ -882,10 +822,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/discovery-search-indexing"
         },
-        "enabled": true,
-        "owner": "discoveryRuntime",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "discoveryRuntimeDocumentation",
         "presentation": {
           "title": "discoveryRuntime Documentation",
           "order": 330,
@@ -897,10 +834,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/engagement-contact-submission-operations"
         },
-        "enabled": true,
-        "owner": "contactSubmission",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "contactSubmissionDocumentation",
         "presentation": {
           "title": "contactSubmission Documentation",
           "order": 331,
@@ -912,10 +846,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/engagement-customer-feedback"
         },
-        "enabled": true,
-        "owner": "customerFeedback",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "customerFeedbackDocumentation",
         "presentation": {
           "title": "customerFeedback Documentation",
           "order": 332,
@@ -931,10 +862,7 @@ module.exports = {
             "/docs/framework/engagement-review-aggregation-recovery"
           ]
         },
-        "enabled": true,
-        "owner": "customerReview",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "customerReviewDocumentation",
         "presentation": {
           "title": "customerReview Documentation",
           "order": 333,
@@ -950,10 +878,7 @@ module.exports = {
             "/docs/framework/engagement-enterprise-operations"
           ]
         },
-        "enabled": true,
-        "owner": "engagementCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "engagementCoreDocumentation",
         "presentation": {
           "title": "engagementCore Documentation",
           "order": 334,
@@ -968,10 +893,7 @@ module.exports = {
             "/docs/framework/foundation-cache-provider-runbooks"
           ]
         },
-        "enabled": true,
-        "owner": "cache",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "cacheDocumentation",
         "presentation": {
           "title": "cache Documentation",
           "order": 335,
@@ -983,10 +905,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/foundation-error-handling-status-codes"
         },
-        "enabled": true,
-        "owner": "nCommon",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "nCommonDocumentation",
         "presentation": {
           "title": "nCommon Documentation",
           "order": 336,
@@ -1004,10 +923,7 @@ module.exports = {
             "/docs/framework/runtime-governed-change"
           ]
         },
-        "enabled": true,
-        "owner": "config",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "configDocumentation",
         "presentation": {
           "title": "config Documentation",
           "order": 337,
@@ -1022,10 +938,7 @@ module.exports = {
             "/docs/framework/data-import-export-provider-guides"
           ]
         },
-        "enabled": true,
-        "owner": "import",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "importDocumentation",
         "presentation": {
           "title": "import Documentation",
           "order": 338,
@@ -1041,10 +954,7 @@ module.exports = {
             "/docs/framework/foundation-database-provider-boundaries"
           ]
         },
-        "enabled": true,
-        "owner": "database",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "databaseDocumentation",
         "presentation": {
           "title": "database Documentation",
           "order": 339,
@@ -1059,10 +969,7 @@ module.exports = {
             "/docs/framework/foundation-ems-runtime-client-runbook"
           ]
         },
-        "enabled": true,
-        "owner": "emsClient",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "emsClientDocumentation",
         "presentation": {
           "title": "emsClient Documentation",
           "order": 340,
@@ -1074,10 +981,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/foundation-nms-runtime-monitoring"
         },
-        "enabled": true,
-        "owner": "nms",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "nmsDocumentation",
         "presentation": {
           "title": "nms Documentation",
           "order": 341,
@@ -1089,10 +993,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/security-otp-security-flow"
         },
-        "enabled": true,
-        "owner": "otp",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "otpDocumentation",
         "presentation": {
           "title": "otp Documentation",
           "order": 342,
@@ -1104,10 +1005,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/pipeline-business-logic-orchestration"
         },
-        "enabled": true,
-        "owner": "pipeline",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "pipelineDocumentation",
         "presentation": {
           "title": "pipeline Documentation",
           "order": 343,
@@ -1122,10 +1020,7 @@ module.exports = {
             "/docs/framework/routing-api-request-lifecycle"
           ]
         },
-        "enabled": true,
-        "owner": "router",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "routerDocumentation",
         "presentation": {
           "title": "router Documentation",
           "order": 344,
@@ -1140,10 +1035,7 @@ module.exports = {
             "/docs/framework/foundation-module-to-module-communication"
           ]
         },
-        "enabled": true,
-        "owner": "nService",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "nServiceDocumentation",
         "presentation": {
           "title": "nService Documentation",
           "order": 345,
@@ -1166,10 +1058,7 @@ module.exports = {
             "/docs/framework/foundation-tooling-runtime-contracts"
           ]
         },
-        "enabled": true,
-        "owner": "nTooling",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "nToolingDocumentation",
         "presentation": {
           "title": "nTooling Documentation",
           "order": 346,
@@ -1181,10 +1070,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/process-workflow-bpm-source-map"
         },
-        "enabled": true,
-        "owner": "bpm",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "bpmDocumentation",
         "presentation": {
           "title": "bpm Documentation",
           "order": 347,
@@ -1199,10 +1085,7 @@ module.exports = {
             "/docs/framework/localization-runtime-authoring"
           ]
         },
-        "enabled": true,
-        "owner": "localizationCore",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "localizationCoreDocumentation",
         "presentation": {
           "title": "localizationCore Documentation",
           "order": 348,
@@ -1214,10 +1097,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/loyalty-wallets-rewards-ledger"
         },
-        "enabled": true,
-        "owner": "loyaltyWallet",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "loyaltyWalletDocumentation",
         "presentation": {
           "title": "loyaltyWallet Documentation",
           "order": 349,
@@ -1234,10 +1114,7 @@ module.exports = {
             "/docs/framework/platform-module-registry-journey"
           ]
         },
-        "enabled": true,
-        "owner": "backoffice",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "backofficeDocumentation",
         "presentation": {
           "title": "backoffice Documentation",
           "order": 350,
@@ -1252,10 +1129,7 @@ module.exports = {
             "/docs/framework/builder-workspace-generation"
           ]
         },
-        "enabled": true,
-        "owner": "installer",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "installerDocumentation",
         "presentation": {
           "title": "installer Documentation",
           "order": 351,
@@ -1271,10 +1145,7 @@ module.exports = {
             "/docs/framework/profile-notification-recipients"
           ]
         },
-        "enabled": true,
-        "owner": "profile",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "profileDocumentation",
         "presentation": {
           "title": "profile Documentation",
           "order": 352,
@@ -1292,10 +1163,7 @@ module.exports = {
             "/docs/framework/process-cronjob-data-authoring"
           ]
         },
-        "enabled": true,
-        "owner": "cronjob",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "cronjobDocumentation",
         "presentation": {
           "title": "cronjob Documentation",
           "order": 353,
@@ -1307,10 +1175,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/process"
         },
-        "enabled": true,
-        "owner": "workflow",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "workflowDocumentation",
         "presentation": {
           "title": "workflow Documentation",
           "order": 354,
@@ -1322,10 +1187,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/waste-impact-providers"
         },
-        "enabled": true,
-        "owner": "wasteImpact",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "wasteImpactDocumentation",
         "presentation": {
           "title": "wasteImpact Documentation",
           "order": 355,
@@ -1340,10 +1202,7 @@ module.exports = {
             "/docs/framework/wcms-cms-source-map-authoring-contract"
           ]
         },
-        "enabled": true,
-        "owner": "cms",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "cmsDocumentation",
         "presentation": {
           "title": "cms Documentation",
           "order": 356,
@@ -1360,10 +1219,7 @@ module.exports = {
             "/docs/framework/wcms-media-operations-runbook"
           ]
         },
-        "enabled": true,
-        "owner": "media",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "mediaDocumentation",
         "presentation": {
           "title": "media Documentation",
           "order": 357,
@@ -1380,10 +1236,7 @@ module.exports = {
             "/docs/framework/wcms-site-publication-visibility"
           ]
         },
-        "enabled": true,
-        "owner": "wcms",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "wcmsDocumentation",
         "presentation": {
           "title": "wcms Documentation",
           "order": 358,
@@ -1395,10 +1248,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/copilot-provider-usage-budgets"
         },
-        "enabled": true,
-        "owner": "copilotProvider",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "copilotProviderDocumentation",
         "presentation": {
           "title": "copilotProvider Documentation",
           "order": 359,
@@ -1410,10 +1260,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/copilot-evaluation-release-gates"
         },
-        "enabled": true,
-        "owner": "copilotEvaluation",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "copilotEvaluationDocumentation",
         "presentation": {
           "title": "copilotEvaluation Documentation",
           "order": 360,
@@ -1425,10 +1272,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/rules-deterministic-evaluation"
         },
-        "enabled": true,
-        "owner": "rulesEvaluation",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "rulesEvaluationDocumentation",
         "presentation": {
           "title": "rulesEvaluation Documentation",
           "order": 361,
@@ -1440,10 +1284,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/waste-material-taxonomy-evidence"
         },
-        "enabled": true,
-        "owner": "wasteMaterial",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "wasteMaterialDocumentation",
         "presentation": {
           "title": "wasteMaterial Documentation",
           "order": 362,
@@ -1455,10 +1296,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/location-approval-schema-boundary"
         },
-        "enabled": true,
-        "owner": "locationApproval",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "locationApprovalDocumentation",
         "presentation": {
           "title": "locationApproval Documentation",
           "order": 363,
@@ -1470,10 +1308,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/location-draft-schema-boundary"
         },
-        "enabled": true,
-        "owner": "locationDraft",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "locationDraftDocumentation",
         "presentation": {
           "title": "locationDraft Documentation",
           "order": 364,
@@ -1485,10 +1320,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/location-marker-projection-boundary"
         },
-        "enabled": true,
-        "owner": "locationProjection",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "locationProjectionDocumentation",
         "presentation": {
           "title": "locationProjection Documentation",
           "order": 365,
@@ -1500,10 +1332,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/location-search-projection-boundary"
         },
-        "enabled": true,
-        "owner": "locationSearch",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "locationSearchDocumentation",
         "presentation": {
           "title": "locationSearch Documentation",
           "order": 366,
@@ -1515,10 +1344,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/location-taxonomy-schema-boundary"
         },
-        "enabled": true,
-        "owner": "locationType",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "locationTypeDocumentation",
         "presentation": {
           "title": "locationType Documentation",
           "order": 367,
@@ -1530,10 +1356,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/location-shared-map-configuration"
         },
-        "enabled": true,
-        "owner": "locationMap",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "locationMapDocumentation",
         "presentation": {
           "title": "locationMap Documentation",
           "order": 368,
@@ -1545,10 +1368,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/wcms-experience-placement-delivery"
         },
-        "enabled": true,
-        "owner": "wcmsExperience",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "wcmsExperienceDocumentation",
         "presentation": {
           "title": "wcmsExperience Documentation",
           "order": 369,
@@ -1560,10 +1380,7 @@ module.exports = {
         "reader": {
           "route": "/docs/framework/foundation-redis-provider-operations"
         },
-        "enabled": true,
-        "owner": "redisCache",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "redisCacheDocumentation",
         "presentation": {
           "title": "redisCache Documentation",
           "order": 370,
@@ -1603,10 +1420,7 @@ module.exports = {
             "/docs/framework/framework-axis-content-customization"
           ]
         },
-        "enabled": true,
-        "owner": "nodics.docs",
         ...frameworkDocumentationApplication,
-        "contentPackCode": "nodicsDocumentationFoundation",
         "presentation": {
           "title": "nodics.docs Documentation",
           "order": 371,
@@ -1618,11 +1432,8 @@ module.exports = {
         "reader": {
           "route": "/docs/circa-ewaste"
         },
-        "enabled": true,
-        "owner": "eWaste",
         "applicationCode": "axis",
         "siteCode": "circaDocumentationSite",
-        "contentPackCode": "circaDocumentation",
         "presentation": {
           "title": "Circa Accelerator Guides",
           "order": 372,
@@ -1636,325 +1447,259 @@ module.exports = {
       "baselines": {
         "docs-apparelproduct": {
           "contentPackCode": "apparelProductDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-domaincommercecore": {
           "contentPackCode": "domainCommerceCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-nexus-web": {
           "contentPackCode": "nexus_webDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-ewaste": {
           "contentPackCode": "eWasteDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-commercesearchcore": {
           "contentPackCode": "commerceSearchCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-promotion": {
           "contentPackCode": "promotionDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-cart": {
           "contentPackCode": "cartDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-digitalcore": {
           "contentPackCode": "digitalCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-inventory": {
           "contentPackCode": "inventoryDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-pricing": {
           "contentPackCode": "pricingDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-product": {
           "contentPackCode": "productDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-shoppinglist": {
           "contentPackCode": "shoppingListDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-checkoutcore": {
           "contentPackCode": "checkoutCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-order": {
           "contentPackCode": "orderDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-fulfillmentcore": {
           "contentPackCode": "fulfillmentCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-paymentcore": {
           "contentPackCode": "paymentCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-commscore": {
           "contentPackCode": "commsCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-copilotcapability": {
           "contentPackCode": "copilotCapabilityDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-copilotconversation": {
           "contentPackCode": "copilotConversationDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-copilotknowledge": {
           "contentPackCode": "copilotKnowledgeDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-copilotworkbench": {
           "contentPackCode": "copilotWorkbenchDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-discoveryruntime": {
           "contentPackCode": "discoveryRuntimeDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-contactsubmission": {
           "contentPackCode": "contactSubmissionDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-customerfeedback": {
           "contentPackCode": "customerFeedbackDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-customerreview": {
           "contentPackCode": "customerReviewDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-engagementcore": {
           "contentPackCode": "engagementCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-cache": {
           "contentPackCode": "cacheDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-ncommon": {
           "contentPackCode": "nCommonDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-config": {
           "contentPackCode": "configDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-import": {
           "contentPackCode": "importDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-database": {
           "contentPackCode": "databaseDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-emsclient": {
           "contentPackCode": "emsClientDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-nms": {
           "contentPackCode": "nmsDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-otp": {
           "contentPackCode": "otpDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-pipeline": {
           "contentPackCode": "pipelineDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-router": {
           "contentPackCode": "routerDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-nservice": {
           "contentPackCode": "nServiceDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-ntooling": {
           "contentPackCode": "nToolingDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-bpm": {
           "contentPackCode": "bpmDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-localizationcore": {
           "contentPackCode": "localizationCoreDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-loyaltywallet": {
           "contentPackCode": "loyaltyWalletDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-backoffice": {
           "contentPackCode": "backofficeDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-installer": {
           "contentPackCode": "installerDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-profile": {
           "contentPackCode": "profileDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-cronjob": {
           "contentPackCode": "cronjobDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-workflow": {
           "contentPackCode": "workflowDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-wasteimpact": {
           "contentPackCode": "wasteImpactDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-cms": {
           "contentPackCode": "cmsDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-media": {
           "contentPackCode": "mediaDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-wcms": {
           "contentPackCode": "wcmsDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-copilotprovider": {
           "contentPackCode": "copilotProviderDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-copilotevaluation": {
           "contentPackCode": "copilotEvaluationDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-rulesevaluation": {
           "contentPackCode": "rulesEvaluationDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-wastematerial": {
           "contentPackCode": "wasteMaterialDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-locationapproval": {
           "contentPackCode": "locationApprovalDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-locationdraft": {
           "contentPackCode": "locationDraftDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-locationprojection": {
           "contentPackCode": "locationProjectionDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-locationsearch": {
           "contentPackCode": "locationSearchDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-locationtype": {
           "contentPackCode": "locationTypeDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-locationmap": {
           "contentPackCode": "locationMapDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-wcmsexperience": {
           "contentPackCode": "wcmsExperienceDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-rediscache": {
           "contentPackCode": "redisCacheDocumentation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "docs-foundation": {
           "contentPackCode": "nodicsDocumentationFoundation",
-          "releaseVersion": "0.0.0",
           ...frameworkPublicationRoot
         },
         "circadocs": {
           "contentPackCode": "circaDocumentation",
-          "releaseVersion": "0.0.0",
-          "rootType": "site",
-          "rootCode": "circaDocumentationSite",
-          "sourceVersion": "0"
+          "rootCode": "circaDocumentationSite"
         },
         frameworkdocs: {
           contentPackCode: "nodicsDocumentation",

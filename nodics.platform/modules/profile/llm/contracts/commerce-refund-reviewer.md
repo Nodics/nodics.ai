@@ -26,7 +26,7 @@ do not attach the broad existing Axis Viewer group merely to complete a test.
 
 For approved Axis use, select the same Order-owned contribution and invite
 `COMMERCE_AXIS_REFUND_REVIEWER`. Its self-contained group inherits ordinary
-Employee access and adds exactly `axis.view`, `axis.dashboard.view` and
+Employee access and adds exactly `axis.dashboard.view` and
 `backoffice.bootstrap.view` to the seven operational permissions above. It has
 no Viewer ancestry, access-assignment rights or additional business authority.
 The API-only definition and existing identities remain independent.

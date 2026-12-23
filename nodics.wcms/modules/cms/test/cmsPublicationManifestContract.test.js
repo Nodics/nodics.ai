@@ -44,9 +44,11 @@ const routes = require('../src/router/routers').cms;
     assert.strictEqual(predecessor.files[originalPath], '79fcc7631aaec57de3dd7a5351f2ff1fdb71e0ba0def1bd74485685e646a970e');
     assert.ok(!Object.hasOwn(original.policy, 'actorPolicy'));
     assert.deepStrictEqual(current.graph, original.graph);
+    const { taskPermission, emergencyOverridePermission, ...unchanged } = original.policy;
+    assert.equal(emergencyOverridePermission, 'cms.publication.emergencyOverride');
     assert.deepStrictEqual(current.policy, {
-        ...original.policy,
-        actorPolicy: { permission: original.policy.taskPermission, enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' }
+        ...unchanged,
+        actorPolicy: { permission: taskPermission, enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' }
     });
 }
 

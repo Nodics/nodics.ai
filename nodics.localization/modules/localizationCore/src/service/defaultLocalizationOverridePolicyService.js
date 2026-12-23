@@ -24,15 +24,8 @@ module.exports = {
         }
         if (scope !== 'STANDARD' && !scopeCode) throw this.error('ERR_LOC_00002', 'Project or tenant override scope code is required');
         if (key.protected === true && scope !== 'STANDARD') {
-            const auth = request.authData || {};
-            const claims = auth.userGroups === undefined ? auth.groups : auth.userGroups;
-            let groups = [];
-            if (Array.isArray(claims)) {
-                const security = SERVICE.DefaultSecuredRequestPipelineService;
-                // Direct legacy callers supplied a flat list; inherited claims require the registered router.
-                groups = security?.getEffectiveUserGroupCodes ? security.getEffectiveUserGroupCodes(claims) :
-                    claims.filter(group => typeof group === 'string');
-            }
+            const groups = SERVICE.DefaultSecuredRequestPipelineService
+                ?.getEffectiveUserGroupCodes?.(request.authData?.userGroups) || [];
             if (!Array.isArray(authority.protectedOverrideGroups) || !authority.protectedOverrideGroups.some(group => groups.includes(group))) {
                 throw this.error('ERR_LOC_00006', 'Protected localization key cannot be overridden');
             }

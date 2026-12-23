@@ -529,7 +529,7 @@ test('service-only observer has its own permission; human submission and all dec
     assert.equal(routes.setupObserve.permission, 'publish.setup.observe');
     for (const name of ['setupStatus', 'setupSubmit', 'create', 'get', 'validate', 'requestApproval'])
         assert.deepEqual(routes[name].authTokenTypes, ['access']);
-    for (const name of ['approve', 'reject', 'activate']) assert.deepEqual(routes[name].accessGroups, ['runtimeConfigAdminUserGroup']);
+    for (const name of ['approve', 'reject', 'activate']) assert.equal(routes[name], undefined);
     assert.deepEqual(require('../config/properties').publish.setup.observation.plans, {});
     const auth = structuredClone(require('../../nAuth/config/properties'));
     const permissions = Object.values(require('../data/init-v001/records/identity/publishPermissionData'));

@@ -84,19 +84,6 @@ module.exports = {
      */
     apply: function (request) { return SERVICE.DefaultPromotionOperationService.apply(this.applyContext(request)); },
     /**
-     * Executes `reverse` as a loader-visible operation owned by this module.
-     * @param {*} request Value defined by the owning module contract.
-     * @returns {*} Result defined by the owning module contract.
-     * @override Later-loaded modules may replace this member through the standard merge contract.
-     */
-    reverse: function (request) {
-        const authData = request.authData || {};
-        const tenant = authData.tenant || authData.tenantCode;
-        if (!tenant || [authData.tenantCode, request.tenant, request.tenantCode].some(value => value !== undefined && value !== tenant))
-            throw new Error('Authenticated tenant is required for promotion reversal');
-        return SERVICE.DefaultPromotionOperationService.reverse(Object.assign({}, request, { tenant, authData }));
-    },
-    /**
      * Executes `restoreOperational` as a loader-visible operation owned by this module.
      * @param {*} request Value defined by the owning module contract.
      * @returns {*} Result defined by the owning module contract.

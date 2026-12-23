@@ -37,7 +37,7 @@ module.exports = {
             REPAIR_MEDIA_OBJECT_METADATA: ['Check the original upload and ownership.', 'Match its version and checksum before correcting metadata.'],
             RECONCILE_MEDIA_PHYSICAL_ARTIFACTS: ['Compare retained bytes with the approved checksum.', 'If removal is unconfirmed, reconcile the storage receipt before any further write.'],
             RECONCILE_MEDIA_REFERENCES: ['Resolve the reference with its content owner.', 'Check the replacement rights and all active placements.'],
-            REVIEW_MEDIA_CLEANUP_CANDIDATES: ['Review retention, active references and holds.', 'Recheck the original preview before any separate cleanup command.'],
+            REVIEW_MEDIA_CLEANUP_CANDIDATES: ['Review access, retention and active references.', 'Recheck the original preview before any separate cleanup command.'],
         };
         const codes = rows.map(row => row.code);
         const complete = codes.length <= 25 && codes.every(code => typeof code === 'string' && code.trim()) &&
@@ -235,7 +235,7 @@ module.exports = {
         if (cleanup.providerAvailable !== true) blockers.push({
             code: 'MEDIA_CLEANUP_PREVIEW_UNCONFIRMED', severity: 'NEEDS_ATTENTION', source: 'MEDIA_CLEANUP',
             action: 'Inspect cleanup readiness',
-            message: 'The Media owner could not confirm the cleanup preview. Check retention and holds before retrying.',
+            message: 'The Media owner could not confirm the cleanup preview. Check access, retention and references before retrying.',
         });
         if ((cleanup.candidates || 0) > 0) blockers.push({
             code: 'MEDIA_CLEANUP_REVIEW_REQUIRED',

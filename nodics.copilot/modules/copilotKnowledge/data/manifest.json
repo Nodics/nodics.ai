@@ -46,7 +46,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/copilotKnowledgePermissionHeader.js": "33ed729e209b366817ccb703badb74ee79da092a7e45f9f94d5caff20635f51f",
-        "init-v001/records/identity/copilotKnowledgePermissionData.js": "2496fe68dea2e57d333137787117da8e705fcf80b08b4d65fdda4f2d4cb59499"
+        "init-v001/records/identity/copilotKnowledgePermissionData.js": "2c70329378f1ffb9776ccf3d263f5abdb6aff72e534bc56e08c492986c10fa35"
       }
     },
     "documentation": {

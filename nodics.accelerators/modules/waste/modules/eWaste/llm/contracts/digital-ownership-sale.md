@@ -48,7 +48,6 @@ non-authoritative and cannot substitute for signed context.
 | --- | --- | --- |
 | `eWaste.marketplace.digitalOwnership.enabled` | `null` | The current application marketplace binding supplies enablement. Explicit false denies it. |
 | `eWaste.marketplace.digitalOwnership.qualified` | `null` | The current application marketplace binding supplies qualification. The receiver rechecks its signed admission and Store scope. |
-| `allowedServicePrincipals` | `[]` | The receiver approval service resolves the exact principal set. Delegation also needs a matching deployment and business Enterprise grant. |
 | `targets` | `commerce: COMMERCE`, `loyalty: LOYALTY`, `profile: PLATFORM` | eWaste supplies these logical targets. Missing target authority refuses the call. |
 | `digitalCore.digitalOwnership` | DigitalCore supplies `enabled:null`, `qualified:false`. eWaste contributes its receiver and `qualified:null`. | The Digital sender resolves ownership through the selected contribution and deployment graph. The eWaste receiver separately admits the signed operation. |
 
@@ -70,8 +69,9 @@ Loyalty uses `/reward-ledger-evidence` with exact customer, program, reward type
 entry/original-entry and source selectors; no hidden wallet/ledger schema reads
 or wallet-opening projection calls qualify financial evidence.
 
-Canonical customer code/login resolution must use a separately approved Profile
-capability endpoint selected by server-owned `customerEvidenceApiName`. It accepts
+Canonical customer code/login resolution uses the named Profile
+`references.customerEvidence` operation. An explicit conflicting path is
+rejected before transport. Profile must enable delivery on each receiver. The operation accepts
 `{contractVersion:1,enterpriseCode,identifier}` and must return
 `{contractVersion:1,tenant,enterpriseCode,customer:{code,loginId,active}}`.
 Profile owns `POST /nodics/profile/v0/internal/customer-evidence`. Admission
@@ -80,7 +80,6 @@ exact approved deployment/business-enterprise grant. A deployment can close
 the capability with `profileCustomerEvidence.enabled: false`.
 It freshly checks active Enterprise/Tenant placement before and after a bounded
 unique code-or-login Customer read, exposing only code, loginId and active.
-eWaste already supplies `/internal/customer-evidence` as its protocol path.
 Profile owns approval of the signed caller for the business Enterprise.
 An arbitrary customer code, display reference or notification recipient API is
 not a substitute; never reopen Customer CRUD or fabricate caller groups.
@@ -161,11 +160,8 @@ through the exact reviewed `digitalOwnership` receiver scope containing tenant,
 principalEnterpriseCode, enterpriseCode, serviceId, projectCode, environmentCode,
 serverCode, instanceCode, assignmentCode and literal permissions. eWaste stores
 the scope in its private `eWasteRuntimeReceiverApproval` model and reuses nAuth's
-reviewed nImport adoption and revocation. The legacy `businessCallers` list
-supplies compatibility only when the private record read acknowledges absence.
-The receiver compares the exact legacy snapshot at first adoption. Read failure,
-drift and a revoked record refuse. Preserve the list until the receiver's
-approved record has been verified. Transport, generated persistence and evidence
+reviewed nImport adoption and revocation. Missing, unreadable, changed or
+revoked decisions deny delegation. Transport, generated persistence and evidence
 responses await fresh approval readback on the original signed request. The existing
 principal allowlist still applies. A top-level body `enterpriseCode` selects the
 reviewed business scope. Canonical runtime claims use the original `serviceId`

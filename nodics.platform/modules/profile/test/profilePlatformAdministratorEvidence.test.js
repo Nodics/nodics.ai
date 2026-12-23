@@ -637,6 +637,28 @@ test('service scope update refuses concurrent changes and does not claim success
   await assert.rejects(g.update()); assert.equal(g.rows.IdentityMigrationAudit[0].status, 'APPLYING');
 });
 
+test('service scope comparison ignores ordering without rewriting the observed grant', async t => {
+  const f = serviceScopeFixture(t);
+  f.target.apiKeyScopes = ['owner.reserve', 'owner.read'];
+  f.command.expectedScopeCodes = ['owner.read', 'owner.reserve'];
+  f.command.scopeCodes = [...f.command.expectedScopeCodes];
+  const before = copy(f.target);
+  assert.equal((await f.update()).data.status, 'NO_CHANGES');
+  assert.equal(f.state.writes.length, 0);
+  assert.deepEqual(f.target, before);
+});
+
+test('a narrower service grant matches the stored array and still advances the credential stamp', async t => {
+  const f = serviceScopeFixture(t);
+  f.target.apiKeyScopes = ['owner.reserve', 'owner.read'];
+  f.command.expectedScopeCodes = ['owner.read', 'owner.reserve'];
+  f.command.scopeCodes = ['owner.read'];
+  assert.equal((await f.update()).data.status, 'APPLIED');
+  assert.deepEqual(f.target.apiKeyScopes, ['owner.read']);
+  assert.equal(f.target.authVersion, 21);
+  assert.equal(f.state.writes.length, 1);
+});
+
 test('service scope update supports exact no-op and requires durable audit before mutation', async t => {
   const f = serviceScopeFixture(t); f.command.scopeCodes = [...f.command.expectedScopeCodes];
   assert.equal((await f.update()).data.status, 'NO_CHANGES'); assert.equal(f.state.writes.length, 0);

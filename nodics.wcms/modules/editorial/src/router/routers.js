@@ -64,7 +64,7 @@ module.exports = {
                 secured: true,
                 authTokenTypes: ['access'],
                 accessGroups: ['employeeUserGroup'],
-                permission: 'editorial.backoffice.manage',
+                permissions: ['editorial.backoffice.read', 'editorial.backoffice.manage'],
                 apiExposure: 'editorialAuthoring',
                 key: '/authoring/articles/readiness',
                 method: 'POST',

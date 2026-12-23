@@ -78,7 +78,22 @@ try {
     fs.writeFileSync(path.join(metadataRoot, 'documentation/package.json'), JSON.stringify({
         name: 'documentation', nodics: { kind: 'documentation', runtimeModule: false, loadableByNodicsModuleLoader: false }
     }));
+    const expected = path.join(metadataRoot, 'nodics.foundation/modules/nTooling/generated/repository-build');
+    const retired = path.join(metadataRoot, '.nodics/tmp/repository-build');
+    fs.mkdirSync(retired, { recursive: true });
+    assert.throws(() => compositionService.create(metadataRoot, { persistent: true }), /Preserve its private configuration/);
+    assert(!fs.existsSync(expected));
+    fs.rmdirSync(retired);
+    fs.rmdirSync(path.dirname(retired));
+    fs.rmdirSync(path.join(metadataRoot, '.nodics'));
+    fs.mkdirSync(path.dirname(path.dirname(expected)), { recursive: true });
+    fs.symlinkSync(serverApprovedTmpRoot, path.dirname(expected), 'junction');
+    assert.throws(() => compositionService.persistentCoordinates(metadataRoot), /Linked repository/);
+    fs.unlinkSync(path.dirname(expected));
     const retained = compositionService.create(metadataRoot, { persistent: true });
+    assert.strictEqual(retained.root, expected);
+    assert.strictEqual(fs.statSync(expected).mode & 0o777, 0o700);
+    assert(!fs.existsSync(path.join(metadataRoot, '.nodics')));
     const retainedProperties = path.join(retained.environmentRoot, 'config/properties.js');
     const firstProperties = fs.readFileSync(retainedProperties, 'utf8');
     compositionService.create(metadataRoot, { persistent: true });
@@ -106,11 +121,13 @@ try {
     const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-project-scratch-contract-'));
     delete process.env.NODICS_REPOSITORY_BUILD_TMPDIR;
     process.env.NODICS_PROJECT_ROOT = projectRoot;
+    assert.strictEqual(compositionService.tempRoot(), path.resolve(os.tmpdir()));
+    process.env.NODICS_TOOLING_TMPDIR = path.join(serverApprovedTmpRoot, 'tooling');
     const projectComposition = compositionService.create();
     try {
         assert(
-            projectComposition.root.startsWith(path.join(projectRoot, '.nodics', 'tmp') + path.sep),
-            'Project-driven builds must use the project .nodics/tmp scratch root instead of the framework checkout'
+            projectComposition.root.startsWith(process.env.NODICS_TOOLING_TMPDIR + path.sep) && !fs.existsSync(path.join(projectRoot, '.nodics')),
+            'Temporary compositions must use tooling scratch without creating project state'
         );
     } finally {
         fs.rmSync(projectComposition.root, { recursive: true, force: true });

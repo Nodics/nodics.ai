@@ -102,13 +102,31 @@ async function atStage(stage, perform) {
     }
 }
 
+/** Ask the existing loader for the exact partner release before requiring an outage. */
+export function projectMaintenance(selection, items) {
+    const requested = new Map();
+    for (const item of items) requested.set(item.releaseCode, owner.sourceSelection(item.releaseCode));
+    const snapshot = projection.read({ ...selection, dataReleaseSources: [...requested.values()] });
+    for (const item of items) {
+        const matches = snapshot.dataReleaseSources?.filter(source =>
+            source.moduleName + ':' + source.sectionCode === item.releaseCode);
+        if (matches?.length !== 1 || matches[0].version !== item.version ||
+            matches[0].checksum !== item.checksum || matches[0].selectionPolicy !== 'EXPLICIT')
+            throw new Error('No matching explicit WCMS release on this receiver');
+    }
+    return snapshot;
+}
+
 /** Uses the existing installed receiver lifecycle for one maintenance window and closes every resource through its normal owner. */
 export async function run(args, stream, report) {
     const options = parseOptions(args);
     const projectRoot = fs.realpathSync(process.cwd());
     if (fs.realpathSync(launcher.resolveFrameworkRoot(projectRoot, process.env)) !== fs.realpathSync(frameworkRoot))
         throw new Error('Select the Framework installed in this project');
-    const snapshot = projection.read({ projectRoot, frameworkRoot, environment: options.environment, server: options.server });
+    // Single-release coordinates are public. Never pass a bearer to the loader.
+    const items = options.release ? undefined : await selections(options, stream);
+    const snapshot = projectMaintenance({ projectRoot, frameworkRoot, environment: options.environment, server: options.server },
+        items || [{ releaseCode: options.release, version: options.version, checksum: options.checksum }]);
     const receiver = snapshot.properties;
     if (receiver.environment?.class !== 'LOCAL' || receiver.runtimeRole?.publication !== 'ONLINE' ||
         receiver.apiExposure?.categories?.dataImport?.enabled !== false ||
@@ -119,20 +137,20 @@ export async function run(args, stream, report) {
         if (!Number.isSafeInteger(port) || port < 1 || port > 65535 || await probeAcceptancePort(port, {strict:true}) !== false)
             throw new Error('Selected receiver must be stopped before maintenance');
     }
-    const items = await selections(options, stream);
+    const instructions = items || await selections(options, stream);
     const projectCode = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')).name;
     const release = { mode: options.mode, projectCode, environmentCode: options.environment, serverCode: options.server };
     await atStage('startup', () => launcher.start({ projectRoot, serverCode: options.server,
         environment: { ...process.env, E: options.environment, ENV: options.environment } }));
     try {
-        for (const item of items) {
+        for (const item of instructions) {
             const result = await atStage('owner', () => owner.run({ ...release, ...item }));
             if (result.ready !== true || (options.mode === 'execute' && result.receipt?.status !== 'CURRENT'))
                 throw new Error('The receiver has not confirmed the reviewed decision');
             await report(result);
         }
     } finally {
-        for (const item of items) delete item.token;
+        for (const item of instructions) delete item.token;
         await atStage('shutdown', () => global.SERVICE.DefaultRuntimeLifecycleService.requestShutdown({ reason: 'completed-maintenance-window' }));
     }
 }

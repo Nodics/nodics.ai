@@ -125,8 +125,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/nServiceDocumentationRelease003ComponentData.js",
-    "sourceChecksum": "a965b202a2d64a041da7a232fc9a3f6edeb80e1e7f004cf9b8b115842bdad349",
-    "sourceWordCount": 1774,
+    "sourceChecksum": "edcec6da05f1135f07aa975e9c5558c9694c05a7bdb50a4a3c8bbd16ef684162",
+    "sourceWordCount": 1720,
     "audience": [
       "business",
       "architect",
@@ -151,7 +151,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 1774,
+    "wordCount": 1720,
     "sourceEvidence": [
       "../../../nodics.docs/data/manifest.json",
       "../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",

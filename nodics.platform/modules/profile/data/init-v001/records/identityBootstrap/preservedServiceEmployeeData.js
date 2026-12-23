@@ -36,7 +36,6 @@ module.exports = {
       "commerce.digital.notification.read",
       "commerce.promotion.analytics",
       "auth.internal.token.read",
-      "auth.internal.token.read.anyTenant",
       "location.location.read",
       "profile.address.reference.read",
       "profile.enterprise.reference.read",
@@ -59,7 +58,8 @@ module.exports = {
       "carbon.holdings.reserve",
       "carbon.holdings.release",
       "carbon.holdings.transfer",
-      "carbon.holdings.finalize"
+      "carbon.holdings.finalize",
+      "process.instance.start.internal"
     ],
     apiKeyStatus: "active",
     identityMigrationVersion: 5,

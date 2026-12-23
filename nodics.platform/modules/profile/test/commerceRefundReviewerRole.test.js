@@ -95,7 +95,7 @@ test("separate Axis reviewer adds only shell, dashboard and bootstrap visibility
   assert.equal(role.delegable, true);
   assert.deepEqual(role.assignmentPermissions, []);
   assert.deepEqual(group.parentGroups, ["employeeUserGroup"]);
-  assert.deepEqual(group.permissions, [...records.commerceRefundReviewer.permissions, "axis.view", "axis.dashboard.view", "backoffice.bootstrap.view"]);
+  assert.deepEqual(group.permissions, [...records.commerceRefundReviewer.permissions, "axis.dashboard.view", "backoffice.bootstrap.view"]);
   assert(group.permissions.every(code => catalogueCodes.includes(code)));
   assert(!group.permissions.includes("profile.enterpriseAccess.assign"));
   global.CONFIG = { get: key => key === "identityGovernance" ? auth.identityGovernance : undefined };

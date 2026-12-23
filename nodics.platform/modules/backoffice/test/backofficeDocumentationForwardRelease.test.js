@@ -49,9 +49,6 @@ const file002 = file => {
     const fixture = path.join(root, 'test/fixtures/release002', file);
     return fs.existsSync(fixture) ? fixture : path.join(selected.fileRoot, file);
 };
-const records002 = suffix => Object.keys(frozen002.generatedHashes)
-    .filter(file => file.endsWith(suffix + 'Data.js'))
-    .flatMap(file => Object.values(require(file002(file))));
 
 test('all eight frozen 0.0.2 payloads retain exact bytes and superseded files leave shipping data', () => {
     assert.equal(frozen002.version, '0.0.2');
@@ -63,32 +60,22 @@ test('all eight frozen 0.0.2 payloads retain exact bytes and superseded files le
     }
 });
 
-test('0.0.3 changes only registry word counts and their unapproved staged review evidence', () => {
-    for (const suffix of ['Component', 'Node', 'SearchMetadata', 'Page', 'Route']) {
-        assert.deepEqual(family(local, suffix), records002(suffix), suffix);
-    }
-    const before = records002('PageMetadata');
-    const after = family(local, 'PageMetadata');
-    assert.deepEqual(after.map(record => record.code), before.map(record => record.code));
-    for (const record of before) {
-        const expected = structuredClone(record);
-        if (record.documentId === 'platform.module-registry') {
-            assert.equal(record.wordCount, 2395);
-            assert.equal(record.sourceWordCount, 2395);
-            expected.wordCount = expected.sourceWordCount = 2689;
-        }
-        assert.deepEqual(after.find(item => item.code === record.code), expected);
-    }
-    const states = family(local, 'PublicationState');
-    assert.equal(states.length, records002('PublicationState').length);
-    for (const state of records002('PublicationState')) {
-        const expected = structuredClone(state);
-        if (state.targetCode === 'nodicsDocsMetadataplatformModuleRegistry') {
-            expected.stagedVersion = '0.0.3';
-            expected.checksum = contract.sha256(JSON.stringify(after.find(record => record.code === state.targetCode)));
-        }
-        assert.deepEqual(states.find(item => item.code === state.code), expected);
-    }
+test('current module registry metadata and Staged review match the selected article', () => {
+    const source = { ...active, children: [] };
+    const [page] = family(source, 'PageMetadata').filter(row => row.documentId === 'platform.module-registry');
+    const article = family(source, 'Component').find(row => row.code === page.articleComponent).properties;
+    const body = contract.documentationText(article.blocks);
+    assert.equal(page.wordCount, contract.countWords(body));
+    assert.equal(page.sourceWordCount, page.wordCount);
+    assert.equal(page.sourceChecksum, contract.sha256(body));
+    const states = family(source, 'PublicationState').filter(row => row.targetCode === page.code);
+    assert.equal(states.length, 1);
+    assert.equal(states[0].lifecycleState, 'STAGED');
+    assert.equal(states[0].checksum, contract.sha256(JSON.stringify(page)));
+    assert.equal(states[0].approver, undefined);
+});
+
+test('reviewed releases reject version reuse and inconsistent checksums', () => {
     const sameVersion = { ...next, version: '0.0.2' };
     assert.throws(() => contract.validateGeneration(frozen002, sameVersion), /Immutable documentation release changed/);
     const staleSeal = { ...next, releaseChecksum: frozen002.releaseChecksum };
@@ -252,11 +239,12 @@ test('existing pack/profile/exact baseline selects the active successor and vali
     const config = require(path.join(framework, 'nodics.docs/config/properties'));
     const baseline = config.cms.publication.baselines['docs-backoffice'];
     const profile = config.backofficeApplicationInitialization.profiles['docs-backoffice'];
-    assert.equal(baseline.releaseVersion, active.manifest.version);
-    assert.equal(baseline.sourceVersion, '0');
-    assert.equal(profile.contentPackCode, 'backofficeDocumentation');
-    assert.equal(baseline.contentPackCode, profile.contentPackCode);
-    const pack = config.data.contentPacks.packs[profile.contentPackCode];
+    assert.equal(baseline.releaseVersion, undefined);
+    assert.equal(require('../data/manifest.json').sections.documentation.version, active.manifest.version);
+    assert.equal(baseline.sourceVersion, undefined);
+    assert.equal(profile.contentPackCode, undefined);
+    assert.equal(baseline.contentPackCode, 'backofficeDocumentation');
+    const pack = config.data.contentPacks.packs[baseline.contentPackCode];
     assert.equal(contract.documentationSourceService(root).resolveManifestChildSource(
         { allowedContractVersions: [0, 1, 2] }, pack.manifestPack, pack.sourceFromManifest,
     ).manifestSection, 'documentation');
@@ -334,4 +322,24 @@ test('frozen 0.0.5 preserves 0.0.4 and adds only current operator and frozen rev
         assert.equal(page.sourceWordCount, contract.countWords(body));
         assert.equal(page.sourcePath, article.source.path);
     }
+});
+
+test('selected documentation retains explicit denials and checks aggregate ownership before display', t => {
+    const saved = { CONFIG: global.CONFIG, SERVICE: global.SERVICE, CLASSES: global.CLASSES };
+    t.after(() => Object.assign(global, saved));
+    const setup = require('../src/service/defaultBackofficeApplicationInitializationService');
+    let owner = 'agoraCatalog';
+    global.CLASSES = { NodicsError: Error };
+    global.SERVICE = { DefaultContentPackService: { documentationBaselineOwner: () => owner } };
+    const config = { data: { contentPacks: { packs: { pack: { sourceFromManifest: {} } } } },
+        cms: { publication: { baselines: { guide: { contentPackCode: 'pack' } } } } };
+    global.CONFIG = { get: key => config[key] };
+    const resolve = extra => setup.resolveProfileIdentity({ type: 'DOCUMENTATION_BUNDLE', ...extra }, 'guide');
+    assert.equal(resolve().owner, 'agoraCatalog');
+    assert.equal(resolve().enabled, true);
+    assert.equal(resolve({ enabled: null }).enabled, null);
+    assert.throws(() => resolve({ owner: 'apparelProduct' }));
+    assert.equal(resolve({ enabled: false, owner: 'other' }).enabled, false);
+    owner = undefined;
+    assert.equal(resolve().enabled, false);
 });

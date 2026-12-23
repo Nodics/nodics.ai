@@ -9,13 +9,12 @@
   "description": "Nodics Commerce Product capability.",
   "nodics": {
     "publicationDeliveryPolicy": {
-      "storeAuthority": "DefaultStoreContextService",
+      "versionProvider": "DefaultProductPublicationVersionProviderService",
       "rootCodesRequired": false
     },
     "kind": "capability",
     "displayName": "Product",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "data",
@@ -31,9 +30,7 @@
       "llm"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

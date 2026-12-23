@@ -45,10 +45,14 @@ module.exports = function register({ domain, setup, request }) {
         SERVICE.DefaultSecuredRequestPipelineService = foundation('nRouter/src/service/request/defaultSecuredRequestPipelineService');
         const identity = foundation('nAuth/src/service/identity/defaultIdentityGovernanceService');
         const state = { reads: [], writes: [], authorities: 0 };
-        SERVICE.DefaultIdentityGovernanceService = { ...identity, getSystemAuthData: function () {
-            state.authorities++;
-            return identity.getSystemAuthData.call(this);
-        } };
+        SERVICE.DefaultIdentityGovernanceService = {
+            ...identity,
+            /** Count service authority lookups before returning the fixture credentials. */
+            getSystemAuthData: function () {
+                state.authorities++;
+                return identity.getSystemAuthData.call(this);
+            },
+        };
         SERVICE['Default' + title + 'PublicationService'] = f.target;
         const moduleService = SERVICE.DefaultModuleService;
         SERVICE.DefaultModuleService = { ...moduleService,

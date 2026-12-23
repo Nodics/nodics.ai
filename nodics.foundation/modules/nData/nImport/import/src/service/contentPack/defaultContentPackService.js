@@ -11,11 +11,10 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
-const { isUnlinkedOwnedPath } = require('../../../../../../nConfig/src/utils/utils');
+const { isUnlinkedOwnedPath, resolveRuntimeDirectory } = require('../../../../../../nConfig/src/utils/utils');
 const fse = require('fs-extra');
-const contentPackDefaults = require('../../../config/properties').data.contentPacks;
 const path = require('path');
-const { resolveImportTenant } = require('../../utils/utils');
+const { resolveImportTenant, importWorkspacePath } = require('../../utils/utils');
 const _ = require('lodash');
 
 /**
@@ -249,17 +248,36 @@ module.exports = {
         const pathToManifest = this.resolveContainedPath(repository, context.source.manifestPath, 'manifest');
         if (!fs.existsSync(pathToManifest)) return undefined;
         try {
-            const manifest = this.resolveManifestSection(context, JSON.parse(fs.readFileSync(pathToManifest, 'utf8')));
+            const document = JSON.parse(fs.readFileSync(pathToManifest, 'utf8'));
+            const manifest = this.resolveManifestSection(context, document);
             this.validateManifestIdentity(context, manifest, repository);
             const site = this.contentPackBaselineSite(baseline, manifest, manifest.version);
             if (!site || !/^[a-f0-9]{64}$/.test(manifest.releaseChecksum || '') ||
                 manifest.releaseChecksum !== this.createReleaseChecksum(manifest.generatedHashes))
                 throw this.createError('ERR_IMP_00003', 'Documentation baseline requires one exact manifest site');
-            return { site, manifest, fileRoot: path.dirname(pathToManifest), packEnabled: context.pack.enabled !== false };
+            return { site, manifest, fileRoot: path.dirname(pathToManifest), packEnabled: context.pack.enabled !== false,
+                owner: document.sections ? document.module : undefined };
         } catch (error) {
             if (error && String(error.code || '').startsWith('ERR_IMP_')) throw error;
             throw this.createError('ERR_IMP_00003', 'Configured documentation manifest is invalid');
         }
+    },
+
+    /** Resolve only an explicitly selected aggregate. Pack codes may retain earlier module names. */
+    documentationBaselineOwner: function (baseline) {
+        const source = this.documentationBaselineSource(baseline, true);
+        if (!source?.owner) return undefined;
+        const owner = source.owner;
+        if (typeof owner !== 'string' || !/^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(owner) ||
+            path.basename(source.fileRoot) !== 'data')
+            throw this.createError('ERR_IMP_00003', 'Invalid documentation release owner');
+        const file = path.resolve(source.fileRoot, '..', 'package.json');
+        const installed = NODICS.getRawModule?.(owner);
+        if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() ||
+            JSON.parse(fs.readFileSync(file, 'utf8')).name !== owner ||
+            (installed && path.resolve(installed.path) !== path.dirname(file)))
+            throw this.createError('ERR_IMP_00003', 'Documentation package and release owner disagree');
+        return owner;
     },
 
     /** Reads one checksum-bound generated record family as data without executing source JavaScript. */
@@ -571,26 +589,13 @@ module.exports = {
     /** Allocates a fresh import run beneath the deployment's existing server data authority. */
     createStagingRoot: function (directory, runId) {
         const invalid = () => this.createError('ERR_IMP_00003', 'Content-pack staging directory or run identity is invalid');
-        if (typeof directory !== 'string' || !directory.trim() || path.win32.isAbsolute(directory) ||
-            directory.includes('\\') || !dataWorkspace.isImportRunDirectoryName(runId)) throw invalid();
-        const segments = directory.split('/').filter(name => name && name !== '.');
-        if (segments.some(name => name === '..' || /[\x00-\x1f]/.test(name))) throw invalid();
-        let directoryName;
-        try { directoryName = dataWorkspace.dataDirectoryName(); } catch { throw invalid(); }
-        const dataRoot = path.resolve(NODICS.getServerPath(), directoryName);
-        fse.ensureDirSync(dataRoot);
-        let parent = fs.realpathSync(dataRoot);
-        const root = parent;
-        for (const segment of segments) {
-            const next = path.join(parent, segment);
-            try {
-                fs.mkdirSync(next, { mode: 0o700 });
-            } catch (error) {
-                if (error.code !== 'EEXIST') throw error;
-            }
-            parent = fs.realpathSync(next);
-            if ((parent !== root && !parent.startsWith(root + path.sep)) || !fs.statSync(parent).isDirectory()) throw invalid();
-        }
+        if (!dataWorkspace.isImportRunDirectoryName(runId)) throw invalid();
+        let workspace;
+        try {
+            workspace = directory === undefined ? importWorkspacePath('content-packs') : resolveRuntimeDirectory(directory);
+        } catch { throw invalid(); }
+        fse.ensureDirSync(workspace, { mode: 0o700 });
+        const parent = fs.realpathSync(workspace);
         const run = path.join(parent, runId);
         // A caller can clean up only a run directory that this operation created.
         try {
@@ -604,9 +609,7 @@ module.exports = {
 
     /** Copies a validated immutable release into server-owned staging. */
     prepareStaging: function (context, release, runId) {
-        const directory = context.configuration.stagingDirectory === undefined
-            ? contentPackDefaults.stagingDirectory : context.configuration.stagingDirectory;
-        const rootPath = this.createStagingRoot(directory, runId);
+        const rootPath = this.createStagingRoot(context.configuration.stagingDirectory, runId);
         // Header finalization resolves Media assets from the enclosing data release.
         let inputPath = path.join(rootPath, 'input', 'data', 'content-pack');
         let outputPath = path.join(rootPath, 'output');

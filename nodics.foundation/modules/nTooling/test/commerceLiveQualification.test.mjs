@@ -17,8 +17,8 @@ import test from 'node:test';
 import { commerceQualificationPlan, runCommerceLiveQualification } from '../src/service/project/defaultCommerceLiveQualificationService.mjs';
 import { createAcceptanceContext, fetchAcceptanceReceiver } from '../src/service/project/defaultProjectAcceptanceService.mjs';
 
-const roles = ['PLATFORM', 'WCMS_STAGED', 'WCMS_ONLINE', 'PROCESS', 'ENGAGEMENT', 'COMMERCE_STAGED', 'COMMERCE'];
-const configuration = { topology: { groups: { backends: roles.map((role, index) => ({ role, server: 'partner-' + index, port: 12000 + index, host: 'localhost' })) } } };
+const roles = ['PLATFORM', 'WCMS_STAGED', 'WCMS_ONLINE', 'PROCESS', 'COMMERCE_STAGED', 'COMMERCE'];
+const configuration = { topology: { groups: { backends: roles.map((role, index) => ({ role, functionalModules: role === 'PROCESS' ? ['engagementApi'] : [], server: 'partner-' + index, port: 12000 + index, host: 'localhost' })) } } };
 const selection = { releaseModules: ['partner.catalogue'] };
 test('no mutation without explicit execution and approval', async () => {
   for (const flags of [{}, { execute: true }, { approvePublications: true }])
@@ -38,7 +38,11 @@ test('independent topology includes Staged Commerce and propagates exact failure
     run: async (command, args, options) => { calls.push(args); assert.equal(options.cwd, '/partner'); assert(options.timeout > 0); return {}; },
   };
   assert.equal((await runCommerceLiveQualification(options)).status, 'PASSED');
-  assert.equal(urls.length, 7);
+  assert.equal(urls.length, roles.length);
+  assert.equal(urls.filter(url => url.includes(':12003/')).length, 1);
+  const ambiguous = structuredClone(configuration);
+  ambiguous.topology.groups.backends[0].functionalModules.push('engagementApi');
+  await assert.rejects(runCommerceLiveQualification({ ...options, configuration: ambiguous }), /configured endpoint/);
   assert(urls.some(url => url.includes(':12005/')));
   assert.equal(calls.length, 3);
   assert(calls[0][0].endsWith('/nTooling/bin/nodics-tool.js'));
@@ -68,7 +72,7 @@ test('shared API context is inert, role-based, bounded and preserves false/zero 
   assert.equal(calls.length, 0);
   assert.deepEqual(await context.authenticate(), { Authorization: 'Bearer test-token' });
   assert.equal(await context.request('COMMERCE', '/probe', { headers: { 'x-enterprise-code': 'partner' } }), false);
-  assert.equal(calls[0].url.port, '12006');
+  assert.equal(calls[0].url.port, String(12000 + roles.indexOf('COMMERCE')));
   assert.equal(calls[0].options.headers['x-enterprise-code'], 'partner');
   assert.equal(calls[0].options.headers.Origin, 'https://partner.invalid');
   assert(calls[0].options.signal);

@@ -52,12 +52,9 @@ recipient/provider choices; do not repeat these definitions or standard Profile
 resource wiring in a customer module. `profileEmployeeMailConfiguration` and
 installed project configuration tests protect default, selected and later overrides.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.commsCore.accessDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
-[receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Explicit receiver selections take precedence. Installation still checks the release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 New intents and delivery retries resolve policy for the authenticated tenant, including allowed channels, rendering and retry limits, and the selected provider. Historical replay keeps the original rendered content. The ordinary authenticated callback acknowledges submitted provider metadata. The durable owner and its provider-specific receipt checks determine delivery state. This module has no automatic retention or expiry job for delivery evidence and inbox records.
 

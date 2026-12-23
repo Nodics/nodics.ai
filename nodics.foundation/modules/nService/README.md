@@ -5,6 +5,11 @@ secured request, using the existing inventory and startup resource owners.
 See [tenant startup completion](llm/contracts/README.md#tenant-startup-completion)
 for concurrency, refusal, customization and evidence boundaries.
 
+For an employee checking their own Enterprise, pass the authenticated request
+to the [placement provider](llm/contracts/README.md#runtime-enterprise-placement).
+Profile verifies the employee’s current membership and tenant. An independent
+service lookup still needs the authority of the calling service.
+
 nService owns shared service-layer communication, tenant startup, runtime registration and authentication helpers. Domain services retain their business authority.
 
 Use existing module transport and runtime lifecycle owners. Preserve tenant isolation, secret redaction and mandatory startup completion; unsafe writes require explicit idempotency before retry.
@@ -42,7 +47,7 @@ See [Runtime Flow](llm/contracts/service-runtime-guide.md#runtime-flow).
 
 ## Configuration And Security
 
-See [Configuration And Security](llm/contracts/service-runtime-guide.md#configuration-and-security).
+Standard service connections are enrolled by Profile Init using active owner operations and receiver permissions. See [Configuration And Security](llm/contracts/service-runtime-guide.md#configuration-and-security).
 
 ## Override Path
 

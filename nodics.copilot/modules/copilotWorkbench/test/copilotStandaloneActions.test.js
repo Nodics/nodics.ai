@@ -75,6 +75,7 @@ function fixture(kind) {
   const request = {
     tenant: "tenant",
     authData: {
+      tenant: "tenant", tokenType: "access", principalType: "human",
       loginId: "employee",
       enterpriseCode: "platform",
       permissions: [
@@ -82,6 +83,7 @@ function fixture(kind) {
         "copilot.mutation.execute",
         "copilot.mutation.reconcile",
         "profile.enterpriseAccess.assign",
+        "profile.enterpriseAccess.search",
       ],
     },
     httpRequest: { headers: { authorization: "Bearer employee" } },
@@ -100,6 +102,7 @@ function fixture(kind) {
     },
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotOrchestrationService: core,
     DefaultCopilotPolicyService: policy,
     DefaultCopilotWorkbenchService: require("../src/service/defaultCopilotWorkbenchService"),
@@ -139,7 +142,7 @@ function fixture(kind) {
         if (r.apiName.endsWith("/commands/inspect"))
           return {
             code: "SUC_FIND_00000",
-            data: receipts.get(r.request.idempotencyKey),
+            data: receipts.get(r.requestBody.idempotencyKey),
           };
         assert.equal(
           r.apiName,
@@ -172,7 +175,7 @@ function fixture(kind) {
         };
         const argumentsDigest = protocol.digest(selected.input),
           resultIdentity =
-            kind === "invitation" ? "native-invitation" : r.request.code;
+            kind === "invitation" ? "native-invitation" : r.requestBody.code;
         receipts.set(r.idempotencyKey, {
           contractVersion: 1,
           ...scope,
@@ -191,12 +194,12 @@ function fixture(kind) {
               data: {
                 code: resultIdentity,
                 enterpriseCode: "ACME",
-                email: r.request.email,
-                roleCode: r.request.roleCode,
+                email: r.requestBody.email,
+                roleCode: r.requestBody.roleCode,
                 status: "PENDING",
               },
             }
-          : { code: "SUC_PRICING", result: { code: r.request.code } };
+          : { code: "SUC_PRICING", result: { code: r.requestBody.code } };
       },
     },
   };
@@ -226,6 +229,23 @@ async function approve(f) {
   f.request.expectedRevision = result.confirmation.revision;
   return prepared;
 }
+
+test("invitation receipt inspection uses search and cannot resend after assignment is revoked", async () => {
+  const f = fixture("invitation");
+  await approve(f);
+  f.state.lose = true;
+  await core.executeConfirmation(f.request);
+  f.request.expectedRevision = f.state.action.audit.revision;
+  const permissions = f.request.authData.permissions;
+  f.request.authData.permissions = permissions.filter((p) => p !== "profile.enterpriseAccess.search");
+  await assert.rejects(core.reconcileConfirmation(f.request));
+  assert.equal(f.calls.length, 1);
+  f.request.authData.permissions = permissions.filter((p) => p !== "profile.enterpriseAccess.assign");
+  const result = await core.reconcileConfirmation(f.request);
+  assert.deepEqual(result.confirmation.outcomes.map((row) => row.state), ["COMPLETED", "NOT_STARTED"]);
+  await assert.rejects(f.prepare());
+  assert.equal(f.calls.filter((call) => !call.apiName.endsWith("/inspect")).length, 1);
+});
 
 for (const kind of ["invitation", "price"]) {
   test(
@@ -317,7 +337,7 @@ for (const kind of ["invitation", "price"]) {
       assert.equal(f.calls.length, 2);
       await assert.rejects(core.executeConfirmation(f.request));
       if (kind === "price")
-        assert.equal(f.calls[0].request.unitAmount, "12.3400");
+        assert.equal(f.calls[0].requestBody.unitAmount, "12.3400");
       else
         assert.equal(
           f.request.authData.permissions.includes("profile.enterprise.create"),

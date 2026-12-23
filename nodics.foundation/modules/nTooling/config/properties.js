@@ -15,6 +15,7 @@
  * @layer config
  * @owner nTooling
  * @override Project tooling modules may override these properties through their own `config/properties.js` or by replacing the relevant nTooling service method through standard service merging.
+ * @property {Object} tooling Registers module commands and checks available to the tooling runner.
  */
 module.exports = {
     tooling: {
@@ -97,7 +98,7 @@ module.exports = {
                 '.vscode',
                 'node_modules',
                 'logs',
-                'temp',
+                '.nodics', 'temp',
                 'tmp',
                 'dist',
                 'generated',
@@ -378,6 +379,7 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nTooling/test/referenceDemoOwnership.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/dataBaselineConsolidationContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectConfigurationHarness.test.js' },
+                { node: 'nodics.foundation/modules/nTooling/test/projectRemoteModuleReview.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectRuntimePreparationContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectTopologyLifecycleContract.test.mjs' },
                 { node: 'nodics.foundation/modules/nTooling/test/writeRecoveryResilienceAcceptance.test.mjs' },
@@ -1000,6 +1002,8 @@ module.exports = {
                 handler: 'src/service/command/defaultNodicsLifecycleCommandService.js',
                 projectSteps: [
                     { tool: ['project:validate'] },
+                    { tool: ['structure:audit', '--include-root', '--fail'] },
+                    { tool: ['docs:coverage', '--scope=all', '--include-tests', '--fail'] },
                     { tool: ['quality:ownership'] },
                     { nodicsMethod: 'buildAll' },
                     { tool: ['docs:openapi'] },
@@ -1008,6 +1012,7 @@ module.exports = {
                 ],
                 steps: [
                     { tool: ['ai:validate'] },
+                    { tool: ['structure:audit', '--fail'] },
                     { tool: ['quality:ownership'] },
                     { tool: ['quality:copyright', '--fail'] },
                     { tool: ['quality:docs'] },
@@ -1034,6 +1039,7 @@ module.exports = {
                     { npmRun: ['quality:docs'] }
                 ],
                 basicSteps: [{ npmRun: ['test:basic'] }],
+                projectSteps: [{ npm: ['ci'] }, { npm: ['audit', '--omit=dev'] }, { npm: ['test'] }],
                 projectQualificationSteps: [{ npmRun: ['test:suite', '--', '--suite=project-release'] }],
                 fullSteps: [
                     { npm: ['--prefix', 'nodics.docs', 'test'] },

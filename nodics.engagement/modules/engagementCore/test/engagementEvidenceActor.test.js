@@ -116,10 +116,10 @@ test('privacy redaction rechecks the exact customer record, revocation and revis
     ]) {
         const service = require('../../' + moduleName + '/src/service/default' + operationName + 'OperationService');
         const repo = require('../../' + moduleName + '/src/service/default' + repoName + 'RepositoryService');
-        const auth = { tenant: 'A', principalId: 'operator', userGroups: ['employeeUserGroup'] };
+        const auth = { tenant: 'A', entCode: 'merchant', tokenType: 'access', principalId: 'operator', userGroups: ['employeeUserGroup'] };
         const input = { tenant: 'A', authData: auth, domainType: domain, domainCode: 'one', correlationId: 'proof',
             payload: { operation: 'ANONYMIZE', purpose: 'authorized record correction' } };
-        let row = { tenant: 'A', code: 'one', revision: 1, ownerId: 'person', [field]: 'example' };
+        let row = { tenant: 'A', enterpriseCode: 'merchant', code: 'one', revision: 1, ownerId: 'person', [field]: 'example' };
         if (purge) row[purge] = { test: true };
         let beforeUpdate, reply, writes = 0, receipts = 0;
         const owner = {

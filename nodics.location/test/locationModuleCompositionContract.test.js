@@ -41,7 +41,7 @@ assert.strictEqual(packageJson.index, '65.99');
 assert.strictEqual(packageJson.nodics.kind, 'group');
 assert.strictEqual(packageJson.nodics.displayName, 'Nodics Location');
 assert.deepStrictEqual(packageJson.nodics.extends, ['foundation']);
-assert.strictEqual(packageJson.nodics.functionalModule.identity, 'nodics.location');
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(packageJson).functionalModule.identity, 'nodics.location');
 assert.strictEqual(packageJson.nodics.functionalModule.displayName, 'Location');
 assert.deepStrictEqual(packageJson.requiredModules, expectedModules.map(item => item[0]));
 
@@ -51,7 +51,7 @@ for (const [moduleName, index] of expectedModules) {
     assert.strictEqual(modulePackage.index, index);
     assert.strictEqual(modulePackage.nodics.kind, 'capability');
     assert.strictEqual(modulePackage.nodics.runtimeModule, true);
-    assert.strictEqual(modulePackage.nodics.loadableByNodicsModuleLoader, true);
+    assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').isRuntimeModule(modulePackage), true);
     if (['locationCore', 'locationMap'].includes(moduleName)) {
         assert.strictEqual(modulePackage.nodics.runtime.router, true, moduleName + ' must expose Location-owned routes when composed into locationServer');
     }

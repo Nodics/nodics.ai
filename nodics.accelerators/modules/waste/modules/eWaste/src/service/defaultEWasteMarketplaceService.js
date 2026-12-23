@@ -16,6 +16,8 @@ const { isDeepStrictEqual } = require("node:util");
 const { applicationCode } = require("../utils/utils");
 const marketplaceTerms = new WeakMap();
 const marketplaceBindings = new WeakMap();
+const auctionPublication = require("../utils/utils").auctionPointer();
+const auctionTerms = require("../utils/utils").auctionStoreTerms();
 
 /** @module eWaste/service/defaultEWasteMarketplaceService @description Composes Product discovery and customer Commerce checkout with Waste ownership and Loyalty references. @layer service @owner eWaste @override Configured stores and settlement policies remain in later layers. */
 module.exports = {
@@ -120,7 +122,7 @@ module.exports = {
       const terms = attrs.commerceBidding;
       if (terms?.enabled !== true || terms.mode !== 'AUCTION' || typeof terms.publicationCode !== 'string')
         this.catalogueFailure('Published bundle auction terms are unavailable');
-      const source = await this.experience().remote(request, 'bidding', 'commerce', '/internal/auctions/publication', 'POST', {
+      const source = await this.experience().remote(request, auctionPublication.moduleName, 'commerce', auctionPublication.apiName, 'POST', {
         productCode: product.productCode, publicationCode: terms.publicationCode, storeCode: binding.storeCode,
       });
       if (source?.productCode !== product.productCode || source.publicationCode !== terms.publicationCode ||
@@ -350,7 +352,7 @@ module.exports = {
         moduleOwner.isCurrentRuntimeAuthority(experience.targetAuthority("commerce", request.tenant));
       const terms = localOwner
         ? SERVICE.DefaultBiddingStorePolicyService.customerTerms(request.tenant, settings.storeCode)
-        : experience.remote(request, "bidding", "commerce", "/internal/auctions/store-terms", "POST",
+        : experience.remote(request, auctionTerms.moduleName, "commerce", auctionTerms.apiName, "POST",
           { storeCode: settings.storeCode }, undefined, { secureTransport: { required: true } });
       marketplaceTerms.set(request, Promise.resolve(terms).then(terms => {
         if (terms?.tenant !== request.tenant || terms.storeCode !== settings.storeCode ||

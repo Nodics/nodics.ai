@@ -74,27 +74,27 @@ test("explicit Process contribution is immutable, domain-owned and inert until s
     "sourceCode",
     "expectedPolicyDigest",
   ]);
-  const baseline = require("../../nodics.foundation/modules/nTooling/test/evidence/unreleased-data-baseline-rebase-2026-10-07.json");
-  const manifestPath = "nodics.ai/nodics.copilot/modules/copilotApi/data/manifest.json";
-  const baselineSection = baseline.sections.find(
-    (entry) => entry.manifest === manifestPath && entry.section === "knowledgeRefreshWorkflow");
-  const baselineManifest = baseline.changedFiles.find((entry) => entry.path === manifestPath);
-  assert.equal(baselineSection.previousVersion, "1.1.0");
-  assert.equal(section.version, baselineSection.version);
-  // The recorded rebase seals the manifest, whose declared file hash seals the payload.
-  // Never derive a replacement expected hash from a mutated current predecessor.
-  assert.equal(
-    crypto
-      .createHash("sha256")
-      .update(fs.readFileSync(path.join(ownerPath, "data/manifest.json")))
-      .digest("hex"),
-    baselineManifest.afterSha256,
-  );
+  assert.equal(section.version, "0.0.0");
+  assert.equal(section.versioningPolicy, "IMMUTABLE");
+  assert.equal(section.installer, "PROCESS_DEFINITION");
+  assert.deepEqual(Object.keys(section.files), ["init-v001/records/process/copilotKnowledgeWorkflowData.js"]);
   const action = definitions[0].graph.nodes.find(
     (node) => node.type === "ACTION",
   );
   assert.equal(action.retry.maximumAttempts, 1);
   assert.equal(registry.findAllowedAction(action.action), undefined);
+  assert.equal(registry.ownerDefinition("copilotApi.refreshKnowledge"), undefined);
+  assert.equal(require("../modules/copilotApi/package.json").name, manifest.module);
+  SERVICE.DefaultDeploymentModuleOwnershipService = {
+    selectedModuleMetadata: (field, publication) => publication === "OPERATIONAL"
+      ? [{ moduleName: manifest.module, value: require("../modules/copilotApi/package.json").nodics[field] }]
+      : [],
+    readSelectedModuleProperty(moduleName, fields, publication) {
+      assert.equal(moduleName, manifest.module);
+      assert.equal(publication, "OPERATIONAL");
+      return fields.reduce((owner, field) => owner[field], require("../modules/copilotApi/config/properties"));
+    },
+  };
   const declaration = registry.ownerDefinition("copilotApi.refreshKnowledge");
   assert.equal(declaration.remote.recordAttempts, true);
   assert.equal(declaration.remote.moduleName, "copilotApi");

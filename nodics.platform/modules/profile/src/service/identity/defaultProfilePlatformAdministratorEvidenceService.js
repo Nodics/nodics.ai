@@ -132,8 +132,8 @@ module.exports = {
         permissions: [...new Set(groups.flatMap(group => group.permissions || []))],
         userGroupPermissions: [], actionPermissions: [], authorities: [], scopes: [], allUserGroupCodes: [] } };
       const router = SERVICE.DefaultSecuredRequestPipelineService;
-      if (!router.hasPlatformFullAccess(fresh) || !router.isPermissionGranted(context.input.permission,
-        router.getGrantedPermissions(fresh), router.getRouteActionAuthorizationConfig())) this.fail();
+      const { platform, permissions } = router.getAuthorizationView(fresh);
+      if (!platform || !router.isPermissionGranted(context.input.permission, permissions)) this.fail();
       if (!isDeepStrictEqual(person, await this.actor(request, context))) this.fail();
       context.bound();
       return { contractVersion: 1, nonce: context.input.nonce, tenant: context.tenant, enterpriseCode: context.enterprise,

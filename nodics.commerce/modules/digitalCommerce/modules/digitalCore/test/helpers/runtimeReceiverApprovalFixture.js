@@ -14,7 +14,7 @@
 
 /**
  * @module digitalCore/test/runtimeReceiverApprovalFixture
- * @description Supplies legacy-scope snapshots to isolated operation fixtures.
+ * @description Supplies owner decision snapshots to isolated operation fixtures.
  * @layer test
  * @owner digitalCore
  * @override Place a project-specific fixture in the project test tree and import it from the tests that require it.
@@ -28,17 +28,14 @@ module.exports = {
         } };
     },
     /**
-     * Supplies a detached legacy caller snapshot for an isolated Digital owner test.
+     * Supplies a detached owner snapshot for an isolated Digital owner test.
      * @param {Object} request Original fixture request.
      * @param {string} _owner Owner name supplied by the caller.
-     * @param {string} scope Receiver scope to select from the fixture configuration.
-     * @returns {Promise<Object>} Detached configured entries for this fixture scope.
+     * @param {string} scope Receiver scope to select from the owner decisions.
+     * @returns {Promise<Object>} Detached owner entries for this fixture scope.
      */
     open: async function (request, _owner, scope) {
-        const config = CONFIG.get('digitalCore', request?.tenant ?? request?.authData?.tenant);
-        const entries = scope === 'couponAcquisitionSource' ? config?.couponAcquisition?.sourceProof?.callers :
-            scope === 'ownershipEvidence' ? config?.ownershipEvidence?.callers : config?.couponReminders?.[scope];
-        return { entries: structuredClone(entries || []) };
+        return { entries: structuredClone(this.decisions?.[scope] ?? []) };
     },
     /**
      * Simulates acknowledged current approval for tests that isolate the receiver store.

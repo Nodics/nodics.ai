@@ -62,18 +62,32 @@ module.exports = {
         const matches = entries.filter(row => callerKeys.every(key => row[key] === caller[key]));
         const pairs = matches[0]?.placements.filter(pair => pair.storeCode === storeCode) || [];
         if (matches.length > 1 || pairs.length > 1) throw this.error('Ambiguous Store placement');
-        const prior = decision.adopted || policy?.enabled === true ? pairs[0]?.enterpriseCode : undefined;
+        const prior = decision.adopted ? pairs[0]?.enterpriseCode : undefined;
+        const selection = current.selection ?? prior;
+        const authorized = current.enabled ?? !!prior;
+        const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
+        // The merchant can pause only this already admitted caller and Store. A new
+        // owner never inherits the old merchant's choice or the old caller binding.
+        const participation = () => owner.operationControl(request, 'store', 'placementRead',
+            { caller, storeCode, enterpriseCode: selection });
+        const local = authorized ? await participation() : undefined;
+        if (local?.revision && local.selection !== selection) throw this.error('Store participation changed');
         const verify = async () => {
+            if (authorized && (owner !== SERVICE.DefaultRuntimeReceiverApprovalService || !equal(local, await participation())))
+                throw this.error('Store participation changed');
             if (current.enabled && !['cart', 'listing'].some(purpose => {
                 try { return equal(caller, this.placementCaller(request.tenant, purpose)); } catch { return false; }
             })) throw this.error('Store caller placement changed');
             await decision.verify();
         };
-        return { current, verify, enabled: current.enabled ?? !!prior, selection: current.selection ?? prior };
+        return { current, verify, authorized, local, enabled: authorized && local?.enabled !== false, selection };
     },
     /** Inspect a single active Store under the administrator. Owner changes invalidate the earlier pin. */
     managePlacement: function (request, change) {
         const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        const merchant = !security.hasPlatformFullAccess(request);
+        const manages = () => security.isPermissionGranted('commerce.salesChannel.manage', security.getGrantedPermissions(request));
         return approvals.manageSelection(request, change, 'store', 'placementRead', 'commerceManagement',
             'commerce.store.read', async (actor, { purpose, storeCode }) => {
                 const tenant = actor.tenant;
@@ -89,18 +103,29 @@ module.exports = {
                 };
                 const store = await inspect();
                 const verify = async () => {
-                    if (!equal(store, await inspect()) ||
-                        await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(store.enterpriseCode) !== tenant ||
+                    if (merchant !== !security.hasPlatformFullAccess(request) ||
+                        (merchant && (store.enterpriseCode !== actor.entCode || (change && !manages()))) ||
+                        !equal(store, await inspect()) ||
+                        await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(
+                            store.enterpriseCode, store.enterpriseCode === actor.entCode ? request : undefined) !== tenant ||
                         !equal(caller, this.placementCaller(tenant, purpose)) ||
                         CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL' ||
                         CONFIG.get('apiExposure')?.categories?.storePlacementRead?.receiverSelected !== true ||
                         CONFIG.get('store', tenant)?.placementRead?.enabled === false) throw this.error('Store placement changed');
                     await decision.verify();
                 };
-                return { ...decision, verify, enterpriseCode: store.enterpriseCode,
-                    enabled: decision.enabled && decision.selection === store.enterpriseCode,
+                const admitted = decision.authorized && decision.selection === store.enterpriseCode;
+                if (merchant) {
+                    const canChange = admitted && manages();
+                    if (change && !canChange) throw this.error('Store caller is unavailable');
+                    return { current: decision.local ?? decision.current, verify, canChange, participation: true, enterpriseCode: store.enterpriseCode,
+                        expectedCode: 'operation-' + approvals.digest([decision.current, decision.local?.code ?? null, store]),
+                        enabled: admitted && decision.enabled, selection: store.enterpriseCode,
+                        accepts: value => canChange && value === store.enterpriseCode };
+                }
+                return { ...decision, verify, enterpriseCode: store.enterpriseCode, enabled: admitted,
                     accepts: value => value === store.enterpriseCode };
-            });
+            }, merchant ? request.authData?.entCode : undefined);
     },
     /** Reads one fixed tenant/Store twice under an exact in-flight deployment admission; never resolves a fallback Store. */
     placement: async function (request) {

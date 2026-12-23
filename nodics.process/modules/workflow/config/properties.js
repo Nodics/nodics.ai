@@ -17,6 +17,11 @@
  * @layer config
  * @owner workflow
  * @override Projects and customer overlays may extend workflow capability defaults through standard Nodics configuration layering.
+ * @property {Object} commandReceipts Controls persistence and replay of commands identified by their original request keys.
+ * @property {Object} dataResetProvider Lists workflow resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} process Registers workflow actions, triggers and runtime limits for process execution.
+ * @property {Object} apiExposure Defines route categories for workflow. The router checks exposure separately from caller permissions.
+ * @property {Object} data Registers workflow installation handlers and selectable release sections.
  */
 module.exports = {
   commandReceipts: {
@@ -81,7 +86,6 @@ module.exports = {
         permission: "process.instance.retire.internal",
       },
       internalStarts: {
-        allowedDefinitions: [],
         permission: "process.instance.start.internal",
         maximumContextBytes: 16384,
       },
@@ -108,9 +112,6 @@ module.exports = {
     remoteActions: {
       maximumExecutionAgeMs: 30000,
       timeoutMs: 10000,
-      runtimeEnterpriseScope: {
-        enterpriseCodes: [],
-      },
       targets: {},
     },
     designer: {
@@ -130,16 +131,6 @@ module.exports = {
     dataReleases: {
       installers: {
         PROCESS_DEFINITION: "DefaultProcessDefinitionContributionService",
-      },
-      contributionDefaults: {
-        workflow: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
       },
     },
   },

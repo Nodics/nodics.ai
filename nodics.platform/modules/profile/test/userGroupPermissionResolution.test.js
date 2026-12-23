@@ -308,12 +308,15 @@ assert(runtimeViewerGroup.permissions.includes("backoffice.contract.view"));
     "Runtime admin must include " + permission,
   ),
 );
-["ai.knowledge.read", "ai.knowledge.manage"].forEach((permission) =>
-  assert(
-    runtimeAdminGroup.permissions.includes(permission),
-    "Runtime admin must include " + permission,
-  ),
-);
+for (const permission of ["ai.knowledge.read", "ai.knowledge.manage"]) {
+  assert(runtimeAdminGroup.permissions.includes(permission), "Historical bootstrap retains its original AI grant");
+}
+for (const group of Object.values(referenceGroups)) {
+  for (const retired of ["ai.knowledge.read", "ai.knowledge.manage", "publish.lifecycle.reject",
+    "axis.view", "axis.application.read", "cms.publication.emergencyOverride"]) {
+    assert(!(group.permissions || []).includes(retired), "Active groups must omit unused grants: " + retired);
+  }
+}
 [
   "profile.backoffice.view",
   "cms.backoffice.view",
@@ -365,7 +368,8 @@ assert(
   ),
 );
 [
-  "cms.backoffice.manage",
+  "cms.authoring.write",
+  "cms.authoring.delete",
   "commerce.inventory.operate",
   "commerce.promotion.manage",
   "documentation.draft.create",
@@ -442,7 +446,6 @@ assert(
   "import.contentPack.view",
   "import.contentPack.run",
   "discovery.config.read",
-  "discovery.config.manage",
   "commerce.product.publish",
   "commerce.search.publish",
   "export.run",
@@ -476,16 +479,13 @@ assert(
 );
 [
   "backoffice.application.initialization.view",
-  "axis.view",
   "axis.dashboard.view",
-  "axis.application.read",
   "axis.documentation.read",
   "system.schema.view",
   "system.schema.manage",
   "profile.enterprise.create",
   "profile.enterpriseAccess.search",
   "profile.enterpriseAccess.assign",
-  "profile.enterpriseAccess.register",
   "rules.backoffice.view",
   "rules.definition.read",
   "rules.definition.create",
@@ -495,14 +495,11 @@ assert(
   "rules.definition.submit",
   "rules.definition.approve",
   "rules.definition.publish",
-  "rules.definition.schedule",
-  "rules.definition.disable",
   "rules.definition.audit",
   "rules.band.read",
   "rules.band.create",
   "rules.band.update",
   "rules.band.publish",
-  "storefront.operations.read",
 ].forEach((permission) => {
   assert(
     runtimeAdminMigrationPermissions.includes(permission),
@@ -510,7 +507,7 @@ assert(
   );
 });
 const permissionCatalog = identityFixture.records("Permission").map(permission => permission.code);
-Object.values(userGroupsData).forEach((group) =>
+Object.values(referenceGroups).forEach((group) =>
   (group.permissions || []).forEach((permission) => {
     assert(
       permissionCatalog.includes(permission),
@@ -609,6 +606,14 @@ try {
     await assert.doesNotReject(() => groupGovernance.validatePermissions([
       { permissions: [route.permission] },
     ]), "Existing seller-authorization route permission must be assignable through Profile");
+  }
+  const management = ["communication.template.manage", "commerce.fulfillment.method.manage"];
+  await groupGovernance.validatePermissions([{ permissions: management }]);
+  for (const permission of management) {
+    assert.strictEqual(permissionCatalog.filter(code => code === permission).length, 1, permission);
+  }
+  for (const group of Object.values(referenceGroups)) {
+    assert(!(group.permissions || []).some(code => management.includes(code)), group.code);
   }
   const sampleCreditPermission = "loyalty.sampleCredit.apply";
   await assert.doesNotReject(() => groupGovernance.validatePermissions([{ permissions: [sampleCreditPermission] }]),

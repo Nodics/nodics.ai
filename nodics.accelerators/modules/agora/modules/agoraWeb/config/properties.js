@@ -15,6 +15,7 @@
  * @layer config
  * @owner agoraWeb
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} httpHardening Contributes storefront origins for receivers selected by the deployment graph.
  */
 module.exports = {
   httpHardening: {

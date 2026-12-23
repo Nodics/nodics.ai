@@ -86,7 +86,7 @@ module.exports = {
         // Do not authorize reuse from a version which changed during the provider read.
         const fresh = lifecycle.records(await read());
         if (fresh.length !== 1 || [...fields, 'versionId', 'checksum', 'checksumAlgorithm', 'active', 'status',
-            'enterpriseCode', 'ownerModule', 'reusable', 'legalHold', 'access', 'storageKey', 'providerCode']
+            'enterpriseCode', 'ownerModule', 'reusable', 'access', 'storageKey', 'providerCode']
             .some(field => fresh[0][field] !== inspected[field])) {
             throw new CLASSES.NodicsError('ERR_MED_00014', 'Media changed during upload inspection');
         }
@@ -119,7 +119,6 @@ module.exports = {
             if (previous && (!Number.isSafeInteger(request.versionId) || request.versionId !== previous.versionId)) {
                 throw new CLASSES.NodicsError('ERR_MED_00014', 'Re-upload requires the current Media versionId');
             }
-            if (previous && previous.legalHold === true) throw new CLASSES.NodicsError('ERR_MED_00019', 'Media legal hold blocks re-upload');
         }
         const storageRequest = {
             tenant: request.tenant,
@@ -183,7 +182,6 @@ module.exports = {
             ownerReference: request.ownerReference,
             reusable: request.reusable === true,
             retentionUntil: request.retentionUntil,
-            legalHold: request.legalHold === true,
             status: 'READY'
         };
         let service = SERVICE.DefaultMediaService;

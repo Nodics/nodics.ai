@@ -113,10 +113,11 @@ module.exports = {
     for (const { moduleName, value } of metadata("salesChannelApplication")) {
       const paths = ["applicationCodePath", "applicationProfilePath"];
       if (!this.identifier(moduleName) || !this.object(value, ["sourceModule", ...paths]) ||
-        !this.identifier(value.sourceModule) || paths.filter(key => Object.hasOwn(value, key)).length !== 1) this.fail();
+        !this.identifier(value.sourceModule) || paths.filter(key => Object.hasOwn(value, key)).length > 1) this.fail();
       const path = value.applicationCodePath ?? value.applicationProfilePath;
-      if (typeof path !== "string" || path.length > 192 ||
-        !/^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(path)) this.fail();
+      const fromRecipe = !paths.some(key => Object.hasOwn(value, key));
+      if (!fromRecipe && (typeof path !== "string" || path.length > 192 ||
+        !/^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(path))) this.fail();
       const sourceModule = resolveConfigurationModule(value.sourceModule);
       const ownExtensions = extensions.get(moduleName);
       if (ownExtensions !== undefined && (!Array.isArray(ownExtensions) ||
@@ -128,8 +129,11 @@ module.exports = {
         placements.some(runtime => local(runtime, moduleName)) && placements.some(runtime => local(runtime, sourceModule));
       if (!sources || !(colocated || adoptedAcrossRuntimes)) continue;
       const read = (selectedPath, options) => deployment.readSelectedModuleProperty(moduleName, selectedPath, publication, options);
-      const identity = read(path);
-      const keys = value.applicationProfilePath !== undefined && this.object(identity, Object.keys(identity || {}))
+      const identity = fromRecipe
+        ? SERVICE.DefaultDataReleaseService?.selectedStorefrontProfiles(moduleName,
+          read("backofficeApplicationInitialization.profiles", { optionalProperty: true })) : read(path);
+      if (fromRecipe && identity && Object.keys(identity).length === 0) continue;
+      const keys = (fromRecipe || value.applicationProfilePath !== undefined) && this.object(identity, Object.keys(identity || {}))
         ? Object.keys(identity) : [];
       const applicationCode = value.applicationCodePath !== undefined ? identity : keys.length === 1 ? keys[0] : undefined;
       const customLabel = value.applicationCodePath !== undefined && path.endsWith(".code")
@@ -201,9 +205,8 @@ module.exports = {
       !this.identifier(auth.principalId || auth.code || auth.loginId) ||
       [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
       [auth.entCode, auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== enterpriseCode) ||
-      typeof security?.getGrantedPermissions !== "function") this.fail();
-    const permissions = security.getGrantedPermissions(request);
-    const platform = security.hasPlatformFullAccess?.(request) === true;
+      typeof security?.getAuthorizationView !== "function") this.fail();
+    const { permissions, platform } = security.getAuthorizationView(request);
     if (!platform && !security.isPermissionGranted(permission, permissions, {})) this.fail();
     return {
       tenant: auth.tenant,

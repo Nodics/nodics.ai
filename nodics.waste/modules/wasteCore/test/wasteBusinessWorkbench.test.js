@@ -133,7 +133,7 @@ function fixture(t, level = 'view') {
     const hydrate = code => { const row = structuredClone(byCode.get(code)); assert(row, code); return { ...row, parentGroups: (row.parentGroups || []).map(hydrate) }; };
     const request = { tenant: 'tenant-a', moduleName: 'wasteApi', authorization: 'Bearer opaque-original',
         authData: { tenant: 'tenant-a', entCode: 'enterprise-a', principalType: 'human', tokenType: 'access', loginId: 'employee-a',
-            userGroups: [hydrate(group.code)], permissions: [] }, httpRequest: { params: { schemaName: 'wasteAsset' }, body: { query: {} } } };
+            userGroups: [hydrate(group.code)] }, httpRequest: { params: { schemaName: 'wasteAsset' }, body: { query: {} } } };
     const point = (code, enterprise = 'enterprise-a') => ({ code, operatorEnterpriseRef: { module: 'profile', schema: 'enterprise', code: enterprise } });
     rows.wasteCollectionPoint = [point('point-a'), point('point-b'), point('point-foreign', 'enterprise-b')];
     rows.wasteSubmission = [{ code: 'sub-a', preferredCollectionPointCode: 'point-a', submissionStatus: 'APPROVED' },
@@ -149,6 +149,13 @@ function run(f, operation, body = {}, schema = 'wasteAsset') {
     return new Promise((resolve, reject) => security.checkAccess(f.request, {}, {
         nextSuccess: () => controller[operation](f.request).then(resolve, reject), error: (_r, _s, error) => reject(error) }));
 }
+
+test('an explicit withdrawal overrides an otherwise eligible Waste group', async t => {
+    const f = fixture(t);
+    f.request.authData.permissions = [];
+    await assert.rejects(run(f, 'capabilities'), /permission/);
+    assert.equal(f.calls.length, 0);
+});
 
 for (const level of ['view', 'edit', 'fullControl']) test('real ' + level + ' group reads owner descriptors and scoped generated data without system schema permissions', async t => {
     const f = fixture(t, level), auth = structuredClone(f.request.authData);

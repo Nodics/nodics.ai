@@ -501,10 +501,10 @@ function publicationRuntimeFixture(t) {
         runtimeScope: { projectCode: 'project', environmentCode: 'projectLocal', serverCode: name,
             instanceCode: name + '-instance', assignmentCode: name + '-assignment' } });
     const publisher = principal('publisher'), callback = principal('target'), reader = principal('readonly');
-    const binding = (auth, connectionName, publication) => ({ moduleName: 'pricing', connectionName, publication,
-        callers: [{ tenant: auth.tenant, principalEnterpriseCode: auth.entCode, serviceId: auth.serviceId, ...auth.runtimeScope }] });
-    f.settings.sourceAuthority = binding(publisher, 'reviewed-source', 'STAGED');
-    f.settings.target = binding(callback, 'reviewed-target', 'OPERATIONAL');
+    const entries = auth => [{ tenant: auth.tenant, principalEnterpriseCode: auth.entCode, serviceId: auth.serviceId, ...auth.runtimeScope }];
+    const decisions = { publicationSource: entries(publisher), publicationTarget: entries(callback) };
+    f.settings.sourceAuthority = { moduleName: 'pricing', connectionName: 'reviewed-source', publication: 'STAGED' };
+    f.settings.target = { moduleName: 'pricing', connectionName: 'reviewed-target', publication: 'OPERATIONAL' };
     const get = CONFIG.get;
     CONFIG.get = key => key === 'authSecurity' ? { internalToken: { routePermission: 'internal.policy.read', runtimeAccessGroups: ['userGroup'] } } : get(key);
     SERVICE.DefaultServiceTokenService = require(foundation + 'nAuth/src/service/identity/defaultServiceTokenService');
@@ -515,13 +515,14 @@ function publicationRuntimeFixture(t) {
         open: async (_, owner, scope) => {
             assert.equal(owner, 'pricing');
             assert.ok(['publicationSource', 'publicationTarget'].includes(scope));
-            const binding = scope === 'publicationSource' ? f.settings.sourceAuthority : f.settings.target;
-            const proof = { entries: structuredClone(governed.get(scope) ?? binding?.callers ?? []) };
+            const proof = { entries: structuredClone(governed.get(scope) ?? decisions[scope] ?? []) };
             approvalScopes.set(proof, scope);
             return proof;
         },
         assertCurrent: async proof => {
-            if (revoked.has(approvalScopes.get(proof))) throw new Error('Pricing publication caller approval revoked');
+            const scope = approvalScopes.get(proof);
+            if (revoked.has(scope)) throw new Error('Pricing publication caller approval revoked');
+            assert.deepEqual(proof.entries, governed.get(scope) ?? decisions[scope] ?? []);
         }
     };
     const publications = new Map();
@@ -555,7 +556,7 @@ function publicationRuntimeFixture(t) {
         await controller.activate(request(publisher, body, 'activate'));
         return body;
     };
-    return { ...f, controller, publisher, callback, reader, request, prepare, publish, writes,
+    return { ...f, decisions, controller, publisher, callback, reader, request, prepare, publish, writes,
         sourceReads: () => sourceReads, sourceCalls: () => sourceCalls,
         afterAuthorization: fn => { afterAuthorization = fn; }, afterSourceRead: fn => { afterSourceRead = fn; },
         adopt: (scope, entries) => { governed.set(scope, structuredClone(entries)); },
@@ -568,7 +569,7 @@ test('adopted Pricing approvals never fall back and revocation after the source 
     f.adopt('publicationSource', []);
     await assert.rejects(f.controller.prepare(request), /Exact Pricing publication caller binding/);
     assert.equal(f.sourceCalls(), 0);
-    f.adopt('publicationSource', f.settings.sourceAuthority.callers);
+    f.adopt('publicationSource', f.decisions.publicationSource);
     f.afterAuthorization(() => f.revoke('publicationSource'));
     await assert.rejects(f.controller.prepare(request), /caller approval revoked/);
     assert.equal(f.sourceCalls(), 1);
@@ -619,14 +620,14 @@ test('source authorization independently rejects the read caller even with a gen
 });
 
 test('missing ambiguous foreign and wildcard publication caller bindings fail before source reads or writes', async t => {
-    for (const [name, mutate] of Object.entries({ missing: f => { delete f.settings.sourceAuthority.callers; },
-        empty: f => { f.settings.sourceAuthority.callers = []; },
-        duplicate: f => { f.settings.sourceAuthority.callers.push(structuredClone(f.settings.sourceAuthority.callers[0])); },
-        overflow: f => { f.settings.sourceAuthority.callers = Array(101).fill(f.settings.sourceAuthority.callers[0]); },
-        wildcard: f => { f.settings.sourceAuthority.callers[0].instanceCode = '*'; },
-        extra: f => { f.settings.sourceAuthority.callers[0].permission = '*'; },
-        tenant: f => { f.settings.sourceAuthority.callers[0].tenant = 'foreign'; },
-        principal: f => { f.settings.sourceAuthority.callers[0].principalEnterpriseCode = 'foreign'; },
+    for (const [name, mutate] of Object.entries({ missing: f => { delete f.decisions.publicationSource; },
+        empty: f => { f.decisions.publicationSource = []; },
+        duplicate: f => { f.decisions.publicationSource.push(structuredClone(f.decisions.publicationSource[0])); },
+        overflow: f => { f.decisions.publicationSource = Array(101).fill(f.decisions.publicationSource[0]); },
+        wildcard: f => { f.decisions.publicationSource[0].instanceCode = '*'; },
+        extra: f => { f.decisions.publicationSource[0].permission = '*'; },
+        tenant: f => { f.decisions.publicationSource[0].tenant = 'foreign'; },
+        principal: f => { f.decisions.publicationSource[0].principalEnterpriseCode = 'foreign'; },
         service: f => { f.publisher.serviceId = 'foreign'; },
         system: f => { f.publisher.isSystem = true; },
         ...Object.fromEntries(['projectCode', 'environmentCode', 'serverCode', 'instanceCode', 'assignmentCode'].map(key =>
@@ -639,7 +640,7 @@ test('missing ambiguous foreign and wildcard publication caller bindings fail be
 
 test('caller and binding drift across source authorization retire the target and source proof before writes', async t => {
     for (const mutate of [f => { f.publisher.runtimeScope.assignmentCode = 'changed'; },
-        f => { f.publisher.permissions = []; }, f => { f.settings.sourceAuthority.callers = []; }]) {
+        f => { f.publisher.permissions = []; }, f => { f.settings.sourceAuthority.connectionName = "changed"; }]) {
         const f = publicationRuntimeFixture(t), body = await f.prepare(f.base, 'book-publication');
         f.afterAuthorization(() => mutate(f));
         await assert.rejects(f.controller.prepare(f.request(f.publisher, body, 'prepare')), /caller authority changed/);
@@ -658,7 +659,7 @@ test('original caller and binding drift during target reads prevent every subseq
         const body = await f.prepare(phase === 'prepare-product' ? f.input : f.base, 'target-drift-publication');
         const mutate = () => {
             if (drift === 'caller') f.publisher.runtimeScope.assignmentCode = 'changed-after-target-read';
-            else f.settings.sourceAuthority.callers = [];
+            else f.settings.sourceAuthority.connectionName = 'changed';
         };
         let operation = 'prepare';
         if (phase.startsWith('activate') || phase.startsWith('reconcile')) {

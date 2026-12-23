@@ -14,6 +14,9 @@
  * @layer config
  * @owner smtpCommsProvider
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The smtpCommsProvider defaults remain the base.
+ * @property {Object} communication Contributes dispatch eligibility, message resources or provider settings for communications.
+ * @property {Object} runtimeConfiguration Supplies values to the runtime configuration layer for supported settings.
+ * @property {Object} smtpCommsProvider Defines SMTP launch inputs, transport mode and delivery qualification.
  */
 module.exports = {
     communication: {

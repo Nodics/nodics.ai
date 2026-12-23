@@ -1383,7 +1383,7 @@ module.exports = {
           type: "object",
           required: false,
           description:
-            "Direct runtime coordinates: projectCode, environmentCode, serverCode and instanceCode. RUNTIME_DEPLOYMENT also requires modules and permissions. RUNTIME_ENTERPRISE_RESOLUTION and RUNTIME_CUSTOMER_EVIDENCE target the exact Enterprise in scopeCode for their own operations.",
+            "Direct runtime coordinates: projectCode, environmentCode, serverCode and instanceCode. RUNTIME_DEPLOYMENT also requires modules and permissions. Profile may mark reviewed independentPermissions within those permissions. RUNTIME_ENTERPRISE_RESOLUTION and RUNTIME_CUSTOMER_EVIDENCE target the exact Enterprise in scopeCode for their own operations.",
         },
         reasonCode: {
           type: "string",

@@ -188,14 +188,14 @@ assert(
 assert.equal(modulePackage.name, "installer");
 assert.equal(modulePackage.nodics.kind, "capability");
 assert.equal(modulePackage.nodics.runtimeModule, true);
-assert.equal(modulePackage.nodics.loadableByNodicsModuleLoader, true);
+assert.equal(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').isRuntimeModule(modulePackage), true);
 assert.equal(
   modulePackage.nodics.runtime.router,
   true,
   "installer read-only APIs must be routable after contract validation",
 );
 assert.equal(
-  modulePackage.nodics.runtime.web,
+  require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(modulePackage).runtime.web,
   false,
   "installer must not contain Axis frontend or browser source",
 );
@@ -646,6 +646,17 @@ fs.mkdirSync(workspaceRoot);
 fs.mkdirSync(vendorRoot);
 fs.mkdirSync(path.join(workspaceRoot, ".nodics-installer"));
 fs.mkdirSync(path.join(workspaceRoot, "acme.web"));
+global.NODICS = {
+  getEnvironmentName: () => "partner.project",
+  getRawModules: () => ({
+    project: { metaData: { name: "partner.project", nodics: { applicationBuilder: {
+      presets: { apparel: { selected: ["storefront"], composition: "demo", storefront: "web" } },
+      compositions: [{ code: "demo", frontend: "web", domains: ["apparel"] }],
+    } } } },
+    group: { metaData: { name: "storefront", nodics: { kind: "group",
+      applicationBuilder: { presets: { apparel: { domains: ["APPAREL"] } } } } } },
+  }),
+};
 fs.mkdirSync(path.join(workspaceRoot, "acme.apparel"));
 fs.writeFileSync(
   path.join(workspaceRoot, ".nodics-workspace.json"),

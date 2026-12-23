@@ -31,6 +31,7 @@ assert.deepEqual(pkg.nodics.extends, [
   { functionalModule: "waste" },
   "rulesEngine",
 ]);
+assert.equal(pkg.nodics.owns.includes("schemaContribution"), true);
 assert.equal(pkg.nodics.owns.includes("schema"), false,
   "eWaste application records share the existing runtime database namespace");
 assert.equal(schemas.eWasteDelegationControl.super, "runtimeDelegationControl");

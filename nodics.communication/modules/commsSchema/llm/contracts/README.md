@@ -7,11 +7,10 @@ revocation service. Its two independent scopes are `intentSources` and
 `verificationSources`. Each records the exact tenant and receiver and the
 complete admitted list of module names. The original signed permissions and
 module scope, private capture and stored-verification rollout still apply.
-Only acknowledged absence can use the previous configured list. Revocation,
-storage failure and scope drift refuse the operation. Generic schema operations
-cannot read or change these records. Adopt each selected scope through the
-existing explicit nImport Sample and confirm both readbacks before retiring
-their matching properties.
+Missing decisions grant no source. Revocation, storage failure and scope drift
+refuse the operation. Generic schema operations cannot read or change these
+records. Check each receiver independently through the owner's existing
+selection or exact adoption path. Configuration cannot add a sender.
 
 ## Source Eligibility
 
@@ -78,3 +77,12 @@ Qualify the existing schema installation/release path before runtime enablement.
 ## Template save estimates
 
 Use the generated template and template version owners for opted-in code-keyed release counts.
+
+## Inspect approved senders
+
+The Communication workspace declares `subject: 'module'` because both
+sender resolvers return module codes. Keep intent and verification grants
+separate. Require verified Platform full access to inspect approved senders.
+Keep delivery retry independent of sender trust. Only an authorized change operator
+receives the eligible options or may preview and confirm a new selection.
+Inspection grants no access to message content or verification challenges.

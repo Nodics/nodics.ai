@@ -1,0 +1,329 @@
+{
+  "reviewedAt": "2026-12-23",
+  "reviewer": "Codex",
+  "boundary": "Source editorial review of the reopened items only. No human sign-off, installation, approval, publication, live or E2E acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-22",
+    "reviewer": "Codex",
+    "scope": [
+      "Service runtime and override precedence",
+      "Workflow and BPM source map"
+    ],
+    "requalifiedItems": 2,
+    "retainedCurrentItems": 20,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-standard-connections-2026-12-22.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "assessment": "The setup reader still selects a deployed owner and requires a signed employee for baseline actions. The operator bearer travels with the runtime proof and stays out of the readiness response. The setup guide distinguishes selected stages, pending authority and aggregate diagnostics. The nPublish coordinator can read only its approved plan. Registry visibility uses effective permissions and cannot authorize a write.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the BackOffice resolver and setup contract against the existing readiness and operator guidance. A derived profile resolves ownership before display. An absent source cannot enable it. Explicit opt-outs and conditional site checks remain separate. The three selected preparation sequences, review, actor and recovery boundaries are unchanged.",
+        "evidenceFile": "semantic-documentation-owner-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/llm/contracts/governed-application-setup.md": {
+          "before": "c3eb53af2668afd5ac5230d5e7a2a4da0dff3e88d1e801e01e95474f86dc800f",
+          "after": "69057fd9ff10a18360596efec5f36ee7883f8485c7583a2b0f3dacfcb32757aa",
+          "proof": "Employee proof for setup, rollback and retirement alongside profile identity rules"
+        },
+        "nodics.foundation/modules/nPublish/llm/contracts/setup-observation.md": {
+          "before": "4b2b03fd694b4643f83efdb6a5596a78f72eadc1693b41bbe8d59d3b2fcc6939",
+          "after": "d1919105a6bb7a17c1294ec09d814a4997643f6f2b654461418b80cc35805d12",
+          "proof": "Selected coordinator and revocable read permission for approved observations"
+        },
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": {
+          "before": "64871081a5e0f76de1f4b3e7b6c5a0e0fb7849b327e5a92959c59ad381608e8a",
+          "after": "8adc1567816281bd75c10c82a81041d15732d6009485155294c9ceeabedb17d2",
+          "proof": "Human bearer validation for application setup and baseline operations"
+        },
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js": {
+          "before": "c650951795bf8b63fd93e3c27bfe894ae79bb92fa05c399e7ce3429f29f9b1af",
+          "after": "a3c01144a071c70bb52377d7dd841661954fc7fa0cfa4b7abd36f80fa762f147",
+          "proof": "Admission against effective capability permissions"
+        }
+      }
+    },
+    {
+      "item": "CMS exact source map",
+      "assessment": "Read the CMS baseline router and authoring guide together. The baseline mutation schema now carries the original employee bearer as write-only data. This supports the guide’s distinction between a saved draft, review of a frozen revision and the active Online manifest. It gives no generic update right to Workbench.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The CMS localization service still resolves the tenant policy for content fields. Separating comments from methods does not change authoring, preview or publication routes.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.wcms/modules/cms/src/router/routers.js": {
+          "before": "75ea1a541263bcb8f6d6e80ba7e03079060bb3945e1c64a05a877d07af3f77c8",
+          "after": "c242657a4480dd8438a4ffd307aab2cdd4bed14055edbe5cb3c69ae25d20c8f2",
+          "proof": "Write-only bearer token requirements"
+        }
+      }
+    },
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "assessment": "Compared Product listing intent and service routes, Inventory's bounded principal, Order refund recovery, Digital merchant lookup and ownership, eWaste customer evidence and Promotion reversal with the five guides. They continue to distinguish catalogues and published Store selection, authorized sale, physical reservation, shipment and refund evidence. A compensation must match its redemption, allocation and owner. The merchant scope test checks a service actor without inherited caller powers. No guide treats publication as coupon reveal or settlement authority.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the Promotion guide and Commerce authoring sequence against promotionWindowOpen and the operation status reader. Future start times can remain scheduled. Invalid ranges, elapsed campaign ends and expired fixed offers cannot qualify for new activity. The guide continues to require immutable published terms, supply and original payment or redemption evidence.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductListingAuthoringService.js": {
+          "before": "98d63e6710ee767e4d78aaaa355f8df08d62bd1c53fae8dd83e216cccd146eb5",
+          "after": "5cdad7cf7f863261d8b069ad822b19c0be034c5a6193d30339672828f336d3c5",
+          "proof": "Product listing connection intent and owner routing"
+        },
+        "nodics.commerce/modules/baseCommerce/modules/inventory/src/service/defaultInventoryOperationService.js": {
+          "before": "65672ff955b9c94c2823979ede44ed319e88c045376c94b119ccc3d25893f01a",
+          "after": "22bd95e1ec37987d4af5dd4d0d0d45a81c0bfa7e8dca741e364a24bafe917004",
+          "proof": "Bounded inventory service identity"
+        },
+        "nodics.commerce/modules/baseCommerce/modules/product/src/router/routers.js": {
+          "before": "fa82b781e6f4cc5760e8a8dbe98742a4a0400a4f53e468386194ab101376bcc9",
+          "after": "89ebd00205e7b1f86907eba610caed6f6692b2d18c772bc6e24ec791b115828f",
+          "proof": "Product route internal-token permissions"
+        },
+        "nodics.commerce/modules/checkout/modules/order/src/service/defaultOrderRefundRecoveryService.js": {
+          "before": "bf647007c0afc571d1990d766f892905ca2e604791c6e5b2b600a91aaebfb6cb",
+          "after": "1ce9f22e3e10846a9a5d3b7844b2954709c401a51864c936c19a99901d69bd58",
+          "proof": "Internal authentication for refund recovery"
+        },
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js": {
+          "before": "4d34ff5756dce87a7705a92d779bc149bff8404a7982d3908f344463e37da9e3",
+          "after": "ebbf4613075e2882f415551c82363b0093b9779fc4581f0f14295e47d8d82d2f",
+          "proof": "Merchant Profile route and service selection"
+        },
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceOwnershipService.js": {
+          "before": "27d8a6166c052767bc4f012bf132997c068a04987a21c4bdc8e783a092843514",
+          "after": "85554f48eb5e0f5e0fc9666d8e6c8735012c0afae9db9e1b842631f050bd1834",
+          "proof": "Digital Commerce ownership and admission rules"
+        },
+        "nodics.commerce/modules/baseCommerce/modules/promotion/src/service/defaultPromotionOperationService.js": {
+          "before": "5f70828daabcde3a0868b62f2dca122b95746851d4e94a682f5d9e338c4aba0f",
+          "after": "78f9775f879e4ed955148fcc7673af825fa5c11f0765a7d202bc99cc1cc60085",
+          "proof": "Scoped promotion authorization and reversal"
+        },
+        "nodics.commerce/modules/baseCommerce/modules/promotion/test/promotionMerchantScopeContract.test.js": {
+          "before": "d7685921f09b7bd4dd0df1a202314e43870607567576391cf77f2ef905344626",
+          "after": "84adca832c6bc9804fcd712ba8ddd87d87751e7cbcd40be556a08d8192b43aeb",
+          "proof": "Scoped service principal assertions"
+        },
+        "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService.js": {
+          "before": "ace1d36f8a87e23d7fc9e8863a68b14044bda0d46fe75e9d93c1f3f8728b4de5",
+          "after": "f3db1fcff2f5b160fa0f8769227c3cef432471fa0853eebc5d9282d29e7ea46a",
+          "proof": "Owner operation and customer evidence requirements"
+        }
+      }
+    },
+    {
+      "item": "Documentation publishing runbook",
+      "assessment": "The documentation runbook distinguishes pack selection from business imports. BackOffice supplies the original employee for baseline changes. CMS verifies the operation on initiation, reconciliation, content-pack installation, rollback and retirement. The Media dependency test initiates with that signed operator. The instructions to review the exact revision, confirm rollback and verify the resulting Online references still apply.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Compared the selected Platform documentation identities and WCMS Staged descriptors with the previous projection. nImport checks the contained source, selected site, manifest checksum and package identity. The historical Apparel pack resolves to agoraCatalog. CMS publication, delegated human review and rollback ownership remain unchanged.",
+        "evidenceFile": "semantic-documentation-owner-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService.js": {
+          "before": "64871081a5e0f76de1f4b3e7b6c5a0e0fb7849b327e5a92959c59ad381608e8a",
+          "after": "8adc1567816281bd75c10c82a81041d15732d6009485155294c9ceeabedb17d2",
+          "proof": "Human bearer validation for application setup and baseline operations"
+        },
+        "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService.js": {
+          "before": "e2b9d1167716cfdd148432ff340419be89d6b9134fb93153f1ce607e7eb3914f",
+          "after": "2cdd83151571ecfedf1f4fa33cb808d74c60d09ccf4cf6f2860ed079574a4e5e",
+          "proof": "Employee proof for publication baseline initiation"
+        },
+        "nodics.wcms/modules/cms/test/cmsMediaDependencyReadinessContract.test.js": {
+          "before": "33997261d4566140a09eaa558816f784688cf61ca6c1fdfdae4eeacc9c0ccc52",
+          "after": "85a448a3b090436ef639fe07ec4f883fa6abbb2b0820e5a00182c87171ed7efc",
+          "proof": "Baseline employee proof and operation assertions"
+        }
+      }
+    },
+    {
+      "item": "Module Registry journey",
+      "assessment": "Checked capability registration and registry visibility against the Module Registry journey. Both derive the user’s effective permission set. Each required permission must survive the current restrictions before a registered workspace can be shown. The guide still separates registration, dependency availability, the employee’s permissions and the project label.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The BackOffice timing wrapper retains its result and rejection paths. It records operation timing without changing registration, lease lookup or activation.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js": {
+          "before": "c650951795bf8b63fd93e3c27bfe894ae79bb92fa05c399e7ce3429f29f9b1af",
+          "after": "a3c01144a071c70bb52377d7dd841661954fc7fa0cfa4b7abd36f80fa762f147",
+          "proof": "Admission against effective capability permissions"
+        },
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeRegistryService.js": {
+          "before": "755061fae7626f50d720dee18d61e6d097407be7275da8ad3c2ee0a49cb911f6",
+          "after": "1ff6ca426515eae829730495205140558a6b177171769f8ae78fc8efa2c359cf",
+          "proof": "Effective permissions for registry visibility"
+        }
+      }
+    },
+    {
+      "item": "Commerce Search guide",
+      "assessment": "The ranking and discovery readers keep the selected tenant and Enterprise on a bounded service principal. Checked their role against the Search guide's active Store, published catalogue, issuer eligibility and ranking priority guidance. Calling through discovery confers no extra entitlement and does not replace the published projection.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Confirmed that access discovery now uses the pinned Init prerequisites. Index participation, ranking and the independent query authorization boundary remain owned by Commerce Search.",
+        "evidenceFile": "semantic-documentation-receiver-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchRankingService.js": {
+          "before": "a0f9c18063431388162f3e7e6aa02848dc8b8e85992f1c6fa1c30ff4810490fb",
+          "after": "5b1ca89471b20d36fa96f8d1c5f3cffe15e67f0dfd9c335e5830a28569012d73",
+          "proof": "Delegated actor and Enterprise restrictions on ranking"
+        },
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductDiscoveryService.js": {
+          "before": "22c857be43b30e4be0dbc34a6346bc9980a609cb58d3724d2629fbc473557546",
+          "after": "08b31b8e5e6af0960087d86c6b1572b486e01f5c26425f3af356e438b3a26609",
+          "proof": "Bounded discovery identity and Enterprise scope"
+        }
+      }
+    },
+    {
+      "item": "Payment Core and provider split",
+      "assessment": "The refund executor constructs its service identity with the Tenant and Enterprise of the operation. The loyalty adapter now explicitly requires the internal credential. These agree with the guide’s separation of the selected method, provider receipt, original capture and refund authority. The article still reserves financial acceptance for actual provider qualification.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the receiver guidance against access discovery. It describes how to select the Init definitions. It changes no payment provider, transaction, authorization or refund behavior.",
+        "evidenceFile": "semantic-documentation-receiver-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/payment/modules/paymentCore/src/service/defaultPaymentRefundExecutionService.js": {
+          "before": "e04f60795fd9c7c906cd6c901c0065cd097bcd51e9110d2161c7ad1b441b814f",
+          "after": "a64fd0798ac25ea716fe977179dd74ddca437867e18d5a6d18acfffa5796d272",
+          "proof": "Delegated refund authority with tenant and Enterprise limits"
+        },
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService.js": {
+          "before": "58674e0ffb7f8d9d1b9a4549e5f579afcc2851abc9b3e36c7edaea06dcc47166",
+          "after": "a1911410649aa6cc2670ca9b1f9891be17b1ce42797e9ecea32009841cfb6b1d",
+          "proof": "Internal authentication for Loyalty reward calls"
+        }
+      }
+    },
+    {
+      "item": "NMS runtime monitoring",
+      "assessment": "The node manager now requires the internal authorization header when probing the selected node. The monitoring guide already specifies secured HTTPS POST with the internal credential. The topology and scoped stop guidance still applies. This source review made no node request.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the Cronjob contribution against the Platform Init projection. Its access release is still present via exact prerequisites. The removed list did not supply probe settings, node state or scheduling authority.",
+        "evidenceFile": "semantic-documentation-receiver-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js": {
+          "before": "b757f2156511c1d085df8695a7c8e6021667b211e0803a8e6570ed8e17becc47",
+          "after": "e02f8125c7b64470f48d84a63cd0f029c499fc132625617b4bf993c70870abf2",
+          "proof": "Internal authentication required for node probes"
+        }
+      }
+    },
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Checked the nConfig initializer and discovery helpers against the service, startup, precedence and upgrade guides. Active module compositions resolve before Builder planning. Private generated output is excluded from recursive discovery, and explicit deployment choices are bounded. The selected graph still drives service order. First-use grants and later Axis changes remain distinct. Compared all seven full and minimum assignments and all 56 request signatures.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Compared the service guide with nConfig ownership selection, nService projection, Profile Init, service permissions and Axis withdrawal. All fourteen offline projections retained their original module order. The guide distinguishes automatic first use from existing deployment grants, explicit withdrawal and token renewal.",
+        "evidenceFile": "semantic-documentation-standard-connections-2026-12-22.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+          "before": "3f1926aeb64d339cc6079cb8fb993eae87bc497f4f4b564446a0937d6ab276de",
+          "after": "0aff85ff9776403fb6ecc89de861d233e1092afb9aba3ef1ee6e83067e1ecc20",
+          "proof": "Composition independent of Builder and bounded remote overrides"
+        },
+        "nodics.foundation/modules/nConfig/src/utils/utils.js": {
+          "before": "83affb51888673764741cb32a135e35d85c7cf7ce120596f29bef4c371dbccd0",
+          "after": "135c7c0eef4922407371b87c0d501583e89a046d349fdc156dcd3e46bfc3f04c",
+          "proof": "Runtime metadata defaults and module discovery exclusions"
+        }
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Read the action registry, scheduled Process trigger and both sides of the CMS publication callback. Owner metadata selects the declared action and its exact receiver. Cron-originated starts check job, tenant and Enterprise. CMS start and diagnosis use the same owner API declarations as the callback path. The BPM guides keep the immutable version, claim, decision history and retry separate from a new approval.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the ten Workflow targets against the registry, published action declarations and receiving router metadata. The registry now returns the existing API name with each owner, including the completed CMS callback. The graph uses it to verify the exact service route. Dispatch, claim and completed task authorization have not changed.",
+        "evidenceFile": "semantic-documentation-standard-connections-2026-12-22.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js": {
+          "before": "a08daa929d414e90a6d37735c8b0201f0e6d7b2540ce395903429da839b4cb03",
+          "after": "5c9d60ed8a9b5115f68e9eb9950d49a807a169da48bc6d03a69a846438ffc8a5",
+          "proof": "Scheduled Cron provenance checks"
+        },
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessPublicationDecisionCallbackService.js": {
+          "before": "dfb10486f8426a3e9ef3f83615d56d15fe1070a4218de1f262d38b95d039bd66",
+          "after": "9d93c0831317164d7ce7b2a80809452975ea8458f8d351eae39dd88c8e26371b",
+          "proof": "Owner template for the publication callback route"
+        },
+        "nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationWorkflowService.js": {
+          "before": "517117d09b08896a6f90e00fc3882adafc5a47681bdd51aaeb8073cd3c3ae36e",
+          "after": "e94594bc02d93dc38fdc3ed9e9151f3223029bdcc516568928ce86c4283f07ab",
+          "proof": "Publication decision route selection and approval ownership"
+        },
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "4bfc053acabe21221a0721753e4800afdf1e24a787e48ad9800f6f5eebf8d51c",
+          "after": "affba907da3c9b2ac8e376ca5338227455c6381c376f3216ada7a43fc5404da1",
+          "proof": "Action ownership, publication receiver and scheduled claim selection"
+        }
+      }
+    },
+    {
+      "item": "Cron job data authoring",
+      "assessment": "The schedule draft service checks the effective lifecycle permission and the target route. The trigger handler supplies the verified job to the local Process call and requires the internal credential remotely. This agrees with the guides on trigger ownership, retry, execution policy and refusal of mismatched placement. No scheduled job ran.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the inactive schedule contract and Cron data guide against both direct and internal dispatch. A refusal, contradictory status or negative nested outcome stops completion. The schedule stays distinct from target approval, activation and evidence of actual execution. The guide makes no claim that optional jobs are running.",
+        "evidenceFile": "semantic-documentation-setup-revalidation-2026-12-19.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleDraftService.js": {
+          "before": "e6b7c51edfcd56652acb97838d08c7f59dd2cb1ed80bd0f34ef3ca8aa6178bba",
+          "after": "85528e48c4e1f82f999d8877b3c274a71f9e35a1ae5f650756bb9afb73d20299",
+          "proof": "Authorized schedule inspection without fallback routing"
+        },
+        "nodics.process/modules/cronjob/src/service/trigger/defaultCronJobTriggerHandlerService.js": {
+          "before": "26e76f1148b84964a4d267323fc65a8e6f306b35815364a89cfe3acfd6e7f7d5",
+          "after": "5dd34060c67eb2d4007c91bd8fc9ca889478e766226091951adb73228c0d250e",
+          "proof": "Trusted trigger provenance and credentials"
+        }
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "assessment": "The Waste API now admits the customer group on its scoped routes. Settlement still uses the named Loyalty wallet and earn operations with internal proof, and the reward payment adapter also requires that proof. The boundary register and linked Circa, Loyalty and Payment sections correctly allocate routing, ledger effects and provider evidence. These internal helpers remain covered by their owners.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections.",
+        "evidenceFile": "semantic-documentation-profile-access-2026-12-22.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService.js": {
+          "before": "58674e0ffb7f8d9d1b9a4549e5f579afcc2851abc9b3e36c7edaea06dcc47166",
+          "after": "a1911410649aa6cc2670ca9b1f9891be17b1ce42797e9ecea32009841cfb6b1d",
+          "proof": "Internal authentication for Loyalty reward calls"
+        },
+        "nodics.waste/modules/wasteApi/src/router/routers.js": {
+          "before": "f7e135d2537919cfc8c3804ece2fc340d5b805dbff987cf7a381e68dcc89a80e",
+          "after": "30a9abc880a546f23600d487f4e7d51e1a2098167cab69ca16a9ef3b4168c575",
+          "proof": "Customer group membership on secured routes"
+        },
+        "nodics.waste/modules/wasteReward/src/service/defaultWasteMaterialValueSettlementService.js": {
+          "before": "7272f8d1c1effb1c9551d2a401ed404bb1563ca2429f620ba54c0c6eb4c49879",
+          "after": "9cec1624eaeacf405771f6a23756e475eb7d77a0bbef9b49d173419bf6b12bc0",
+          "proof": "Reward owner commands for wallet and earn operations"
+        }
+      }
+    }
+  ]
+}

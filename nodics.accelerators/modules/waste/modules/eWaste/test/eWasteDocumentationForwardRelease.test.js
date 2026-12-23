@@ -23,12 +23,9 @@ const root = path.resolve(__dirname, '..');
 const framework = path.resolve(root, '../../../../..');
 const contract = require(path.join(framework, 'nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService'));
 const baseline = require('./fixtures/documentationFrozen001.json');
-const predecessor = require('./fixtures/documentationFrozen002.json');
 const latestPredecessor = require('./fixtures/documentationFrozen003.json');
-const frozen004 = require('./fixtures/documentationFrozen004.json');
 const manifest = require('../data/manifest.json');
 const frozen005 = require('./fixtures/documentationFrozen005.json');
-const frozen006 = require('./fixtures/documentationFrozen006.json');
 
 function release(section) {
     return contract.readDocumentationRelease(root, section);
@@ -197,10 +194,13 @@ test('current catalogues and owner-qualified references validate without importi
 
 test('both guide packs resolve their exact selected baseline through BackOffice and the active release manifest', t => {
     const configuration = require(path.join(framework, 'nodics.docs/config/properties'));
-    const previous = { CONFIG: global.CONFIG, _: global._ };
+    const previous = { CONFIG: global.CONFIG, SERVICE: global.SERVICE, NODICS: global.NODICS, _: global._ };
     t.after(() => Object.assign(global, previous));
+    global.NODICS = { getRawModule: name => name === require('../package.json').name ? { path: root } : undefined };
     const contentPacks = { ...configuration.data.contentPacks, enabled: true, allowedContractVersions: [0, 1, 2] };
     const sourceService = contract.documentationSourceService(root);
+    const baseline = require(path.join(framework, 'nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService'));
+    global.SERVICE = { DefaultContentPackService: sourceService };
     const backoffice = require(path.join(framework, 'nodics.platform/modules/backoffice/src/service/defaultBackofficeApplicationInitializationService'));
     global.CONFIG = { get: key => key === 'data' ? { contentPacks } : configuration[key] };
     global._ = require('lodash');
@@ -209,7 +209,7 @@ test('both guide packs resolve their exact selected baseline through BackOffice 
         ['circadocs', 'circaDocumentation', 'referenceDocumentation', '0.0.0']
     ]) {
         const profile = backoffice.resolveProfileIdentity(configuration.backofficeApplicationInitialization.profiles[profileCode], profileCode);
-        const descriptor = configuration.cms.publication.baselines[profileCode];
+        const descriptor = baseline.descriptor(profileCode);
         const context = sourceService.resolvePackContext(packCode);
         assert.equal(profile.baselineCode, profileCode);
         assert.equal(profile.contentPackCode, packCode);
@@ -318,12 +318,6 @@ test('current Circa coupon guidance requires finality and common Checkout while 
             }
         }
     }
-});
-
-test('historical fixture seals remain self-consistent without shipping predecessor sources', () => {
-    for (const fixture of [baseline, predecessor, latestPredecessor, frozen004, frozen005, frozen006])
-        for (const section of Object.values(fixture.sections))
-            assert.equal(contract.releaseChecksum(section.generatedHashes), section.releaseChecksum);
 });
 
 test('historical release descriptors and bytes retain their exact checksums under the development baselines', () => {

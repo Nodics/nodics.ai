@@ -120,22 +120,57 @@ const resolver = require('../src/service/interceptors/defaultSubCatalogsResolveI
     await assert.rejects(resolver.loadSubCatalogs(request,{success:{success:false,result:unchanged}}));
     await resolver.fatchSubCatalog(request, []);
 
-    const packageRoot = require('node:path').resolve(__dirname, '..');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const packageRoot = path.resolve(__dirname, '..');
     const manifestPath = require.resolve('../data/manifest.json');
-    const original = require('./fixtures/preproductionCatalogSample/manifest.json').sections['sample-v001'];
-    const current = require(manifestPath).sections['sample-v001'];
-    assert.deepStrictEqual({ ...current, version: original.version }, original);
+    const original = require('./fixtures/preproductionCatalogSample/manifest.json');
+    const current = require(manifestPath);
     const releaseOwner = require('../../nData/nImport/import/src/service/release/defaultDataReleaseService');
     const moduleOwner = { name: 'catalog', path: packageRoot, index: '1' };
     require('../../nData/nImport/import/test/helpers/releaseExecution')({ modules: { catalog: moduleOwner }, runtimeRole: 'PLATFORM' });
-    const history = releaseOwner.inspectSourceManifest(moduleOwner, manifestPath, original, 'sample-v001');
-    const active = releaseOwner.discoverReleases('sample');
-    assert.strictEqual(history.version, '0.0.1');
-    assert.strictEqual(history.checksum, '7a70374bd0bb57f6d4eb186d2fc2693bf97efccf313f033e233f25454b18dadd');
-    assert.strictEqual(active.length, 1);
-    assert.strictEqual(active[0].version, '0.0.0');
-    assert.strictEqual(active[0].checksum, history.checksum);
-    assert.strictEqual(active[0].releaseCode, history.releaseCode);
+
+    // Reconstruct the two pre-release headers in a disposable fixture. nImport must verify
+    // their original bytes independently of the active Release 0 manifest.
+    const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'catalog-replay-'));
+    try {
+        const historicalPath = path.join(root, 'data/manifest.json');
+        fs.mkdirSync(path.dirname(historicalPath));
+        fs.copyFileSync(require.resolve('./fixtures/preproductionCatalogSample/manifest.json'), historicalPath);
+        for (const [code, expected] of [
+            ['init-v001', 'f10ed7a81c3d0ae017448b2e7cadee2d035f78bb436735954d2e82bcf140cadb'],
+            ['sample-v001', '7a70374bd0bb57f6d4eb186d2fc2693bf97efccf313f033e233f25454b18dadd']
+        ]) {
+            const prior = original.sections[code];
+            const section = current.sections[code];
+            const header = Object.keys(prior.files).find(file => file.includes('/headers/'));
+            assert.strictEqual(section.version, '0.0.0');
+            assert.deepStrictEqual(section, {
+                ...prior, version: '0.0.0', files: { ...prior.files, [header]: section.files[header] }
+            });
+            for (const file of Object.keys(prior.files)) {
+                const bytes = fs.readFileSync(path.join(packageRoot, 'data', file));
+                const target = path.join(root, 'data', file);
+                fs.mkdirSync(path.dirname(target), { recursive: true });
+                if (file === header) assert.strictEqual(bytes.at(-1), 10, 'Expected a final LF in ' + file);
+                fs.writeFileSync(target, file === header ? bytes.subarray(0, -1) : bytes);
+            }
+            const history = releaseOwner.inspectSourceManifest({ ...moduleOwner, path: root }, historicalPath, prior, code);
+            assert.strictEqual(history.version, code === 'init-v001' ? '0.0.2' : '0.0.1');
+            assert.strictEqual(history.checksum, expected);
+            const live = releaseOwner.inspectSourceManifest(moduleOwner, manifestPath, section, code);
+            assert.notStrictEqual(live.checksum, history.checksum);
+            assert.strictEqual(live.releaseCode, history.releaseCode);
+            const active = releaseOwner.discoverReleases(section.dataType);
+            const selected = active.filter(release => release.releaseCode === live.releaseCode);
+            assert.strictEqual(selected.length, 1);
+            assert.strictEqual(selected[0].version, '0.0.0');
+            assert.strictEqual(selected[0].checksum, live.checksum);
+            if (section.dataType === 'sample') assert.strictEqual(active.length, 1);
+        }
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
 
     console.log('Catalog capability contract validated');
 })().catch(error => {

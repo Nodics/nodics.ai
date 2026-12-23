@@ -42,7 +42,10 @@ module.exports = {
     check();
     if (store?.status !== 'ACTIVE' || approved.revision !== policy.revision || approved.rootCodes.length !== 1)
       throw new Error('One active Store price book is required for inspection');
-    return { enterpriseCode: store.enterpriseCode, storeCode, priceBookCode: approved.rootCodes[0], phase: 'inspect' };
+    return {
+      entry: { enterpriseCode: store.enterpriseCode, storeCode, priceBookCode: approved.rootCodes[0], phase: 'inspect' },
+      evidence: policy.revision,
+    };
   },
 
   /** Uses the same exact selector shape for a proposed owner policy and a live command. */

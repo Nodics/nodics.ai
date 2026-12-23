@@ -181,6 +181,9 @@ module.exports = {
       moduleLayers = new Map();
     const read = (input, index) => {
       const parts = this.configurationPath(input, context);
+      // Skip unrelated modules for this lookup only. A nested reference can still
+      // select an earlier layer belonging to another namespace.
+      while (index >= 0 && !Object.hasOwn(layers[index].properties, parts[0])) index--;
       if (index < 0) return undefined;
       const key = JSON.stringify([index, parts]);
       if (cache.has(key)) return _.cloneDeep(cache.get(key));
@@ -697,7 +700,7 @@ module.exports = {
       if (!composition.frameworkGroups.length) return [];
       if (typeof state.context.readDomainPacks !== "function")
         throw new Error("Reference pack discovery is unavailable");
-      return state.context.readDomainPacks(composition.frameworkGroups, true).map(entry => entry.projectPack);
+      return state.context.readDomainPacks(composition.frameworkGroups).map(entry => entry.projectPack);
     }
     const value = binding.field
       ? _.get(composition, this.propertyPath(binding.field))

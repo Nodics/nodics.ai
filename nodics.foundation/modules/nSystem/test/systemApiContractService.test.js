@@ -85,7 +85,7 @@ global.CLASSES = {
 const serverName = 'testLocalServer';
 const nodeName = 'testLocalNode';
 const serverPath = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-system-contract-server-'));
-const serverContractDirectory = path.join(serverPath, 'generated', 'openapi');
+const serverContractDirectory = path.join(serverPath, 'selected', 'api');
 const serverContract = {
     openapi: '3.0.3',
     info: {
@@ -112,6 +112,10 @@ let activeNodeName;
 global.NODICS = {
     getServerName: function () {
         return serverName;
+    },
+    getGeneratedArtifactPath: function (kind) {
+        assert.strictEqual(kind, 'openapi');
+        return serverContractDirectory;
     },
     getServerPath: function () {
         return serverPath;

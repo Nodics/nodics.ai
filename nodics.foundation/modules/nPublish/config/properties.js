@@ -15,6 +15,11 @@
  * @layer config
  * @owner publish
  * @override Project modules may provide later properties for customer publishing behavior.
+ * @property {Object} data Maps release types to their owner installation handlers.
+ * @property {Object} dataResetProvider Lists publish resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} apiExposure Defines route categories for publish. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies publish releases used by guided preparation before application activation.
  */
 module.exports = {
   data: { dataReleases: { installers: { PUBLICATION_DELIVERY_POLICY_DRAFTS: "DefaultPublicationDeliverySelectionService" } } },
@@ -34,7 +39,6 @@ module.exports = {
     approvalWorkflow: {
       // Null resolves the unique Operational Workflow owner from deployment metadata.
       target: { connectionName: null, connectionType: "abstract", targetAuthority: { publication: "OPERATIONAL" } },
-      runtimeEnterpriseScope: { enterpriseCodes: [] },
     },
     setup: {
       maximumItems: 256, maximumBytes: 524288, permissions: {},
@@ -102,8 +106,7 @@ module.exports = {
         "publish:accessGroups": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

@@ -17,6 +17,10 @@
  * @layer config
  * @owner rulesApi
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The rulesApi defaults remain the base.
+ * @property {Object} rulesEngine Contributes rule definition limits or approval requirements for publishing rules.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} apiExposure Defines route categories for rulesApi. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
  */
 module.exports = {
     rulesEngine: {
@@ -30,11 +34,8 @@ module.exports = {
         actionAdapters: {
             definitions: {
                 'rulesApi.applyDecision': {
-                    moduleName: 'rulesApi',
-                    operation: 'applyDecision',
                     remote: {
                         target: 'rulesApi',
-                        moduleName: 'rulesApi',
                         targetAuthority: { publication: 'OPERATIONAL' },
                         apiName: '/workflow/actions/applyDecision',
                         reviewedOwnerRecord: true,

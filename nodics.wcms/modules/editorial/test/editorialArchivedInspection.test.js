@@ -34,7 +34,7 @@ function fixture() {
     global.CONFIG = { get: () => settings };
     global.SERVICE = {
         ...require('./helpers/editorialOwnerServices.js'),
-        DefaultSecuredRequestPipelineService: { getGrantedPermissions: r => r.authData.permissions, getEffectiveUserGroupCodes: groups => groups, isPermissionGranted: (permission, permissions) => permissions.includes(permission) },
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultEditorialArticleService: { get: async r => { scoped('article', r); return { code: 'SUC_FIND_00000', result: [structuredClone(article)] }; }, update: async r => writes.push(r) },
         DefaultEditorialArticleLocalizationService: { get: async r => { scoped('localizations', r); return { code: 'SUC_FIND_00000', result: structuredClone(locals) }; }, save: async r => writes.push(r) },
         DefaultEditorialContentTypeService: { get: async () => { throw new Error('Archived history must not require current policy'); } },

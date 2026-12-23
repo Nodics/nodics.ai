@@ -91,7 +91,10 @@ test.beforeEach(() => {
       assert.deepEqual(contribution, request.contribution); assert.equal(installer, "LOYALTY_SAMPLE_CREDITS");
       assert.equal(basename, "loyaltyCredits.json"); return clone(payload);
     } },
-    DefaultSecuredRequestPipelineService: { getGrantedPermissions: r => r.authData.permissions,
+    DefaultSecuredRequestPipelineService: { getAuthorizationView(request) {
+            return { permissions: this.getGrantedPermissions(request), platform: this.hasPlatformFullAccess(request) };
+        },
+        getGrantedPermissions: r => r.authData.permissions,
       isPermissionGranted: (permission, grants) => grants.includes(permission) },
     DefaultDatabaseModelHandlerService: { inspectIndexes: async () => ({ versioned: false, indexes: [{ key: { code: 1 }, unique: true }] }) },
     DefaultLoyaltyWalletService: storage("wallet"), DefaultLoyaltyWalletRewardBalanceService: storage("balance"),
@@ -283,7 +286,7 @@ test("an exact reviewed Sample adopts once, a separate administrator revokes, an
   delete policy.loyalty.sampleCredits.allowedEnvironments;
   request.contribution.environmentScope = ["ALL"];
   const administrator = { tenant: "tenant", authData: { ...request.authData, entCode: "default",
-    loginId: "administrator", permissions: ["import.sample.run"] },
+    loginId: "administrator", permissions: ["import.sample.run", "loyalty.wallet.testCredit"] },
     contribution: { dataType: "sample", selectionPolicy: "EXPLICIT", destinationRole: "LOYALTY", installer: approvalInstaller,
       lifecycle: "OPERATIONAL_VERSIONED", owningDomain: "loyaltyWallet",
       environmentScope: ["LOCAL"] } };
@@ -474,8 +477,12 @@ test("reviewing one Sample instruction binds the actor and never posts or restor
   stores.approval = [];
   delete policy.loyalty.sampleCredits.allowedEnvironments;
   request.contribution.environmentScope = ["ALL"];
-  SERVICE.DefaultEnterpriseProviderService = { resolveEnterpriseTenant: async code => code === "merchant" ? "tenant" : "other" };
-  const actor = { ...request.authData, entCode: "default", permissions: ["import.sample.run"], loginId: "administrator" };
+  let employee;
+  SERVICE.DefaultEnterpriseProviderService = { resolveEnterpriseTenant: async (code, request) => {
+    employee = request;
+    return code === "merchant" ? "tenant" : "other";
+  } };
+  const actor = { ...request.authData, entCode: "default", permissions: ["loyalty.wallet.testCredit"], loginId: "administrator" };
   const command = (action, preview, authData = actor) => approvals.reviewCredit({
     tenant: request.tenant, authData,
     httpRequest: { body: { action, enterpriseCode: "merchant", instructionCode: payload.credits[0].code, ...(preview && { preview }) } },
@@ -486,7 +493,12 @@ test("reviewing one Sample instruction binds the actor and never posts or restor
   request.contribution.environmentScope = ["QA"];
   await assert.rejects(command("enable"));
   request.contribution.environmentScope = ["ALL"];
+  await assert.rejects(command("enable", undefined, { ...actor, permissions: ["import.sample.run"] }));
+  const own = { ...actor, entCode: "merchant" };
+  assert.ok((await command("enable", undefined, own)).preview);
+  assert.equal(employee.authData, own);
   const first = await command("enable");
+  assert.equal(employee, undefined);
   assert.match(first.preview, /^[0-9a-f]{64}$/);
   await assert.rejects(command("enable", first.preview, { ...actor, loginId: "different" }));
   assert.equal(approvalWrites, 0);

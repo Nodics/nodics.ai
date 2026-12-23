@@ -27,7 +27,7 @@ module.exports = {
     return this.runtimeTopology().filter(placement => placement.instanceCode).map(
       ({ projectCode, environmentCode, serverCode, instanceCode, modules, remoteModuleGrants }) =>
         ({ projectCode, environmentCode, serverCode, instanceCode,
-          modules: [...new Set([...modules, ...remoteModuleGrants])] }),
+          modules: [...new Set([...modules, ...remoteModuleGrants])].sort() }),
     );
   },
 
@@ -36,6 +36,29 @@ module.exports = {
    * @override Read the validated graph; observations and remote grants cannot select a local owner.
    */
   runtimeTopology: function () { return structuredClone(deploymentOwnership.runtimes); },
+
+  /**
+   * Resolve one admitted service client on this deployment. A route is placement
+   * evidence only. A missing, inactive or competing client supplies no decision.
+   * @param {string} target Owning receiver module.
+   * @param {Object} operation Exact receiver method, path and duty selected by its owner.
+   * @param {string} publication Required caller publication.
+   * @returns {Object|undefined} Detached placement and its unique calling module.
+   */
+  operationCaller: function (target, operation, publication) {
+    const candidates = [];
+    for (const row of this.runtimeTopology()) {
+      if (row.projectCode !== NODICS.getEnvironmentName() || row.environmentCode !== NODICS.getSelectedEnvironmentName() ||
+          row.runtimeRole?.publication !== publication || !row.remoteModuleGrants?.includes(target)) continue;
+      const clients = new Set((row.serviceClients || []).filter(item =>
+        item.target === target && item.receiver === NODICS.getServerName() &&
+        item.publication === CONFIG.get("runtimeRole")?.publication && item.method === operation.method &&
+        item.key === operation.key && item.permission === operation.permission &&
+        row.modules.includes(item.caller) && !row.remoteModules.includes(item.caller)).map(item => item.caller));
+      for (const caller of clients) candidates.push({ placement: row, caller });
+    }
+    if (candidates.length === 1) return candidates[0];
+  },
 
   /** Projects declarations of deliberately selected modules for one publication from the resolved deployment graph. */
   selectedModuleMetadata: function (key, publication) {
@@ -62,6 +85,20 @@ module.exports = {
       typeof deploymentOwnership.readModuleProperty !== "function")
       throw new Error("Unknown selected module: " + moduleName);
     return deploymentOwnership.readModuleProperty(moduleName, path, options);
+  },
+
+  /** Project the minimum and effective route on every node of one local owner. Never expose configuration or credentials. */
+  receiverRoutes: function (name, group, operation, server) {
+    return deploymentOwnership.receiverRoutes?.(name, group, operation, server) || [];
+  },
+
+  /** Resolve a selected provider's named API from the same Framework source used in discovery. */
+  selectedModuleRoute: function (moduleName, publication, group, operation) {
+    if (!deploymentOwnership.selectedMetadata?.get(publication)?.has(moduleName)) return undefined;
+    const directory = deploymentOwnership.sources.get(moduleName)?.directory;
+    if (!directory) return undefined;
+    return require("../../../nService/src/service/authentication/defaultRuntimeRemoteScopeService")
+      .ownerRoute(directory, moduleName, group, operation);
   },
 
   /** Projects the functional assignments already computed from the same canonical graph.
@@ -246,6 +283,8 @@ module.exports = {
       const normalize = normalizers.get(runtime);
       return typeof selector === "string" && normalize ? normalize(selector) : utils.resolveModuleExtension(selector, modules);
     };
+    const scopes = require("../../../nService/src/service/authentication/defaultRuntimeRemoteScopeService");
+    const scoped = new Map();
     const runtimes = servers.flatMap(server => {
       // A nested package selected as a loader root has no enclosing runtime parent.
       const rootPaths = new Set(utils.configurationModuleRoots(server.metadata.nodics, frameworkRoot, projectRoot, modules)
@@ -278,18 +317,91 @@ module.exports = {
             const source = resolve(name, runtime);
             return rootPaths.has(source.path) ? { ...source, parent: null } : source;
           }, normalizeModuleIdentity: normalize, moduleRegistry: modules });
-        const identity = bindings.merge(server.metadata.nodics.runtimeIdentity || {}, read("runtimeIdentity", {}));
+        // The narrow peer reader already applied server identity and any node replacement.
+        const identity = read("runtimeIdentity", {});
         const listener = endpoints?.default || {};
         const contextRoot = listener.options?.contextRoot || endpoints?.options?.contextRoot;
         const endpoint = listener.endpoint ?
           { ...endpoints.options?.endpointDefaults, ...listener.options?.endpointDefaults, ...listener.endpoint } : undefined;
         const placement = { ...runtime, ...selection, identity, contextRoot, endpoint, remoteModules: Object.entries(endpoints || {})
           .filter(([, options]) => options?.remoteOnly === true).map(([name]) => name) };
+        scoped.set(placement, { read, contributions: server.metadata.nodics.runtimeConfigurationContributions });
         normalizers.set(placement, normalize);
         return placement;
       });
     });
     const assignments = this.plan(runtimes, resolve);
+    // Resolve the same peer property layers and governed router files before Profile builds its first assignment.
+    const files = require("./defaultFilesLoaderService");
+    const projections = new Map();
+    const projection = placement => {
+      if (projections.has(placement)) return projections.get(placement);
+      const selected = initializer.deploymentPropertyContext({ projectRoot, frameworkRoot,
+        environmentCode: context.environmentCode, serverCode: placement.server, nodeCode: placement.nodeName,
+        environmentVariables: context.environmentVariables });
+      const layers = [], routers = {}, cache = new Map();
+      // Match loadConfigurations. Selected owner defaults precede the first customer layer.
+      const { contributions } = scoped.get(placement);
+      let selectedDefaults = contributions?.length && initializer.readInactiveModuleConfiguration({}, selected);
+      const deployment = initializer.deploymentPropertyLayers(selected);
+      const filesAtDeployment = new Set(deployment.map(layer => layer.file).filter(Boolean));
+      const active = new Map();
+      for (const name of placement.modules) {
+        if (placement.remoteModules.includes(name)) continue;
+        const source = resolve(name, placement);
+        if (active.has(source.index)) throw new Error("Duplicate active module index: " + source.index);
+        active.set(source.index, source);
+      }
+      for (const index of initializer.sortModules([...active.keys()])) {
+        const { name, path: directory } = active.get(index);
+        if (selectedDefaults && directory.startsWith(projectRoot + path.sep) && !directory.startsWith(frameworkRoot + path.sep)) {
+          layers.push({ properties: selectedDefaults, directory: selected.roots.server });
+          selectedDefaults = undefined;
+        }
+        const file = path.join(directory, "config", "properties.js");
+        if (!filesAtDeployment.has(file) && fs.existsSync(file))
+          layers.push({ properties: initializer.modulePropertySource(file), directory: path.dirname(file) });
+        for (const suffix of files.getRouterRegistryFileNames("/src/router/routers.js")) {
+          const filePath = directory + suffix;
+          if (!fs.existsSync(filePath)) continue;
+          if (fs.realpathSync(filePath) !== filePath || !fs.statSync(filePath).isFile()) throw new Error("Invalid receiver route source");
+          files.mergeGovernedFile({ mergedFile: routers, incomingFile: require(filePath), sourceModule: name,
+            filePath, policy: files.getRouterGovernancePolicy() });
+        }
+      }
+      if (selectedDefaults) layers.push({ properties: selectedDefaults, directory: selected.roots.server });
+      layers.push(...deployment);
+      const result = { routers, read: key => {
+        if (!cache.has(key)) {
+          cache.set(key, bindings.resolveLayeredProperty(layers, key, selected, { allowMissing: true }));
+        }
+        return cache.get(key);
+      } };
+      projections.set(placement, result);
+      return result;
+    };
+    for (const [runtime, { read, contributions }] of scoped) {
+      if (!runtime.identity.instanceCode) continue;
+      runtime.serviceClients = [];
+      const selection = scopes.project(runtime, assignments, context, read, name => {
+        const source = resolve(name, runtime);
+        return source.path.startsWith(frameworkRoot + path.sep) ? source.path : undefined;
+      }, {
+        contributions,
+        admitClient: client => runtime.serviceClients.push(client),
+        setting: key => projection(runtime).read(key),
+        receivers: row => runtimes.filter(peer => peer.server === row.server && peer.publication === row.publication)
+          .map(projection),
+        kind: name => resolve(name, runtime).metaData.nodics.kind,
+        entry: name => {
+          const metadata = resolve(name, runtime).metaData;
+          return metadata.nodics?.runtimeModule === true && metadata.main === "nodics.js";
+        },
+      });
+      runtime.identity.remoteModules = selection.names;
+      runtime.startupTargets = selection.startup;
+      runtime.standardIntegrations = selection.integrations;
+    }
     const current = runtimes.find(runtime => runtime.server === context.serverCode && runtime.nodeName === (context.nodeCode || undefined));
     if (!current) throw new Error("Selected runtime is not an enabled deployment owner");
     const derived = { servers: {} };
@@ -311,6 +423,7 @@ module.exports = {
     // is derived from activation intent and cannot be reversed by an endpoint flag.
     const effective = initializer.normalizeActiveModuleConfiguration(properties, normalizers.get(current));
     const result = bindings.merge(derived, effective);
+    if (current.identity.instanceCode) result.runtimeIdentity = structuredClone(current.identity);
     for (const [name, owner] of Object.entries(derived.servers)) result.servers[name].remoteOnly = owner.remoteOnly;
     if (result.httpHardening?.cors) {
       const router = require("../../../nRouter/src/service/defaultHttpHardeningService");
@@ -335,9 +448,10 @@ module.exports = {
         selections.get(name).add(metadata);
       };
       for (const moduleName of runtime.modules) {
-        const metadata = resolve(moduleName, runtime).metaData;
+        const { metaData: metadata, path: directory } = resolve(moduleName, runtime);
         if (!sources.has(moduleName))
-          sources.set(moduleName, { prefix: metadata.prefix, scope: metadata.nodics.runtime?.ownership || "functional" });
+          sources.set(moduleName, { prefix: metadata.prefix, scope: metadata.nodics.runtime?.ownership || "functional",
+            directory: directory.startsWith(frameworkRoot + path.sep) ? directory : undefined });
         if (remote.has(moduleName)) continue;
         if (metadata.nodics.kind !== "group" || direct.has(moduleName)) select(moduleName, metadata.nodics);
         if (metadata.nodics.kind === "content-pack") {
@@ -362,6 +476,23 @@ module.exports = {
     const peers = new Map(runtimes.map(({ server, nodeName, contextRoot, endpoint }) =>
       [JSON.stringify([server, nodeName || null]), { contextRoot, endpoint }]));
     deploymentOwnership = { assignments: structuredClone(assignments), connections, aliases, peers, sources, selectedMetadata,
+      receiverRoutes: (name, group, operation, server) => {
+        const directory = sources.get(name)?.directory;
+        const placements = runtimes.filter(row => row.server === server && row.modules.includes(name) &&
+          !row.remoteModules.includes(name));
+        if (!placements.length || !directory) return [];
+        const baseline = scopes.source(directory, "src/router/routers.js")?.[name]?.[group]?.[operation];
+        if (!baseline?.key) return [];
+        const select = route => Object.fromEntries(["key", "method", "operation", "controller", "active", "secured",
+          "permission", "permissions", "permissionConfig", "accessGroups", "authTokenTypes", "apiExposure"]
+          .filter(key => Object.hasOwn(route, key)).map(key => [key, structuredClone(route[key])]));
+        return placements.map(row => {
+          const peer = projection(row);
+          const route = peer.routers[name]?.[group]?.[operation];
+          if (!route || route.permissionConfig || baseline.permissionConfig) return undefined;
+          return { definition: select(baseline), route: select(route), exposure: structuredClone(peer.read("apiExposure")) };
+        });
+      },
       readGroupDeclaration: (placement, name, key) => {
         const matches = runtimes.filter(item => item.projectCode === placement.projectCode && item.environment === placement.environmentCode &&
           item.server === placement.serverCode && (item.nodeName || null) === (placement.nodeCode || null) &&
@@ -381,6 +512,9 @@ module.exports = {
       instanceCode: runtime.identity.instanceCode,
       modules: runtime.modules, remoteModules: runtime.remoteModules,
       remoteModuleGrants: runtime.identity.remoteModules || [],
+      serviceClients: runtime.serviceClients || [],
+      startupTargets: runtime.startupTargets || [],
+      standardIntegrations: runtime.standardIntegrations || [],
     })) };
     return resolved;
   },

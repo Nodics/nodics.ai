@@ -16,9 +16,13 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
+const toolingRoot = path.resolve(__dirname, '../../..');
+const checkout = path.resolve(toolingRoot, '../../..');
+const workspace = path.join(path.relative(checkout, toolingRoot), 'generated', 'repository-build');
+
 /**
  * @module nTooling/service/command/DefaultRepositoryBuildCompositionService
- * @description Materializes an ephemeral, tooling-owned runtime composition so
+ * @description Materializes a tooling-owned runtime composition so
  * framework clean/build gates can evaluate every runtime product group without
  * depending on a customer project or committing a production server to nodics.ai.
  * @layer service
@@ -37,7 +41,7 @@ module.exports = {
         for (const workspace of packageJson.workspaces || []) {
             const metadata = JSON.parse(fs.readFileSync(path.join(frameworkRoot, workspace, 'package.json'), 'utf8'));
             const nodics = metadata.nodics || {};
-            if (nodics.kind === 'group' && nodics.runtimeModule === true && nodics.loadableByNodicsModuleLoader === true) {
+            if (nodics.kind === 'group' && nodics.runtimeModule === true && nodics.loadableByNodicsModuleLoader !== false) {
                 if (!metadata.name || groups.includes(metadata.name)) throw new Error('Repository runtime group names must be present and unique');
                 groups.push(metadata.name);
             }
@@ -74,10 +78,8 @@ module.exports = {
      * @returns {string} Writable temporary root.
      */
     tempRoot: function () {
-        const projectRoot = process.env.NODICS_PROJECT_ROOT ? path.resolve(process.env.NODICS_PROJECT_ROOT) : null;
         const candidates = [
             process.env.NODICS_REPOSITORY_BUILD_TMPDIR,
-            projectRoot ? path.join(projectRoot, '.nodics', 'tmp') : null,
             process.env.NODICS_TOOLING_TMPDIR,
             os.tmpdir()
         ].filter(Boolean);
@@ -94,14 +96,24 @@ module.exports = {
         }
         throw new Error(
             'Repository build composition requires a writable temporary directory. ' +
-            'Set NODICS_PROJECT_ROOT or NODICS_REPOSITORY_BUILD_TMPDIR to a server-approved project scratch path. ' +
+            'Select a writable scratch directory with NODICS_REPOSITORY_BUILD_TMPDIR or NODICS_TOOLING_TMPDIR. ' +
             (lastError ? 'Last error: ' + lastError.message : '')
         );
     },
 
+    /** Identifies the private build workspace even when a source walk starts in a child directory. */
+    isValidationOutput: function (directory) {
+        const suffix = path.sep + workspace + path.sep;
+        return (path.resolve(directory) + path.sep).includes(suffix);
+    },
+
     /** Returns the retained repository validation server coordinates. @param {string} frameworkRoot Framework checkout. @returns {Object} Paths. */
     persistentCoordinates: function (frameworkRoot) {
-        const root = path.join(frameworkRoot, '.nodics', 'tmp', 'repository-build');
+        const root = path.resolve(frameworkRoot, workspace);
+        if (fs.lstatSync(path.join(frameworkRoot, '.nodics', 'tmp', 'repository-build'), { throwIfNoEntry: false })) {
+            throw new Error('Move the previous repository-build workspace intact to ' + root + ' before building. Preserve its private configuration.');
+        }
+        if (!source.isUnlinkedOwnedPath(frameworkRoot, root)) throw new Error('Linked repository validation workspace');
         const environmentRoot = path.join(root, 'envs', 'repositoryBuildEnvironment');
         return { root, environmentRoot, serverRoot: path.join(environmentRoot, 'repositoryBuildServer') };
     },
@@ -115,6 +127,7 @@ module.exports = {
         fs.chmodSync(root, 0o700);
         const environmentRoot = path.join(root, 'envs', 'repositoryBuildEnvironment');
         const existingProperties = path.join(environmentRoot, 'config', 'properties.js');
+        if (!source.isUnlinkedOwnedPath(root, existingProperties)) throw new Error('Linked repository validation properties');
         let existing = {};
         if (options.persistent === true && fs.existsSync(existingProperties)) {
             existing = JSON.parse(fs.readFileSync(existingProperties, 'utf8').replace(/^(?:\s*\/\*[\s\S]*?\*\/)*\s*module\.exports\s*=\s*/, '').trim().replace(/;$/, ''));
@@ -128,9 +141,9 @@ module.exports = {
             name, version: '0.0.0', index, private: true, main: 'nodics.js',
             description: displayName + ' used only by the Nodics repository release gate.',
             nodics: {
-                kind, runtimeModule: true, loadableByNodicsModuleLoader: true,
+                kind, runtimeModule: true,
                 owns: ['composition', 'configuration'],
-                runtime: { router: false, publish: false, web: false }, displayName
+                displayName
             }
         }, extra || {});
         this.writeModule(root, {
@@ -139,7 +152,7 @@ module.exports = {
         });
         this.writeFile(path.join(root, 'envs', 'package.json'), JSON.stringify({
             name: 'nodics.repository-build.environments',
-            nodics: { kind: 'group', runtimeModule: false, loadableByNodicsModuleLoader: false }
+            nodics: { kind: 'group', runtimeModule: false }
         }, null, 2) + '\n');
         this.writeModule(environmentRoot, {
             packageJson: metadata('repositoryBuildEnvironment', '9000.10', 'group', 'Repository Build Environment'),
@@ -170,7 +183,7 @@ module.exports = {
         return composition;
     },
 
-    /** Validates that the ephemeral server covers only standard framework runtime groups. @param {Object} composition Coordinates. @returns {boolean} True. */
+    /** Validates that the repository server covers only standard framework runtime groups. @param {Object} composition Coordinates. @returns {boolean} True. */
     validate: function (composition) {
         const serverPackagePath = path.join(composition.serverRoot, 'package.json');
         if (!fs.existsSync(serverPackagePath)) throw new Error('Repository build composition is missing its server package');
@@ -194,7 +207,7 @@ module.exports = {
         return true;
     },
 
-    /** Executes cleanAll or buildAll against the ephemeral composition. @param {string} frameworkRoot Framework root. @param {string} method Lifecycle method. @returns {Promise<boolean>} Result. */
+    /** Executes cleanAll or buildAll against the persistent validation composition. @param {string} frameworkRoot Framework root. @param {string} method Lifecycle method. @returns {Promise<boolean>} Result. */
     execute: async function (frameworkRoot, method) {
         this.validateMethod(method);
         const composition = this.create(frameworkRoot, { persistent: true });

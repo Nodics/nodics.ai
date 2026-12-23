@@ -627,7 +627,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "40a5cbdec279681c66459cb73b7d5389944debd1ee7da32a80db34f587727c95",
+    "checksum": "1ab24379278ba734ac87ae4c17733f834aad99ac3c2e785deec9e7962abde919",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.navigation.update"

@@ -27,7 +27,7 @@ assert(root.workspaces.includes('nodics.localization'));
 assert.strictEqual(foundation.name, 'nLocalization');
 assert.strictEqual(foundation.index, '1.26');
 assert.strictEqual(foundation.nodics.kind, 'capability');
-assert.strictEqual(foundation.nodics.runtime.router, false);
-assert.strictEqual(foundation.nodics.runtime.publish, false);
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(foundation).runtime.router, false);
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(foundation).runtime.publish, false);
 
 console.log('localizationModuleMetadataContract.test.js passed');

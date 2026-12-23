@@ -17,6 +17,9 @@ const { isDeepStrictEqual: equal } = require('node:util');
 const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate, confirmedGeneratedInsertRow } = require('../../../../nDatabase/database/src/utils/utils');
 const { NativeHumanAdministratorGroup, NativeRuntimePrincipal } = require('../../utils/enums');
 const installer = 'RUNTIME_RECEIVER_APPROVALS';
+// The server selects inspection or change. Neither mode can be supplied in a request body.
+// Only a server-authorized change may cross into the private control writer.
+const changes = new WeakMap();
 const scopes = new WeakSet(), reads = new WeakSet(), inserts = new WeakSet(), revocations = new WeakSet(), proofs = new WeakMap();
 
 /**
@@ -45,9 +48,7 @@ module.exports = {
             SERVICE.DefaultModuleService?.isLocalModuleActive?.(moduleName) !== true) this.fail();
         const schemaName = moduleName + 'RuntimeReceiverApproval';
         const definitions = NODICS.getModule(moduleName)?.rawSchema?.[schemaName]?.runtimeReceiverApprovalScopes;
-        if (!definitions || !Object.hasOwn(definitions, scopeCode)) this.fail();
-        const path = definitions[scopeCode];
-        if (path !== null && (!Array.isArray(path) || !path.length || !path.every(valid))) this.fail();
+        if (!definitions || !Object.hasOwn(definitions, scopeCode) || definitions[scopeCode] !== null) this.fail();
         const role = CONFIG.get('runtimeRole');
         const receiver = {
             project: NODICS.getEnvironmentName(), environment: NODICS.getSelectedEnvironmentName(), server: NODICS.getServerName(),
@@ -59,12 +60,12 @@ module.exports = {
         if (!store || typeof store.get !== 'function') this.fail();
         const code = 'receiver-approval-' + this.digest([tenant, receiver, scopeCode]);
         const scope = Object.freeze({ tenant, receiver: Object.freeze(receiver), scopeCode,
-            path: path === null ? null : Object.freeze([...path]), store, code });
+            store, code });
         scopes.add(scope);
         return scope;
     },
 
-    /** Reads one fixed private record in its exact tenant. Acknowledged absence is the only legacy fallback. */
+    /** Reads one fixed private record in its exact tenant. Only a confirmed empty read means no snapshot. */
     read: async function (scope) {
         if (!scopes.has(scope)) this.fail();
         const { code, tenant, receiver, scopeCode, store } = scope;
@@ -108,15 +109,6 @@ module.exports = {
         return Array.isArray(entries) && entries.length <= 100 && Buffer.byteLength(JSON.stringify(entries)) <= 262144;
     },
 
-    /** Reads an owner-declared compatibility path through existing effective configuration. */
-    legacy: function (scope) {
-        if (scope.path === null) return [];
-        const [root, ...rest] = scope.path;
-        const entries = rest.reduce((value, key) => value?.[key], CONFIG.get(root, scope.tenant)) ?? [];
-        if (!this.validEntries(entries)) this.fail();
-        return entries;
-    },
-
     /** Pins the signed context and current owner selection. Owners may require persisted adoption. */
     open: async function (request, moduleName, scopeCode, { requireAdopted = false, controlTarget } = {}) {
         const auth = structuredClone(request.authData);
@@ -128,18 +120,27 @@ module.exports = {
         const delegation = managed ? await this.operationControl(request, moduleName, scopeCode, null) : undefined;
         if ((requireAdopted && !row && !delegation?.enabled) || row?.status === 'REVOKED' || !equal(auth, request.authData) || (request.tenant ?? auth.tenant) !== tenant ||
             this.scope(tenant, moduleName, scopeCode).code !== scope.code) this.fail();
-        const baseline = structuredClone(row ? row.entries : this.legacy(scope));
+        const baseline = row?.entries ?? [];
         // Optional action lists still have to prove the empty set after the last withdrawal.
         // This never satisfies a required adoption or falls back to a historical grant.
         if (delegation?.revision && (delegation.sourceDigest !== this.digest(row || baseline) ||
             (!delegation.enabled && (requireAdopted || managed?.optionalCollection !== true ||
                 delegation.grants.length !== 0)))) this.fail();
-        const entries = structuredClone(delegation?.grants ?? baseline);
+        let entries = structuredClone(delegation?.grants ?? baseline);
+        if (delegation?.suspended?.length) {
+            const service = SERVICE.DefaultRuntimeDelegationService;
+            const paused = new Set(delegation.suspended);
+            const active = entries.flatMap(entry => service.combine(
+                service.units([entry]).filter(unit => !paused.has(this.digest(unit)))));
+            // An empty filtered set must never reactivate a compatibility default.
+            if (!active.length) this.fail();
+            entries = active;
+        }
         // An owner may pin a private switch alongside the original decision. Absence is pinned too.
         const control = controlTarget === undefined ? undefined :
             await this.operationControl(request, moduleName, scopeCode, controlTarget);
         const proof = control ? { entries, control: structuredClone(control) } : { entries };
-        proofs.set(proof, { request, auth, scope, control, delegation, baseline, row: row && structuredClone(row), entries: structuredClone(entries) });
+        proofs.set(proof, { request, auth, scope, control, delegation, row: row && structuredClone(row), entries: structuredClone(entries) });
         return proof;
     },
 
@@ -158,8 +159,7 @@ module.exports = {
             !equal(saved.control, await this.operationControl(request, scope.receiver.moduleName, scope.scopeCode, saved.control.subject.target)))) this.fail();
         const row = await this.read(current);
         if (!equal(row, saved.row) || !equal(request.authData, auth) || (request.tenant ?? auth.tenant) !== tenant ||
-            this.scope(tenant, scope.receiver.moduleName, scope.scopeCode).code !== scope.code ||
-            (!row && !equal(saved.baseline, this.legacy(current)))) this.fail();
+            this.scope(tenant, scope.receiver.moduleName, scope.scopeCode).code !== scope.code) this.fail();
         return true;
     },
 
@@ -196,7 +196,13 @@ module.exports = {
         const control = { code, subject, revision: row?.revision ?? 0, enabled: row?.enabled };
         if (row && delegated) {
             if (!this.validEntries(row.grants) || row.enabled !== Boolean(row.grants.length) ||
-                !/^[a-f0-9]{64}$/.test(row.sourceDigest) || this.digest(row.grants) !== row.grantDigest) this.fail();
+                !/^[a-f0-9]{64}$/.test(row.sourceDigest)) this.fail();
+            if (Object.hasOwn(row, 'suspended')) {
+                if (!Array.isArray(row.suspended) || new Set(row.suspended).size !== row.suspended.length ||
+                    row.suspended.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) this.fail();
+                control.suspended = [...row.suspended];
+            }
+            if (this.digest(control.suspended ? [row.grants, control.suspended] : row.grants) !== row.grantDigest) this.fail();
             control.grants = structuredClone(row.grants);
             control.sourceDigest = row.sourceDigest;
         }
@@ -215,7 +221,7 @@ module.exports = {
             /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
     },
 
-    /** Retain the exact legacy decision, including revocation, while the owner manages individual subjects. */
+    /** Retain the exact snapshot decision, including revocation, while the owner manages individual subjects. */
     selectionDecision: async function (request, moduleName, scopeCode, target) {
         const args = [request, moduleName, scopeCode];
         const proof = await this.open(...args);
@@ -232,16 +238,18 @@ module.exports = {
     },
 
     /** Only an owner service supplies the scope, permission and resolver. HTTP inputs cannot select a module or a receiver. */
-    manageSelection: async function (request, change, moduleName, scopeCode, category, permission, resolve) {
-        const actor = this.operator(request);
+    manageSelection: async function (request, change, moduleName, scopeCode, category, permission, resolve, enterpriseCode) {
+        if (typeof change !== 'boolean' || typeof resolve !== 'function' || typeof permission !== 'string' || !permission) this.fail();
+        const subject = { moduleName, scopeCode };
+        if (enterpriseCode !== undefined) subject.enterpriseCode = enterpriseCode;
+        const authorize = () => this.administration(request, category, permission, change, subject);
+        const operation = authorize();
+        const { actor } = operation;
         const body = structuredClone(request.httpRequest?.body);
         const params = structuredClone(request.httpRequest?.params);
-        const security = SERVICE.DefaultSecuredRequestPipelineService;
         const check = () => {
-            if (!equal(actor, this.operator(request)) || !equal(body, request.httpRequest?.body) ||
-                !equal(params, request.httpRequest?.params) ||
-                CONFIG.get('apiExposure')?.categories?.[category]?.enabled !== true ||
-                !security.isPermissionGranted(permission, security.getGrantedPermissions(request))) this.fail();
+            if (!equal(operation, authorize()) || !equal(body, request.httpRequest?.body) ||
+                !equal(params, request.httpRequest?.params)) this.fail();
         };
         const read = async () => {
             check();
@@ -254,39 +262,70 @@ module.exports = {
         if (change) {
             const fields = ['enabled', 'expectedCode', 'expectedRevision', 'reason'];
             if (view.selection !== undefined || view.accepts) fields.push('selection');
-            if (!body || !equal(Object.keys(body).sort(), fields) ||
-                body.expectedCode !== view.current.code || body.expectedRevision !== view.current.revision ||
+            if (view.canChange === false || !body || !equal(Object.keys(body).sort(), fields) ||
+                body.expectedCode !== (view.expectedCode ?? view.current.code) || body.expectedRevision !== view.current.revision ||
                 (body.enabled ? (view.accepts ? !view.accepts(body.selection) : !view.eligible) : !view.enabled || body.selection !== view.selection) ||
                 (body.enabled === view.enabled && body.selection === view.selection)) this.fail();
             const saved = await this.changeOperationControl(request, moduleName, scopeCode, view.current.subject.target,
-                body, async () => { await view.verify(); check(); });
+                body, async () => { await view.verify(); check(); }, operation);
             view = await read();
             if (!equal(view.current, saved) || view.enabled !== saved.enabled || view.selection !== saved.selection) this.fail();
         }
-        return { enterpriseCode: view.enterpriseCode, enabled: view.enabled, selection: view.selection ?? null,
-            expectedCode: view.current.code, revision: view.current.revision };
+        return { enterpriseCode: view.enterpriseCode, canChange: operation.canChange && view.canChange !== false,
+            ...(view.participation && { participation: true }),
+            enabled: view.enabled, selection: view.selection ?? null,
+            expectedCode: view.expectedCode ?? view.current.code, revision: view.current.revision };
     },
 
     /** Persists one owner-selected change under the original administrator, receiver and observed revision. */
-    changeOperationControl: async function (request, moduleName, scopeCode, target, command, authorize) {
-        const actor = this.operator(request);
+    changeOperationControl: async function (request, moduleName, scopeCode, target, command, authorize, operation) {
+        const proof = changes.get(operation);
+        if (!proof || proof.request !== request || proof.subject.moduleName !== moduleName ||
+            proof.subject.scopeCode !== scopeCode) this.fail();
+        changes.delete(operation);
+        const authorizeActor = () => {
+            if (!equal(operation, this.administration(request, proof.category, proof.permission, true, proof.original, proof.duties))) this.fail();
+            return operation.actor;
+        };
+        const actor = structuredClone(authorizeActor());
         const { expectedRevision, enabled } = command;
         const reason = typeof command.reason === 'string' && command.reason.trim();
         if (typeof enabled !== 'boolean' || !reason || reason.length > 1000 ||
             !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER) this.fail();
         const current = await this.operationControl(request, moduleName, scopeCode, target);
-        if (current.revision !== expectedRevision || !equal(actor, this.operator(request))) this.fail();
+        if (current.revision !== expectedRevision || !equal(actor, authorizeActor())) this.fail();
         const delegated = target === null;
         if (delegated && !this.delegationDefinition(moduleName, scopeCode)) this.fail();
         const name = moduleName + (delegated ? 'DelegationControl' : 'OperationControl');
         const store = SERVICE['Default' + name[0].toUpperCase() + name.slice(1) + 'Service'];
         const values = { enabled, reason, changedBy: actor.loginId, revision: expectedRevision + 1 };
+        if (proof.subject.participation && !delegated) this.fail();
         if (delegated) {
-            if (!this.validEntries(command.grants) || enabled !== Boolean(command.grants.length) ||
-                !/^[a-f0-9]{64}$/.test(command.sourceDigest)) this.fail();
-            values.grants = structuredClone(command.grants);
-            values.grantDigest = this.digest(values.grants);
-            values.sourceDigest = command.sourceDigest;
+            if (command.participation !== undefined) {
+                if (proof.subject.participation !== true || operation.platform || enabled !== true ||
+                    command.grants !== undefined || command.sourceDigest !== undefined || command.selection !== undefined) this.fail();
+                const service = SERVICE.DefaultRuntimeDelegationService;
+                const state = await service.state(request, moduleName, { scope: scopeCode });
+                const { id, paused } = command.participation;
+                const selected = service.units(state.entries).filter(unit => this.digest(unit) === id);
+                if (selected.length !== 1 || typeof paused !== 'boolean' || state.revision !== expectedRevision ||
+                    selected[0]?.enterpriseCode !== actor.entCode || proof.subject.enterpriseCode !== actor.entCode ||
+                    paused === state.suspended.includes(id)) this.fail();
+                values.grants = state.entries;
+                values.sourceDigest = state.sourceDigest;
+                values.suspended = paused ? [...state.suspended, id].sort() : state.suspended.filter(value => value !== id);
+            } else {
+                // Only owner-managed current-Enterprise sources can supply a scoped
+                // selection directly. An Enterprise selector is never grant authority.
+                const choices = this.delegationDefinition(moduleName, scopeCode).choices;
+                const ownSource = choices?.length && choices.every(choice => choice.currentEnterprise === true);
+                if ((!operation.platform && !ownSource) || proof.subject.participation || !this.validEntries(command.grants) ||
+                    enabled !== Boolean(command.grants.length) || !/^[a-f0-9]{64}$/.test(command.sourceDigest)) this.fail();
+                values.grants = structuredClone(command.grants);
+                values.sourceDigest = command.sourceDigest;
+                if (current.suspended) values.suspended = current.suspended.slice();
+            }
+            values.grantDigest = this.digest(values.suspended ? [values.grants, values.suspended] : values.grants);
         }
         if (command.selection !== undefined) {
             if (!this.validSelection(moduleName, scopeCode, command.selection)) this.fail();
@@ -295,7 +334,7 @@ module.exports = {
         const input = { tenant: request.tenant, authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
             options: { recursive: false } };
         await authorize();
-        if (!equal(actor, this.operator(request)) ||
+        if (!equal(actor, authorizeActor()) ||
             !equal(current.subject.receiver, this.scope(request.tenant, moduleName, scopeCode).receiver)) this.fail();
         if (!expectedRevision) {
             input.model = { code: current.code, active: true, subject: current.subject, ...values };
@@ -306,7 +345,13 @@ module.exports = {
             } finally { inserts.delete(input); }
         } else {
             input.query = { code: current.code, active: true, revision: expectedRevision };
-            input.model = { $set: values };
+            // A participation edit and a service withdrawal share one revision. Only
+            // the service owner can replace the callers or their source on an existing row.
+            const update = delegated && proof.subject.participation ? {
+                revision: values.revision, changedBy: actor.loginId, reason,
+                suspended: values.suspended, grantDigest: values.grantDigest,
+            } : values;
+            input.model = { $set: update };
             revocations.add(input);
             try {
                 if (!isConfirmedGeneratedRevisionUpdate(await store.update(input))) this.fail();
@@ -315,7 +360,7 @@ module.exports = {
         const result = await this.operationControl(request, moduleName, scopeCode, target);
         if (result.code !== current.code || result.revision !== values.revision || result.enabled !== enabled ||
             result.selection !== values.selection || !equal(result.grants, values.grants) ||
-            result.sourceDigest !== values.sourceDigest) this.fail();
+            result.sourceDigest !== values.sourceDigest || !equal(result.suspended, values.suspended)) this.fail();
         return result;
     },
 
@@ -326,20 +371,79 @@ module.exports = {
     /** Guards only the retained record revocation operation. */
     guardUpdate: function (request) { if (!revocations.has(request)) this.fail(); return true; },
 
-    /** Applies exact human, permission and tenant admission to reviewed adoption and revocation. */
-    operator: function (request) {
+    /**
+     * Bind one server-selected action to the signed scope. Owners can require a
+     * second duty for their own Enterprise or for the change affordance.
+     * Re-evaluate the original requirements at every write boundary.
+     * @param {Object} request Authenticated employee request.
+     * @param {string} category Owner exposure category.
+     * @param {string} permission Duty for this operation.
+     * @param {boolean} change Whether to bind a change proof.
+     * @param {Object} subject Owner-selected operation.
+     * @param {Object} [duties] Additional owner permission requirements.
+     * @returns {Object} Bound actor and available actions.
+     */
+    administration: function (request, category, permission, change, subject, duties = {}) {
+        if (typeof change !== 'boolean' || typeof permission !== 'string' || !permission ||
+            CONFIG.get('apiExposure')?.categories?.[category]?.enabled !== true) this.fail();
+        const decision = this.administratorDecision(request);
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        if (!decision || !security.isPermissionGranted(permission, decision.permissions)) this.fail();
+        const { scope, permissions } = decision;
+        const granted = duty => duty === permission || security.isPermissionGranted(duty, permissions);
+        const actor = structuredClone(request.authData);
+        const access = { actor, ...scope, canChange: scope.platform };
+        if (duties.enterprise && subject && Object.hasOwn(subject, 'enterpriseCode')) this.fail();
+        const own = !scope.platform && duties.enterprise && granted(duties.enterprise);
+        const bound = own ? { ...subject, enterpriseCode: actor.entCode } : subject;
+        if (bound && Object.hasOwn(bound, 'enterpriseCode')) {
+            if (bound.enterpriseCode !== actor.entCode || !this.visibleEnterprise(access, actor.entCode)) this.fail();
+            access.canChange = true;
+        }
+        if (duties.change && !granted(duties.change)) access.canChange = false;
+        if (change) {
+            if (!access.canChange || !subject?.moduleName || !subject.scopeCode) this.fail();
+            changes.set(access, { request, category, permission, subject: structuredClone(bound),
+                original: structuredClone(subject), duties: structuredClone(duties) });
+        }
+        return access;
+    },
+
+    /** An Enterprise administrator can inspect only their current Enterprise. Platform access still respects placement. */
+    visibleEnterprise: function (access, code) {
+        return typeof code === 'string' && !!code && (access.platform || code === access.actor.entCode) &&
+            NODICS.getActiveEnterprises().includes(code) && NODICS.getTenantForEnterprise(code) === access.actor.tenant;
+    },
+
+    /** Project human inspection scope for catalogue and owner checks. This never issues a change proof. */
+    administratorScope: function (request) {
+        return this.administratorDecision(request)?.scope;
+    },
+
+    /** Resolve fresh grants and administrative placement together without issuing a change proof. */
+    administratorDecision: function (request) {
         const auth = request.authData;
         const security = SERVICE.DefaultSecuredRequestPipelineService;
+        const groups = security.getEffectiveUserGroupCodes(auth?.userGroups || []);
         if (!auth || auth.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope ||
+            auth.accessRestriction !== undefined || auth.apiKeyScopes !== undefined ||
             typeof request.tenant !== 'string' || !request.tenant || auth.tenant !== request.tenant || !auth.entCode ||
             [auth.tenantCode, request.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
             [auth.enterpriseCode, request.entCode, request.enterpriseCode].some(value => value !== undefined && value !== auth.entCode) ||
             typeof auth.loginId !== 'string' || !auth.loginId ||
-            (!security.getEffectiveUserGroupCodes(auth.userGroups || []).some(group => NativeHumanAdministratorGroup.definition.includes(group)) &&
-                !security.hasPlatformFullAccess(request)) ||
-            !['import.sample.run', 'profile.enterpriseAccess.assign'].every(permission =>
-                security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))) this.fail();
-        return structuredClone(auth);
+            groups.includes(CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup)) return;
+        const { platform, permissions } = security.getAuthorizationView(request);
+        if (!platform && !groups.some(group => NativeHumanAdministratorGroup.definition.includes(group))) return;
+        return { permissions, scope: { platform, receiver: platform || groups.includes('runtimeConfigAdminUserGroup') } };
+    },
+
+    /** Only a verified Platform installer may adopt or revoke a signed receiver snapshot. */
+    operator: function (request, operation) {
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        if (operation !== undefined) this.fail();
+        const decision = this.administratorDecision(request);
+        if (!decision?.scope.platform || !security.isPermissionGranted('import.sample.run', decision.permissions)) this.fail();
+        return structuredClone(request.authData);
     },
 
     /** Validates new decisions through the receiver schema's optional owner handler before permanent adoption. */
@@ -464,13 +568,12 @@ module.exports = {
             seen.add(scope.code);
             const retained = await this.read(scope);
             const entries = entry.action === 'ADOPT' ? entry.entries : retained?.entries;
-            const legacy = retained ? undefined : this.legacy(scope);
             if (!this.validEntries(entries) || !entries.length || this.digest(entries) !== entry.digest ||
-                (retained && !equal(entries, retained.entries)) || (legacy?.length && !equal(entries, legacy)) ||
+                (retained && !equal(entries, retained.entries)) ||
                 (entry.action === 'REVOKE' && !retained)) this.fail();
             const reviewed = structuredClone(entries);
             if (!retained && entry.action === 'ADOPT') await this.validateNewApproval(scope, reviewed, auth.entCode);
-            plans.push({ scope, entry, retained, entries: reviewed, legacy: structuredClone(legacy), source });
+            plans.push({ scope, entry, retained, entries: reviewed, source });
         }
         if (!equal(auth, this.operator(request)) || !equal(contribution, request.contribution)) this.fail();
         confirmReceiver();
@@ -496,7 +599,7 @@ module.exports = {
     installContribution: async function (request) {
         const { plans, auth, contribution, confirmReceiver } = await this.preparation(request);
         if (plans.some(({ entry, retained }) => entry.action === 'ADOPT' && retained?.status === 'REVOKED')) this.fail();
-        for (const { scope, entry, retained, entries, legacy, source } of plans) {
+        for (const { scope, entry, retained, entries, source } of plans) {
             if (!equal(auth, this.operator(request)) || !equal(contribution, request.contribution) ||
                 this.scope(request.tenant, scope.receiver.moduleName, scope.scopeCode).code !== scope.code) this.fail();
             if (retained && (entry.action === 'ADOPT' || retained.status === 'REVOKED')) {
@@ -510,7 +613,6 @@ module.exports = {
             const insert = entry.action === 'ADOPT';
             const authorized = insert ? inserts : revocations;
             if (insert) {
-                if (!equal(legacy, this.legacy(scope))) this.fail();
                 input.model = { code, tenant, receiver, scopeCode, entries, digest: entry.digest, status: 'APPROVED', active: true,
                     adoptedBy: auth.loginId, adoptionSource: source };
                 input.options = { recursive: false, insertOnly: true };

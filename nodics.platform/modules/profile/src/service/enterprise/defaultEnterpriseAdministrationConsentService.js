@@ -590,63 +590,24 @@ module.exports = {
       )
     )
       this.fail("FORBIDDEN");
-    m.permission(
-      {
-        authData: {
-          tokenType: "access",
-          principalType: "human",
-          tenant: item.tenantCode,
-          entCode: code,
-          loginId: item.registeredLoginId,
-          userGroups:
-            SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups(
-              { userGroups: groups },
-            ),
-          permissions: UTILS.getUserGroupPermissions(groups),
-        },
+    const sourceRequest = {
+      authData: {
+        tokenType: "access",
+        principalType: "human",
+        tenant: item.tenantCode,
+        entCode: code,
+        loginId: item.registeredLoginId,
+        userGroups: SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups({ userGroups: groups }),
+        permissions: UTILS.getUserGroupPermissions(groups),
       },
-      "profile.enterpriseAccess.assign",
-    );
-    m.permission(
-      {
-        authData: {
-          tokenType: "access",
-          principalType: "human",
-          tenant: item.tenantCode,
-          entCode: code,
-          loginId: item.registeredLoginId,
-          userGroups:
-            SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups(
-              { userGroups: groups },
-            ),
-          permissions: UTILS.getUserGroupPermissions(groups),
-        },
-      },
-      this.policy().permission,
-    );
+    };
+    m.permission(sourceRequest, "profile.enterpriseAccess.assign");
+    const policy = this.policy();
+    m.permission(sourceRequest, policy.permission);
     let accessManagementAllowed = false;
-    if (
-      typeof this.policy().accessManagementPermission === "string" &&
-      this.policy().accessManagementPermission
-    ) {
+    if (typeof policy.accessManagementPermission === "string" && policy.accessManagementPermission) {
       try {
-        m.permission(
-          {
-            authData: {
-              tokenType: "access",
-              principalType: "human",
-              tenant: item.tenantCode,
-              entCode: code,
-              loginId: item.registeredLoginId,
-              userGroups:
-                SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups(
-                  { userGroups: groups },
-                ),
-              permissions: UTILS.getUserGroupPermissions(groups),
-            },
-          },
-          this.policy().accessManagementPermission,
-        );
+        m.permission(sourceRequest, policy.accessManagementPermission);
         accessManagementAllowed = true;
       } catch (error) {
         if (error?.code !== "ERR_PROFILE_MEMBERSHIP_FORBIDDEN") throw error;
@@ -678,11 +639,7 @@ module.exports = {
         SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator({
           entCode: code,
           principalType: "human",
-          userGroups:
-            SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups(
-              { userGroups: groups },
-            ),
-          permissions: UTILS.getUserGroupPermissions(groups),
+          userGroups: groups,
         }),
     };
   },
@@ -2222,11 +2179,15 @@ module.exports = {
   },
   /** Finds exactly one current explicit invitation grant with a role/action/recipient ceiling. @param {Object} request Signed ancestor administrator. @param {string} targetCode Exact target. @param {string} roleCode Requested target responsibility. @param {string} email Requested invitation recipient. @returns {Promise<Object>} Private bounded proof, not an operational session. */
   authorizeInvitation: async function (request, targetCode, roleCode, email) {
+    return this.invitationConsent(request, targetCode, roleCode, email, true);
+  },
+  /** Revalidate the exact active grant for an authorized invitation or a read of its original receipt. */
+  invitationConsent: async function (request, targetCode, roleCode, email, assigning = false) {
     this.policy();
-    const m = this.memberships(),
-      actor = await m.actor(request);
+    const m = this.memberships();
+    m.permission(request, assigning ? "profile.enterpriseAccess.assign" : "profile.enterpriseAccess.search");
+    const actor = await m.actor(request);
     if (request.authData.principalType !== "human") this.fail("FORBIDDEN");
-    m.permission(request, "profile.enterpriseAccess.assign");
     const target = await this.enterprise(targetCode);
     const normalizedEmail =
       SERVICE.DefaultEnterpriseManagementService.normalizeEmail(email);

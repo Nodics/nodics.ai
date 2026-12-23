@@ -1,0 +1,37 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Source, focused owner tests and offline loader projections only. No runtime installation, publication or E2E.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "Release and upgrade compatibility"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-activation-routes-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Reviewed the Workflow and BPM source map, runtime lifecycle and action adapter sections against the Staged callback, registry and definition matcher. The fixed CMS first-use identity selects one verified Init release through the deployed bridge. Discovery neither completes a review nor dispatches a callback. Published instance versions, employee and task checks, Enterprise scope, revocation and retry identity still govern execution.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the Workflow access prerequisite and owner review discovery. Only verified deployed actions with exact owner definitions qualify. The original and employee review codes remain distinct when required. Completed tasks, reviewer restrictions, historical claims and revocations still use the execution path.",
+        "evidenceFile": "semantic-documentation-receiver-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "c02b07b0c5d69359b4fa8f7440f8f9ced284335d6f72de72b70b4479f98612b9",
+          "after": "c88dca78b8d3b9eff3f90c5b6a659498621220f29d2cbbd7e23659511f9a36d6",
+          "proof": "Checked the selected Staged declaration, callback and release mismatch denials, explicit overrides and suppression, version drift and replay. All fourteen ordered Init projections matched. The first-use fixture created one task across retries."
+        }
+      }
+    }
+  ]
+}

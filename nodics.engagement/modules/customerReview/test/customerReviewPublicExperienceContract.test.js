@@ -22,8 +22,8 @@ const aggregate = require('../src/service/defaultCustomerReviewAggregateService'
 const projection = require('../src/service/defaultCustomerReviewProjectionService');
 const records = {
     customerReviewProjection: [],
-    customerReviewVersion: [{ code: 'v1', tenant: 't1', reviewCode: 'r1', version: 1, status: 'CURRENT', overallRating: 5, dimensionRatings: {}, body: 'Excellent', contentHash: 'hash' }],
-    customerReviewAuthenticityEvidence: [{ code: 'a1', tenant: 't1', reviewCode: 'r1', verificationStatus: 'VERIFIED', interactionType: 'PURCHASE' }],
+    customerReviewVersion: [{ code: 'v1', tenant: 't1', enterpriseCode: 'ent', reviewCode: 'r1', version: 1, status: 'CURRENT', overallRating: 5, dimensionRatings: {}, body: 'Excellent', contentHash: 'hash' }],
+    customerReviewAuthenticityEvidence: [{ code: 'a1', tenant: 't1', enterpriseCode: 'ent', reviewCode: 'r1', verificationStatus: 'VERIFIED', interactionType: 'PURCHASE' }],
     customerReviewResponse: [],
     customerReviewAggregate: []
 };
@@ -70,28 +70,29 @@ async function run() {
     for (const [owner, failure] of [[repositoryOwner, 'ERR_REVIEW_00001'], [feedbackOwner, 'ERR_FEEDBACK_00007']]) {
         let response;
         const adapter = { ...owner, service: () => ({ get: async () => response, save: async () => response }) };
-        const original = { tenant: 't1', code: 'one', ownerId: 'writer', status: 'APPROVED' };
+        const original = { tenant: 't1', enterpriseCode: 'ent', code: 'one', ownerId: 'writer', status: 'APPROVED' };
         response = { code: 'SUC_FIND_00000', count: 1, result: [original] };
-        assert.equal(await adapter.get('entry', 't1', 'one'), original);
+        assert.equal(await adapter.get('entry', 't1', 'one', { tenant: 't1', tokenType: 'access', entCode: 'ent' }), original);
         for (const denied of [{ ...response, acknowledged: false }, { ...response, count: 2 },
+            { ...response, result: [{ ...original, enterpriseCode: 'sibling' }] },
             { ...response, result: [{ ...original, tenant: 'other' }] }, { ...response, result: [{ ...original, code: 'other' }] }]) {
             response = denied;
-            await assert.rejects(adapter.get('entry', 't1', 'one'), { code: failure });
+            await assert.rejects(adapter.get('entry', 't1', 'one', { tenant: 't1', tokenType: 'access', entCode: 'ent' }), { code: failure });
         }
         response = { code: 'SUC_FIND_00000', result: [{ ...original, ownerId: 'different' }] };
-        await assert.rejects(adapter.list('entry', 't1', { ownerId: 'writer' }), { code: failure });
+        await assert.rejects(adapter.list('entry', 't1', { ownerId: 'writer', enterpriseCode: 'ent' }), { code: failure });
         response = { code: 'SUC_SAVE_00000', result: original };
         assert.equal(await adapter.save('entry', 't1', original), original);
         response = { ...response, success: false };
         await assert.rejects(adapter.save('entry', 't1', original), { code: failure });
     }
 
-    const approved = { code: 'r1', tenant: 't1', targetType: 'PRODUCT', targetCode: 'p1', site: 'main', locale: 'en', channel: 'WEB', status: 'APPROVED', correlationId: 'corr' };
+    const approved = { code: 'r1', tenant: 't1', enterpriseCode: 'ent', targetType: 'PRODUCT', targetCode: 'p1', site: 'main', locale: 'en', channel: 'WEB', status: 'APPROVED', correlationId: 'corr' };
     await assert.rejects(experience.projection(approved, { reviewVersion: 2 }), { code: 'ERR_REVIEW_00014' });
     await assert.rejects(experience.projection(approved, { reviewVersion: 1, reviewHash: 'different' }), { code: 'ERR_REVIEW_00014' });
     for (const type of ['customerReviewVersion', 'customerReviewAuthenticityEvidence', 'customerReviewResponse']) {
         const original = records[type];
-        const row = original[0] || { tenant: 't1', reviewCode: 'r1', status: 'PUBLISHED' };
+        const row = original[0] || { tenant: 't1', enterpriseCode: 'ent', reviewCode: 'r1', status: 'PUBLISHED' };
         records[type] = [{ ...row, code: 'one' }, { ...row, code: 'two' }];
         await assert.rejects(experience.projection(approved), { code: 'ERR_REVIEW_00001' });
         records[type] = original;
@@ -125,8 +126,8 @@ async function run() {
             read: async () => ({ status: 'APPROVED', entries: ['ENABLED'] }),
         },
     });
-    const signed = { tenant: 't1', authData: { tenant: 't1', tokenType: 'access', principalId: 'member' }, payload: { targetType: 'PRODUCT', targetCode:'dress', site:'store', locale:'en',channel:'web', overallRating: 2 } };
-    const sample = {...signed, principalId:'other',authData:{customerCode:'buyer'},payload:{...signed.payload,body:'Good fit'}};
+    const signed = { tenant: 't1', enterpriseCode: 'ent', authData: { tenant: 't1', enterpriseCode: 'ent', tokenType: 'access', principalId: 'member' }, payload: { targetType: 'PRODUCT', targetCode:'dress', site:'store', locale:'en',channel:'web', overallRating: 2 } };
+    const sample = {...signed, principalId:'other',authData:{...signed.authData,customerCode:'buyer',principalId:undefined},payload:{...signed.payload,body:'Good fit'}};
     assert.equal(operations.customerSubmission(sample).ownerId,'buyer');
     for(const field of ['code','revision','ownerId','authenticity','status','moderationMode','tenant'])
         assert.throws(()=>operations.customerSubmission({...sample,payload:{...sample.payload,[field]:'other'}}));
@@ -140,8 +141,8 @@ async function run() {
         get: async () => review,
         save: async (type, tenant, value) => { savedRecords.push([type, value]); return value; },
     };
-    const approval = { tenant: 't1', reviewCode: review.code, actionCode: 'APPROVE',
-        authData: { tenant: 't1', tokenType: 'access', principalType: 'human', principalId: 'moderator' },
+    const approval = { tenant: 't1', enterpriseCode: 'ent', reviewCode: review.code, actionCode: 'APPROVE',
+        authData: { tenant: 't1', enterpriseCode: 'ent', tokenType: 'access', principalType: 'human', principalId: 'moderator' },
         payload: { expectedRevision: 2 } };
     try {
         await assert.rejects(operations.moderate({ ...approval, payload: { ...approval.payload, reviewVersion: 3 } }),
@@ -157,7 +158,7 @@ async function run() {
         SERVICE.DefaultCustomerReviewRepositoryService = originalRepository;
     }
     await assert.rejects(operations.submit(signed), error => error.code === 'ERR_REVIEW_00002');
-    const routed = { tenant: 't1', entCode: 'ent', enterprise: { code: 'ent', tenant: { code: 't1' } }, router: { secured: false, apiExposure: 'engagementPublic', operation: 'listReviews' } };
+    const routed = { tenant: 't1', enterpriseCode: 'ent', entCode: 'ent', enterprise: { code: 'ent', tenant: { code: 't1' } }, router: { secured: false, apiExposure: 'engagementPublic', operation: 'listReviews' } };
     const disabledStatus = require('../src/utils/statusDefinitions').ERR_REVIEW_00012;
     assert.deepEqual(disabledStatus, { code: '404', message: 'Customer reviews are unavailable' });
     await assert.rejects(operations.listPublished(routed), error => error.code === 'ERR_REVIEW_00012' && error.responseCode === disabledStatus.code && error.message === disabledStatus.message);
@@ -169,7 +170,7 @@ async function run() {
     for (let index = 0; index < 103; index++)
         records.customerReviewProjection.push(fixtureProjection('review-' + String(index).padStart(3, '0')));
     for (const [index, changed] of [{ variantCode: 'blue' }, { locale: 'fr' }, { site: 'another' },
-        { tenant: 'foreign' }, { status: 'HIDDEN' }, { targetCode: 'other' }].entries())
+        { tenant: 'foreign' }, { enterpriseCode: 'sibling' }, { status: 'HIDDEN' }, { targetCode: 'other' }].entries())
         records.customerReviewProjection.push(fixtureProjection('other-' + index, { ...changed, overallRating: 1 }));
     const exact = await experience.aggregate(scoped);
     assert.equal(exact.count, 103);

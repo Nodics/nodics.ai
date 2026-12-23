@@ -231,7 +231,7 @@ test("routes are narrow, permission vocabulary is owner-owned and generic Progra
     assert.equal(route.requestPrivacy.sensitive, true); assert.equal(route.cache.enabled, false);
     assert.equal(route.apiExposure, "loyaltyAdministration");
   }
-  assert.equal(require("../package.json").nodics.runtime.router, false);
+  assert.equal(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(require("../package.json")).runtime.router, false);
   assert.equal(require("../../loyaltyApi/config/properties").apiExposure.categories.loyaltyAdministration.enabled, true);
   assert.equal(require("../data/init-v001/records/identity/loyaltyProgramAdministrationPermissionData").partnerEligibility.ownerModule, "loyaltyProgram");
   const manifest = require("../data/manifest.json").sections.partnerEligibilityAdministrationPermission;

@@ -1189,7 +1189,7 @@ module.exports.promotion.promotionRuntimeReceiverApproval = {
     model: true,
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
-        acquisitionRefresh: ["promotion", "acquisitionReporting", "refresh", "callers"],
+        acquisitionRefresh: null,
     },
 };
 

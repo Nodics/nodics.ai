@@ -159,6 +159,22 @@ test("deployment joins exact applications and semantic channels across placement
   assert.deepEqual(channel.discoverSources(), []);
 });
 
+test("Store uses the selected pack profile key and omits an excluded recipe without losing other channels", t => {
+  const { state } = fixture(t);
+  delete state.metadata.salesChannelApplication[1].value.applicationProfilePath;
+  let profiles = { secondApp: { applicationCode: "family" } };
+  SERVICE.DefaultDataReleaseService = { selectedStorefrontProfiles: name => {
+    assert.equal(name, "partner.sample");
+    return profiles;
+  } };
+  const applications = () => [...new Set(channel.applicationSources().map(source => source.applicationCode))];
+  assert.deepEqual(applications(), ["PARTNER_BUSINESS", "secondApp"]);
+  profiles = {};
+  assert.deepEqual(applications(), ["PARTNER_BUSINESS"]);
+  profiles = { a: {}, b: {} };
+  assert.throws(applications);
+});
+
 test("Sales Channel owner metadata admits short selectors and retains the exact ingress identity", async t => {
   const { state, operator } = fixture(t);
   const previous = global.NODICS;

@@ -9,7 +9,9 @@
 
  */
 
-/** @module wasteApi/config/properties @description Provides Waste API exposure defaults. @layer config @owner wasteApi @override Partner modules may add external API surfaces through policy. */
+/** @module wasteApi/config/properties @description Provides Waste API exposure defaults. @layer config @owner wasteApi @override Partner modules may add external API surfaces through policy.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ */
 module.exports = {
   tooling: {
     commands: {

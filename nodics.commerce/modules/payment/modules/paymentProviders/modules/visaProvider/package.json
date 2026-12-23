@@ -10,15 +10,9 @@
     "kind": "capability",
     "displayName": "Visa Provider",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "llm"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
+    ]
   }
 }

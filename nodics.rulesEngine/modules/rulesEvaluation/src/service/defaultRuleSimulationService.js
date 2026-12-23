@@ -19,16 +19,23 @@
  * @override A later active module can extend DefaultRuleSimulationService through the service loader using the same artifact name.
  */
 module.exports = {
-    /** Implements evaluateService as an overrideable service operation. */
+    /**
+     * Locate the shared rule evaluator.
+     * @returns {Object}
+     */
     evaluateService: function () {
         return typeof SERVICE !== 'undefined' && SERVICE.DefaultRuleEvaluationService
             ? SERVICE.DefaultRuleEvaluationService
             : require('./defaultRuleEvaluationService');
     },
 
-    /** Implements simulate as an overrideable service operation. */
+    /**
+     * Evaluate the candidate inputs and mark the result as a simulation.
+     * @param {Object} request Rules request in the caller’s scope.
+     * @returns {Object}
+     */
     simulate: function (request) {
         let result = this.evaluateService().evaluate(request);
         return Object.assign({ simulation: true }, result);
-    }
+    },
 };

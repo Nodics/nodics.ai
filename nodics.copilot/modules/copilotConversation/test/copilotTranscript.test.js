@@ -51,6 +51,7 @@ function fixture(t) {
         conversationCode: 'conversation-one',
         body: { purpose: 'QUALITY_REVIEW', page: 1 },
         authData: {
+            tenant: 'tenant', principalType: 'human', tokenType: 'access',
             loginId: 'admin',
             enterpriseCode: 'enterprise',
             permissions: [
@@ -81,6 +82,8 @@ function fixture(t) {
     const calls = [],
         receipts = [];
     global.SERVICE = {
+        DefaultCopilotPolicyService: require('../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultCopilotConversationService: require('../src/service/defaultCopilotConversationService'),
         DefaultCopilotActivityService: require('../src/service/defaultCopilotActivityService'),
         DefaultCopilotTranscriptService: transcript,

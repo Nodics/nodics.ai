@@ -15,6 +15,7 @@
  * @owner stripeProvider
  * @description Registers the Stripe sandbox CARD adapter for authorization, capture, void and refund through the Commerce payment provider registry.
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The stripeProvider defaults remain the base.
+ * @property {Object} commerce Contributes payment methods and provider selection for checkout.
  */
 module.exports = {
   commerce: {

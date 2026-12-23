@@ -26,6 +26,23 @@ const toolingModulePath = path.resolve(__dirname, '../..');
  * @override Projects extend commands through `config/properties.js` under `tooling.commands`; changing an existing handler requires `$override.mode: 'replace'` so customization remains intentional and traceable.
  */
 module.exports = {
+    /** Resolves a project-relative output below the selected environment without opening or creating it. */
+    environmentOutput: function (environment, ...parts) {
+        for (const part of [environment, ...parts]) {
+            if (typeof part !== 'string' || !part.trim() || part === '.' || part === '..' || /[\\/:\x00-\x1f]/.test(part)) {
+                throw new Error('Invalid environment output segment');
+            }
+        }
+        return path.join('envs', environment, 'generated', ...parts);
+    },
+
+    /** Keeps private validation servers and environment state outside source scans, including direct subtree checks. */
+    isPrivateOutput: function (directory) {
+        const parts = path.resolve(directory).split(path.sep);
+        return parts.includes('.nodics') || parts.some((part, index) => part === 'generated' && parts[index - 2] === 'envs') ||
+            require('./command/defaultRepositoryBuildCompositionService').isValidationOutput(directory);
+    },
+
     /** Normalizes public target options without creating a second command registry. @param {string[]} args User arguments. @returns {string[]} Existing command arguments. */
     normalizeArguments: function (args = []) {
         const aliases = { '--env': '--environment', '--project': '--home' };
@@ -84,7 +101,9 @@ module.exports = {
      */
     getIgnoredDirectories: function () {
         const discovery = this.getDiscoveryConfiguration();
-        return new Set(discovery.ignoredDirectories || []);
+        const ignored = new Set(discovery.ignoredDirectories || []);
+        ignored.add(require('../../../nConfig/config/properties').servers.default.storage.root);
+        return ignored;
     },
 
     /**

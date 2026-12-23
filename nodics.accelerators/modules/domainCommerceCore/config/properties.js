@@ -15,26 +15,17 @@
  * @layer config
  * @owner domainCommerceCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} backofficeApplicationInitialization Contributes preparation steps and selections for guided application setup.
  */
 module.exports = { backofficeApplicationInitialization: {
   presentationDefaults: {
     commerceStorefront: {
-      "requiredServers": [
-        "Platform",
-        "WCMS Staged",
-        "WCMS Online",
-        "Process",
-        "Commerce",
-        "Discovery"
-      ],
       "requiredFunctionalModules": [
         {
-          "code": "nodics.commerce",
-          "label": "Commerce capability"
+          "code": "nodics.commerce"
         },
         {
-          "code": "nodics.discovery",
-          "label": "Discovery capability"
+          "code": "nodics.discovery"
         }
       ],
       "activationPolicy": {
@@ -46,62 +37,47 @@ module.exports = { backofficeApplicationInitialization: {
     "storefrontContent": {
       "kind": "Storefront content",
       "required": true,
-      "trigger": "USER",
-      "dataType": "sample",
-      "targetRuntimeRole": "WCMS_STAGED"
+      "trigger": "USER"
     },
     "storefrontMedia": {
       "kind": "Storefront media files",
       "required": true,
       "trigger": "USER",
-      "type": "MEDIA_ASSET_MANIFEST",
-      "targetRuntimeRole": "WCMS_STAGED"
+      "type": "MEDIA_ASSET_MANIFEST"
     },
     "storeMaster": {
       "kind": "Canonical Store master",
       "required": true,
-      "trigger": "USER",
-      "dataType": "sample",
-      "targetRuntimeRole": "COMMERCE"
+      "trigger": "USER"
     },
     "customerDelivery": {
       "kind": "Store delivery and returns",
       "required": true,
-      "trigger": "USER",
-      "dataType": "sample",
-      "targetRuntimeRole": "COMMERCE"
+      "trigger": "USER"
     },
     "commerceCatalog": {
       "kind": "Commerce catalog",
       "required": true,
-      "trigger": "USER",
-      "dataType": "sample",
-      "targetRuntimeRole": "COMMERCE_STAGED"
+      "trigger": "USER"
     },
     "commercePublication": {
       "kind": "Complete governed Commerce publication",
       "required": true,
       "trigger": "USER",
-      "dataType": "sample",
       "type": "GOVERNED_PUBLICATIONS",
-      "phase": "AFTER_PUBLICATION",
-      "targetRuntimeRole": "COMMERCE_STAGED"
+      "phase": "AFTER_PUBLICATION"
     },
     "openingStock": {
       "kind": "Sample opening stock intake",
       "required": true,
       "trigger": "USER",
-      "dataType": "sample",
-      "phase": "AFTER_PUBLICATION",
-      "targetRuntimeRole": "COMMERCE"
+      "phase": "AFTER_PUBLICATION"
     },
     "promotionSetup": {
       "kind": "Sample campaign budget and coupon issuance",
       "required": true,
       "trigger": "USER",
-      "dataType": "sample",
-      "phase": "AFTER_PUBLICATION",
-      "targetRuntimeRole": "COMMERCE"
+      "phase": "AFTER_PUBLICATION"
     }
   },
 } };

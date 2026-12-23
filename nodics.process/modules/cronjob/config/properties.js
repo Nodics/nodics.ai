@@ -15,6 +15,12 @@
  * @layer config
  * @owner cronjob
  * @override Project, environment, server, or node layers may override cronjob scheduling behavior without changing framework defaults.
+ * @property {Object} apiExposure Defines route categories for cronjob. The router checks exposure separately from caller permissions.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists cronjob resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} nodePingableModules Identifies modules that participate in node health checks.
+ * @property {Object} cronjob Configures scheduling, process trigger routing and draft handling.
+ * @property {Object} defaultErrorCodes Maps failure categories to the default codes used when reporting errors.
  */
 module.exports = {
     apiExposure: {
@@ -79,18 +85,4 @@ module.exports = {
     defaultErrorCodes: {
         CronJobError: 'ERR_JOB_00000'
     },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        cronjob: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
-      },
-    },
-  },
 };

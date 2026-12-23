@@ -16,13 +16,9 @@ module.exports = {
     owner: function () {
         return SERVICE.DefaultCopilotUsageService;
     },
-    /** Tests current resolved grants. @param {Object} request Trusted request. @param {string} grant Permission. @returns {boolean} Authorized. */
-    permitted: function (request, grant) {
-        const permissions = (request.authData || {}).permissions;
-        return (
-            Array.isArray(permissions) &&
-            (permissions.includes('*') || permissions.includes(grant))
-        );
+    /** Tests current resolved grants. @param {Object} request Trusted request. @param {...string} permissions Permission. @returns {boolean} Authorized. */
+    permitted: function (request, ...permissions) {
+        return SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, ...permissions);
     },
     /** Requires private generated evidence persistence. @returns {Object} Generated service. */
     storage: function () {
@@ -217,8 +213,7 @@ module.exports = {
                 enabled &&
                 !!evidence &&
                 entry.state !== 'MEASURED' &&
-                this.permitted(request, 'copilot.usage.read') &&
-                this.permitted(request, 'copilot.usage.reconcile'),
+                this.permitted(request, 'copilot.usage.read', 'copilot.usage.reconcile'),
             reconciliation: entry.reconciliation
                 ? {
                       changeId: entry.reconciliation.changeId,
@@ -238,9 +233,7 @@ module.exports = {
         const owner = this.owner(),
             body = request.body || {};
         if (
-            !this.permitted(request, 'copilot.assistant.read') ||
-            !this.permitted(request, 'copilot.usage.read') ||
-            !this.permitted(request, 'copilot.usage.reconcile')
+            !this.permitted(request, 'copilot.assistant.read', 'copilot.usage.read', 'copilot.usage.reconcile')
         )
             owner.reject('ERR_CPP_00002');
         if (

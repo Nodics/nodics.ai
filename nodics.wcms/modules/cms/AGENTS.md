@@ -139,12 +139,13 @@ context or read latest authoring content to fill this projection.
 
 A selected page can restore its exact predecessor even when that predecessor was published as part of a larger Site release. The Online owner verifies the current pointer and its previous-manifest lineage inside the transaction, restores only the selected delivery scope and preserves sibling routes. It rejects a stale pointer, missing route, different Site or unrelated predecessor. Review of older Site releases without a catalog field uses the exact frozen Site dependency to prove catalog ownership; a latest authoring read cannot supply that proof.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.cms.accessDefinitions` and `data.dataReleases.contributionDefaults.cms.processDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
+CMS keeps the Profile access list at `data.dataReleases.contributionDefaults.cms.accessDefinitions`.
+An eligible Profile Init selection can discover those access definitions.
+For a separate Process receiver, Workflow matches its fixed first-use identity
+and the deployed Staged CMS decision callback to one verified CMS Init release.
+Leave the CMS list for Process and the WCMS group reference out of defaults.
+Explicit receiver selections and empty overrides still take precedence.
+nImport retains installation, selection, tenant and destination checks. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 ## Page edits and published Media

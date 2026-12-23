@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Rules Evaluation",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "service",
@@ -18,12 +17,6 @@
       "test",
       "llm",
       "data"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
-  },
-  "scripts": {}
+    ]
+  }
 }

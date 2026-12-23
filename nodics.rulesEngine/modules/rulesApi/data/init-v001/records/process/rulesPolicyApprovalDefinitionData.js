@@ -20,7 +20,6 @@ module.exports = {
         category: 'rules-governance',
         ownerModule: 'rulesApi',
         policy: {
-            taskPermission: 'rules.definition.approve',
             actorPolicy: { permission: 'rules.definition.approve', enterpriseContextField: 'enterpriseCode', requesterContextField: 'requestedBy' },
             decisionContract: { contractVersion: 1, kind: 'APPROVAL', approveLabel: 'Approve policy', rejectLabel: 'Request correction', reasonLabel: 'Review reason', rejectionReasonRequired: true, maximumReasonLength: 1000 },
             assignmentPolicy: 'QUEUE',

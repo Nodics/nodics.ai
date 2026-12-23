@@ -97,7 +97,7 @@ for (const mismatch of ["ownerType", "ownerCode", "grant", "tenant", "permission
   const wallet = f.loyalty.rows.LoyaltyWallet.find(row => row.ownerCode === "buyer");
   if (mismatch === "ownerType") wallet.ownerType = "CUSTOMER";
   if (mismatch === "ownerCode") wallet.ownerCode = "another-enterprise";
-  if (mismatch === "grant") f.loyalty.state.evidencePolicy.callers = [];
+  if (mismatch === "grant") f.loyalty.state.evidenceCallers = [];
   if (mismatch === "tenant") f.loyalty.state.evidenceAuth.tenant = "foreign";
   if (mismatch === "permission") f.loyalty.state.evidenceAuth.permissions = [];
   if (mismatch === "envelope") {

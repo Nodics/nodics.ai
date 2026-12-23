@@ -19,6 +19,9 @@
  * @owner eWaste
  * @override A later active module can extend the existing schema declarations at src/schemas/schemas.js through the schema loader.
  */
+const { serviceOperation, serviceRoutePermission } = require('../../../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
+const evidenceRoutes = require('../router/routers').eWaste;
+
 module.exports = {
   eWaste: {
     eWasteRuntimeReceiverApproval: {
@@ -26,8 +29,8 @@ module.exports = {
       model: true,
       service: { enabled: true },
       runtimeReceiverApprovalScopes: {
-        digitalOwnership: ["eWaste", "marketplace", "digitalOwnership", "businessCallers"],
-        digitalOwnershipServicePrincipals: ["eWaste", "marketplace", "digitalOwnership", "allowedServicePrincipals"],
+        digitalOwnership: null,
+        digitalOwnershipServicePrincipals: null,
       },
     },
     eWasteJourneyPolicy: {
@@ -102,29 +105,29 @@ module.exports.eWaste.eWasteDelegationControl = {
             "choices": [
                 {
                     "label": "Project marketplace assets",
-                    "callerModule": "digitalCore",
+                    "callerOperation": serviceOperation(evidenceRoutes.internalDigitalListing.internalDigitalListingInvoke),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "permissions": [
-                        "waste.asset.marketplace.project"
+                        serviceRoutePermission(evidenceRoutes.internalDigitalListing.internalDigitalListingInvoke)
                     ]
                 },
                 {
                     "label": "Transfer a sold asset",
-                    "callerModule": "digitalCore",
+                    "callerOperation": serviceOperation(evidenceRoutes.internalDigitalSale.internalDigitalSaleInvoke),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "permissions": [
-                        "waste.asset.sale.transfer"
+                        serviceRoutePermission(evidenceRoutes.internalDigitalSale.internalDigitalSaleInvoke)
                     ]
                 },
                 {
                     "label": "Read listing intent",
-                    "callerModule": "product",
+                    "callerOperation": serviceOperation(evidenceRoutes.listingHandoff.listingRequestProof),
                     "publication": "STAGED",
                     "enterprise": true,
                     "permissions": [
-                        "waste.asset.listing.intent.read"
+                        serviceRoutePermission(evidenceRoutes.listingHandoff.listingRequestProof)
                     ]
                 }
             ]

@@ -28,7 +28,7 @@ function fixture() {
     runtimeScope: { instanceCode: "instance", projectCode: "project", environmentCode: "local", serverCode: "commerce", assignmentCode: "grant" },
     modules: ["loyaltyApi", "eWaste"], permissions: ["loyalty.wallet.read", "waste.asset.sale.transfer", "waste.asset.marketplace.project"] };
   const config = { eWaste: { marketplace: { digitalOwnership: { enabled: true, qualified: true,
-    allowedServicePrincipals: ["commerce-owner"], customerEvidenceApiName: "/internal/source-test/customer-evidence",
+    customerEvidenceApiName: "/internal/source-test/customer-evidence",
     targets: { commerce: { runtimeRole: "COMMERCE" }, loyalty: { runtimeRole: "LOYALTY" }, profile: { runtimeRole: "PLATFORM" } } } } } };
   global.CONFIG = { get: key => key === "identityGovernance" ?
     require(path.join(root, "nodics.foundation/modules/nAuth/config/properties")).identityGovernance : config[key] };
@@ -44,15 +44,15 @@ function fixture() {
     constructor(input) { super(input?.message || input); this.code = input?.code || input; }
   } };
   const approvals = receiverApproval();
+  approvals.approve("t", "digitalOwnershipServicePrincipals", [serviceAuth.serviceId]);
   return { counters, serviceAuth, config, approvals };
 }
 test.afterEach(() => { for (const name of ["CONFIG", "SERVICE", "NODICS", "UTILS", "CLASSES"]) delete global[name]; });
 
-test("generic schema HTTP is disabled independently of module exposure and missing Profile evidence refuses before transport", async () => {
+test("generic schema HTTP is disabled independently of module exposure and redirected Profile evidence refuses before transport", async () => {
   const f = fixture(), r = await domain.context({ tenant: "t", authData: f.serviceAuth, payload: {} });
   for (const module of ["profile", "store", "product", "digitalCore", "order", "paymentCore", "checkoutCore", "loyaltyWallet", "loyaltyLedger"])
     await assert.rejects(domain.rows(r, module, "commerce", "schema", { code: "record" }), /capability evidence/);
-  delete f.config.eWaste.marketplace.digitalOwnership.customerEvidenceApiName;
   await assert.rejects(domain.buyer(r, "seller"), /Profile customer evidence route/);
   assert.equal(f.counters.genericHttpReads, 0); assert.equal(f.counters.writes, 0);
 });
@@ -61,14 +61,15 @@ test("business-enterprise authority requires exact original groupless runtime de
   const f = fixture(), auth = f.serviceAuth;
   auth.entCode = "default"; auth.enterpriseCode = "default";
   NODICS.getSelectedEnvironmentName = () => "local";
-  const settings = f.config.eWaste.marketplace.digitalOwnership;
-  settings.businessCallers = [{ tenant: "t", principalEnterpriseCode: "default", enterpriseCode: "e", serviceId: auth.serviceId,
+  const grants = [{ tenant: "t", principalEnterpriseCode: "default", enterpriseCode: "e", serviceId: auth.serviceId,
     ...auth.runtimeScope, permissions: ["waste.asset.sale.transfer"] }];
+  f.approvals.approve("t", "digitalOwnership", grants);
   const input = { tenant: "t", enterpriseCode: "e", authData: auth, privateRequest: { tenant: "t", authData: auth }, payload: {} };
   const before = structuredClone(auth), r = await domain.context(input);
   assert.equal(r.enterpriseCode, "e"); assert.deepEqual(auth, before);
-  settings.businessCallers.push(structuredClone(settings.businessCallers[0]));
-  await assert.rejects(domain.context(input), /authority/); settings.businessCallers.pop();
+  f.approvals.approve("t", "digitalOwnership", [...grants, structuredClone(grants[0])]);
+  await assert.rejects(domain.context(input), /authority/);
+  f.approvals.approve("t", "digitalOwnership", grants);
   auth.runtimeScope.instanceCode = "other"; await assert.rejects(domain.context(input)); auth.runtimeScope.instanceCode = "instance";
   input.privateRequest.authData = { ...auth, entCode: "other" };
   await assert.rejects(domain.recheckAuthority(r), /changed/); assert.equal(f.counters.writes, 0);
@@ -108,7 +109,6 @@ test("separate service-principal approval preserves same-enterprise and legacy i
   const row = { code: scope.code, tenant: scope.tenant, receiver: scope.receiver, scopeCode: scope.scopeCode,
     entries, digest: authority.digest(entries), status: "APPROVED", active: true, adoptedBy: "operator", adoptionSource: source };
   f.approvals.rows.set(scope.code, row);
-  delete f.config.eWaste.marketplace.digitalOwnership.allowedServicePrincipals;
   const legacy = await domain.context({ tenant: "t", authData: auth });
   assert.equal(legacy.enterpriseCode, "e");
   const runtime = { ...auth };
@@ -128,9 +128,9 @@ test("sale and listing controllers separate normalized principal namespace from 
   const f = fixture(), auth = f.serviceAuth;
   auth.entCode = "default"; auth.enterpriseCode = "default";
   NODICS.getSelectedEnvironmentName = () => "local";
-  const settings = f.config.eWaste.marketplace.digitalOwnership;
-  settings.businessCallers = [{ tenant: "t", principalEnterpriseCode: "default", enterpriseCode: "e", serviceId: auth.serviceId,
+  const grants = [{ tenant: "t", principalEnterpriseCode: "default", enterpriseCode: "e", serviceId: auth.serviceId,
     ...auth.runtimeScope, permissions: ["waste.asset.sale.transfer", "waste.asset.marketplace.project"] }];
+  f.approvals.approve("t", "digitalOwnership", grants);
   const request = { tenant: "t", enterpriseCode: "default", entCode: "default", authData: auth,
     httpRequest: { headers: { "x-enterprise-code": "default" }, params: { phase: "evidence" }, body: { enterpriseCode: "e", kind: "LISTING" } } };
   SERVICE.DefaultEWasteDigitalSaleService = { ...domain, invoke: async input => {
@@ -222,14 +222,14 @@ test("signed and input tenant/enterprise aliases must all agree before any owner
 test("signed principal and scope identifiers are bounded even when malformed values are allowlisted", async () => {
   for (const value of ["", " service", "service\n", "x".repeat(129), { code: "commerce-owner" }]) {
     const f = fixture(), request = { tenant: "t", authData: { ...f.serviceAuth, principalId: value } };
-    f.config.eWaste.marketplace.digitalOwnership.allowedServicePrincipals = [value];
+    f.approvals.approve("t", "digitalOwnershipServicePrincipals", [value]);
     await assert.rejects(domain.context(request), /authority is unavailable/); assert.equal(f.counters.writes, 0);
   }
   for (const patch of [{ tenant: "x".repeat(129) }, { enterpriseCode: "x".repeat(129) }, { enterpriseCode: "e\n" }]) {
     const f = fixture(), authData = { ...f.serviceAuth, ...patch };
     await assert.rejects(domain.context({ tenant: authData.tenant, authData }), /authority is unavailable/);
   }
-  const f = fixture(); f.config.eWaste.marketplace.digitalOwnership.allowedServicePrincipals = "commerce-owner";
+  const f = fixture(); f.approvals.approve("t", "digitalOwnershipServicePrincipals", "commerce-owner");
   await assert.rejects(domain.context({ tenant: "t", authData: f.serviceAuth }), /authority is unavailable|ERR_AUTH_00003/);
 });
 

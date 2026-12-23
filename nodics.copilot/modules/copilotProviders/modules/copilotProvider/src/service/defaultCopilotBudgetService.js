@@ -16,30 +16,19 @@ module.exports = {
     usage: function () {
         return SERVICE.DefaultCopilotUsageService;
     },
-    /** Checks resolved employee grants, never body-supplied roles. @param {Object} request Trusted request. @param {string} permission Required grant. @returns {boolean} Whether permitted. */
-    permitted: function (request, permission) {
-        const values = (request.authData || {}).permissions;
-        return (
-            Array.isArray(values) &&
-            (values.includes('*') || values.includes(permission))
-        );
+    /** Checks resolved employee grants, never body-supplied roles. @param {Object} request Trusted request. @param {...string} permissions Required grant. @returns {boolean} Whether permitted. */
+    permitted: function (request, ...permissions) {
+        return SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, ...permissions);
     },
     /** Requires administrative read and, for commands, the exact management grant before persistence. @param {Object} request Trusted request. @param {string} target Optional command target. @returns {Object} Trusted scope. */
     authorize: function (request, target) {
         const owner = this.usage(),
             scope = owner.scope(request);
-        if (
-            !this.permitted(request, 'copilot.assistant.read') ||
-            !this.permitted(request, 'copilot.usage.read') ||
-            (target &&
-                !this.permitted(
-                    request,
-                    target === 'ENTERPRISE'
-                        ? 'copilot.budget.enterprise.manage'
-                        : 'copilot.budget.user.manage',
-                ))
-        )
-            owner.reject('ERR_CPP_00002');
+        const required = ['copilot.assistant.read', 'copilot.usage.read'];
+        if (target) required.push(target === 'ENTERPRISE'
+            ? 'copilot.budget.enterprise.manage'
+            : 'copilot.budget.user.manage');
+        if (!this.permitted(request, ...required)) owner.reject('ERR_CPP_00002');
         return scope;
     },
     /** Hashes only inert deterministic budget contracts. @param {Object} value Contract. @returns {string} Digest. */

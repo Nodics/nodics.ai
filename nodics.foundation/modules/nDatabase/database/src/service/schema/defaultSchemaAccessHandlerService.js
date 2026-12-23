@@ -66,6 +66,10 @@ module.exports = {
                 authData, tenant: request?.tenant,
             }) === true) return CONFIG.get('accessPoints').fullAccessPoint;
             if (!modelAccessGroups || UTILS.isBlank(modelAccessGroups)) {
+                // The route owner must supply an action when no record-level map exists.
+                if (request?.router && (!authData || ![request.router.permission, request.router.permissions,
+                    request.router.permissionConfig].some(value => value !== undefined) ||
+                    SERVICE.DefaultSecuredRequestPipelineService?.hasRoutePermission?.({ ...request, authData }) !== true)) return 0;
                 return CONFIG.get('accessPoints').fullAccessPoint;
             } else if (!authData || !authData.userGroups) {
                 if (request && !request.httpRequest && !request.router && !authData &&
@@ -75,7 +79,9 @@ module.exports = {
                 throw new CLASSES.NodicsError('Invalid request, could not found user groups');
             } else {
                 let accessPoint = 0;
-                let filterGroups = authData.userGroups.filter(userGroup => Object.keys(modelAccessGroups).includes(userGroup));
+                const groups = authData.userGroups.some(group => typeof group === 'object')
+                    ? UTILS.getUserGroupCodes(authData.userGroups) : authData.userGroups;
+                const filterGroups = groups.filter(group => Object.hasOwn(modelAccessGroups, group));
                 filterGroups.forEach(group => {
                     if (accessPoint < modelAccessGroups[group]) {
                         accessPoint = modelAccessGroups[group];

@@ -153,7 +153,7 @@ test('module-only selection stages its articles and shared foundation without un
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-docs-composition-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     global.NODICS = { getServerPath: () => root, getNodicsHome: () => path.join(framework, 'nodics.foundation') };
-    global.CONFIG = { get: () => ({ dataDirName: 'temp' }) };
+    global.CONFIG = { get: () => ({}) };
     const service = Object.assign({}, importer);
     const context = { enabled: true, configuration: { allowedContractVersions: [2] }, pack: { manifestPack: 'apparelProduct' },
         source: { type: 'LOCAL_SIBLING', repositoryName: 'nodics.ai', manifestPath: path.relative(framework, path.join(owner, 'data/manifest.json')), manifestSection: 'documentation' } };
@@ -174,7 +174,7 @@ test('Commerce workflow guides are canonical optional packs and never pull busin
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-commerce-docs-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     global.NODICS = { getServerPath: () => root, getNodicsHome: () => path.join(framework, 'nodics.foundation') };
-    global.CONFIG = { get: () => ({ dataDirName: 'temp' }) };
+    global.CONFIG = { get: () => ({}) };
     for (const [pack, relative, ids] of selections) {
         const owner = path.join(framework, relative), catalogue = contract.validateDataRelease(owner);
         assert.deepEqual(catalogue.documents.filter(document => document.ownerRoot === owner).map(document => document.id).sort(), ids);
@@ -323,7 +323,8 @@ test('every explicitly configured documentation selection validates and stages i
     const stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-all-docs-selections-'));
     t.after(() => fs.rmSync(stagingRoot, { recursive: true, force: true }));
     global.NODICS = { getServerPath: () => stagingRoot, getNodicsHome: () => path.join(framework, 'nodics.foundation') };
-    global.CONFIG = { get: () => ({ dataDirName: 'temp', contentPacks: { ...properties.data.contentPacks,
+    const defaults = require('../../nData/nImport/import/config/properties').data.contentPacks.defaults;
+    global.CONFIG = { get: () => ({ contentPacks: { defaults, ...properties.data.contentPacks,
         enabled: true, allowedContractVersions: [0, 1, 2] } }) };
     global._ = require('lodash');
     const service = Object.assign({}, importer);
@@ -368,11 +369,16 @@ test('every explicitly configured documentation selection validates and stages i
         inspect(staged.inputPath);
         assert(!fs.existsSync(path.join(staged.inputPath, 'core-v001')), code);
         assert(!fs.existsSync(path.join(staged.inputPath, 'sample-v001')), code);
-        const profile = Object.values(profiles).find(item => item.contentPackCode === code);
+        const key = Object.keys(properties.cms.publication.baselines).find(name =>
+            properties.cms.publication.baselines[name].contentPackCode === code);
+        const profile = profiles[key];
         assert(profile, code + ': missing independent Axis selection');
         const baseline = Object.values(properties.cms.publication.baselines).find(item => item.contentPackCode === code);
         assert(baseline, code + ': missing pack-specific publication baseline');
-        publicationVersions.push({ code, baseline: baseline.releaseVersion, selected: release.version });
+        const manifest = JSON.parse(fs.readFileSync(path.join(repository, context.source.manifestPath), 'utf8'));
+        assert.equal(profile.owner ?? service.documentationBaselineOwner(baseline), manifest.module);
+        publicationVersions.push({ code, baseline: baseline.releaseVersion ?? manifest.sections[context.source.manifestSection].version,
+            selected: release.version });
         assert(release.manifest.sites.includes(baseline.rootCode), code + ': publication site drift');
     }
     for (const { code, baseline, selected } of publicationVersions) {

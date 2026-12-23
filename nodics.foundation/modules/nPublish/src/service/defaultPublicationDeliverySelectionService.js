@@ -32,7 +32,8 @@ module.exports = {
     /** Admits only an installed local implementation with an explicit delivery role and Store authority. */
     owner: function (moduleName) {
         const raw = this.key(moduleName) && NODICS.getRawModule?.(moduleName);
-        const metadata = raw?.metaData?.nodics?.publicationDeliveryPolicy;
+        const selection = raw?.metaData?.nodics?.publicationDeliveryPolicy;
+        const metadata = selection && { storeAuthority: 'DefaultStoreContextService', ...selection };
         if (!metadata || typeof metadata.rootCodesRequired !== 'boolean' ||
             !/^Default[A-Za-z0-9]+Service$/.test(metadata.storeAuthority || '') ||
             SERVICE.DefaultModuleService?.isLocalModuleActive?.(moduleName) !== true ||
@@ -234,9 +235,9 @@ module.exports = {
         const auth = request?.authData, actorCode = auth?.loginId || auth?.principalId || auth?.code;
         const security = SERVICE.DefaultSecuredRequestPipelineService;
         if (auth?.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || !this.key(actorCode) ||
-            !this.key(request.tenant) || auth.tenant !== request.tenant ||
-            security?.hasPlatformFullAccess?.(request) !== true ||
-            !security?.isPermissionGranted?.(approvalPermission, security.getGrantedPermissions(request), {})) this.fail();
+            !this.key(request.tenant) || auth.tenant !== request.tenant) this.fail();
+        const access = security?.getAuthorizationView?.(request);
+        if (!access?.platform || !security.isPermissionGranted(approvalPermission, access.permissions, {})) this.fail();
         return actorCode;
     },
     /** Pins the authenticated operator, scoped tenant and exact input across owner lookups and the guarded write. */

@@ -30,14 +30,16 @@ module.exports = {
         const role = CONFIG.get('runtimeRole');
         if (role?.code && role.publication === 'OPERATIONAL' && CONFIG.get('apiExposure')?.categories?.communicationManagement?.enabled === true &&
             SERVICE.DefaultModuleService?.isLocalModuleActive?.('commsApi') === true) {
+            const routes = require('../../../commsApi/src/router/routers').commsApi;
             if (SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces) {
-                const routes = require('../../../commsApi/src/router/routers').commsApi.reviewSettings;
                 navigation.push(...SERVICE.DefaultBackofficeCapabilityDefinitionService.reviewWorkspaces(
-                    'commsSchema', routes, [['templates', 'Notification templates', ['OPERATIONAL']]], 1880));
+                    'commsSchema', routes.reviewSettings, [['templates', 'Notification templates', ['OPERATIONAL']]], 1880));
             }
             navigation.push(SERVICE.DefaultBackofficeCapabilityDefinitionService.nativeWorkspace({
                 id: 'delivery-participation', label: 'Outbound delivery', route: '/administration/delivery-participation',
-                moduleName: 'commsSchema', order: 1870, permission: 'runtime.config.update', summary: 'Manage outbound delivery for this receiver.',
+                moduleName: 'commsSchema', order: 1870,
+                permission: routes.commsSchemaParticipation.read.permission,
+                summary: 'Manage outbound delivery for this receiver.',
                 group: { id: 'runtime-delegations', label: 'Service access', order: 1850 },
                 backendWorkspace: { contractVersion: 1, renderer: 'axis.workspace.native',
                     workspaceCode: 'commsSchema.localAccess', viewCode: 'delivery', title: 'Outbound delivery',

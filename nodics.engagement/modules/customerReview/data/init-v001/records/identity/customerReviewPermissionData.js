@@ -58,12 +58,6 @@ module.exports = {
     "active": true,
     "ownerModule": "customerReview"
   },
-  "record8": {
-    "code": "engagement.review.appeal.resolve",
-    "name": "engagement.review.appeal.resolve",
-    "active": true,
-    "ownerModule": "customerReview"
-  },
   "record9": {
     "code": "engagement.review.migrate",
     "name": "engagement.review.migrate",

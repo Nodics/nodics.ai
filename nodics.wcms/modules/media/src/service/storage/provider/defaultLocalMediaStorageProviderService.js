@@ -41,7 +41,7 @@ module.exports = {
     resolveLocation: function (request) {
         let descriptor = SERVICE.DefaultMediaStoragePolicyService.validateDescriptor(request);
         let storageKey = SERVICE.DefaultMediaStorageKeyService.buildStorageKey(request);
-        let basePath = this.resolveBasePath(request.provider);
+        let basePath = this.resolveBasePath(request.provider, storageKey, true);
         let absolutePath = path.resolve(basePath, storageKey);
         if (!absolutePath.startsWith(basePath + path.sep) && absolutePath !== basePath) {
             throw new CLASSES.NodicsError('ERR_MED_00004', 'Unsafe media storage key');
@@ -132,8 +132,8 @@ module.exports = {
 
     /** Reads one provider-relative media object without exposing its path. */
     read: function (request) {
-        let basePath = this.resolveBasePath(request.provider);
         let storageKey = SERVICE.DefaultMediaStorageKeyService.assertSafeStorageKey(request.storageKey);
+        let basePath = this.resolveBasePath(request.provider, storageKey);
         let absolutePath = path.resolve(basePath, storageKey);
         if (!absolutePath.startsWith(basePath + path.sep) && absolutePath !== basePath) {
             return Promise.reject(new CLASSES.NodicsError('ERR_MED_00004', 'Unsafe media storage key'));
@@ -183,8 +183,8 @@ module.exports = {
             if (!request.sourceStorageKey) {
                 return this.store(request);
             }
-            let sourceBasePath = this.resolveBasePath(request.sourceProvider || request.provider);
             let sourceStorageKey = SERVICE.DefaultMediaStorageKeyService.assertSafeStorageKey(request.sourceStorageKey);
+            let sourceBasePath = this.resolveBasePath(request.sourceProvider || request.provider, sourceStorageKey);
             let sourceAbsolutePath = path.resolve(sourceBasePath, sourceStorageKey);
             if (!sourceAbsolutePath.startsWith(sourceBasePath + path.sep) && sourceAbsolutePath !== sourceBasePath) {
                 throw new CLASSES.NodicsError('ERR_MED_00004', 'Unsafe media storage key');
@@ -215,8 +215,8 @@ module.exports = {
     remove: function (request) {
         return new Promise((resolve, reject) => {
             try {
-                let basePath = this.resolveBasePath(request.provider);
                 let storageKey = SERVICE.DefaultMediaStorageKeyService.assertSafeStorageKey(request.storageKey);
+                let basePath = this.resolveBasePath(request.provider, storageKey);
                 this.assertMutableKey(storageKey);
                 let absolutePath = path.resolve(basePath, storageKey);
                 if (!absolutePath.startsWith(basePath + path.sep) && absolutePath !== basePath) {
@@ -243,8 +243,8 @@ module.exports = {
      * @returns {Object} Internal readable source descriptor.
      */
     resolveImportSource: function (request) {
-        let basePath = this.resolveBasePath(request.provider);
         let storageKey = SERVICE.DefaultMediaStorageKeyService.assertSafeStorageKey(request.storageKey);
+        let basePath = this.resolveBasePath(request.provider, storageKey);
         let absolutePath = path.resolve(basePath, storageKey);
         if (!absolutePath.startsWith(basePath + path.sep) && absolutePath !== basePath) {
             throw new CLASSES.NodicsError('ERR_MED_00004', 'Unsafe media storage key');
@@ -268,11 +268,13 @@ module.exports = {
      * do not invent deployment paths.
      *
      * @param {Object} provider Provider configuration.
+     * @param {string} [storageKey] Exact key to locate.
+     * @param {boolean} [writing] Whether the caller is placing new bytes.
      * @returns {string} Absolute base path.
      */
-    resolveBasePath: function (provider) {
+    resolveBasePath: function (provider, storageKey, writing = false) {
         return SERVICE.DefaultMediaStorageRootResolverService.resolveLocalRoot({
-            provider: provider || {}
+            provider: provider || {}, storageKey, writing
         });
     },
 

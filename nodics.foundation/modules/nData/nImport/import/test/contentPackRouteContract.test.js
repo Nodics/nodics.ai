@@ -38,13 +38,14 @@ assert.deepStrictEqual(
     {
         secured: true,
         permission: 'import.contentPack.view',
-        apiExposure: 'dataImport',
+        apiExposure: { category: 'dataImport', requireAdmission: false },
         key: '/content-packs/:packCode',
         method: 'GET',
         controller: 'DefaultContentPackController',
         operation: 'getStatus'
     }
 );
+assert.deepStrictEqual(routers.importPack.apiExposure, { category: 'dataImport', requireAdmission: false });
 assert.strictEqual(routers.importPack.secured, true);
 assert.strictEqual(routers.importPack.permission, 'import.contentPack.run');
 assert.strictEqual(routers.importPack.method, 'POST');

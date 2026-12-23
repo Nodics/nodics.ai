@@ -15,6 +15,11 @@
  * @layer config
  * @owner dynamo
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} schemaAccessPolicy Identifies the tenant that stores schema access rules.
+ * @property {Object} runtimePropertyGovernance Controls visibility, persistence and scheduled activation of runtime changes.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} apiExposure Defines route categories for dynamo. The router checks exposure separately from caller permissions.
+ * @property {Object} dataResetProvider Lists dynamo resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
   schemaAccessPolicy: {

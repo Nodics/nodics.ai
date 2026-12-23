@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/backofficePermissionHeader.js": "82b4c319a6a94bd7322d9a946b7757b7575556e0a5d0e1461f3cca6bc681480b",
-        "init-v001/records/identity/backofficePermissionData.js": "ad55afef84e1164168753b9719f0ccbc3d380caa6fec76734f2b7ef21e2eced4"
+        "init-v001/records/identity/backofficePermissionData.js": "fa6f2ddb3586b72fddb85c2f0ed3a546cb4ff370e40711eb4fff15abf179bc8d"
       }
     },
     "documentation": {

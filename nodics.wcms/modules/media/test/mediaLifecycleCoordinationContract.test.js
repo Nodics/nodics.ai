@@ -23,7 +23,7 @@ describe('media lifecycle coordination contract', function () {
     const authData = { tenant: 't1', entCode: 'shop', tokenType: 'access', principalType: 'human', loginId: 'signed-reviewer' };
     let media; let reference; let removed; let updates; let referenceUpdates;
     const receipt = () => ({ code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } });
-    beforeEach(function () { removed = 0; updates = []; referenceUpdates = []; media = { code: 'media-1', enterpriseCode: 'shop', providerCode: 'local', storageKey: 'safe/key', businessPurpose: 'kycDocuments', ownerReference: 'subject-1', reusable: false, retentionUntil: new Date(Date.now() - 1000), legalHold: false, checksum: 'sha256-media-1', checksumAlgorithm: 'sha256', status: 'READY', version: 2 }; reference = { code: 'ref-1', ownerModule: 'cms', ownerSchema: 'cmsComponent', ownerCode: 'homeHero', mediaCode: 'media-1', relationType: 'CMS_ASSET', position: 0, status: 'INACTIVE', evidence: { rightsStatus: 'REPLACEMENT_REQUIRED', approvalStatus: 'PENDING_ASSET_INTAKE' }, version: 1 }; global.SERVICE = {
+    beforeEach(function () { removed = 0; updates = []; referenceUpdates = []; media = { code: 'media-1', enterpriseCode: 'shop', providerCode: 'local', storageKey: 'safe/key', businessPurpose: 'kycDocuments', ownerReference: 'subject-1', reusable: false, retentionUntil: new Date(Date.now() - 1000), checksum: 'sha256-media-1', checksumAlgorithm: 'sha256', status: 'READY', version: 2 }; reference = { code: 'ref-1', ownerModule: 'cms', ownerSchema: 'cmsComponent', ownerCode: 'homeHero', mediaCode: 'media-1', relationType: 'CMS_ASSET', position: 0, status: 'INACTIVE', evidence: { rightsStatus: 'REPLACEMENT_REQUIRED', approvalStatus: 'PENDING_ASSET_INTAKE' }, version: 1 }; global.SERVICE = {
         DefaultMediaLibraryService: require('../src/service/defaultMediaLibraryService'),
         DefaultSecuredRequestPipelineService: {
             getGrantedPermissions: () => ['media.reference.lifecycle.manage'],
@@ -32,19 +32,16 @@ describe('media lifecycle coordination contract', function () {
         DefaultMediaCleanupLifecycleService: require('../src/service/storage/defaultMediaCleanupLifecycleService'),
         DefaultMediaSetEntryService: { get: async () => ({ result: [] }) },
         DefaultMediaService: { get: async () => ({ result: [media] }), update: async input => { updates.push(input); return receipt(); } }, DefaultMediaReferenceService: { get: async ({ query }) => ({ result: query.status && query.status !== reference.status ? [] : [reference] }), update: async input => { referenceUpdates.push(input); reference = { ...reference, ...input.model }; return receipt(); } }, DefaultMediaStorageProviderRegistryService: { remove: async () => { removed += 1; return { removed: true }; } } }; });
-    it('binds immutable purpose and scoped retention metadata', async function () { const result = await service.bind({ tenant: 't1', mediaCode: 'media-1', businessPurpose: 'kycDocuments', ownerType: 'KYC_SUBJECT', ownerReference: 'subject-1', retentionUntil: new Date(), legalHold: false }); assert.strictEqual(result.mediaCode, 'media-1'); assert.strictEqual(updates[0].query.version, 2); });
-    it('blocks held deletion and deletes elapsed storage through media', async function () { media.legalHold = true; await assert.rejects(() => service.deleteExpired({ tenant: 't1', mediaCode: 'media-1' }), error => error.code === 'ERR_MED_00019'); media.legalHold = false; const result = await service.deleteExpired({ tenant: 't1', mediaCode: 'media-1' }); assert.strictEqual(result.deleted, true); assert.strictEqual(removed, 1); assert.strictEqual(updates[0].model.$set.status, 'DELETED'); });
-    it('requires positive evidence that retention elapsed before changing storage or metadata', async function () {
-        const at = '2026-01-01T00:00:00.000Z';
-        for (const [until, now] of [[null, at], ['invalid', at], [false, at], [at, null], [at, 'invalid'], [at, 0]]) {
-            media.retentionUntil = until;
-            await assert.rejects(service.deleteExpired({ tenant: 't1', mediaCode: media.code, now }), { code: 'ERR_MED_00019' });
-        }
-        assert.strictEqual(removed, 0);
-        assert.deepStrictEqual(updates, []);
-        media.retentionUntil = new Date(at);
-        assert.strictEqual((await service.deleteExpired({ tenant: 't1', mediaCode: media.code, now: at })).deleted, true);
-        assert.strictEqual(removed, 1);
+    it('binds immutable purpose and scoped retention metadata', async function () { const result = await service.bind({ tenant: 't1', mediaCode: 'media-1', businessPurpose: 'kycDocuments', ownerType: 'KYC_SUBJECT', ownerReference: 'subject-1', retentionUntil: new Date() }); assert.strictEqual(result.mediaCode, 'media-1'); assert.strictEqual(updates[0].query.version, 2); });
+    it('cannot unlink files or set a hold through a metadata service', async function () {
+        assert.equal(service.deleteExpired, undefined);
+        assert.equal(service.setLegalHold, undefined);
+        const result = await service.bind({ tenant: 't1', mediaCode: media.code, ownerReference: media.ownerReference,
+            businessPurpose: media.businessPurpose, legalHold: true });
+        assert.equal(Object.hasOwn(result, 'legalHold'), false);
+        assert.equal(Object.hasOwn(updates[0].model.$set, 'legalHold'), false);
+        assert.equal(updates[0].model.$set.retentionUntil, media.retentionUntil);
+        assert.equal(removed, 0);
     });
     it('approves activates and deactivates media references with rights and rollback evidence', async function () {
         const approved = await service.approveReference({ authData, tenant: 't1', referenceCode: 'ref-1', reviewer: 'reviewer-1', sourceSystem: 'asset-intake', licenseType: 'NODICS_OWNED', assetOwner: 'Nodics', usageScope: 'CONTENT_BANNER', now: '2026-08-15T00:00:00.000Z' });
@@ -160,62 +157,14 @@ describe('media lifecycle coordination contract', function () {
         media.checksum = undefined;
         await assert.rejects(() => service.approveReference({ authData, tenant: 't1', referenceCode: 'ref-1', reviewer: 'reviewer-1' }), error => error.code === 'ERR_MED_00020');
     });
-    it('keeps a hold on rebind and requires an explicit confirmed release', async function () {
-        const request = { tenant: 't1', mediaCode: media.code };
-        media.legalHold = true;
-        const result = await service.bind({ ...request, ownerReference: media.ownerReference,
-            businessPurpose: media.businessPurpose, legalHold: false });
-        assert.strictEqual(result.legalHold, true);
-        assert.strictEqual(updates[0].model.$set.legalHold, true);
-        assert.strictEqual(updates[0].model.$set.retentionUntil, media.retentionUntil);
-        await assert.rejects(service.setLegalHold(request), { code: 'ERR_MED_00019' });
-        SERVICE.DefaultMediaService.update = async () => ({ success: false });
-        await assert.rejects(service.setLegalHold({ ...request, legalHold: false }), { code: 'ERR_MED_00014' });
-    });
-
-    it('holds referenced assets and rechecks a late hold before removing bytes', async function () {
-        const request = { tenant: 't1', mediaCode: media.code };
-        reference.status = 'ACTIVE';
-        await assert.rejects(service.deleteExpired(request), { code: 'ERR_MED_00019' });
-        reference.status = 'INACTIVE';
-        SERVICE.DefaultMediaSetEntryService.get = async ({ query }) => {
-            assert.strictEqual(query.mediaCode, media.code);
-            return { result: [{ code: 'gallery' }] };
+    it('rejects an unconfirmed metadata write against the original revision and checksum', async function () {
+        SERVICE.DefaultMediaService.update = async ({query}) => {
+            assert.equal(query.checksum, media.checksum);
+            assert.equal(query.status, media.status);
+            return { success: false };
         };
-        await assert.rejects(service.deleteExpired(request), { code: 'ERR_MED_00019' });
-        SERVICE.DefaultMediaSetEntryService.get = async () => {
-            media = { ...media, legalHold: true };
-            return { result: [] };
-        };
-        await assert.rejects(service.deleteExpired(request), { code: 'ERR_MED_00019' });
-        assert.strictEqual(removed, 0);
-        assert.strictEqual(updates.length, 0);
-    });
-
-    it('does not accelerate retention or follow a changed asset during a reference scan', async function () {
-        const request = { tenant: 't1', mediaCode: media.code };
-        media.retentionUntil = new Date(Date.now() + 60000);
-        await assert.rejects(service.deleteExpired({ ...request, now: Date.now() + 120000 }), { code: 'ERR_MED_00019' });
-        media.retentionUntil = new Date(Date.now() - 1000);
-        SERVICE.DefaultMediaSetEntryService.get = async () => {
-            media.storageKey = 'other/replacement';
-            return { result: [] };
-        };
-        await assert.rejects(service.deleteExpired(request), { code: 'ERR_MED_00019' });
+        await assert.rejects(service.updateMetadata({ tenant: 't1' }, media, {status:'RETIRED'}), { code: 'ERR_MED_00014' });
         assert.equal(removed, 0);
-        assert.equal(updates.length, 0);
-    });
-
-    it('refuses changed selection, failed provider evidence and missing cleanup acknowledgement', async function () {
-        const request = { tenant: 't1', mediaCode: media.code };
-        await assert.rejects(service.deleteExpired({ ...request, version: 1 }), { code: 'ERR_MED_00019' });
-        assert.strictEqual(removed, 0);
-        SERVICE.DefaultMediaStorageProviderRegistryService.remove = async () => ({ success: false, removed: false });
-        await assert.rejects(service.deleteExpired(request), { code: 'ERR_MED_00006' });
-        assert.strictEqual(updates.length, 0);
-        SERVICE.DefaultMediaStorageProviderRegistryService.remove = async () => ({ removed: false });
-        SERVICE.DefaultMediaService.update = async () => ({ code: 'SUC_UPD_00000', result: { modifiedCount: 0 } });
-        await assert.rejects(service.deleteExpired(request), { code: 'ERR_MED_00019' });
     });
 
     it('requires an exact reference, guarded write and matching readback', async function () {

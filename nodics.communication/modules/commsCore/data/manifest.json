@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/commsCorePermissionHeader.js": "c1151e43569f303e942baa013eaa72f823634408eb1525d7f5677050254e66b7",
-        "init-v001/records/identity/commsCorePermissionData.js": "5cd3d20220d8a7143abfd85ebe90317843b64794be5aafa162af04d97ab39c1c"
+        "init-v001/records/identity/commsCorePermissionData.js": "a52acb30aa29d902571484eb6826fd973737222c1ffd6fa3a4557dd48b698668"
       }
     },
     "runtime-defaults": {
@@ -100,17 +100,17 @@
       "pages": 4,
       "components": 4,
       "routes": 4,
-      "releaseChecksum": "db02836bb6c49801c4b89c3be38d5432db99e6498797fd70000c0a361f43c628",
+      "releaseChecksum": "c7d8afacb95932ab9a241fa44609f30bcc18518b66cfb8c7937483171388b579",
       "generatedHashes": {
         "docs-v001/headers/100_commsCoreDocumentationRelease007ContentPackHeader.js": "0a17c0a1f8b4ea0adb956ea75bdaa369fb91451e04d471df80f58dbe4e9e73b1",
         "docs-v001/headers/110_communicationDurableOutcomesDocumentationContentPackHeader.js": "01cc72953b0404b2e1acec9c669fb1469aa0e0784343a7b25036629c3737c140",
-        "docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js": "29b38c24abdc5614eac70aeeb3bac932e61c80882a2d57766dc106be16217a8f",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease007ComponentData.js": "a54af9b4bedf1c7394257fb91ca90d3fcb36006769972c8dd3d1d6949dfcf9b5",
         "docs-v001/records/documentation/commsCoreDocumentationRelease004NodeData.js": "7a8a0c722e0657b6492249069b234a3cca1a34b27dde6294ddb041f523134a29",
         "docs-v001/records/documentation/commsCoreDocumentationRelease004PageData.js": "b5931e272bf018c49082768aa3925e87097dccb815aa2122483f5af84f1aed52",
-        "docs-v001/records/documentation/commsCoreDocumentationRelease007PageMetadataData.js": "606bc42a914352da33c6db4de820a993569eeac7c975ac40e6d2bf4bbd80491a",
-        "docs-v001/records/documentation/commsCoreDocumentationRelease007PublicationStateData.js": "ecfdc9be3e53214eda5786e80782a7d56e70700aad6c37d492a7ce5dfed01138",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease007PageMetadataData.js": "156d72f189cf22d03fdcae1c198b881fb4b0cf8ababf57d19ba483d6410e300c",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease007PublicationStateData.js": "45d90eb7b9266ac172fe2738e793b00e90d916f7bc3810f7a6621a89d069cb22",
         "docs-v001/records/documentation/commsCoreDocumentationRelease004RouteData.js": "9cef2a9c23a2b0440c77c86789c0d955133c3d155c1d9af57c63b64269a37974",
-        "docs-v001/records/documentation/commsCoreDocumentationRelease007SearchMetadataData.js": "992cdd1000dfdf4d15784788f65a442cea93d462047517867da4ce484fde0776",
+        "docs-v001/records/documentation/commsCoreDocumentationRelease007SearchMetadataData.js": "41c6331eff266b3289fcfdd8d4fac13e900df13737ba8cdf7791b7b7534bd4bf",
         "docs-v001/records/documentation/communicationDurableOutcomesDocumentationComponentData.js": "048e490607e8520c4b5e4090c0e7b438432e45600e4f60ecf94002bdef93964b",
         "docs-v001/records/documentation/communicationDurableOutcomesDocumentationNodeData.js": "4bd7b518d50b9b1882e5a728b44a1c6d9b4c0b21ed4c4e4fd4ca2a99a771775e",
         "docs-v001/records/documentation/communicationDurableOutcomesDocumentationPageData.js": "7f9adf6f5d64fa43cf8ba4d93cf3e107ebc56e2a7a5d3debb5bcbd9e6c0ea599",

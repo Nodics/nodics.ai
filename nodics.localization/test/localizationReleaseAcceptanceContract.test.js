@@ -20,8 +20,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '..');
-const acceptance = JSON.parse(fs.readFileSync(path.join(root, 'qualification/release-acceptance.json'), 'utf8'));
+const acceptance = JSON.parse(fs.readFileSync(path.join(__dirname, 'evidence/qualification/release-acceptance.json'), 'utf8'));
 const requiredAutomated = [
     'localizationCompositionContract', 'localizationCustomizationContract', 'localizationAdopterContributionContract',
     'localizationRegistryReleaseContract', 'localizationOperationsContract', 'localizationRuntimeBundleContract',

@@ -479,7 +479,6 @@ function communication(f, qualified) {
   f.config.communication = {
     ...require("../../../../../../nodics.communication/modules/commsCore/config/properties")
       .communication,
-    trustedSourceModules: ["eWaste"],
     templates: {
       outcome: {
         code: "outcome",
@@ -494,6 +493,7 @@ function communication(f, qualified) {
     },
   };
   Object.assign(SERVICE, {
+    DefaultRuntimeReceiverApprovalService: require("../../../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["eWaste"] }),
     DefaultCommunicationRuntimeService: runtime,
     DefaultCommunicationCoreService: core,
   });

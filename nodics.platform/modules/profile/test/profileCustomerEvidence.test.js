@@ -41,15 +41,20 @@ function fixture(t) {
   const authData = { tokenType: "service", principalType: "service", serviceId: "runtime", tenant: "t", entCode: "default", groups: [], userGroups: [],
     permissions: ["profile.customer.reference.read"], modules: ["profile"], runtimeInstanceId: "instance",
     runtimeScope: { ...placement, assignmentCode: runtime.runtimeDeploymentGrantCode(placement.environmentCode, placement.serverCode) } };
-  const rows = { DefaultPrincipalScopeAssignmentService: [grant], DefaultEnterpriseService: [{ code: "business", tenant: "t", active: true, revision: 1 }],
-    DefaultTenantService: [{ code: "t", active: true, revision: 1 }],
+  const rows = { DefaultPrincipalScopeAssignmentService: [grant], DefaultEnterpriseService: [{ _id: "enterprise-row", code: "business", tenant: "t", active: true, revision: 1 }],
+    DefaultTenantService: [{ _id: "tenant-row", code: "t", active: true, revision: 1 }],
     DefaultCustomerService: [{ code: "customer", loginId: "login", active: true, password: "private", metadata: { private: true } }] };
   const state = { reads: 0, names: [], private: true, drift: false, badCount: false };
   global.CONFIG = { get: k => config[k] }; global.NODICS = { isModuleActive: name => name === "profile", getSelectedEnvironmentName: () => "local" };
   global.CLASSES = { NodicsError: class extends Error {} };
   global.SERVICE = { DefaultModuleService: require("../../../../nodics.foundation/modules/nService/src/service/module/defaultModuleService.js"), DefaultServiceTokenService: runtime, DefaultProfileCustomerEvidenceService: service,
-    DefaultLoggerService: { hasPrivateCaptureProtection: () => state.private }, DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ owner: true }) },
+    DefaultLoggerService: { hasPrivateCaptureProtection: () => state.private, runSensitiveOperation: (_, run) => run() }, DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ owner: true }) },
     DefaultRuntimeCallerApprovalService: approvals, DefaultPrincipalScopeGovernanceService: scopes,
+    DefaultEnterpriseManagementService: require("../src/service/enterprise/defaultEnterpriseManagementService"),
+    DefaultEnterpriseRegistrationService: require("../src/service/enterprise/defaultEnterpriseRegistrationService"),
+    DefaultEnterpriseMembershipService: require("../src/service/enterprise/defaultEnterpriseMembershipService"),
+    DefaultEnterpriseTeamAdministrationService: require("../src/service/enterprise/defaultEnterpriseTeamAdministrationService"),
+    DefaultTenantProvisioningGuardService: require("../src/service/enterprise/defaultTenantProvisioningGuardService"),
     DefaultEnterpriseTenantProvisioningService: require("../src/service/enterprise/defaultEnterpriseTenantProvisioningService") };
   for (const name of Object.keys(rows)) SERVICE[name] = { get: async r => {
     state.reads++; state.names.push(name);
@@ -107,6 +112,9 @@ test("original partition, claims, selectors, placement and capture drift across 
     claims: f => { f.authData.tenant = "foreign"; },
     selector: f => { f.request.payload.identifier = "other"; },
     placement: f => { f.rows.DefaultEnterpriseService[0].revision++; },
+    enterpriseReplaced: f => { f.rows.DefaultEnterpriseService[0]._id = "other"; },
+    tenantReplaced: f => { f.rows.DefaultTenantService[0]._id = "other"; },
+    tenantRevision: f => { f.rows.DefaultTenantService[0].revision++; },
     capture: f => { f.state.private = false; },
     tenantAlias: f => { f.request.tenantCode = "foreign"; },
     query: f => { f.request.query = { code: "foreign" }; },
@@ -161,6 +169,19 @@ test("query operators, unknown fields and conflicting scope cannot select identi
     await assert.rejects(service.read({ ...f.request, payload: { ...f.request.payload, ...extra } }));
   await assert.rejects(service.read({ ...f.request, tenant: "foreign" }));
   assert(f.state.names.every(name => name === "DefaultPrincipalScopeAssignmentService"));
+});
+test("placement requires stable owner identities and the signed tenant before any Customer read", async t => {
+  const f = fixture(t);
+  for (const name of ["DefaultEnterpriseService", "DefaultTenantService"]) {
+    const row = f.rows[name][0], id = row._id;
+    delete row._id;
+    await assert.rejects(service.read(f.request));
+    row._id = id;
+  }
+  f.rows.DefaultEnterpriseService[0].tenant = "other";
+  f.rows.DefaultTenantService[0].code = "other";
+  await assert.rejects(service.read(f.request));
+  assert(!f.state.names.includes("DefaultCustomerService"));
 });
 test("foreign placement, inactive/ambiguous customer and read truncation never disclose a customer", async t => {
   const f = fixture(t);

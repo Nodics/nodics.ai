@@ -44,7 +44,7 @@ test('concurrent initializer output, processing and archival paths belong to the
     const service = require('../src/service/import/defaultImportService');
     const before = { CONFIG: global.CONFIG, NODICS: global.NODICS };
     t.after(() => Object.assign(global, before));
-    global.CONFIG = { get: () => ({ dataDirName: 'scratch' }) };
+    global.CONFIG = { get: key => key === 'servers' ? { default: { storage: { root: 'scratch' } } } : undefined };
     global.NODICS = { getServerPath: () => '/private-fixture' };
     const pipe = { nextSuccess() {} }, log = { debug() {} };
     const requests = ['tenant-a', 'tenant-b', 'tenant-a'].map(tenant => ({ tenant, dataType: 'sample' }));
@@ -110,20 +110,17 @@ test('real OOXML imports preserve workbook types, indexed sheet selection and em
     assert.deepEqual(Object.keys(excelDefaults.fileTypeProcess),['xlsm','xlsx']);
 });
 
-test('active processor registration and physical workspace selection stay runtime-owned',async()=>{
+test('active processor registration uses the loaded file type mapping',async()=>{
     const p=Object.create({inherited:'inheritedPipeline'});p.xlsx='customPipeline';p.disabled=false;
-    global.CONFIG={get(key,tenant){assert.equal(key,'data');assert.equal(tenant,undefined);return {fileTypeProcess:p,dataDirName:'customerData'};}};
+    global.CONFIG={get(key,tenant){assert.equal(key,'data');assert.equal(tenant,undefined);return {fileTypeProcess:p};}};
     assert.equal(dataCore.importFilePipeline('xlsx'),'customPipeline');
     assert.equal(dataCore.importFilePipeline('inherited'),undefined);
     assert.equal(dataCore.importFilePipeline('disabled'),undefined);
-    assert.equal(dataCore.dataDirectoryName(),'customerData');
     assert.equal(await new Promise((resolve,reject)=>{
         global.SERVICE={DefaultPipelineService:{async start(pipeline){assert.equal(pipeline,'customPipeline');}}};
         registered.redirectToFileTypeProcess.call({LOG:{debug(){}}},{inputPath:{fileType:'xlsx'}},{},
             {nextSuccess:()=>resolve(true),error:(_r,_s,e)=>reject(e)});
     }),true);
-    global.CONFIG={get:()=>({})};assert.equal(dataCore.dataDirectoryName(),'temp');
-    global.CONFIG={get:()=>({dataDirName:''})};assert.throws(()=>dataCore.dataDirectoryName(),/dataDirName/);
 });
 
 test('remote policy keeps explicit empty extensions and refuses malformed limits before staging',()=>{
@@ -205,4 +202,59 @@ test('finalized file writer settles through its original pipeline callback once'
         error() { recorded.push('error'); }
     }), error => error === observer);
     assert.deepEqual(recorded, ['success']);
+});
+
+test('system, local, content, Media and remote imports share the selected server workspace without touching retained files', async t => {
+    const before = { CONFIG: global.CONFIG, NODICS: global.NODICS, CLASSES: global.CLASSES };
+    const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'nodics-workspace-'));
+    const server = path.join(fixture, 'server');
+    await fs.mkdir(server);
+    t.after(async () => {
+        Object.assign(global, before);
+        await fs.rm(fixture, { recursive: true, force: true });
+    });
+    const system = require('../src/utils/utils');
+    const packs = require('../src/service/contentPack/defaultContentPackService');
+    const media = require('../src/service/media/defaultMediaImportSourceStagingService');
+    const data = { import: {} }, storage = {};
+    global.CONFIG = { get: key => key === 'data' ? data : key === 'servers' ? { default: { storage } } : undefined };
+    global.NODICS = { getServerPath: () => server };
+    global.CLASSES = { DataImportError: class extends Error {
+        constructor(code, message) { super(message); this.code = code; }
+    } };
+    assert.equal(path.dirname(system.createImportOutputRoot('init')), path.join(server, 'runtimeData/import/init'));
+    assert.deepEqual(await fs.readdir(server), []);
+    const retained = path.join(server, 'temp/media/data/export');
+    await fs.mkdir(retained, { recursive: true });
+    await fs.writeFile(path.join(retained, 'original.csv'), 'retained');
+    storage.root = 'work/private';
+    const root = path.join(server, 'work/private/import');
+    for (const kind of ['init', 'core', 'sample', 'local'])
+        assert.equal(path.dirname(system.createImportOutputRoot(kind)), path.join(root, kind));
+    assert.equal(media.resolveRootPath({runId: 'upload'}), path.join(root, 'media/upload'));
+    assert.equal(packs.createStagingRoot(undefined, 'pack'), await fs.realpath(path.join(root, 'content-packs/pack')));
+    const remoteRun = await remote.allocateWorkspace({ importRun: { runId: 'transfer' } });
+    assert.equal(path.dirname(remoteRun.paths.rootPath), path.join(root, 'remote'));
+    storage.root = path.join(fixture, 'volume');
+    assert.equal(path.dirname(system.createImportOutputRoot('local')), path.join(storage.root, 'import/local'));
+    for (const directory of ['incoming', path.join(fixture, 'separate')]) {
+        data.import.directory = directory;
+        const base = path.resolve(storage.root, directory);
+        assert.equal(path.dirname(system.createImportOutputRoot('local')), path.join(base, 'local'));
+        assert.equal(media.resolveRootPath({runId: 'upload'}), path.join(base, 'media/upload'));
+        assert.equal(packs.createStagingRoot(undefined, 'pack'), await fs.realpath(path.join(base, 'content-packs/pack')));
+        const run = await remote.allocateWorkspace({ importRun: { runId: 'transfer' } });
+        assert.equal(path.dirname(run.paths.rootPath), path.join(base, 'remote'));
+    }
+    delete data.import.directory;
+    await fs.symlink(retained, path.join(server, 'redirect'), 'junction');
+    for (const bad of ['..', '.', path.parse(server).root, 'redirect', path.join(server, 'redirect', 'child')]) {
+        storage.root = bad;
+        assert.throws(() => system.createImportOutputRoot('core'));
+        assert.throws(() => media.resolveRootPath({runId: 'upload'}), {code: 'ERR_IMP_00008'});
+        assert.throws(() => packs.createStagingRoot(undefined, 'pack'), {code: 'ERR_IMP_00003'});
+        await assert.rejects(remote.allocateWorkspace({}), {code: 'ERR_IMP_00003'});
+    }
+    assert.deepEqual(await fs.readdir(retained), ['original.csv']);
+    assert.equal(await fs.readFile(path.join(retained, 'original.csv'), 'utf8'), 'retained');
 });

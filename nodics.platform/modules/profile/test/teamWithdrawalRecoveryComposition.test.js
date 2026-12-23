@@ -58,7 +58,7 @@ function fixture() {
   };
   const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
   global.CONFIG = new Config();
-  CONFIG.setProperties({ enterpriseManagement: configuration, defaultEnterprise: "platform" });
+  CONFIG.setProperties({ enterpriseManagement: configuration, defaultTenant: "authority", defaultEnterprise: "platform" });
   global.CLASSES = {
     NodicsError: class extends Error {
       constructor(code) {
@@ -141,7 +141,7 @@ function fixture() {
     DefaultEnterpriseMembershipService: m,
     DefaultEnterpriseRegistrationService: { ...registrationSource },
     DefaultEnterpriseManagementService: {
-      isPlatformAdministrator: managementSource.isPlatformAdministrator,
+      ...managementSource,
       commandDigest: digest,
       rolePolicy: () => ({ label: "Operator" }),
     },
@@ -238,7 +238,7 @@ function fixture() {
       tenant: "staff",
       entCode: "target",
       authenticationMethod: "PASSWORD",
-      permissions: ["profile.enterpriseAccess.assign"],
+      permissions: ["profile.enterpriseAccess.search", "profile.enterpriseAccess.assign"],
       userGroups: ["adminGroup"],
     },
     body: {
@@ -257,7 +257,7 @@ function fixture() {
       tenant: "authority",
       entCode: "platform",
       authenticationMethod: "PASSWORD",
-      permissions: ["profile.enterpriseAccess.assign"],
+      permissions: ["profile.enterpriseAccess.search", "profile.enterpriseAccess.assign"],
       userGroups: ["runtimeConfigAdminUserGroup"],
     },
     body: {

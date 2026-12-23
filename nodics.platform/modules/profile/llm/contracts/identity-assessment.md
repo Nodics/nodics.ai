@@ -19,7 +19,10 @@ only. There are no body/query selectors for tenant, service, query, projection,
 credentials or mutation mode. The route requires `runtimeConfigAdminUserGroup`
 and `identity.migration.preview`; the service independently requires a human
 access token in the configured default enterprise and assignment-authority tenant,
-the same request tenant, that group and that permission. System, service and
+the same request tenant, that group and that permission. Both assessment and
+bootstrap review use nRouter's active membership and effective permission
+checks. An empty grant or narrowed scope stays authoritative. The separate
+operator review still requires direct persisted membership. System, service and
 customer principals cannot use their broader storage access as a bypass.
 
 `identityGovernance.migration.assessment.enabled` defaults to false. A later

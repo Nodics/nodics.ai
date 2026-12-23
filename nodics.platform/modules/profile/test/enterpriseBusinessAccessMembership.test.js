@@ -364,3 +364,63 @@ test("consent source authority retains a digest of current membership groups, no
   assert.equal(result.revision, f.item.revision);
   assert.ok(result.sourceBindings.some(binding => binding.authVersion === f.item.revision));
 });
+
+test("an additive responsibility composes only with an active employee base", async () => {
+  const f = fixture();
+  const assignment = { status: "REGISTERED", groupCodes: ["loyaltyWalletReaderUserGroup"],
+    membership: { phase: "COMPLETE", identity: { recordKind: "EMPLOYEE" } } };
+  const service = { ...require("../src/service/enterprise/defaultEnterpriseMembershipService"),
+    groups: async (_, codes) => codes.map(code => ({ code, active: true })) };
+  const effective = async item => (await service.sessionGroups(item)).map(g => g.code);
+  assert.deepEqual(await effective(assignment), ["loyaltyWalletReaderUserGroup", "employeeUserGroup"]);
+  assert.deepEqual(service.currentGroupCodes(assignment), ["loyaltyWalletReaderUserGroup"]);
+  assert.deepEqual(await effective({ ...assignment, groupCodes: [] }), []);
+  assert.deepEqual(await effective({ ...assignment, status: "REVOKED" }), assignment.groupCodes);
+  assignment.membership.identity.recordKind = "CUSTOMER";
+  assert.deepEqual(await effective(assignment), assignment.groupCodes);
+});
+
+test("Profile retains active ancestry without turning a parent permission into an appointment", () => {
+  const f = fixture();
+  f.config.defaultEnterprise = "home";
+  f.config.identityGovernance = { principalPolicy: { serviceGroup: "deliveryWorker" } };
+  const session = groups => f.auth.resolveSessionUserGroups({ userGroups: groups });
+  const actor = groups => ({ principalType: "human", entCode: "home", userGroups: groups });
+  const admin = groups => managementSource.isPlatformAdministrator(actor(groups));
+  for (const code of ["adminGroup", "runtimeConfigAdminUserGroup"]) {
+    const assignment = { code, active: true, permissions: ["profile.enterpriseAccess.search"] };
+    const child = { code: "assistant", active: true, parentGroups: [assignment], _id: "private" };
+    const projected = session([child]);
+    assert.deepEqual(projected, [{ code: child.code, parentGroups: [code] }]);
+    assert.deepEqual(securedSource.getEffectiveUserGroupCodes(projected), [child.code, code]);
+    assert.equal(admin([child]), false);
+    assert.equal(admin(projected), false);
+    assert.equal(admin(session([child, assignment])), true);
+    assert.equal(admin(session([{ ...assignment, active: false }])), false);
+    assert.equal(admin(session([])), false);
+    assert.equal(managementSource.isPlatformAdministrator({ ...actor(session([assignment])), entCode: "other" }), false);
+    assert.throws(() => f.auth.resolveSessionUserGroups({ userGroupCodes: [code] }), { code: "ERR_AUTH_00003" });
+    for (const service of ["serviceAccountUserGroup", "deliveryWorker"]) {
+      assert.equal(admin(session([assignment, service])), false);
+      assert.equal(admin(session([assignment, { code: service, active: false }])), true);
+      assert.equal(managementSource.isPlatformAdministrator({ ...actor([code]), allUserGroupCodes: [service] }), false);
+    }
+  }
+});
+
+test("password and refresh keep the assignment separate from inherited permissions", async () => {
+  const f = fixture();
+  const code = f.codes("ORDER_EDIT")[0];
+  const group = f.groupRows[code];
+  group.parentGroups = [...(group.parentGroups || []), { code: "adminGroup", active: true,
+    permissions: ["profile.enterpriseAccess.search"] }];
+  const result = await f.login();
+  await f.auth.rotateRefreshToken({ refreshToken: result.refreshToken, entCode: f.enterprise.code, type: "Employee" });
+  assert.equal(f.calls.tokens.length, 2);
+  for (const token of f.calls.tokens) {
+    assert.ok(token.permissions.includes("profile.enterpriseAccess.search"));
+    assert.ok(securedSource.getEffectiveUserGroupCodes(token.userGroups).includes("adminGroup"));
+    assert.equal(managementSource.isPlatformAdministrator({ ...token, entCode: f.config.defaultEnterprise || "default",
+      enterpriseCode: undefined }), false);
+  }
+});

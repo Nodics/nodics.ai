@@ -17,7 +17,7 @@ module.exports = {
     "label": "Content Manager",
     "description": "Manages content and CMS tasks inside the assigned enterprise boundary.",
     "groupCodes": [
-      "axisViewerUserGroup"
+      "cmsBusinessEditUserGroup"
     ],
     "scopeType": "ENTERPRISE",
     "delegable": true,

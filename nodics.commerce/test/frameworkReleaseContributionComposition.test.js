@@ -35,12 +35,14 @@ const base = require('../../nodics.foundation/modules/nData/nImport/import/src/s
 const authoring = require('../../nodics.foundation/modules/nDatabase/database/src/service/schema/defaultSchemaAuthoringPolicyService');
 const groups = ['nodics.commerce', 'nodics.loyalty', 'nodics.wcms', 'nodics.waste', 'nodics.rulesEngine', 'nodics.platform/modules/axis'];
 const reviewOwners = ['product', 'pricing', 'promotion', 'inventory', 'tax'];
-const expectedCounts = [33 + reviewOwners.length, 10, 2, 4, 1, 1];
+const expectedCounts = [28, 10, 0, 4, 1, 1];
 const properties = groups.map(group => require(path.join(root, group, 'config/properties')));
 const importDefaults = require('../../nodics.foundation/modules/nData/nImport/import/config/properties').data.dataReleases;
 function compose(values) {
     return values.reduce((result, next) => {
-        const layer = { data: { dataReleases: { contributions: next.data.dataReleases.contributions } } };
+        const contributions = next.data.dataReleases?.contributions;
+        if (contributions === undefined) return result;
+        const layer = { data: { dataReleases: { contributions } } };
         return bindings.merge(result, bindings.resolve(layer, result, context));
     }, { data: { dataReleases: structuredClone(importDefaults) } });
 }
@@ -89,24 +91,28 @@ function fixture(t, host, publication = 'OPERATIONAL') {
     return { config, service, selected, active };
 }
 
-test('all six ordinary contributions compose without positional replacement or duplicated owners', () => {
+test('six group layers compose without positional replacement or duplicated owners', () => {
     const before = JSON.stringify(properties);
     properties.forEach((value, index) => {
-        assert.equal(value.data.dataReleases.runtimeRoleProfiles, undefined);
+        assert.equal(value.data.dataReleases?.runtimeRoleProfiles, undefined);
         const list = compose([value]).data.dataReleases.contributions;
         assert.equal(list.reduce((sum, item) => sum + item.sections.length, 0), expectedCounts[index]);
     });
     for (const values of [properties, properties.slice().reverse()]) {
         const list = compose(values).data.dataReleases.contributions;
-        assert.equal(list.length, 20);
+        assert.equal(list.length, 16);
         assert.equal(new Set(list.map(item => item.moduleName)).size, list.length);
         assert.equal(list.reduce((sum, item) => sum + item.sections.length, 0), expectedCounts.reduce((a, b) => a + b, 0));
-        for (const owner of reviewOwners) {
-            const sections = list.find(item => item.moduleName === owner).sections;
-            for (const suffix of ['PublicationWorkflow', 'EmployeePublicationWorkflow']) {
-                const code = owner + suffix;
-                assert.equal(sections.filter(section => section === code).length, 1, code);
-            }
+        for (const owner of [...reviewOwners, 'media']) {
+            const sections = list.find(item => item.moduleName === owner)?.sections || [];
+            assert.equal(sections.some(section => section.endsWith('PublicationWorkflow')), false);
+        }
+        assert.equal(list.some(item => item.moduleName === 'cms'), false);
+        for (const owner of ['bidding', 'cart']) {
+            const ref = 'data.dataReleases.contributionDefaults.' + owner + '.accessDefinitions';
+            const entry = properties[0].data.dataReleases.contributions.entries.find(row => row.moduleName === owner);
+            assert.deepEqual(entry.sections.value, { $config: 'ref', module: owner, path: ref });
+            assert.deepEqual(list.find(item => item.moduleName === owner).sections, context.readModuleProperty(owner, ref));
         }
         const wallet = list.find(item => item.moduleName === 'loyaltyWallet');
         const recipe = context.readModuleProperty('loyaltyWallet', 'data.dataReleases.contributionDefaults.loyaltyWallet.accessDefinitions');
@@ -133,7 +139,7 @@ for (const host of ['profile', 'workflow', 'location', 'cms', 'unrelated']) {
             if (!f.active.includes(release.moduleName))
                 assert.notEqual(f.service.discoveryOwners().find(item => item.moduleName === release.moduleName).active, true);
         }
-        assert.equal(admitted, { profile: 41, workflow: 8 + reviewOwners.length, location: 1, cms: 1, unrelated: 0 }[host]);
+        assert.equal(admitted, { profile: 41, workflow: 1, location: 1, cms: 1, unrelated: 0 }[host]);
     });
 }
 
@@ -164,7 +170,7 @@ test('customer keyed selection narrows a real two-section source and preserves t
     } } } });
     const original = f.config.data.dataReleases.contributions;
     const narrowed = selected.data.dataReleases.contributions;
-    assert.deepEqual(original.find(item => item.moduleName === 'cart').sections, ['participantTransactionAccess', 'permissionCatalogue']);
+    assert.deepEqual(original.find(item => item.moduleName === 'cart').sections, ['permissionCatalogue', 'participantTransactionAccess']);
     assert.deepEqual(narrowed.find(item => item.moduleName === 'cart').sections, ['permissionCatalogue']);
     assert.equal(narrowed.some(item => item.moduleName === 'product'), false);
     assert.deepEqual(narrowed.find(item => item.moduleName === 'axis').sections, ['axisBaseline']);

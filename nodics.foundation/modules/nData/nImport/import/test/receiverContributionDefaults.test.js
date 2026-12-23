@@ -175,12 +175,113 @@ test("manifest access discovery follows the selected Profile receiver independen
   assert.deepEqual(await service.installStartupReleases({}), { skipped: true, reason: "INIT_DISABLED" });
   assert.deepEqual(service.discoverReleases("init").map(release => release.releaseCode), ["feature:permissionA", "feature:permissionB"]);
   assert.deepEqual(service.discoverReleases("sample"), []);
+  // The explicit recipe above wins. With no recipe, only an exact prerequisite is visible.
+  const source = JSON.parse(fs.readFileSync(path.join(f.owner.path, "data/manifest.json")));
+  const child = source.sections.permissionB;
+  const pin = { moduleName: "feature", sectionCode: "permissionB", version: child.version,
+    checksum: service.releaseFileChecksum(child.files, []) };
+  manifest.sections.root = { ...child, owningDomain: coordinator.name, prerequisites: [pin] };
+  manifest.initializationProfileTemplates.access.steps[0].releaseCodes = ["coordinator:root"];
+  const write = () => fs.writeFileSync(path.join(directory, "manifest.json"), JSON.stringify(manifest));
+  write();
+  const sections = () => service.discoveryOwners("init").find(x => x.moduleName === "feature")?.sections;
+  assert.deepEqual(sections(), ["permissionA", "permissionB"]);
+  f.context.readModuleProperty = () => undefined;
+  assert.deepEqual(sections(), ["permissionB"]);
+  const config = service.configuration();
+  config.contributionDefaults = { feature: { accessDefinitions: [] } };
+  assert.equal(sections(), undefined);
+  config.contributionDefaults.feature.accessDefinitions = ["neighbor"];
+  assert.deepEqual(sections(), ["neighbor"]);
+  delete config.contributionDefaults;
+  config.initializationProfiles = { access: { enabled: false } };
+  assert.equal(sections(), undefined);
+  delete config.initializationProfiles;
+  local.push("feature");
+  assert.equal(service.discoveryOwners("init").find(x => x.moduleName === "feature").active, true);
+  local.pop();
+  for (const [key, mismatch] of [["version", "2.0.0"], ["checksum", "a".repeat(64)]]) {
+    const original = pin[key];
+    pin[key] = mismatch;
+    write();
+    assert.throws(sections, /does not match its owner manifest/);
+    pin[key] = original;
+  }
+  write();
   peer.length = 0;
+  assert.equal(sections(), undefined);
   assert.deepEqual(service.initializationProfiles(), {}, "An incomplete deployment cannot adopt the baseline");
   peer.push("feature");
   receiver = undefined;
   assert.deepEqual(service.initializationProfiles(), {}, "An ambiguous receiver cannot adopt the baseline");
   assert.equal(f.state.imports.length, 0);
+});
+
+test("owner access lists select eligible Init records without promoting dependencies to independent choices", t => {
+  const { context, state } = fixture(t);
+  const roots = { framework: path.resolve(__dirname, "../../../../../.."), project: context.roots.project };
+  const { modules } = require("../../../../nConfig/src/utils/utils").readInstalledSourceIndex(roots);
+  const read = initializer.createModulePropertyReader({ ...context, roots });
+  const { profileModuleName } = require("../../../../nConfig/config/properties");
+  const service = Object.assign(Object.create(state.service), {
+    ownedInitializationProfiles: () => ({ selected: { includeAccessDefinitions: true } }),
+  });
+  const selections = new Map();
+  NODICS.getRawModule = name => modules[name];
+  // Only the authored owner selections are under test. No activation or bootstrap fallback.
+  for (const owner of Object.values(modules)) {
+    if (owner.metaData.nodics.kind !== "capability") continue;
+    const sections = read(owner.name, ["data", "dataReleases", "contributionDefaults", owner.name, "accessDefinitions"],
+      { optionalProperty: true });
+    if (sections === undefined) continue;
+    assert(Array.isArray(sections), owner.name);
+    assert.equal(new Set(sections).size, sections.length, owner.name);
+    if (sections.length) selections.set(owner.name, sections);
+  }
+  assert(selections.size > 0);
+  const { projectCode, environmentCode, serverCode } = context;
+  SERVICE.DefaultFrameworkInitializerService = { getPropertyBindingContext: () => ({ ...context, readModuleProperty: read }) };
+  SERVICE.DefaultDeploymentModuleOwnershipService = { runtimeTopology: () => [
+    { projectCode, environmentCode, serverCode, modules: [] },
+    { projectCode, environmentCode, serverCode: "peer", modules: [...selections.keys()] },
+  ] };
+  const discovered = service.discoveryOwners("init");
+  assert.equal(discovered.length, selections.size);
+  for (const source of discovered) {
+    assert(source.initOnly && !source.active, source.moduleName);
+    assert.deepEqual(source.sections, selections.get(source.moduleName), source.moduleName);
+  }
+  for (const [moduleName, sections] of selections) {
+    const owner = modules[moduleName];
+    const manifest = service.readAggregateManifest(owner, path.join(owner.path, "data/manifest.json"));
+    for (const sectionCode of sections) {
+      const code = moduleName + ":" + sectionCode;
+      const release = service.routedInitRelease(owner, sectionCode, manifest);
+      assert(release && release.lifecycle === "REFERENCE" && release.destinationRole === "PLATFORM" && !release.installer, code);
+      const targets = service.releaseDestinationTargets(release);
+      assert(targets.length && targets.every(target => target.moduleName === profileModuleName &&
+        !target.indexName && service.isAccessReference(target)), code);
+      const root = service.discoverManifestRelease({ moduleName, sectionCode }, "init");
+      assert.equal(root.checksum, release.checksum, code);
+      const plan = service.resolvePrerequisiteReleases([root], "init");
+      const dependencies = [...plan.releases, ...plan.referenceReleases].filter(row => row.releaseCode !== code);
+      for (const dependency of dependencies) {
+        if (selections.get(dependency.moduleName)?.includes(dependency.sectionCode)) continue;
+        assert.throws(() => service.discoverManifestRelease(dependency, "init"), /not selected/, dependency.releaseCode);
+      }
+      // Narrowing visibility must not prevent planning the same pinned dependencies.
+      if (!dependencies.some(row => row.moduleName === moduleName && sections.includes(row.sectionCode))) continue;
+      const config = service.configuration();
+      const previous = config.contributionDefaults;
+      config.contributionDefaults = { [moduleName]: { accessDefinitions: [sectionCode] } };
+      const narrowed = service.discoverManifestRelease({ moduleName, sectionCode }, "init");
+      assert.deepEqual(service.discoveryOwners("init").find(row => row.moduleName === moduleName).sections, [sectionCode]);
+      assert.deepEqual(service.resolvePrerequisiteReleases([narrowed], "init"), plan);
+      config.contributionDefaults = previous;
+    }
+  }
+  assert.deepEqual(NODICS.getActiveModules(), []);
+  assert.deepEqual(state.imports, []);
 });
 
 test("Workflow derives the exact owner Init recipe from admitted actions and receiver roles", t => {
@@ -222,6 +323,23 @@ test("Workflow derives the exact owner Init recipe from admitted actions and rec
   service.configuration().contributionDefaults = { feature: { processDefinitions: [] } };
   assert.deepEqual(releases(), []);
   assert.equal(f.state.imports.length, 0);
+});
+
+test("Process review discovery checks the receiver and bytes before Workflow reads a definition", t => {
+  const { owner, state } = fixture(t);
+  const file = path.join(owner.path, "data/manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(file));
+  const section = manifest.sections.permissionA;
+  section.destinationRole = "PROCESS";
+  section.installer = "PROCESS_DEFINITION";
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  assert.deepEqual(state.service.processReviewSources(owner), []);
+  state.runtimeRole = "PROCESS";
+  state.publication = "OPERATIONAL";
+  assert.deepEqual(state.service.processReviewSources(owner).map(row => row.sectionCode), ["permissionA"]);
+  fs.appendFileSync(path.join(owner.path, "data", Object.keys(section.files)[0]), "// changed");
+  assert.throws(() => state.service.processReviewSources(owner), { code: "ERR_IMP_00003" });
+  assert.equal(state.imports.length, 0);
 });
 
 test("a selected content pack exposes only its direct operational Sample recipe to the exact receiver", t => {
@@ -350,4 +468,95 @@ test("a selected content pack exposes only its direct operational Sample recipe 
   assert.throws(() => inspect("store"), /not selected/);
   assert.deepEqual(NODICS.getActiveModules(), []);
   assert.equal(f.state.imports.length, 0);
+});
+
+test("sealed storefront discovery respects inactive packs, ambiguous recipes, denials and replacement maps", () => {
+  let profiles;
+  global.CONFIG = { get: () => ({ profiles }) };
+  global.SERVICE = { DefaultFrameworkInitializerService: initializer };
+  global.NODICS = {
+    getActiveModules: () => ["pack"],
+    getRawModule: name => ({ name, path: "/owner", metaData: { nodics: { kind: "content-pack" } } }),
+  };
+  const selected = {
+    ...require("../src/service/release/defaultDataReleaseService"),
+    readAggregateManifest: () => ({ sections: { shopPreparationRecipe: { kind: "SOURCE_CONTRIBUTION" } } }),
+    readSealedSampleSection: owner => ({ applicationCode: "family", baseline: { releaseCode: owner.name + ":site" } }),
+    error: (code, message) => new Error(message),
+  };
+  assert.deepEqual(selected.storefrontPreparationProfiles({}, []), {});
+  assert.equal(selected.storefrontPreparationProfiles().shop.owner, "pack");
+  assert.throws(() => selected.storefrontPreparationProfiles({}, ["pack", "other"]), /ambiguous/);
+  for (const denial of [false, null, { enabled: false }])
+    assert.deepEqual(selected.storefrontPreparationProfiles({ shop: denial }).shop, denial);
+  assert.equal(selected.selectedStorefrontProfiles("pack").shop.owner, "pack");
+  for (const denial of [false, null, { enabled: false }]) {
+    profiles = { shop: denial };
+    assert.deepEqual(selected.selectedStorefrontProfiles("pack", { shop: {} }), {});
+  }
+  profiles = {};
+  initializer.recordCollectionReplacements({ backofficeApplicationInitialization: { profiles: { $config: "replace", value: {} } } });
+  assert.deepEqual(selected.storefrontPreparationProfiles({}), {});
+  assert.deepEqual(selected.selectedStorefrontProfiles("pack", { shop: {} }), {});
+  assert.equal(selected.storefrontPreparationProfiles({ shop: { applicationCode: "custom" } }).shop.applicationCode, "custom");
+});
+
+test("selected storefront recipe accepts only the bound application and respects visual opt-out", () => {
+  const binding = { sourceModule: "shop", applicationCodePath: "shop.application.code" };
+  const application = { projectModuleName: "pack", code: "shop", visual: { mediaCode: "logo", alt: "Shop", internal: true } };
+  global.NODICS = { getRawModule: name => ({ name, path: "/pack",
+    metaData: { nodics: { kind: "content-pack", salesChannelApplication: binding } } }) };
+  global.SERVICE = {};
+  const service = {
+    ...require("../src/service/release/defaultDataReleaseService"),
+    readAggregateManifest: () => ({ sections: { shopPreparationRecipe: { kind: "SOURCE_CONTRIBUTION" } } }),
+    readSealedSampleSection: () => ({}),
+  };
+  const resolve = (shop = {}) => service.storefrontPreparationProfiles({ shop }, ["pack"], path => {
+    assert.deepEqual(path, ["shop", "application"]);
+    return application;
+  }).shop;
+  assert.deepEqual(resolve().presentation.visual, { mediaCode: "logo", alt: "Shop" });
+  assert.equal(resolve({ presentation: { visual: null } }).presentation.visual, null);
+  assert.equal(resolve({ applicationCode: "other" }).presentation, undefined);
+  application.projectModuleName = "foreign";
+  assert.equal(resolve(), undefined);
+  application.projectModuleName = "pack";
+  binding.applicationCodePath = "other.application.code";
+  assert.equal(resolve(), undefined);
+});
+
+test("routed access follows only pinned same-owner access dependencies, with a separate optional profile pin", t => {
+  const { owner, state } = fixture(t);
+  const service = state.service;
+  state.publication = "OPERATIONAL";
+  const get = CONFIG.get;
+  CONFIG.get = name => name === "profileModuleName" ? "accounts" : get(name);
+  NODICS.getActiveModules = () => ["accounts"];
+  const file = path.join(owner.path, "data/manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(file));
+  const child = manifest.sections.permissionB;
+  const pin = { moduleName: owner.name, sectionCode: "permissionB", version: child.version,
+    checksum: service.releaseFileChecksum(child.files, []) };
+  manifest.sections.permissionA.prerequisites = [pin];
+  const write = () => fs.writeFileSync(file, JSON.stringify(manifest));
+  write();
+  let required = false;
+  SERVICE.DefaultModuleRegistrationAgentService = {
+    peerActivationPackages: () => [{ code: "feature:permissionA", required, targetModule: "accounts" }],
+  };
+  const target = { moduleName: "accounts", schemaName: "permission", operation: "ensureReferenceAll" };
+  service.releaseDestinationTargets = () => [target];
+  const select = pins => service.routedAccessSections(owner, [], {}, pins);
+  assert.deepEqual(select(), []);
+  assert.deepEqual(select(["permissionB"]), ["permissionB", "permissionA"]);
+  required = true;
+  assert.deepEqual(select(), ["permissionA", "permissionB"]);
+  target.operation = "saveAll";
+  assert.throws(select, /requires access definitions/);
+  target.operation = "ensureReferenceAll";
+  pin.checksum = "c".repeat(64);
+  write();
+  assert.throws(select, /Invalid Profile activation dependency/);
+  assert.equal(state.imports.length, 0);
 });

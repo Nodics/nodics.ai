@@ -36,7 +36,7 @@ starts the reviewed Process. Digital accepts only an opaque instance/execution
 handle, claims its single-use retained Process context, then scans the selected
 business Enterprise. Digital opens and rechecks its governed `sweepCallers`
 receiver scope for the original signed Workflow runtime and business partition.
-Only confirmed absence can use the compatible per-tenant caller list; headers and token namespaces remain unchanged.
+A missing approval grants no access. Preserve the signed headers and token namespace.
 An optional reviewed `entitlementCode` narrows both eligibility reads. No definition,
 allowed action, schedule, grant or template selection activates by default.
 

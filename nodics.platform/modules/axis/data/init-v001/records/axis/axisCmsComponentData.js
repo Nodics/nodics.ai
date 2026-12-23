@@ -886,7 +886,7 @@ module.exports = withAxisOwnership({
             "title": "Your business at a glance",
             "scope": "Current enterprise scope · Authorised business data",
             "refresh": "Refresh business overview",
-            "taskNavigationRef": "publish:publishing-approval-tasks",
+            "taskNavigationRef": "workflow:process-tasks",
             "search": "Find a dashboard or workspace",
             "openDashboard": "Open workspace",
             "allViews": "All views",

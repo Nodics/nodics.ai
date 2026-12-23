@@ -41,10 +41,7 @@ function fixture() {
         DefaultEditorialAuthorService: { get: async () => ({ code: 'SUC_FIND_00000', result: [{ code: 'author', active: true, status: 'ACTIVE', displayName: 'Article Author' }] }) },
         ...require('./helpers/editorialOwnerServices.js'),
     DefaultEditorialDraftCommandService: require('../src/service/defaultEditorialDraftCommandService'),
-    DefaultSecuredRequestPipelineService: {
-        getEffectiveUserGroupCodes: groups => groups, getGrantedPermissions: req => req.authData.permissions,
-        isPermissionGranted: (permission, grants) => grants.includes(permission)
-    },
+    DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
     DefaultCmsSiteService: { get: async req => ({ code: 'SUC_FIND_00000', result: [
         { code: 'newsSite', tenant: req.tenant, enterpriseCode: req.authData.entCode, active: true }
     ] }) },

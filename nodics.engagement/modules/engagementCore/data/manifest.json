@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/engagementCorePermissionHeader.js": "acefbfc066553309140ddfc48c411c15bbf8d19451bc75fa0be24c179665c639",
-        "init-v001/records/identity/engagementCorePermissionData.js": "d0061086a5f7bb3fbdd90efb25795d82205568d10353f40504f8a4e88719fc9d"
+        "init-v001/records/identity/engagementCorePermissionData.js": "d7d9451e4b48ef09f3f28b6024b4f35ee11691cb0d8f7cf5ab5b0eb24f84a3e1"
       }
     },
     "accessGroups": {
@@ -47,14 +47,14 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/engagementCoreUserGroupHeader.js": "9c9a1c579587384ffb0acf2144518c672893b5f141184ee100c9ae76c182a7b8",
-        "init-v001/records/identity/engagementCoreUserGroupData.js": "3810bb1da8c5a21d9d5b17fdf627562652686997e9335cda52dd377639ac3205"
+        "init-v001/records/identity/engagementCoreUserGroupData.js": "70bee955bf824da73b4c95e88b4b6256788ea2ab7aecd4a6682ceec33f14acf1"
       },
       "prerequisites": [
         {
           "moduleName": "commsCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "3381a705a2b839eb13a371a7e43a5832d0b7aaffd15c95607a2cebf238e61b9b",
+          "checksum": "bba806029cb5a8243c1d5aee6614cef185e6b3849a2875160e97531e55cd632b",
           "partition": "DEFAULT"
         },
         {
@@ -68,21 +68,21 @@
           "moduleName": "customerReview",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "0bf2379f6155c80c050753e4c0f5ad72128bd355327a40b47f9906d080fdfa77",
+          "checksum": "61053b4d651f59f8c68d6fc740bf3e68a6bf67741e0abe5c6f4c44a9384b875a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "engagementCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "1c4a300c72d8a2c6194d7fa8ac111671f7a4c718421aaada74cb05bf3ff8dc3c",
+          "checksum": "1e34a3f0041a4b460097e5db6a2e206b29ee74bcb3962abb5b55868933df0e20",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "testimonial",

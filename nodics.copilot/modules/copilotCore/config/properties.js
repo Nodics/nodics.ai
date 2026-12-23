@@ -15,6 +15,7 @@
  * @layer config
  * @owner copilotCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} copilot Sets the assistant locale and limits the size of incoming messages.
  */
 module.exports = {
   copilot: {

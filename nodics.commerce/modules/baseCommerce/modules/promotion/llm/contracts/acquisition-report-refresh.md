@@ -46,9 +46,8 @@ child in owner `config/properties.js`. The default `enabled: null` requires
 the exact adopted `promotion/acquisitionRefresh` approval for the Operational receiver to
 refresh. Cron dispatch also needs an explicit `refresh.enabled: true` and an
 admitted scheduled job. Explicit false on either setting denies refresh.
-Explicit true on both settings permits the legacy caller list only after
-acknowledged absence of an owner record. Acquiring or revoking an approval
-leaves independent query and report privacy checks in force.
+Neither setting grants a caller access. A missing decision or revocation
+denies the refresh. Query and report privacy checks remain independent.
 Existing defaults remain 200 source rows/page,
 100 pages, five distinct owners, 3600 seconds and 8388608 projection bytes.
 The transport defaults to the Operational Promotion owner, v0, 60000ms and one attempt.

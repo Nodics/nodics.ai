@@ -15,6 +15,10 @@
  * @layer config
  * @owner agoraCatalog
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists agoraCatalog resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} agoraCatalog Sets the expected catalogue composition for Apparel setup.
+ * @property {Object} schemaPolicies Supplies named agoraCatalog policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} product Adds Apparel discovery and publication settings to the Product catalogue.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.

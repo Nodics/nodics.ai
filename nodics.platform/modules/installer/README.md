@@ -82,3 +82,14 @@ Read-only qualification: nRouter owns the module/API prefix; installer route key
 Regression: `npm test` covers route composition, authorization, containment,
 bounded evidence, observed ports, and Local generation and reversal against
 the exact retained output.
+
+## Planning choices
+
+With no customer declaration the planner uses the installed group templates.
+The CLI catalogue defaults to Commerce. The accelerator planner requires a
+nonempty supported domain and therefore offers Apparel. Explicit customer
+presets limit the choices to matching compositions. A sole eligible choice
+supplies the planning default.
+Choose explicitly when multiple domains are available. A deployment can
+narrow the list. Planning does not enable local builds or relax the separate
+workspace, build permission and allowed-preset checks.

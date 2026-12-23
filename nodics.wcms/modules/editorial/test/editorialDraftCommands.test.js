@@ -72,8 +72,7 @@ beforeEach(() => {
     };
     global.SERVICE = {
         ...require('./helpers/editorialOwnerServices.js'),
-        DefaultSecuredRequestPipelineService: { getEffectiveUserGroupCodes: groups => groups,
-            getGrantedPermissions: r => r.authData.permissions, isPermissionGranted: (permission, permissions) => permissions.includes(permission) },
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultSchemaUtilityService: utility, DefaultModelsUpdateInitializerService: updateOwner,
         DefaultEditorialDraftCommandService: commands, DefaultEditorialArticleAuthoringService: authoring,
         DefaultEditorialValidationService: validation, DefaultEditorialReadinessService: readiness,

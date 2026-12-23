@@ -102,7 +102,8 @@ for (const [owner, fixture, version, ...interveningVersions] of cases) test(owne
         assert.deepEqual(state.auditTrail, []);
     }
     const defaults = require('../config/properties').cms.publication.baselines;
-    assert.equal(defaults['docs-' + active.pack].releaseVersion, active.version);
+    assert.equal(require('../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService').contentPackBaselineSite(
+        defaults['docs-' + active.pack], active, active.version), active.sites[0]);
     contract.validateDataRelease(dir);
 });
 
@@ -119,9 +120,21 @@ test('operational instructions reflect enforcing owners and retain recovery limi
     assert.match(monitoring, /authorization refusal or other request failure preserves its previous state/);
     assert.match(monitoring, /remaining eligible peers before reporting the first refusal/);
     const media = text('wcms.media-operations-runbook');
-    assert.match(media, /Both operations require a fresh response from the Media reference service and stop when it is unavailable or cannot confirm the result/);
-    assert.match(media, /one current retired, unheld item with the original checksum, reads its active references again, and verifies its physical locations/);
-    assert.match(media, /Candidate scans and approved retention cleanup share the configured batch size/);
+    assert.match(media, /media\.cleanup\.manage.*Enterprise.*tenant.*candidate/);
+    assert.match(media, /references.*Media sets.*Online pages.*rollback versions.*inconclusive/);
+    assert.match(media, /Retirement.*preserves.*physical file/);
+    assert.match(media, /scan or cleanup batch.*100.*500/);
+    assert.match(media, /retired object.*checksum.*references.*provider.*storage key.*shared file stays/);
+    assert.doesNotMatch(media, /legal[ -]?hold|\bunheld\b/i);
+    // nConfig belongs to the full library and is outside the six historical cases above.
+    const runtime = contract.readDataCatalogue(path.join(root, 'nodics.docs')).documents
+        .find(document => document.id === 'framework.runtime-server-composition');
+    assert.ok(runtime);
+    const composition = contract.documentationText(runtime.blocks);
+    for (const setting of ['servers.default.storage.root', 'log.storage.providers.local.basePath', 'data.import.directory',
+        'search.storage.directory', 'media.storage.providers.local.basePath']) assert.ok(composition.includes(setting), setting);
+    assert.match(text('data.import-export-migration'), /runtimeData\/import.*runtimeData\/media\/import.*runtimeData\/media\/export/);
+    assert.match(text('wcms.media-storage-delivery'), /temp\/media.*ambiguous copies.*Custom locations are isolated/);
     assert.match(text('process.cronjob-data-authoring'), /configured cronjob.processTriggerConnection receives one authenticated POST/);
     assert.match(text('process.cronjob-data-authoring'), /STOPED when inactive, PAUSED when paused/);
     for (const id of ['installer.installed-runtime-application-builder', 'builder.workspace-generation']) {

@@ -603,13 +603,8 @@ activationDataRouting.test.js for default, override, replica and refusal coverag
 
 ## Receiver contribution defaults
 
-editorial owns the complete reusable section lists at `data.dataReleases.contributionDefaults.editorial.accessDefinitions` and `data.dataReleases.contributionDefaults.editorial.processDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions.
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
+Workflow discovers the two optional Editorial releases through their owner routes and checks every definition against the selected callbacks. Both releases remain user-triggered.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -649,3 +644,11 @@ Intersect supported selectors on the published site and locale. Keep list visibi
 ## Ordered visible collections
 
 Apply current Online scope, visibility and article filters to every selected slug. Require unique bounded selections.
+
+## Saved article readiness
+
+On Staged, a signed employee with Editorial read or manage can evaluate the exact
+saved revision using the same localizations, policy and Media checks as the editor.
+Readiness returns the assessment without writing READY or starting Workflow.
+Validation can write READY and requires manage. Recheck the same employee, tenant,
+Enterprise and duty after owner reads. Apply these rules to direct calls and HTTP.

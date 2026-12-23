@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Loyalty Wallet",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "data",
@@ -23,11 +22,7 @@
             "llm"
         ],
         "runtime": {
-            "ownership": "functional",
-            "router": false,
-            "publish": false,
-            "web": false
+            "ownership": "functional"
         }
-    },
-    "scripts": {}
+    }
 }

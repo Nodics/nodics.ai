@@ -83,13 +83,7 @@ module.exports = {
 
     /** Requires the independent provider probe grant. @param {Object} request Trusted request. @returns {boolean} Granted. */
     canCheck: function (request) {
-        const permissions = (request.authData || {}).permissions;
-        return (
-            Array.isArray(permissions) &&
-            permissions.some(
-                (value) => value === '*' || value === 'copilot.provider.check',
-            )
-        );
+        return SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.provider.check');
     },
     /** Runs one explicit configured adapter probe without model invocation, credentials in responses or caller-selected URLs. @param {Object} request Trusted employee context. @param {Object} configuration Provider configuration. @returns {Promise<Object>} Bounded safe health result. */
     checkConnection: async function (request, configuration) {

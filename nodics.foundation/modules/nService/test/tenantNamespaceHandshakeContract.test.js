@@ -191,7 +191,8 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
       assert.equal(request.tenant, "tenant-a"); assert.equal(request.loginId, "admin");
       return { active: true, attempts: 0, locked: false };
     }, save: async () => { throw new Error("Current administrator state must not be rewritten"); } },
-    DefaultDeploymentModuleOwnershipService: {runtimePlacements: () => [placement]},
+    DefaultDeploymentModuleOwnershipService: {runtimePlacements: () => [placement],
+      runtimeTopology() { return this.runtimePlacements().map(row => ({ ...row, standardIntegrations: [] })); }},
     DefaultPrincipalScopeAssignmentService: { get: async request => {
       const row = approvals.get(request.tenant);
       const result = row ? [structuredClone(row)] : [];
@@ -243,7 +244,7 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
   assert.deepEqual(issuedTenants, ["default", "tenant-a"]);
   assert.deepEqual(Object.keys(f.state.tokens), ["tenant-a"]);
   const moduleTransport = require("../src/service/module/defaultModuleService");
-  const headers = moduleTransport.buildInternalAuthorizationHeader({ tenant: "tenant-a", moduleName: "commsApi" });
+  const headers = moduleTransport.buildInternalAuthorizationHeader({ requireInternalAuth: true, tenant: "tenant-a", moduleName: "commsApi" });
   assert.equal(headers.Authorization, "Bearer fictional-issued-runtime-proof-tenant-a");
   assert(f.state.order.indexOf("init") > f.state.order.indexOf("provider"));
   assert(!f.state.order.includes("administrator-inventory"));
@@ -275,6 +276,9 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
     await assert.rejects(provisioning.authorizeRuntimeBootstrapScope("tenant-a", extension),
       { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" }, "Configuration alone cannot replace the current authenticated grant");
     placement = extension;
+    await assert.rejects(provisioning.authorizeRuntimeBootstrapScope("tenant-a", extension),
+      { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" }, "Placement alone cannot extend the default grant");
+    approvals.get("default").runtimeScope = extension;
     assert.equal(await provisioning.authorizeRuntimeBootstrapScope("tenant-a", extension), "enterprise-a");
     for (const denied of [[], ["differentModule"]]) {
       deployment.properties.profile.tenantProvisioning.runtimeRemoteModuleExtensions = denied;
@@ -292,6 +296,7 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
     assert.deepEqual(f.record.properties.enterpriseProvisioning, originalSnapshot);
   } finally {
     placement = scope;
+    approvals.get("default").runtimeScope = scope;
     bootstrap.getProjectRoot = originalProjectRoot;
     bootstrap.readResolvedRuntimeDeployment = originalProjection;
   }
@@ -312,19 +317,22 @@ test("actual Init, Profile bootstrap, API-key provider and grants issue target p
   assert.equal(f.owner.isEnterpriseRuntimeReady(enterprise), false);
   SERVICE.DefaultDatabaseConfigurationService.assertTenantNamespaceBinding = pinGuard;
   const opened = f.state.opened;
+  const sourceApproval = approvals.get("default");
   approvals.delete("default");
   await assert.rejects(f.owner.prepareEnterpriseTenant(enterprise));
+  assert.deepEqual(issuedTenants, ["default", "tenant-a"], "Absent approval cannot issue another default token");
+  approvals.set("default", sourceApproval);
   assert.equal(f.state.opened, opened, "Missing default approval refuses before another provider admission");
   accountActive = false;
   await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default"));
-  assert.equal(issuedTenants.length, 3, "Deactivated source credentials cannot issue renewed proof");
+  assert.equal(issuedTenants.length, 2, "Deactivated source credentials cannot issue renewed proof");
   await assert.rejects(provisioning.authorizeRuntimeBootstrapScope("tenant-a", scope), { code: "ERR_PROFILE_TENANT_PROVISIONING_HELD" });
   await assert.rejects(f.owner.prepareEnterpriseTenant(enterprise));
   assert.equal(f.state.opened, opened, "Revoked grant refuses before another provider admission");
   assert.equal(f.owner.isEnterpriseRuntimeReady(enterprise), false);
   native.active = false;
   await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("tenant-a"));
-  assert.equal(issuedTenants.length, 3, "Deactivated target credentials cannot issue renewed proof");
+  assert.equal(issuedTenants.length, 2, "Deactivated target credentials cannot issue renewed proof");
 });
 
 test("missing final target proof never marks a provisioned subject complete or substitutes a default token", async () => {

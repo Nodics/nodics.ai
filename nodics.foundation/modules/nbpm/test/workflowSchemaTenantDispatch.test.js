@@ -221,6 +221,9 @@ test('one module emitter resolves workflow handlers by the original tenant and p
     const gate = require('../../nEvent/src/router/routers').common.moduleEventRouters.eventTriggered;
     assert.equal(gate.secured, true);
     assert.equal(gate.method, 'POST');
+    assert.deepEqual(gate.authTokenTypes, ['service']);
+    assert.deepEqual(gate.accessGroups, ['serviceAccountUserGroup']);
+    assert.equal(gate.permissionConfig, 'authSecurity.internalToken.routePermission');
     const schemaModel = { schemaName: 'workflow2Schema', modelName: 'Workflow2SchemaModel', moduleName: 'system',
         rawSchema: require('../src/schemas/schemas').system.workflow2Schema };
     schemaModel.dataBase = { getOptions: () => ({ modelHandler: 'DefaultMongodbDatabaseModelHandlerService' }) };

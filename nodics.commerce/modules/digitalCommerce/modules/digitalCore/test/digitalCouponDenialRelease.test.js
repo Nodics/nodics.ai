@@ -250,9 +250,9 @@ test('delegated source callback refuses issuer-only grant and foreign merchant w
     promotionCode: i.promotionCode, operationKey: i.idempotencyKey, idempotencyKey: i.idempotencyKey,
     certificateCodes: i.certificateCodes, requirements: row.evidence.campaign.couponOffer.requirements };
   const before = structuredClone(f.tables), phases = f.state.phases.slice();
-  f.config.couponAcquisition.sourceProof.callers[0].enterpriseCode = 'buyer-enterprise';
+  f.decisions.couponAcquisitionSource[0].enterpriseCode = 'buyer-enterprise';
   await assert.rejects(acquisition.sourceProof(f.sourceRequest, input), { code: 'ERR_DIGITAL_COUPON_SOURCE_GRANT' });
-  f.config.couponAcquisition.sourceProof.callers[0].enterpriseCode = 'issuer';
+  f.decisions.couponAcquisitionSource[0].enterpriseCode = 'issuer';
   await assert.rejects(acquisition.sourceProof(f.sourceRequest, { ...input, enterpriseCode: 'buyer-enterprise' }),
     { code: 'ERR_DIGITAL_COUPON_SOURCE_GRANT' });
   assert.deepEqual(f.tables, before); assert.deepEqual(f.state.phases, phases);

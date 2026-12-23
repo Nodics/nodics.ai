@@ -74,7 +74,10 @@ function fixture() {
     },
     DefaultEnterpriseMembershipService: {
       base: () => ({ input: value => value }),
-      administrator: async (_, code) => assert.equal(code, "business"),
+      verifyEnterpriseOperator: async (_, code, permission) => {
+        assert.equal(code, "business");
+        assert.equal(permission, "communication.delivery.retry");
+      },
       policy: () => true,
       digest,
       authority: () => "authority",

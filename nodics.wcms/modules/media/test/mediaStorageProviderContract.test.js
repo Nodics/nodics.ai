@@ -82,8 +82,8 @@ class NodicsError extends Error {
     assert.strictEqual(location.folderCode, 'importSources');
     assert.strictEqual(location.extension, 'xlsx');
     assert.strictEqual(location.absolutePath, undefined, 'public descriptors must not expose absolute filesystem paths');
-    assert.strictEqual(location.storageKey, 'data/import/default/default/tenant/2026/07/upload-1.xlsx');
-    assert.strictEqual(location.relativePath, 'data/import/default/default/tenant/2026/07/upload-1.xlsx');
+    assert.strictEqual(location.storageKey, 'import/default/default/tenant/2026/07/upload-1.xlsx');
+    assert.strictEqual(location.relativePath, 'import/default/default/tenant/2026/07/upload-1.xlsx');
     assert.strictEqual(location.url, '/nodics/media/v0/content/upload-1');
     assert.strictEqual(location.accessUrl, '/nodics/media/v0/content/upload-1');
 
@@ -95,7 +95,7 @@ class NodicsError extends Error {
     assert.strictEqual(stored.fullPath, stored.internalAbsolutePath);
     assert.strictEqual(fs.existsSync(stored.internalAbsolutePath), true);
     assert.strictEqual(
-        stored.internalAbsolutePath.startsWith(path.join(NODICS.getServerPath(), 'temp/media') + path.sep),
+        stored.internalAbsolutePath.startsWith(path.join(NODICS.getServerPath(), 'runtimeData/media') + path.sep),
         true,
         'relative local media storage must resolve under the active server runtime path'
     );
@@ -108,7 +108,7 @@ class NodicsError extends Error {
         maximumBytes: 128
     }));
     assert.strictEqual(transferred.providerCode, 'local');
-    assert.strictEqual(transferred.storageKey, 'data/import/default/default/tenant/2026/07/upload-1-replica.xlsx');
+    assert.strictEqual(transferred.storageKey, 'import/default/default/tenant/2026/07/upload-1-replica.xlsx');
     assert.strictEqual(transferred.absolutePath, undefined, 'transfer descriptors must not expose absolute filesystem paths');
     assert.strictEqual(fs.readFileSync(transferred.internalAbsolutePath, 'utf8'), 'tenant,data\n');
 
@@ -119,15 +119,16 @@ class NodicsError extends Error {
     );
     assert.strictEqual(
         rootResolverService.resolveLocalRoot({ provider: { basePath: 'custom/media' } }),
-        path.join(NODICS.getServerPath(), 'custom/media'),
-        'configured relative local media root must resolve under active server path'
+        path.join(NODICS.getServerPath(), 'runtimeData/custom/media'),
+        'configured relative local media root must resolve under active runtime storage'
     );
 
     assert.throws(() => rootResolverService.resolveLocalRoot({ provider: { basePath: '../sibling' } }),
-        /inside the active server directory/);
+        /Invalid server directory/);
     assert.throws(() => rootResolverService.resolveLocalRoot({ configuredPath: 'a/../../sibling' }),
-        /inside the active server directory/);
-    assert.equal(rootResolverService.resolveLocalRoot({ configuredPath: 'a/../inside' }), path.join(NODICS.getServerPath(), 'inside'));
+        /Invalid server directory/);
+    assert.throws(() => rootResolverService.resolveLocalRoot({ configuredPath: 'a/../inside' }), /Invalid server directory/);
+    assert.equal(rootResolverService.resolveLocalRoot({ configuredPath: 'a/inside' }), path.join(NODICS.getServerPath(), 'runtimeData/a/inside'));
 
     const exportLocation = registryService.resolveLocation(Object.assign({}, descriptor, {
         folderCode: 'exportFiles',
@@ -138,8 +139,51 @@ class NodicsError extends Error {
     }));
     assert.strictEqual(exportLocation.folderCode, 'exportFiles');
     assert.strictEqual(exportLocation.access, 'PRIVATE');
-    assert.strictEqual(exportLocation.storageKey, 'data/export/default/default/tenant/2026/07/export-1.csv');
+    assert.strictEqual(exportLocation.storageKey, 'export/default/default/tenant/2026/07/export-1.csv');
 
+    assert.equal(exportLocation.internalAbsolutePath, path.join(serverPath, 'runtimeData/media', exportLocation.storageKey));
+    const previous = path.join(serverPath, 'temp/media');
+    assert.equal(fs.existsSync(previous), false, 'new writes leave the old tree absent');
+    const oldUpload = 'data/' + stored.storageKey;
+    const oldUploadPath = path.join(previous, oldUpload);
+    fs.mkdirSync(path.dirname(oldUploadPath), { recursive: true });
+    fs.writeFileSync(oldUploadPath, 'example');
+    assert.equal(localProviderService.resolveImportSource({ storageKey: oldUpload }).absolutePath, oldUploadPath);
+    await localProviderService.remove({ storageKey: oldUpload });
+    assert.equal(fs.existsSync(oldUploadPath), false);
+    assert.equal(fs.existsSync(stored.internalAbsolutePath), true);
+    fs.symlinkSync(workspace, path.join(previous, 'outside'), 'junction');
+    assert.throws(() => localProviderService.resolveImportSource({ storageKey: 'outside/file' }), /Unsafe local Media/);
+    const retained = 'data/' + exportLocation.storageKey;
+    const previousFile = path.join(previous, retained);
+    fs.mkdirSync(path.dirname(previousFile), { recursive: true });
+    fs.writeFileSync(previousFile, 'original');
+    const retainedRequest = { storageKey: retained, maximumBytes: 128 };
+    assert.equal((await localProviderService.read(retainedRequest)).toString(), 'original');
+    assert.equal(localProviderService.resolveImportSource(retainedRequest).absolutePath, previousFile);
+    assert.throws(() => registryService.resolveLocation({
+        ...descriptor, storageKey: retained, trustedStorageKey: true
+    }), /Conflicting local Media placement/);
+    const migrated = await registryService.transfer({
+        ...descriptor, sourceProviderCode: 'local', targetProviderCode: 'local',
+        sourceStorageKey: retained, maximumBytes: 128, mediaCode: 'copied'
+    });
+    assert.equal(fs.readFileSync(migrated.internalAbsolutePath, 'utf8'), 'original');
+    assert.equal(fs.readFileSync(previousFile, 'utf8'), 'original');
+    assert.ok(migrated.internalAbsolutePath.startsWith(path.join(serverPath, 'runtimeData/media/import/')));
+    const collision = path.join(serverPath, 'runtimeData/media', retained);
+    fs.mkdirSync(path.dirname(collision), { recursive: true });
+    fs.writeFileSync(collision, 'different');
+    assert.throws(() => localProviderService.resolveImportSource(retainedRequest), /Conflicting/);
+    assert.equal(localProviderService.resolveImportSource({ ...retainedRequest, provider: {basePath: 'separate'} }).absolutePath,
+        path.join(serverPath, 'runtimeData/separate', retained));
+    const originalGet = CONFIG.get;
+    try {
+        CONFIG.get = key => key === 'servers' ? { default: { storage: { root: 'partner' } } } : originalGet(key);
+        assert.equal(rootResolverService.resolveLocalRoot({}), path.join(serverPath, 'partner/media'));
+        assert.equal(localProviderService.resolveImportSource(retainedRequest).absolutePath,
+            path.join(serverPath, 'partner/media', retained));
+    } finally { CONFIG.get = originalGet; }
     const contentLocation = registryService.resolveLocation(Object.assign({}, descriptor, {
         folderCode: 'cmsAssets',
         formatCode: 'desktop',

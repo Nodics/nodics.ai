@@ -19,12 +19,27 @@
  * @property {string} defaultEnterprise Bootstrap enterprise used before request enterprise resolution.
  * @property {boolean} dynamoEnabled Enables governed runtime configuration capabilities.
  * @property {Object} log Default logging transports and levels.
+ * @property {Object} moduleIdentityAliases Maps earlier package identifiers to their registered module owners during loading.
+ * @property {Object} servers Supplies the shared runtime storage root for owner-defined directories.
+ * @property {Object} runtimeLifecycle Controls signal and fatal error handling, HTTP draining and shutdown deadlines.
+ * @property {string} nodeId Identifies the node when no deployment-specific identifier is supplied.
+ * @property {string[]} externalPropertyFile Lists external property sources read by the configuration loader.
+ * @property {string} profileModuleName Identifies the module that resolves Profile identities.
+ * @property {string} nemsModuleName Identifies the event management module for service lookup.
+ * @property {string} dynamoModuleName Identifies the module responsible for dynamic configuration.
+ * @property {string} systemModuleName Identifies the system module used during runtime discovery.
+ * @property {Object} defaultAuthDetail Identifies the initial service authentication context before request-specific resolution.
  */
 module.exports = {
   moduleIdentityAliases: {
     "nodics.core": "nodics.foundation",
   },
 
+  servers: {
+    default: {
+      storage: { root: "runtimeData" },
+    },
+  },
   runtimeLifecycle: {
     enabled: true,
     installSignalHandlers: true,
@@ -97,8 +112,7 @@ module.exports = {
       providers: {
         local: {
           enabled: true,
-          basePath: "",
-          fallbackRelativeBasePath: "temp/logs",
+          basePath: "logs",
         },
         nas: {
           enabled: false,

@@ -7,6 +7,10 @@ Concrete child modules own business schemas and behavior; this source-free root
 owns only functional identity, composition, declarative configuration,
 shared presentation metadata, and stable cross-capability policy.
 
+The Commerce group supplies the default [Application Builder template](../nodics.foundation/modules/nTooling/llm/contracts/application-builder.md#authorities).
+A new project can plan a starter without a reference package declaration.
+Store and catalog identifiers in that plan create no business records.
+
 The reference runtime is `nodics.kickoff/kickoffLocal/commerceServer`.
 Provider simulators are disabled by default in the framework, and local or
 offline conformance is never a production-provider qualification claim.

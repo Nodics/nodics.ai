@@ -27,7 +27,7 @@ const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-import-lifecyc
 global.CONFIG = {
     get: function (key) {
         if (key === 'defaultTenant') return 'default';
-        if (key === 'data') return { dataDirName: 'temp' };
+        if (key === 'data') return {};
         return undefined;
     }
 };

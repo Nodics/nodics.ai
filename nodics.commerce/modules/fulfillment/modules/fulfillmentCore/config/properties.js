@@ -15,6 +15,9 @@
  * @layer config
  * @owner fulfillmentCore
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The fulfillmentCore defaults remain the base.
+ * @property {Object} dataResetProvider Lists fulfillmentCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} fulfillmentCore Configures item simulation, physical operations, shipping options and carrier integration.
+ * @property {Object} schemaPolicies Supplies named fulfillmentCore policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
@@ -93,20 +96,6 @@ module.exports = {
           },
           subjectGroups: { customerUserGroup: true },
           principalTypes: { customer: true },
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        fulfillmentCore: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

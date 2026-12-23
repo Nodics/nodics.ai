@@ -198,8 +198,8 @@ module.exports = {
     for (const pack of catalogue.customerDataPacks || []) {
       if (!pack.frameworkGroup) continue;
       if (!solution.data.packs.includes(pack.code)) continue;
-      const domain = configUtils.referencePackDomain(pack.code, [solution.data]);
-      if (!domain) continue;
+      if (!Object.hasOwn(solution.data.packDomains || {}, pack.code)) continue;
+      const domain = solution.data.packDomains[pack.code];
       const group = pack.frameworkGroup;
       if (domainGroups.has(domain) && domainGroups.get(domain) !== group) {
         errors.push("Conflicting backend groups for declared domain: " + domain);

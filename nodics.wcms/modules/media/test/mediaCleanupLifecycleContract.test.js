@@ -32,10 +32,16 @@ let savedMedia = [];
 let removed = [];
 let candidateQuery;
 let mediaQuery;
-global.CONFIG = { get: (key) => key === 'media' ? { cleanup: { passiveRetentionDays: 1, cleanupApprovalRequired: true } } : undefined };
+global.CONFIG = { get: (key) => key === 'media' ? { cleanup: { passiveRetentionDays: 1, cleanupApprovalRequired: true } } :
+    key === 'authSecurity' ? { internalToken: { routePermission: 'internal.run' } } : undefined };
 global.CLASSES = { NodicsError: class NodicsError extends Error { constructor(code, message) { super(message); this.code = code; } } };
 const updated = () => ({ code: 'SUC_UPD_00000', result: { acknowledged: true, matchedCount: 1, modifiedCount: 1 } });
+const operator = { tenant:'shop', authData: { tenant:'shop', entCode:'shop', loginId:'reviewer',
+    tokenType:'access', principalType:'human', permissions:['media.cleanup.manage'] } };
+const worker = { tenant:'shop', authData: { tenant:'shop', entCode:'shop', tokenType:'service', permissions:['internal.run'] } };
 global.SERVICE = {
+    DefaultMediaLibraryService: require('../src/service/defaultMediaLibraryService'),
+    DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
     DefaultMediaLifecycleCoordinationService: require('../src/service/storage/defaultMediaLifecycleCoordinationService'),
     DefaultMediaService: {
         update: async ({ query, model }) => {
@@ -48,8 +54,8 @@ global.SERVICE = {
             mediaQuery = request.query;
             return Promise.resolve({ result: [
                 { code: 'product-image-old', checksum: 'abc', folderCode: 'productAssets', providerCode: 'local', storageKey: 'safe/product-image-old.png', ownerType: 'PRODUCT_IMAGE', ownerReference: 'sku-1', status: 'RETIRED', legalHold: false },
-                { code: 'cms-legal-hold', checksum: 'hold', folderCode: 'cmsAssets', providerCode: 'local', ownerType: 'CMS_ASSET', status: 'RETIRED', legalHold: true },
-            ].filter(row => !request.query.code || row.code === request.query.code) });
+                { code: 'cms-referenced', checksum: 'hold', folderCode: 'cmsAssets', providerCode: 'local', ownerType: 'CMS_ASSET', status: 'RETIRED', legalHold: true },
+            ].filter(row => (!request.query.code || row.code === request.query.code) && (!request.query.storageKey || row.storageKey === request.query.storageKey)) });
         },
         save: (request) => { savedMedia.push(request.model); return Promise.resolve({ result: [request.model] }); },
     },
@@ -86,16 +92,51 @@ global.SERVICE = {
 (async function () {
     const now = '2026-01-03T00:00:00.000Z';
     await assert.rejects(service.previewCandidates({ now, mediaCode: { $ne: '' } }), { code: 'ERR_MED_00025' });
-    await assert.rejects(service.runRetentionCleanup({ now, candidateCode: { $ne: '' } }), { code: 'ERR_MED_00025' });
+    await assert.rejects(service.runRetentionCleanup({ ...worker, now, candidateCode: { $ne: '' } }), { code: 'ERR_MED_00025' });
+    await assert.rejects(service.runRetentionCleanup({ ...operator, now }));
+    await assert.rejects(service.runRetentionCleanup({ ...worker, authData:{...worker.authData,permissions:[]} }));
+    await assert.rejects(service.markPassive({ ...worker, candidateCode:'candidate-1' }));
+    await assert.rejects(service.markPassive({ ...operator, authData:{...operator.authData,permissions:[]}, candidateCode:'candidate-1' }));
+    await assert.rejects(service.markPassive({ ...operator, tenant:'other', candidateCode:'candidate-1' }));
     const candidateReader = SERVICE.DefaultMediaCleanupCandidateService.get;
+    // Exercise object retirement separately from file cleanup, including late permission revocation.
+    const originalMedia = SERVICE.DefaultMediaService;
+    const before = {code:'review',checksum:'v1',enterpriseCode:'shop',status:'EXPIRED',version:3,active:true,legalHold:true};
+    const selection = {...operator, candidateCode:'review-choice', now};
+    const review = { code:'review-choice', active:true, status:'CLEANUP_CANDIDATE',mediaCode:'review',mediaChecksum:'v1' };
+    const originalCandidate = SERVICE.DefaultMediaCleanupCandidateService;
+    let change;
+    SERVICE.DefaultMediaCleanupCandidateService = {get:async()=>({result:[review]}),update:async ({model})=>{
+        assert.equal(model.evidence.passiveMarkedBy,'reviewer');
+        assert.equal(model.status,'PASSIVE');
+        return updated();
+    }};
+    SERVICE.DefaultMediaService = {get:async()=>({result:[before]}),update:async input=>{change=input;return updated();}};
+    const references=SERVICE.DefaultMediaReferenceService;
+    SERVICE.DefaultMediaReferenceService={get:async()=>({result:[{code:'active'}]})};
+    await assert.rejects(service.markPassive(selection));
+    SERVICE.DefaultMediaReferenceService={get:async()=>{selection.authData.permissions=[];return {result:[]};}};
+    await assert.rejects(service.markPassive(selection));
+    selection.authData.permissions=['media.cleanup.manage'];
+    SERVICE.DefaultMediaReferenceService={get:async()=>({result:[]})};
+    await assert.rejects(service.markPassive({...selection,authData:{...selection.authData,entCode:'foreign'}}));
+    assert.equal(change,undefined);
+    assert.equal((await service.markPassive(selection)).status,'PASSIVE');
+    assert.equal(change.model.$set.status,'RETIRED');
+    assert.equal(change.query.checksum,'v1');
+    assert.equal(change.query.version,3);
+    assert.deepStrictEqual(removed,[]);
+    SERVICE.DefaultMediaReferenceService=references;
+    SERVICE.DefaultMediaService=originalMedia;
+    SERVICE.DefaultMediaCleanupCandidateService=originalCandidate;
     const candidate = (await candidateReader({ query: {} })).result[0];
     for (const changes of [{ purgeEligibleAt: 'invalid' }, { purgeEligibleAt: '2030-01-01T00:00:00Z' },
-        { legalHold: true }, { code: 'other' }, { active: false }, { status: 'CLEANED' }]) {
+        { tenant: 'elsewhere' }, { code: 'other' }, { active: false }, { status: 'CLEANED' }]) {
         SERVICE.DefaultMediaCleanupCandidateService.get = async () => ({ result: [{ ...candidate, ...changes }] });
-        await assert.rejects(service.runRetentionCleanup({ now, candidateCode: candidate.code }), { code: 'ERR_MED_00019' });
+        await assert.rejects(service.runRetentionCleanup({ ...worker, now, candidateCode: candidate.code }), { code: 'ERR_MED_00019' });
     }
     SERVICE.DefaultMediaCleanupCandidateService.get = candidateReader;
-    await assert.rejects(service.runRetentionCleanup({ now: null }), { code: 'ERR_MED_00019' });
+    await assert.rejects(service.runRetentionCleanup({ ...worker, now: null }), { code: 'ERR_MED_00019' });
     assert.deepStrictEqual(removed, []);
     assert.deepStrictEqual(savedCandidates, []);
     let preview = await service.previewCandidates({ now, mediaCode: 'product-image-old' });
@@ -112,34 +153,58 @@ global.SERVICE = {
     const repeated = await service.scanCandidates({ now });
     assert.strictEqual(repeated.saved, 0);
     assert.strictEqual(repeated.records[0].status, 'CLEANUP_REJECTED');
-    let passive = await service.markPassive({ candidateCode: 'candidate-1', now: '2026-01-03T00:00:00.000Z', source: 'operator' });
+    let passive = await service.markPassive({ ...operator, candidateCode: 'candidate-1', now: '2026-01-03T00:00:00.000Z', source: 'operator' });
     assert.strictEqual(passive.status, 'PASSIVE', 'mark passive must not physically delete media');
     assert.strictEqual(savedMedia.length, 0, 'already retired asset must not be created or rewritten');
     for (const change of [{ mediaChecksum: 'other' }, { status: 'CLEANUP_REJECTED' }, { code: 'other' }]) {
         SERVICE.DefaultMediaCleanupCandidateService.get = async () => ({ result: [{ ...candidate, ...change }] });
-        await assert.rejects(service.markPassive({ candidateCode: candidate.code, now }));
+        await assert.rejects(service.markPassive({ ...operator, candidateCode: candidate.code, now }));
     }
     SERVICE.DefaultMediaCleanupCandidateService.get = candidateReader;
-    await assert.rejects(service.runRetentionCleanup({ now, statuses: ['CLEANUP_REJECTED'] }), { code: 'ERR_MED_00019' });
+    await assert.rejects(service.runRetentionCleanup({ ...worker, now, statuses: ['CLEANUP_REJECTED'] }), { code: 'ERR_MED_00019' });
     SERVICE.DefaultMediaCleanupCandidateService.get = async () => ({ result: [
         { ...candidate, purgeEligibleAt: new Date(Date.now() + 60000) }
     ] });
-    await assert.rejects(service.runRetentionCleanup({ now: Date.now() + 120000 }), { code: 'ERR_MED_00019' });
+    await assert.rejects(service.runRetentionCleanup({ ...worker, now: Date.now() + 120000 }), { code: 'ERR_MED_00019' });
     assert.deepStrictEqual(removed, []);
     SERVICE.DefaultMediaCleanupCandidateService.get = candidateReader;
     const claim = SERVICE.DefaultMediaCleanupCandidateService.update;
     SERVICE.DefaultMediaCleanupCandidateService.update = async () => ({ code: 'SUC_UPD_00000', result: { matchedCount: 0 } });
-    assert.strictEqual((await service.runRetentionCleanup({ now })).failed, 1);
+    assert.strictEqual((await service.runRetentionCleanup({ ...worker, now })).failed, 1);
     SERVICE.DefaultMediaCleanupCandidateService.update = claim;
     const read = SERVICE.DefaultMediaPlacementService.get;
     for (const response of [{ result: [], count: 1 }, { code: 'ERR_FIND_00001', result: [] },
         { result: [{ active: true, mediaCode: 'other', mediaChecksum: 'abc', providerCode: 'local', storageKey: 'another-file' }] }]) {
         SERVICE.DefaultMediaPlacementService.get = async () => response;
-        assert.strictEqual((await service.runRetentionCleanup({ now })).failed, 1);
+        assert.strictEqual((await service.runRetentionCleanup({ ...worker, now })).failed, 1);
     }
     SERVICE.DefaultMediaPlacementService.get = read;
     assert.deepStrictEqual(removed, []);
-    let cleanup = await service.runRetentionCleanup({ now, candidateCode: 'candidate-1' });
+    const getAsset = SERVICE.DefaultMediaService.get;
+    for (const other of [{code:'another'}, {checksum:'replaced'}, {status:'READY'}]) {
+        SERVICE.DefaultMediaService.get = async input => {
+            const response = await getAsset(input);
+            if (input.query.storageKey) response.result[0] = {...response.result[0], ...other};
+            return response;
+        };
+        assert.equal((await service.runRetentionCleanup({...worker, now})).failed, 1);
+    }
+    SERVICE.DefaultMediaService.get = getAsset;
+    const asset = (await getAsset({query:{code:'product-image-old'}})).result[0];
+    for (const patch of [{retentionUntil:'invalid'}, {retentionUntil:'2099-01-01'}, {enterpriseCode:'other'}]) {
+        SERVICE.DefaultMediaService.get = async () => ({result:[{...asset, ...patch}]});
+        assert.equal((await service.runRetentionCleanup({...worker, now})).failed, 1);
+    }
+    SERVICE.DefaultMediaService.get = getAsset;
+    const publication = {...asset,businessPurpose:'CMS_PUBLICATION'};
+    await assert.rejects(service.hasActiveReferences(publication,worker));
+    SERVICE.DefaultCmsPublicationTargetService = {protectedMediaCodes:async()=>new Set([asset.code])};
+    assert.equal(await service.hasActiveReferences(publication,worker),true);
+    SERVICE.DefaultCmsPublicationTargetService.protectedMediaCodes=async()=>new Set();
+    assert.equal(await service.hasActiveReferences(publication,worker),false);
+    delete SERVICE.DefaultCmsPublicationTargetService;
+    assert.deepEqual(removed,[]);
+    let cleanup = await service.runRetentionCleanup({ ...worker, now, candidateCode: 'candidate-1' });
     assert.strictEqual(candidateQuery.code, 'candidate-1', 'a scoped run must query the exact candidate code');
     assert.strictEqual(cleanup.cleaned, 1, 'approved passive candidate must be cleaned');
     assert.strictEqual(removed[0].storageKey, 'safe/product-image-old.png', 'cleanup must remove through provider storage key only');
@@ -158,7 +223,7 @@ global.SERVICE = {
             removed.push(request);
             return localProvider.remove(request);
         };
-        cleanup = await service.runRetentionCleanup({ now: '2026-01-03T00:00:00.000Z' });
+        cleanup = await service.runRetentionCleanup({ ...worker, now: '2026-01-03T00:00:00.000Z' });
         assert.strictEqual(cleanup.cleaned, 1, 'an ordinary upload can use its owner metadata location');
         assert.strictEqual(cleanup.records[0].evidence.removedPlacements, 1);
         await assert.rejects(fs.stat(file), { code: 'ENOENT' });
@@ -167,16 +232,16 @@ global.SERVICE = {
         await fs.rm(root, { recursive: true, force: true });
     }
     global.SERVICE.DefaultMediaReferenceService.get = async () => ({ result: [{ code: 'late-reference' }] });
-    cleanup = await service.runRetentionCleanup({ now: '2026-01-03T00:00:00.000Z' });
+    cleanup = await service.runRetentionCleanup({ ...worker, now: '2026-01-03T00:00:00.000Z' });
     assert.strictEqual(cleanup.cleaned, 0, 'a reference added after candidate approval blocks purge');
     assert.strictEqual(removed.length, 2, 'a newly referenced item must not reach the provider');
     global.SERVICE.DefaultMediaReferenceService.get = async () => ({ result: [] });
     global.SERVICE.DefaultMediaStorageProviderRegistryService.remove = async () => ({ removed: false });
-    cleanup = await service.runRetentionCleanup({ now: '2026-01-03T00:00:00.000Z' });
+    cleanup = await service.runRetentionCleanup({ ...worker, now: '2026-01-03T00:00:00.000Z' });
     assert.strictEqual(cleanup.records[0].evidence.removedPlacements, 0, 'an already absent object must not count as removed');
     assert.strictEqual(cleanup.records[0].evidence.absentPlacements, 1, 'the receipt must distinguish already absent from removed');
     global.SERVICE.DefaultMediaStorageProviderRegistryService.remove = async () => ({});
-    cleanup = await service.runRetentionCleanup({ now: '2026-01-03T00:00:00.000Z' });
+    cleanup = await service.runRetentionCleanup({ ...worker, now: '2026-01-03T00:00:00.000Z' });
     assert.strictEqual(cleanup.failed, 1, 'an unacknowledged removal must not report success');
     assert.strictEqual(savedCandidates.at(-1).status, 'CLEANUP_FAILED');
     assert.strictEqual(savedCandidates.at(-1).evidence.removalPhase, 'STORAGE_UNCONFIRMED');
@@ -189,14 +254,15 @@ global.SERVICE = {
         if (deleted) return {...response, result: response.result.map(row => ({...row, active: true, status: 'DELETED'}))};
         return response;
     };
-    const confirmed = await service.runRetentionCleanup({ now, candidateCode: 'candidate-1' });
+    const confirmed = await service.runRetentionCleanup({ ...worker, now, candidateCode: 'candidate-1' });
     assert.strictEqual(confirmed.cleaned, 1);
     assert.strictEqual(removals, 1);
     const failed = {...confirmed.records[0],status:'CLEANUP_FAILED',evidence:{
         ...confirmed.records[0].evidence,removalPhase:'METADATA_UNCONFIRMED'}};
-    const retry = {candidateCode:failed.code};
+    const retry = {...worker,candidateCode:failed.code};
     const recovery = {...service,transitionCleanup:async (_,row,status,evidence)=>({...row,status,evidence})};
     assert.strictEqual((await recovery.reconcileDeleted(retry,failed,new Date())).status,'CLEANED');
+    assert.equal(await recovery.reconcileDeleted({...retry,tenant:'other'},failed,new Date()),undefined);
     assert.strictEqual(await recovery.reconcileDeleted(retry,{...failed,evidence:{...failed.evidence,
         placementReceipts:[]}},new Date()),undefined);
     assert.strictEqual(await recovery.reconcileDeleted(retry,{...failed,evidence:{...failed.evidence,

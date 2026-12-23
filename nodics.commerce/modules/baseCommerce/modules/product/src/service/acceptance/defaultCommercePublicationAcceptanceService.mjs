@@ -229,7 +229,7 @@ export async function runCommercePublicationAcceptance(options = {}) {
     'Explicit --execute --approve-publications is required for Staged publication acceptance');
   const context = await createAcceptanceContext(options);
   const selected = options.acceptance || selectCommercePublicationAcceptance(
-    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE_STAGED' }, context.environment),
+    projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE_STAGED' }, context.environment, [options.acceptanceName || defaultAcceptanceName]),
     options.acceptanceName || defaultAcceptanceName,
   );
   const config = resolveCommercePublicationFixtures(selected, context, options);

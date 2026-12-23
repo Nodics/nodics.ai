@@ -188,9 +188,9 @@ proof even if the administrator restores the same value. A prior adoption
 continues to restrict the eligible set and survives source retirement. A
 suspension narrows it. Revocation remains terminal. Explicit
 `publish.approvalWorkflow.runtimeEnterpriseScope.enabled: false` disables
-cross-Enterprise service operation. Explicit true retains the legacy list only
-after acknowledged absence. A read error never enables fallback. Replaying
-the original receipt cannot create or widen any delegation.
+cross-Enterprise service operation. Explicit enablement cannot select an
+Enterprise. A read error refuses the operation. Replaying the original receipt
+cannot create or widen any delegation.
 
 The callback first claims the exact completed action, then binds its business
 enterprise to the stored publication. Keep the current receiver proof bound to
@@ -289,3 +289,11 @@ caller-decision denial, scope/correlation mismatches, stale claims, committed
 replay, failure and CAS concurrency. It does not claim real Process start/claim
 integration, installed graph qualification, HTTP authorization or live database
 atomicity. Those gates must pass before enabling the provider.
+
+### Staged owner defaults
+
+A domain may omit the owner, action key and source publication when the
+selected Staged capability declares both the domain and its completed-review
+publication adapter. Resolve these together for submission and callback.
+An absent or contradictory declaration cannot establish the binding. Keep
+the definition, review permission, actor evidence and recorded retry scope.

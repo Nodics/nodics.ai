@@ -263,7 +263,8 @@ test('provider cannot return a foreign dependency despite an enterprise-qualifie
 });
 
 test('conflicting signed aliases, non-access identity and wrong runtime refuse before generated reads', async () => {
-    for (const change of [f => { f.request.enterpriseCode = 'foreign'; }, f => { f.request.tenant = 'foreign'; },
+    for (const change of [f => { f.request.authData.tenantCode = 'foreign'; }, f => { f.request.tenantCode = 'foreign'; },
+        f => { f.request.authData.runtimeScope = {}; }, f => { f.request.enterpriseCode = 'foreign'; }, f => { f.request.tenant = 'foreign'; },
         f => { f.request.authData.enterpriseCode = 'foreign'; }, f => { f.request.authData.tokenType = 'service'; },
         f => { f.request.authData.isSystem = true; }, f => { f.configuration.runtimeRole.publication = 'ONLINE'; }]) {
         const f = fixture(); change(f);

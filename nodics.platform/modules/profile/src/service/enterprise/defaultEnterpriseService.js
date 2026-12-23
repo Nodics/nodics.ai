@@ -18,6 +18,9 @@
  */
 const { isCompleteGeneratedFind } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
 
+const { serviceRoutePermission } = require('../../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
+const lookupRoutes = require('../../router/routers').profile.loadDefaults;
+
 module.exports = {
   /** Preserves installed bootstrap enterprises and their tenant binding during private forward Init. */
   ensureBootstrapAll: function (request) {
@@ -207,7 +210,7 @@ module.exports = {
       !Array.isArray(auth.modules) ||
       !auth.modules.includes(profileModule) ||
       !Array.isArray(auth.permissions) ||
-      !auth.permissions.includes("profile.enterprise.search") ||
+      !auth.permissions.includes(serviceRoutePermission(lookupRoutes.getEnterprise)) ||
       !auth.entCode ||
       request.entCode !== auth.entCode ||
       request.tenant !== auth.tenant
@@ -264,7 +267,7 @@ module.exports = {
         payload.contractVersion !== 1 || !owner.isIdentifier(payload.enterpriseCode)) fail();
 
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, CONFIG.get("profileModuleName") || "profile");
-    if (auth.principalType !== "service" || auth.isSystem || !auth.permissions?.includes("profile.enterprise.search") ||
+    if (auth.principalType !== "service" || auth.isSystem || !auth.permissions?.includes(serviceRoutePermission(lookupRoutes.resolveRuntimeEnterprise)) ||
         auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode ||
         auth.runtimeScope.environmentCode !== NODICS.getSelectedEnvironmentName()) fail();
 

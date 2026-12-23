@@ -16,7 +16,11 @@
  * @owner promotion
  * @override Later modules may contribute definitions through the standard module hierarchy.
  */
+const { serviceClient } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 module.exports = {
+    /** Seller verification reads the authorized Enterprise projection only. */
+    promotionEnterprise: serviceClient(() => require("../../../../../../../nodics.platform/modules/profile/src/utils/utils").profileReferenceOperation('enterprise')),
     /** Check the published window before new work. Scheduling alone can precede the start. */
     promotionWindowOpen: function (policy, now = Date.now(), allowFuture = false) {
         const instant = value => value == null ? null :

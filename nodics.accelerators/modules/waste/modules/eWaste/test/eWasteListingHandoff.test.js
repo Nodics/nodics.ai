@@ -85,23 +85,7 @@ function fixture(t) {
         maximumPageSize: 100,
         maximumInspectorSources: 1000,
       },
-      digitalOwnership: {
-        allowedServicePrincipals: ["staged"],
-        businessCallers: [
-          {
-            tenant: "t",
-            principalEnterpriseCode: "default",
-            enterpriseCode: "seller-store",
-            serviceId: "staged",
-            projectCode: "partner",
-            environmentCode: "test",
-            serverCode: "staged",
-            instanceCode: "instance",
-            assignmentCode: "assignment",
-            permissions: [permission],
-          },
-        ],
-      },
+
     },
     targetAuthorities: { commerceStaged: { publication: "STAGED" } },
   };
@@ -305,7 +289,23 @@ function fixture(t) {
       },
     },
   };
-  receiverApproval();
+  const approvals = receiverApproval();
+  approvals.approve("t", "digitalOwnershipServicePrincipals", ["staged"]);
+  const grants = [
+    {
+      tenant: "t",
+      principalEnterpriseCode: "default",
+      enterpriseCode: "seller-store",
+      serviceId: "staged",
+      projectCode: "partner",
+      environmentCode: "test",
+      serverCode: "staged",
+      instanceCode: "instance",
+      assignmentCode: "assignment",
+      permissions: [permission],
+    },
+  ];
+  approvals.approve("t", "digitalOwnership", grants);
   SERVICE.DefaultEWasteMarketplaceService = { readBinding: async () => config.marketplace };
   for (const schema of [
     "wasteAsset",
@@ -341,6 +341,7 @@ function fixture(t) {
     request,
     asset,
     selectors,
+    grants,
     config,
     state,
     context,
@@ -615,19 +616,19 @@ test("private context, literal permission, tenant, runtime identity and spoofed 
 
 test("business delegation is exact, unique and readonly; no rewritten claims or wildcard action admission", async (t) => {
   for (const change of [
-    (f) => (f.config.marketplace.digitalOwnership.businessCallers = []),
+    (f) => (f.grants.length = 0),
     (f) =>
-      f.config.marketplace.digitalOwnership.businessCallers.push(
+      f.grants.push(
         structuredClone(
-          f.config.marketplace.digitalOwnership.businessCallers[0],
+          f.grants[0],
         ),
       ),
     (f) =>
-      (f.config.marketplace.digitalOwnership.businessCallers[0].permissions = [
+      (f.grants[0].permissions = [
         "waste.asset.marketplace.project",
       ]),
     (f) =>
-      (f.config.marketplace.digitalOwnership.businessCallers[0].serverCode =
+      (f.grants[0].serverCode =
         "other"),
   ]) {
     const f = fixture(t);
@@ -662,7 +663,7 @@ test("deferred owner responses cannot survive authority, grant, config, selector
     (f) => f.request.httpRequest.body.expectedRevision++,
     (f) => (f.config.targetAuthorities.commerceStaged.runtimeRole = "OTHER"),
     (f) => f.asset.revision++,
-    (f) => (f.config.marketplace.digitalOwnership.businessCallers = []),
+    (f) => (f.grants.length = 0),
   ]) {
     const f = fixture(t);
     f.state.hook = () => change(f);

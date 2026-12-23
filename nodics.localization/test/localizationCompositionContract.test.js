@@ -29,7 +29,7 @@ const api = require('../modules/localizationApi/package.json');
 assert.strictEqual(group.nodics.kind, 'group');
 assert.deepStrictEqual(group.nodics.extends, ['foundation']);
 assert.deepStrictEqual(group.requiredModules, ['localizationCore', 'localizationApi']);
-assert.strictEqual(group.nodics.functionalModule.identity, 'nodics.localization');
+assert.strictEqual(require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(group).functionalModule.identity, 'nodics.localization');
 assert.strictEqual(group.nodics.functionalModule.protected, false,
     'Localization is optional; protected translation keys are a separate security boundary');
 assert.strictEqual(core.index, '40.10');

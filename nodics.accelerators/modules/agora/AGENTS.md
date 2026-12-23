@@ -12,6 +12,10 @@ Follow the root Nodics AI agent contract before changing this boundary:
 
 This generated group boundary must preserve Nodics structure, layering, configuration-first behavior, override/customization contracts, tests, documentation, and generated-artifact discipline.
 
+Keep `apparel` support in `activeModules.compositions.agora.domains`. The
+matching Builder preset reads that declaration. Keep activation, reference
+pack selection and data import independent.
+
 Keep this group composition-only. Reuse Commerce identities and lifecycle
 authorities. The Agora children contribute channel metadata, storefront bindings, catalog semantics,
 validation, projections, and policies but must not duplicate Product, Pricing,

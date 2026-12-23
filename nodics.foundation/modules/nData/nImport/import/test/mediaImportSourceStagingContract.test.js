@@ -37,7 +37,7 @@ fs.writeFileSync(sourcePath, content);
 const checksum = crypto.createHash('sha256').update(content).digest('hex');
 
 global.CLASSES = { DataImportError };
-global.CONFIG = { get: key => key === 'data' ? { dataDirName: 'temp' } : undefined };
+global.CONFIG = { get: key => key === 'data' ? {} : undefined };
 global.NODICS = {
     getServerPath: () => serverRoot
 };

@@ -162,7 +162,7 @@ test('execution refuses injected discovery/owner/outage adapters with zero provi
 });
 
 /** Creates exact protected pins through the real configuration/provider owners; native registry reads are injected and read-only. */
-async function registeredRuntimeFixture(t, namespaceProject = 'acme.project', retainedServers = ['platformServer', 'wasteServer']) {
+async function registeredRuntimeFixture(t, namespaceProject = 'acme.project', retainedServers = ['platformServer', 'wasteServer'], duplicate = false) {
   const previous = Object.fromEntries(['CONFIG', 'NODICS', 'CLASSES', 'SERVICE', '_'].map(key => [key, global[key]]));
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -189,9 +189,17 @@ async function registeredRuntimeFixture(t, namespaceProject = 'acme.project', re
   const properties = databaseOwner.createTenantNamespaceIntent('alpha');
   properties.database.tenantNamespaceBindings = {};
   for (const [index, snapshot] of snapshots.entries()) {
+    if (duplicate && index === 0) {
+      // The server also runs modules on its own default database before and after retirement.
+      snapshot.modules.push('service');
+      snapshot.databaseGroupMembership = {};
+      const db = snapshot.properties.database;
+      db.profile = { inheritToMembers: true, mongodb: { master: { databaseName: 'acmeLocalAccounts' } } };
+      db.auth = structuredClone(db.profile);
+    }
     global.CONFIG = { get: (key, tenant) => key === 'database' ? tenant === 'alpha' ? lodash.merge({}, snapshot.properties.database, properties.database) :
       snapshot.properties.database : snapshot.properties[key] };
-    global.NODICS = { getModules: () => ({ profile: {}, auth: {} }), getActiveTenants: () => ['authority', 'alpha'],
+    global.NODICS = { getModules: () => Object.fromEntries(snapshot.modules.map(name => [name, {}])), getActiveTenants: () => ['authority', 'alpha'],
       getEnvironmentName: () => namespaceProject, getSelectedEnvironmentName: () => 'acmeLocal',
       getServerName: () => ['platformServer', 'wasteServer'][index] };
     const candidate = databaseOwner.buildTenantNamespaceBinding('alpha');
@@ -294,6 +302,44 @@ test('explicit stale retirement resolves only retained destinations against unch
     f.receipt.tenants[0].properties.database.tenantNamespaceBindings[target.candidate.scopeKey]));
   snapshot.properties.database.default.mongodb.master.databaseName = 'acmeLocalChanged';
   await assert.rejects(consumeRuntime(snapshot, registration), /RESET_TENANT_PIN_CHANGED/);
+});
+
+test('retirement of a source-only duplicate preserves the original tenant, channels and target set', async t => {
+  const f = await registeredRuntimeFixture(t, 'acme.project', ['platformServer'], true);
+  const snapshot = structuredClone(f.snapshots[0]);
+  delete snapshot.properties.database.auth;
+  const raw = {
+    auth: { name: 'auth', parent: 'profile', metaData: { nodics: {
+      kind: 'content-pack', extends: ['profile'], runtime: { ownership: 'sourceOnly' },
+    } } },
+    profile: { name: 'profile', metaData: { nodics: { kind: 'group' } } },
+  };
+  global.NODICS = { getRawModule: name => raw[name] };
+  const registration = { owner: f.owner, receipt: f.receipt, server: 'platformServer', options: f.ownerOptions };
+  const inspect = () => consumeRuntime(snapshot, registration);
+  await assert.rejects(inspect(), /RESET_TENANT_PIN_CHANGED/);
+  registration.options = { ...f.ownerOptions, retireStaleRegisteredBindings: true };
+  const scope = await inspect();
+  const identities = value => value.databases.filter(target => target.tenantCode)
+    .map(target => [target.tenantCode, target.moduleName, target.channel, target.name, target.baseConfiguration.databaseName]);
+  assert.deepEqual(identities(scope), identities(f.scopes[0]));
+  assertRegisteredScopeCoverage(f.receipt, [scope]);
+  assert.deepEqual([...new Set(scope.databases.map(target => target.name))].sort(),
+    [...new Set(f.scopes[0].databases.map(target => target.name))].sort());
+  for (const [obj, key, changed] of [
+    [raw.auth.metaData.nodics.runtime, 'ownership', 'service'],
+    [raw.auth.metaData.nodics, 'extends', ['other']],
+    [raw.auth, 'parent', 'other'],
+    [snapshot.properties.database.profile, 'inheritToMembers', false],
+    [snapshot.properties.database.profile.mongodb.master, 'databaseName', 'acmeLocalOther'],
+    [snapshot.properties.database, 'auth', { mongodb: { master: { databaseName: 'acmeLocalOther' } } }],
+  ]) {
+    const old = obj[key];
+    obj[key] = changed;
+    await assert.rejects(inspect(), /RESET_TENANT_PIN_CHANGED/);
+    if (old === undefined) delete obj[key];
+    else obj[key] = old;
+  }
 });
 
 test('all runtime/channel derived targets compose provider private authority without opening or dropping a database', async t => {

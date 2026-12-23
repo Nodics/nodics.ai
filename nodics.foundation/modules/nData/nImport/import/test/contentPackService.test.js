@@ -74,7 +74,6 @@ function createHarness(fixture, enabled) {
     let config = {
         defaultTenant: 'default',
         data: {
-            dataDirName: 'temp',
             contentPacks: {
                 enabled: enabled,
                 defaults: structuredClone(frameworkDefaults),

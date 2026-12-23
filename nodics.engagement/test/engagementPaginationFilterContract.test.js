@@ -42,17 +42,18 @@ require('node:test')('all three storage lists pin the admitted tenant and preser
     global.SERVICE = { DefaultCustomerFeedbackGovernanceService: policy, DefaultCustomerReviewGovernanceService: policy, DefaultTestimonialPolicyService: policy };
     for (const [module, name] of [['customerFeedback', 'CustomerFeedback'], ['customerReview', 'CustomerReview'], ['testimonial', 'Testimonial']]) {
         const owner = require(path.join(root, module, 'src/service/default' + name + 'RepositoryService'));
-        const row = { code: "scoped", tenant: "approved", ownerId: "person" };
+        const attribution = module === 'testimonial' ? {} : { enterpriseCode: 'merchant' };
+        const row = { code: "scoped", tenant: "approved", ownerId: "person", ...attribution };
         let calls = 0;
         const reader = { ...owner, service: () => ({ get: async request => {
             calls++;
             assert.equal(request.tenant, 'approved');
             assert.equal(request.authData.tenant, 'approved');
-            assert.deepEqual(request.query, { ownerId: 'person', tenant: 'approved' });
+            assert.deepEqual(request.query, { ownerId: 'person', tenant: 'approved', ...attribution });
             return { code: 'SUC_FIND_00000', count: 1, result: [row] };
         } }) };
         const criteria = { ownerId: 'person', tenant: 'different' };
-        assert.deepEqual(await reader.list('record', 'approved', criteria, { tenant: 'approved' }, 1), [row]);
+        assert.deepEqual(await reader.list('record', 'approved', criteria, { tenant: 'approved', tokenType: 'access', entCode: 'merchant' }, 1), [row]);
         assert.deepEqual(criteria, { ownerId: 'person', tenant: 'different' });
         await assert.rejects(reader.list('record', 'different', {}, { tenant: 'approved' }, 1), /tenant mismatch/);
         assert.equal(calls, 1);

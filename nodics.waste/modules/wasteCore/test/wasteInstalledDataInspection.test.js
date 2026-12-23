@@ -238,7 +238,7 @@ test('installed inspection remains read-only and fails closed', async (t) => {
     });
     await t.test('reference inspection does not enable generated CRUD routers', () => {
         for (const owner of ['wasteCore', 'wasteMaterial', 'wasteSubmission', 'wasteImpact']) {
-            assert.equal(require('../../' + owner + '/package.json').nodics.runtime.router, false);
+            assert.equal(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getModuleRuntime(require('../../' + owner + '/package.json')).router, false);
         }
     });
 });

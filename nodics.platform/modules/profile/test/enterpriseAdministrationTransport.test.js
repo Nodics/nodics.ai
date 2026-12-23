@@ -76,6 +76,7 @@ test("public management never inherits internal bootstrap principal authority", 
       authData: {
         tokenType: "access",
         principalType: "human",
+        entCode: "default",
         loginId: "admin",
       },
     }),
@@ -171,4 +172,24 @@ test("controller retains the route target, no-store policy and redacted uncertai
     operation: "WORKSPACE",
   });
   assert.equal(headers["Cache-Control"], "no-store");
+});
+
+test("Enterprise access binds the actor to signed placement and current direct administrator membership", () => {
+  global.CONFIG = { get: key => key === "defaultEnterprise" ? "default" : undefined };
+  const owner = { ...management, error: message => new Error(message) };
+  const auth = { tokenType: "access", principalType: "human", loginId: "operator", userGroups: [] };
+  const check = changes => owner.authorizeEnterpriseAccess({
+    tenant: "local", authData: { ...auth, tenant: "local", ...changes }, entCode: "target", enterpriseCode: "target",
+  }, "target");
+  check({ entCode: "target" });
+  check({ enterpriseCode: "target" });
+  check({ entCode: "default", userGroups: ["adminGroup"] });
+  for (const claims of [
+    {}, { entCode: "other" }, { entCode: "target", enterpriseCode: "other" },
+    { entCode: "target", tenant: "other" },
+    { entCode: "default", allUserGroupCodes: ["adminGroup"] },
+    { entCode: "default", userGroups: [{ code: "adminGroup", active: false }] },
+    { entCode: "default", userGroups: [{ code: "child", parentGroups: ["adminGroup"] }] },
+    { entCode: "target", runtimeScope: {} },
+  ]) assert.throws(() => check(claims), /human employee|limited to the caller enterprise/);
 });

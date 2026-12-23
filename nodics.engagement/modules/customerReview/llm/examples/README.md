@@ -17,3 +17,7 @@ An approval of edition two records two even when the caller omits the version. A
 ## Review reminders
 
 A reminder due tomorrow stays pending today even when the original invitation was sent.
+
+## Restrict Reviews
+
+Select the audience in Axis and inspect current access. A local change requires the current revision and a reason. If shared access is unavailable, the owner returns no local action. Review versions, moderation, projections and ratings inherit the original Enterprise. Keep product, site, locale and variant filters inside that scope.

@@ -130,14 +130,14 @@ module.exports = {
             await assertCurrent();
             const started = await owner.startWrite(scope,claimed);
             const payload = {...structuredClone(value),publicationOwner:scope.ownerCode,publicationGeneration:token};
-            const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({tenant:request.tenant,authData:projectionRequest.authData,
+            const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({ assertCurrent, tenant:request.tenant,authData:projectionRequest.authData,
                 targetAuthority:{publication:'ONLINE'},indexName:scope.indexName,model:{code:'experience-online-'+token+'-'+position,tenant:request.tenant,
                     active:true,ownerType:scope.ownerType,ownerCode:value.code,indexConfigurationCode:scope.indexConfigurationCode,status:'CURRENT',payload,sourceHash:source.digest}});
             if(!owner.acknowledged(result))this.fail();
             claimed=await owner.completeWrite(scope,started);
         }
         claimed=await owner.sealWriter(scope,claimed);
-        const refreshed=await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({tenant:request.tenant,authData:projectionRequest.authData,targetAuthority:{publication:'ONLINE'},indexName:scope.indexName});
+        const refreshed=await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({ assertCurrent, tenant:request.tenant,authData:projectionRequest.authData,targetAuthority:{publication:'ONLINE'},indexName:scope.indexName});
         const shards=(refreshed?.result?.body || refreshed?.result)?._shards;
         if(!owner.acknowledged(refreshed)||!shards||shards.failed!==0||!Number.isSafeInteger(shards.successful)||shards.successful<1||await owner.count(scope,token)!==descriptor.count)this.fail();
         await this.verifyProjection(site, projectionRequest, scope, claimed.pendingGeneration, source);

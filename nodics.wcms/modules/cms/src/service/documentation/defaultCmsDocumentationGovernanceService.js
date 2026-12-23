@@ -269,7 +269,8 @@ module.exports = {
         if (readerChannel === 'PUBLIC' && (policy?.requiresAuthentication === true || policy?.publiclyAvailable === false)) return false;
         const accessMode = record.accessMode || policy?.accessMode || 'AUTHENTICATED';
         return this.admitsReader(accessMode, policy, user, readerChannel, lifecycleState) &&
-            (!policy || this.admitsReader(policy.accessMode, policy, user, readerChannel, lifecycleState));
+            (!policy || accessMode === policy.accessMode ||
+                this.admitsReader(policy.accessMode, policy, user, readerChannel, lifecycleState));
     },
 
     /** Evaluates one record or policy mode for the same reader and publication state. */

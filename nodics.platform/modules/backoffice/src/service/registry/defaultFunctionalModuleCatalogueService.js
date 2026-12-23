@@ -1163,23 +1163,24 @@ module.exports = {
     };
   },
   /** Projects action eligibility from the original authenticated request and canonical route permissions; execution retains every existing owner guard. */
-  clientActions: function (request) {
-    const auth = request && request.authData;
-    const secured = SERVICE.DefaultSecuredRequestPipelineService;
-    if (!auth || auth.principalType !== "human" || auth.tokenType !== "access" ||
-        !secured || typeof secured.hasRoutePermission !== "function") return [];
+  clientActions: function (request, activationData) {
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
     const routes = require("../../router/routers").backoffice.registryDiscovery;
-    const commands = {
-      register: routes.registerFunctionalModule,
-      activate: routes.activateFunctionalModule,
-      rollback: routes.rollbackFunctionalModule,
-      deactivate: routes.deactivateFunctionalModule,
-      deregister: routes.deregisterFunctionalModule,
-      installSampleData: { permission: "import.sample.run" },
-    };
-    return Object.entries(commands).filter(([, router]) =>
-      router && secured.hasRoutePermission({ ...request, router }) === true,
-    ).map(([action]) => action);
+    const actions = ["register", "activate", "rollback", "deactivate", "deregister"].filter(action => {
+      const operation = action + "FunctionalModule";
+      const name = ("backoffice_registryDiscovery_" + operation).toLowerCase();
+      const route = global.NODICS?.getRouter?.(name, "backoffice");
+      return route?.moduleName === "backoffice" && route.active === true &&
+        security?.allowsHumanCommand?.(request, routes[operation], route) === true;
+    });
+    const samples = (activationData?.receipts || []).filter(row => row.dataType === "sample" && row.trigger === "USER");
+    const server = samples[0]?.targetServer;
+    if (server && samples.every(row => row.targetServer === server) &&
+        SERVICE.DefaultDeploymentModuleOwnershipService?.runtimeTopology?.().some(row =>
+          row.serverCode === server && ["STAGED", "OPERATIONAL"].includes(row.runtimeRole?.publication)) &&
+        security?.allowsReceiverCommand?.(request, "import", "dataReleases", "executeSample", server))
+      actions.push("installSampleData");
+    return actions;
   },
   /** Returns a client-safe projection enriched with durable activation receipt history. */
   projectClientSafeWithReceipts: async function (record, options, request) {
@@ -1196,13 +1197,14 @@ module.exports = {
       record,
       request,
     );
-    return { ...this.projectClientSafe(
+    const projection = this.projectClientSafe(
       record,
       Object.assign({}, options, {
         receiptMap: verifiedReceipts,
         dependencyStates: dependencyStates,
       }),
-    ), allowedActions: this.clientActions(request) };
+    );
+    return { ...projection, allowedActions: this.clientActions(request, projection.activationData) };
   },
   /** Returns normalized HTTP or internal query parameters. */
   getQuery: function (request) {

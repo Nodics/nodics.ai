@@ -85,23 +85,30 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
     runtimeInstanceId: 'staged-instance', runtimeScope: { projectCode: 'project-a', environmentCode: 'projectLocal', serverCode: 'staged',
       instanceCode: 'staged-instance', assignmentCode: 'staged-assignment' }, modules: ['store'], permissions: ['commerce.store.read'] };
   const placementPair = { storeCode: 'store-a', enterpriseCode: 'enterprise-a' };
-  const storeConfig = { placementRead: { enabled: true, callers: [{ tenant: staged.tenant,
-    principalEnterpriseCode: staged.entCode, serviceId: staged.serviceId, ...staged.runtimeScope, placements: [placementPair] }] } };
+  const placementEntries = [{ tenant: staged.tenant,
+    principalEnterpriseCode: staged.entCode, serviceId: staged.serviceId, ...staged.runtimeScope, placements: [placementPair] }];
   // Separate receiver globals model the operational Store owner; only its generated I/O is synthetic.
-  const receiver = { exports: {}, require, structuredClone, UTILS: require(foundation + 'nDatabase/database/src/utils/utils'), CONFIG: { get: key => key === 'store' ? storeConfig :
-    key === 'runtimeRole' ? { code: 'COMMERCE', publication: 'OPERATIONAL' } : f.configuration[key] },
+  const receiver = { exports: {}, require, structuredClone, UTILS: require(foundation + 'nDatabase/database/src/utils/utils'), CONFIG: { get: key => key === 'runtimeRole' ? { code: 'COMMERCE', publication: 'OPERATIONAL' } : f.configuration[key] },
     SERVICE: { DefaultModuleService: { isLocalModuleActive: name => name === "store" }, DefaultServiceTokenService: runtime, DefaultIdentityGovernanceService: identity, DefaultLoggerService: logger,
       DefaultRuntimeReceiverApprovalService: {
+        /** The merchant has not paused this Staged listing caller. */
+        operationControl: async (_request, owner, scope, target) => {
+          assert.equal(owner, 'store');
+          assert.equal(scope, 'placementRead');
+          assert.equal(target.enterpriseCode, placementPair.enterpriseCode);
+          assert.equal(target.storeCode, placementPair.storeCode);
+          return { revision: 0 };
+        },
         /** Simulate the existing receiver decision before any individual change. */
         selectionDecision: async function (...args) {
           const proof = await this.open(...args);
-          return { current: {}, entries: proof.entries, adopted: false, verify: () => this.assertCurrent(proof) };
+          return { current: {}, entries: proof.entries, adopted: true, verify: () => this.assertCurrent(proof) };
         },
         open: async (_request, ownerName, scopeCode) => {
           assert.equal(ownerName, 'store'); assert.equal(scopeCode, 'placementRead');
-          return { entries: structuredClone(storeConfig.placementRead.callers) };
+          return { entries: structuredClone(placementEntries) };
         },
-        assertCurrent: async proof => assert.deepEqual(proof.entries, storeConfig.placementRead.callers),
+        assertCurrent: async proof => assert.deepEqual(proof.entries, placementEntries),
       },
       DefaultStoreService: { get: async request => { storeReads.push(structuredClone(request));
         return { code: 'SUC_FIND_00000', result: [structuredClone(store)], count: 1 }; } } } };
@@ -115,6 +122,14 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
   vm.runInNewContext(fs.readFileSync(require.resolve('../../store/src/controller/defaultStorePlacementController'), 'utf8'), storeController);
   NODICS.getInternalAuthToken = tenant => tenant === 'tenant-a' ? 'artificial-runtime-token' : undefined;
   Object.assign(SERVICE, { DefaultSecuredRequestPipelineService: security,
+    DefaultDeploymentModuleOwnershipService: {
+      selectedModuleRoute: (name, publication, group, code) => {
+        assert.equal(name, f.configuration.product.marketplaceAuthoring.intentSource.moduleName);
+        assert.deepEqual([publication, group, code], ['OPERATIONAL', 'listingHandoff', 'listingRequestProof']);
+        return { key: '/internal/listing-requests/proof', operation: 'proof', method: 'POST',
+          secured: true, authTokenTypes: ['service'] };
+      },
+    },
     DefaultRuntimeReceiverApprovalService: receiverFixture(),
     DefaultStoreService: { get: async () => assert.fail('Product must never read a Staged-local Store') },
     DefaultModuleService: { invokeModule: async input => {
@@ -138,7 +153,7 @@ function humanFixture(t, expectedEnterprise = 'enterprise-a') {
     assert.equal(logger.resolveRequestPrivacy(f.request, router.isPrivateRoute(f.request.router)), true);
     assert.equal(logger.admitPrivateRoute(f.request), true);
   });
-  return { ...f, selectors, proof, store, transports, stores, storeReads, placementPair, storeConfig,
+  return { ...f, selectors, proof, store, transports, stores, storeReads, placementPair,
     setStoreResponse: value => { storeResponse = value; }, setAfterStore: fn => { afterStore = fn; },
     setAfterProof: fn => { afterProof = fn; } };
 }
@@ -250,6 +265,9 @@ test('inert proof transport, unavailable runtime auth and failed owner reads can
   for (const mutate of [f => { f.configuration.product.marketplaceAuthoring.enabled = false; },
     f => { delete f.configuration.product.marketplaceAuthoring.intentSource; },
     f => { f.configuration.product.marketplaceAuthoring.intentSource.connectionName = 'default'; },
+    () => { SERVICE.DefaultDeploymentModuleOwnershipService.selectedModuleRoute = () => undefined; },
+    () => { SERVICE.DefaultDeploymentModuleOwnershipService.selectedModuleRoute = () =>
+      ({ operation: 'write', key: '/internal/unrelated', secured: true, authTokenTypes: ['service'], method: 'POST' }); },
     f => { NODICS.getInternalAuthToken = () => undefined; },
     f => { SERVICE.DefaultModuleService.invokeModule = async () => ({ code: 'ERR_SOURCE_UNAVAILABLE' }); },
     f => { f.setStoreResponse({ code: 'SUC_GET', result: [] }); }]) {
@@ -265,7 +283,7 @@ test('Product derives the selected listing-intent owner and detects a changed re
     const f = humanFixture(child);
     let alias = 'renamedSource';
     f.configuration.product.marketplaceAuthoring.intentSource.connectionName = null;
-    SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, authority) => {
+    SERVICE.DefaultDeploymentModuleOwnershipService = { ...SERVICE.DefaultDeploymentModuleOwnershipService, staticModuleReceiver: (name, authority) => {
       assert.equal(name, 'sourceOwner');
       assert.deepEqual(authority, { publication: 'OPERATIONAL' });
       return { connectionName: alias };
@@ -329,9 +347,14 @@ test('simultaneous humans retain their own admission and converge only on the sa
 test('effective proof-consumer overrides retain exact runtime transport and failure cleanup', async t => {
   const f = humanFixture(t);
   let calls = 0;
-  const layered = { ...owner, readIntentProof: function (request, selectors) {
-    calls++; return owner.readIntentProof.call(this, request, selectors);
-  } };
+  const layered = {
+    ...owner,
+    /** Count delegated intent checks to prove the layered reader is used. */
+    readIntentProof: function (request, selectors) {
+      calls++;
+      return owner.readIntentProof.call(this, request, selectors);
+    },
+  };
   f.setAfterProof(() => { throw new Error('Artificial source outage'); });
   await assert.rejects(layered.createHuman(f.request), /Artificial source outage/);
   assert.equal(f.inserts.length, 0);
@@ -363,7 +386,7 @@ for (const crossEnterprise of [false, true]) test(`automatic held-bundle prepara
   }
   SERVICE.DefaultProductBundlePublicationService = automatic;
   SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({}, {}, { product: { automaticBundlePublication: [] } });
-  SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, authority) => {
+  SERVICE.DefaultDeploymentModuleOwnershipService = { ...SERVICE.DefaultDeploymentModuleOwnershipService, staticModuleReceiver: (name, authority) => {
     assert.equal(name, 'digitalCore');
     assert.deepEqual(authority, { publication: 'OPERATIONAL' });
     return { connectionName: 'commerce', environment: 'local', server: 'commerce',
@@ -381,7 +404,9 @@ for (const crossEnterprise of [false, true]) test(`automatic held-bundle prepara
     f.store.enterpriseRef.code = 'foreign-enterprise';
     f.placementPair.enterpriseCode = 'foreign-enterprise';
     SERVICE.DefaultPublicationApprovalWorkflowService = require(foundation + 'nPublish/src/service/defaultPublicationApprovalWorkflowService');
-    f.configuration.publish = { approvalWorkflow: { runtimeEnterpriseScope: { enabled: true, enterpriseCodes: ['foreign-enterprise'] } } };
+    SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({ entries: ['foreign-enterprise'] }, {}, {
+      product: { automaticBundlePublication: [] },
+    });
   }
   const invoke = SERVICE.DefaultModuleService.invokeModule;
   SERVICE.DefaultModuleService.invokeModule = async input => input.apiName === '/internal/bundle-listings/proof'
@@ -625,7 +650,7 @@ test('Product derives the installed operational Store peer and refuses a changed
     const f = humanFixture(child);
     let alias = 'renamedStore';
     f.configuration.product.marketplaceAuthoring.storeSource.connectionName = null;
-    SERVICE.DefaultDeploymentModuleOwnershipService = { staticModuleReceiver: (name, authority) => {
+    SERVICE.DefaultDeploymentModuleOwnershipService = { ...SERVICE.DefaultDeploymentModuleOwnershipService, staticModuleReceiver: (name, authority) => {
       assert.equal(name, 'store');
       assert.deepEqual(authority, { publication: 'OPERATIONAL' });
       return { connectionName: alias };
@@ -699,7 +724,13 @@ test('later-layer Store transport selection preserves the fixed owner route and 
   Object.assign(f.configuration.product.marketplaceAuthoring.storeSource,
     { connectionName: 'reviewed-commerce', timeoutMs: 3000 });
   const original = structuredClone(f.request);
-  const layered = { ...owner, readStore: function (request, storeCode) { return owner.readStore.call(this, request, storeCode); } };
+  const layered = {
+    ...owner,
+    /** Read the Store with the layered receiver preserved. */
+    readStore: function (request, storeCode) {
+      return owner.readStore.call(this, request, storeCode);
+    },
+  };
   assert.equal((await layered.createHuman(f.request)).publicationRequired, true);
   assert.deepEqual(f.request, original);
   assert.equal(f.stores.length, 2);

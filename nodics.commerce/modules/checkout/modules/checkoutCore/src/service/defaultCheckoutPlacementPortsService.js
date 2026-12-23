@@ -125,7 +125,8 @@ module.exports = {
    * @override Later-loaded modules may replace this member through the standard merge contract.
    */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
+      tenant: request.tenant ?? request.authData?.tenant,
       enterpriseCode: request.enterpriseCode,
       entCode: request.enterpriseCode,
       principalId: "commerceCheckoutPlacementService",
@@ -134,7 +135,7 @@ module.exports = {
       principalType: "service",
       userGroups: ["serviceAccountUserGroup"],
       groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
   /** Projects the admitted purchasing owner into Digital operations without replacing the signed actor. */
   digitalOwnerRequest: function (request) {

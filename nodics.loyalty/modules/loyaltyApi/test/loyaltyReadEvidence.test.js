@@ -61,11 +61,11 @@ function fixture(t) {
     DefaultRuntimeReceiverApprovalService: {
       open: async (_request, ownerName, scopeCode) => {
         assert.equal(ownerName, "loyaltyWallet"); assert.equal(scopeCode, "readEvidence");
-        return { entries: structuredClone(state.approvedEntries ?? CONFIG.get("loyalty")?.api?.readEvidence?.callers ?? []) };
+        return { entries: structuredClone(state.approvedEntries ?? []) };
       },
       assertCurrent: async proof => {
         if (state.approvalRevoked) throw new Error("Exact authorized Loyalty evidence is unavailable");
-        assert.deepEqual(proof.entries, state.approvedEntries ?? CONFIG.get("loyalty")?.api?.readEvidence?.callers ?? []);
+        assert.deepEqual(proof.entries, state.approvedEntries ?? []);
       },
     },
     DefaultLoggerService: { hasPrivateCaptureProtection: () => true } };
@@ -229,11 +229,11 @@ test("owner lookup retains original business grant and rejects selector/storage 
     (_f, request) => { request.query = { ownerCode: "foreign" }; },
     (_f, request) => { request.tenantCode = "foreign"; },
     () => { SERVICE.DefaultLoggerService.hasPrivateCaptureProtection = () => false; },
-    f => { f.authData.permissions = []; }, f => { f.policy.callers = []; }]) {
+    f => { f.authData.permissions = []; }, f => { f.state.approvedEntries = []; }]) {
     const f = fixture(t), originalGet = CONFIG.get;
-    f.policy = { callers: [{ tenant: "tenant", principalEnterpriseCode: "enterprise", enterpriseCode: "business",
-      serviceId: "runtime", ...f.authData.runtimeScope }] };
-    global.CONFIG = { get: key => key === "loyalty" ? { api: { readEvidence: f.policy } } : key === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : originalGet(key) };
+    f.state.approvedEntries = [{ tenant: "tenant", principalEnterpriseCode: "enterprise", enterpriseCode: "business",
+      serviceId: "runtime", ...f.authData.runtimeScope }];
+    global.CONFIG = { get: key => key === "loyalty" ? { api: { readEvidence: {} } } : key === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : originalGet(key) };
     global.NODICS = { getSelectedEnvironmentName: () => "local" };
     const request = f.request({ ...f.p, enterpriseCode: "business" }), get = SERVICE.DefaultLoyaltyWalletService.get;
     SERVICE.DefaultLoyaltyWalletService.get = async generated => { const result = await get(generated); change(f, request, generated); return result; };
@@ -414,8 +414,9 @@ test("unqualified private entry refuses before any provider read; a copied paylo
 test("business enterprise evidence requires one exact deployment grant, preserves principal enterprise and rejects header-only delegation", async t => {
   const f = fixture(t), grant = { tenant: "tenant", principalEnterpriseCode: "enterprise", enterpriseCode: "business", serviceId: "runtime", ...f.authData.runtimeScope };
   for (const rows of Object.values(f.rows)) for (const row of rows) delete row.tenant;
-  const policy = { callers: [grant] }, originalGet = CONFIG.get;
-  global.CONFIG = { get: k => k === "loyalty" ? { api: { readEvidence: policy } } : k === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : originalGet(k) };
+  f.state.approvedEntries = [grant];
+  const originalGet = CONFIG.get;
+  global.CONFIG = { get: k => k === "loyalty" ? { api: { readEvidence: {} } } : k === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : originalGet(k) };
   global.NODICS = { getSelectedEnvironmentName: () => "local" };
   const request = { ...f.request({ ...f.p, enterpriseCode: "business", walletCode: "wallet" }),
     enterpriseCode: "enterprise", entCode: "enterprise", httpRequest: { headers: { "x-enterprise-code": "enterprise" } } }, original = structuredClone(f.authData);
@@ -424,10 +425,10 @@ test("business enterprise evidence requires one exact deployment grant, preserve
   await assert.rejects(evidence.walletEvidence(request), /unavailable/);
   f.state.approvedEntries = [structuredClone(grant)];
   assert.equal((await evidence.walletEvidence(request)).enterpriseCode, "business");
-  f.state.approvedEntries = undefined;
+  f.state.approvedEntries = [grant];
   for (const aliases of [{ enterpriseCode: "business" }, { entCode: "business" }, { httpRequest: { headers: { "x-enterprise-code": "business" } } }])
     await assert.rejects(evidence.walletEvidence({ ...request, ...aliases }));
-  policy.callers.push(structuredClone(grant)); await assert.rejects(evidence.walletEvidence(request)); policy.callers.pop();
+  f.state.approvedEntries.push(structuredClone(grant)); await assert.rejects(evidence.walletEvidence(request)); f.state.approvedEntries.pop();
   grant.instanceCode = "other"; await assert.rejects(evidence.walletEvidence(request)); grant.instanceCode = "instance";
   await assert.rejects(evidence.walletEvidence({ ...f.request({ ...f.p, walletCode: "wallet" }), httpRequest: { headers: { "x-enterprise-code": "business" } } }));
   const get = SERVICE.DefaultLoyaltyWalletService.get;
@@ -518,8 +519,9 @@ test("Enterprise exact ledger admission retains every original runtime grant coo
   const f = fixture(t), get = CONFIG.get;
   f.rows.DefaultLoyaltyWalletService[0].ownerType = "ENTERPRISE";
   const grant = { tenant: "tenant", principalEnterpriseCode: "enterprise", enterpriseCode: "business",
-    serviceId: "runtime", ...f.authData.runtimeScope }, policy = { callers: [grant] };
-  global.CONFIG = { get: key => key === "loyalty" ? { api: { readEvidence: policy } } : key === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : get(key) };
+    serviceId: "runtime", ...f.authData.runtimeScope };
+  f.state.approvedEntries = [grant];
+  global.CONFIG = { get: key => key === "loyalty" ? { api: { readEvidence: {} } } : key === "runtimeRole" ? { code: "COHOST", publication: "OPERATIONAL" } : get(key) };
   global.NODICS = { getSelectedEnvironmentName: () => "local" };
   const request = f.request({ ...f.p, ownerType: "ENTERPRISE", enterpriseCode: "business", entryCode: "capture", sourceType: "PAYMENT", sourceCode: "order" });
   const original = structuredClone(f.authData);
@@ -531,8 +533,8 @@ test("Enterprise exact ledger admission retains every original runtime grant coo
     await assert.rejects(evidence.ledgerEvidence(request), /unavailable/);
     assert.equal(f.reads.length, count); grant[key] = saved;
   }
-  policy.callers.push(structuredClone(grant));
-  await assert.rejects(evidence.ledgerEvidence(request), /unavailable/); policy.callers.pop();
+  f.state.approvedEntries.push(structuredClone(grant));
+  await assert.rejects(evidence.ledgerEvidence(request), /unavailable/); f.state.approvedEntries.pop();
   const read = SERVICE.DefaultRewardLedgerEntryService.get;
   SERVICE.DefaultRewardLedgerEntryService.get = async r => { const result = await read(r); request.payload.ownerType = "CUSTOMER"; return result; };
   await assert.rejects(evidence.ledgerEvidence(request), /unavailable/);
@@ -552,16 +554,15 @@ test("Wallet evidence refuses remote-only ownership even for the principal's own
   await assert.rejects(evidence.walletEvidence(request));
 });
 
-test("delegated Wallet evidence rechecks the original tenant policy after storage returns", async t => {
+test("delegated Wallet evidence rechecks the original tenant decision after storage returns", async t => {
   const f = fixture(t);
   const Config = require("../../../../nodics.foundation/modules/nConfig/bin/config");
   const registry = new Config();
   const runtime = { runtimeRole: CONFIG.get("runtimeRole"), authSecurity: CONFIG.get("authSecurity") };
   const grant = { tenant: f.authData.tenant, principalEnterpriseCode: f.authData.entCode,
     enterpriseCode: "business", serviceId: f.authData.serviceId, ...f.authData.runtimeScope };
-  const policy = { callers: [structuredClone(grant)] };
-  registry.setProperties({ ...runtime, loyalty: { api: { readEvidence: { callers: [] } } } });
-  registry.setProperties({ ...runtime, loyalty: { api: { readEvidence: policy } } }, f.authData.tenant);
+  registry.setProperties(runtime);
+  registry.setProperties({ ...runtime, loyalty: { api: { readEvidence: {} } } }, f.authData.tenant);
   global.CONFIG = registry;
   f.state.approvedEntries = [grant];
   const request = f.request({ ...f.p, enterpriseCode: "business", walletCode: "wallet" });
@@ -569,7 +570,7 @@ test("delegated Wallet evidence rechecks the original tenant policy after storag
   const get = SERVICE.DefaultLoyaltyWalletService.get;
   SERVICE.DefaultLoyaltyWalletService.get = async r => {
     const response = await get(r);
-    policy.callers = [];
+    f.state.approvedEntries = [];
     return response;
   };
   await assert.rejects(evidence.walletEvidence(request), /unavailable/);

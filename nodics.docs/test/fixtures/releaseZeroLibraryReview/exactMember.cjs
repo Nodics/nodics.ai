@@ -34,14 +34,24 @@ module.exports = function exactMember(file, checksum) {
     if (!checksum) return source;
     const key = path.relative(ownerRoot, file).split(path.sep).join('/');
     const current = path.relative(path.dirname(ownerRoot), file).split(path.sep).join('/');
-    const documentationEdit = evidence[key] || currentMembers[current];
-    const member = recover(source, checksum, documentationEdit);
+    const documentationEdit = currentMembers[current] || evidence[key];
+    const change = evidence[key]?.originalSha256 === checksum ? evidence[key] : documentationEdit;
+    const member = recover(source, checksum, change);
     if (member) return member;
-    // Resolve the intermediate inventory from its owner before replaying the older version edit.
-    const tooling = 'nodics.foundation/modules/nTooling/data/';
-    if (current.startsWith(tooling) && documentationEdit) {
-        const retained = path.join(path.dirname(ownerRoot), tooling, '../test/fixtures/preproductionDocumentationReview',
-            current.slice(tooling.length) + '.gz');
+    // Verify each edit against both digests before using an earlier library member.
+    const edits = evidence[key];
+    if (edits?.steps && [edits.originalSha256, edits.beforeSenderReview].includes(checksum)) {
+        for (const step of edits.steps) {
+            source = recover(source, step.originalSha256, step);
+            if (!source || step.originalSha256 === checksum) return source;
+        }
+        return undefined;
+    }
+    // A later owner revision may have displaced the documented Release 0 member.
+    const [owner, relative] = current.split('/data/');
+    if (relative && currentMembers[current] && !owner.split('/').includes('..')) {
+        const retained = path.join(path.dirname(ownerRoot), owner, 'test/fixtures/preproductionDocumentationReview',
+            relative + '.gz');
         if (fs.existsSync(retained)) {
             const earlier = require('node:zlib').gunzipSync(fs.readFileSync(retained));
             if (!recover(earlier, documentationEdit.documentedSha256)) return undefined;

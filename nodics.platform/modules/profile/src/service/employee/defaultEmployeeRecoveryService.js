@@ -13,6 +13,9 @@
 const { getModuleClientTarget } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const crypto = require('node:crypto');
 const recoveryContexts = new WeakSet();
+/** Fixed request identifiers shared by dispatch and service discovery. */
+const operationRequest = require("../../utils/utils").employeeCommunication();
+
 /**
  * @module profile/service/employee/DefaultEmployeeRecoveryService
  * @description Coordinates purpose-bound employee password recovery using the
@@ -102,7 +105,7 @@ module.exports = {
         const registration = enterprise?.registration;
         const inheritedMail = registration && Object.hasOwn(registration, 'mail') ? registration.mail : {};
         const routing = Object.hasOwn(p.mail, 'connectionName') ? p.mail : inheritedMail;
-        const client = getModuleClientTarget('commsApi', routing);
+        const client = getModuleClientTarget(operationRequest.moduleName, routing);
         if (!client || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(client.connectionName)) this.fail('UNAVAILABLE');
         if (p.verificationPurpose === registrationPurpose || p.mail.purpose === p.confirmation.purpose)
             this.fail('UNAVAILABLE');
@@ -571,7 +574,7 @@ module.exports = {
             local: false,
             moduleName: mail.moduleName,
             connectionName: mail.connectionName,
-            apiName: '/internal/communications',
+            apiName: operationRequest.apiName,
             methodName: 'POST',
             tenant,
             request: { tenant },

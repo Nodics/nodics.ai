@@ -22,11 +22,15 @@
  * @property {string} request.entCode Enterprise code resolved from request token/header.
  * @property {string} CONFIG.defaultTenant Startup/default tenant used for profile lookup.
  */
+const { isDeepStrictEqual } = require('node:util');
+const { confirmedModuleResponsePayload, confirmedModuleResult } = require('../../utils/utils');
+const { serviceRoutePermission } = require('../../../../nAuth/src/utils/utils');
+
 module.exports = {
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -35,9 +39,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -48,37 +52,108 @@ module.exports = {
     /**
      * Resolves the storage partition from the current active Profile Enterprise.
      * @param {string} enterpriseCode Business owner of the item or operation.
-     * @param {Object} [humanRequest] Original private request for a human operation on its own Enterprise.
+     * @param {Object} [humanRequest] Original authenticated employee context for an operation on the signed Enterprise.
      * @returns {Promise<string>} Canonical tenant code for comparison with the signed receiver scope.
      */
     resolveEnterpriseTenant: async function (enterpriseCode, humanRequest) {
         if (typeof enterpriseCode !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(enterpriseCode))
             throw new CLASSES.NodicsError('ERR_ENT_00000');
-        let enterprise;
-        if (humanRequest !== undefined) {
-            SERVICE.DefaultLoggerService.assertSensitiveRequest(humanRequest);
-            if (typeof humanRequest?.authToken !== 'string' || !humanRequest.authToken)
-                throw new CLASSES.NodicsError('ERR_AUTH_00003');
-            const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: humanRequest.authToken });
-            const actor = verified?.result;
-            if (verified?.code !== 'SUC_SYS_00000' || verified.success === false || verified.error ||
-                (verified.errors && (!Array.isArray(verified.errors) || verified.errors.length)) ||
-                actor?.principalType !== 'human' || actor.tokenType !== 'access' || actor.isSystem || actor.runtimeScope ||
-                !actor.loginId || actor.entCode !== enterpriseCode || (actor.enterpriseCode !== undefined && actor.enterpriseCode !== enterpriseCode))
-                throw new CLASSES.NodicsError('ERR_AUTH_00003');
-            const inventory = await SERVICE.DefaultEnterpriseHandlerService.fetchEnterprise();
-            const matches = inventory.filter(row => row.code === enterpriseCode);
-            if (matches.length !== 1 || matches[0].tenant?.code !== actor.tenant)
-                throw new CLASSES.NodicsError('ERR_ENT_00000');
-            enterprise = matches[0];
-        } else {
-            enterprise = await this.loadEnterprise({ entCode: enterpriseCode });
-        }
+        if (humanRequest !== undefined) return this.employeeEnterpriseTenant(enterpriseCode, humanRequest);
+        const enterprise = await this.loadEnterprise({ entCode: enterpriseCode });
         const tenant = enterprise?.tenant;
         if (enterprise?.code !== enterpriseCode || enterprise.active !== true || tenant?.active !== true ||
             typeof tenant.code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(tenant.code))
             throw new CLASSES.NodicsError('ERR_ENT_00000');
         return tenant.code;
+    },
+
+    /**
+     * Confirm only the signed employee's partition. Profile checks current membership and
+     * placement. A denial cannot select the runtime credential or the startup inventory.
+     * @param {string} enterpriseCode Exact Enterprise already selected by the business owner.
+     * @param {Object} request Authenticated operation, never forwarded to Profile.
+     * @returns {Promise<string>} The original signed tenant after owner confirmation.
+     */
+    employeeEnterpriseTenant: async function (enterpriseCode, request) {
+        const deny = () => { throw new CLASSES.NodicsError('ERR_AUTH_00003'); };
+        try {
+            const actor = structuredClone(request.authData);
+            const tenant = actor.tenant;
+            const token = request.authToken ?? SERVICE.DefaultRequestHandlerPipelineService.getBearerToken(request.authorization);
+            const header = request.authorization, originalToken = request.authToken;
+            const sensitive = request.router?.requestPrivacy?.sensitive === true;
+            const moduleName = CONFIG.get('profileModuleName') || 'profile';
+            const modules = SERVICE.DefaultModuleService;
+            const targetAuthority = { publication: 'OPERATIONAL' };
+            const definition = require('../../../../../../nodics.platform/modules/profile/src/router/routers').profile.principalScopes.mine;
+            const local = modules.isLocalModuleActive(moduleName) && modules.isCurrentRuntimeAuthority(targetAuthority);
+            const route = local ? NODICS.getRouter('profile_principalscopes_mine', moduleName) : definition;
+            const security = SERVICE.DefaultSecuredRequestPipelineService;
+            const router = SERVICE.DefaultRequestHandlerPipelineService;
+            if (typeof token !== 'string' || !/^[^\s\u0000-\u001f\u007f]+$/.test(token) ||
+                typeof tenant !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(tenant) ||
+                actor.principalType !== 'human' || actor.tokenType !== 'access' || actor.isSystem || actor.runtimeScope ||
+                actor.apiKeyScopes !== undefined || actor.accessRestriction !== undefined ||
+                typeof actor.loginId !== 'string' || !actor.loginId.trim() || actor.entCode !== enterpriseCode ||
+                (actor.enterpriseCode !== undefined && actor.enterpriseCode !== enterpriseCode) ||
+                (actor.tenantCode !== undefined && actor.tenantCode !== tenant)) deny();
+
+            const verify = async () => {
+                const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: token });
+                if (!isDeepStrictEqual(confirmedModuleResult(verified, 'SUC_SYS_00000'), actor) ||
+                    !isDeepStrictEqual(request.authData, actor) || request.tenant !== tenant ||
+                    request.authToken !== originalToken || request.authorization !== header ||
+                    (request.tenantCode !== undefined && request.tenantCode !== tenant) ||
+                    [request.entCode, request.enterpriseCode].some(code => code !== undefined && code !== enterpriseCode)) deny();
+                if (sensitive) SERVICE.DefaultLoggerService.assertSensitiveRequest(request);
+                for (const headers of [request.headers, request.httpRequest?.headers]) {
+                    for (const [name, value] of Object.entries(headers || {})) {
+                        const key = name.toLowerCase();
+                        if ((['x-tenant-code', 'tenant'].includes(key) && value !== tenant) ||
+                            (['x-enterprise-code', 'entcode'].includes(key) && value !== enterpriseCode) ||
+                            (key === 'authtoken' && value !== token) ||
+                            (key === 'authorization' && router.getBearerToken(value) !== token)) deny();
+                    }
+                }
+                if (header !== undefined && router.getBearerToken(header) !== token) deny();
+                const gate = { tenant, authData: actor, moduleName, router: route };
+                const serviceGroup = CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup;
+                if (security.getEffectiveUserGroupCodes(actor.userGroups).includes(serviceGroup) ||
+                    !security.hasAcceptedTokenType(gate) || !security.hasAccessGroup(gate) ||
+                    !security.hasRoutePermission(gate) ||
+                    !security.isPermissionGranted(definition.permission, security.getGrantedPermissions(gate))) deny();
+                if (local && (route !== NODICS.getRouter('profile_principalscopes_mine', moduleName) ||
+                    route.active !== true || route.secured !== true || route.moduleName !== moduleName ||
+                    route.key !== definition.key || route.method !== definition.method.toLowerCase() ||
+                    route.operation !== definition.operation || route.controller !== definition.controller ||
+                    !router.isApiExposureEnabled(router.getApiExposureCategory(route), {
+                        route, requireAdmission: route.apiExposure?.requireAdmission === true,
+                    }))) deny();
+            };
+            await verify();
+            const response = local
+                ? await modules.invokeLocalModule({
+                    moduleName, targetAuthority, serviceName: 'DefaultPrincipalScopeGovernanceService',
+                    operationName: 'getCurrentPrincipalScopes',
+                    request: { tenant, authData: structuredClone(actor), authorization: 'Bearer ' + token },
+                })
+                : await modules.invokeModule({
+                    local: false, moduleName, targetAuthority, apiName: definition.key, methodName: definition.method,
+                    tenant, authToken: token, header: { 'x-enterprise-code': enterpriseCode }, request: { tenant },
+                    secureTransport: { required: true }, followRedirects: false, maxAttempts: 1,
+                });
+            const proof = confirmedModuleResponsePayload(response, 6);
+            if (proof?.principalType !== 'human' || proof.principalCode !== actor.loginId ||
+                proof.enterprise?.code !== enterpriseCode || !Array.isArray(proof.scopes) ||
+                !Array.isArray(proof.deniedScopes) || proof.scopeCount !== proof.scopes.length ||
+                [proof.tenant, proof.tenantCode, proof.enterprise.tenant, proof.enterprise.tenantCode]
+                    .some(code => code !== undefined && code !== tenant)) deny();
+            await verify();
+            return tenant;
+        } catch {
+            // Never disclose upstream Profile errors or bearer material.
+            deny();
+        }
     },
 
     /**
@@ -130,14 +205,16 @@ module.exports = {
             verified.errors && (!Array.isArray(verified.errors) || verified.errors.length) || !verified.result) fail();
         const auth = structuredClone(verified.result), moduleName = CONFIG.get('profileModuleName') || 'profile';
         SERVICE.DefaultServiceTokenService.requireRuntimePrincipal({ tenant, authData: auth }, moduleName);
-        if (auth.principalType !== 'service' || auth.isSystem || !auth.permissions?.includes('profile.enterprise.search') ||
-            auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) fail();
         const own = code === auth.entCode;
+        const routes = require('../../../../../../nodics.platform/modules/profile/src/router/routers').profile.loadDefaults;
+        const route = own ? routes.getEnterprise : routes.resolveRuntimeEnterprise;
+        if (auth.principalType !== 'service' || auth.isSystem || !auth.permissions?.includes(serviceRoutePermission(route)) ||
+            auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) fail();
         const payload = own ? {} : { contractVersion: 1, enterpriseCode: code };
         const response = await SERVICE.DefaultModuleService.invokeModule({
             local: false, moduleName, targetAuthority: { publication: 'OPERATIONAL' },
             serviceName: 'DefaultEnterpriseService', operationName: own ? 'getRuntimeEnterprise' : 'resolveRuntimeEnterprise',
-            apiName: own ? '/enterprise/get' : '/internal/enterprise/resolve', methodName: own ? 'GET' : 'POST',
+            apiName: route.key, methodName: route.method,
             tenant, authToken: token, header: { 'x-enterprise-code': auth.entCode },
             request: { tenant, entCode: auth.entCode, authData: auth, payload }, requestBody: payload,
             responseType: true, maxAttempts: 1, secureTransport: { required: true }, followRedirects: false,

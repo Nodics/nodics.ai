@@ -127,8 +127,22 @@ test('nImport prepares each distinct employee publication definition without rep
                 return { data: structuredClone(row) };
             },
         };
-        const sections = require(path.join(owner.path, 'config/properties')).data.dataReleases
-            .contributionDefaults[name].processDefinitions.value;
+        const settings = require(path.join(owner.path, 'config/properties'));
+        assert.equal(settings.data?.dataReleases?.contributionDefaults?.[name]?.processDefinitions, undefined);
+        const registry = require(workflowRoot + 'operation/defaultProcessActionAdapterRegistryService');
+        const key = name + '.applyPublicationDecision';
+        const action = registry.selectedAction(key, name, settings.process.actionAdapters.definitions[key]);
+        global.SERVICE.DefaultProcessActionAdapterRegistryService = registry;
+        global.SERVICE.DefaultPublicationApprovalWorkflowService =
+            require('../../nodics.foundation/modules/nPublish/src/service/defaultPublicationApprovalWorkflowService');
+        global.SERVICE.DefaultDeploymentModuleOwnershipService = {
+            selectedModuleMetadata: () => [{ moduleName: name, value: 'capability' }],
+            readSelectedModuleProperty: (moduleName, parts, publication) => {
+                assert.deepEqual([moduleName, publication], [name, 'STAGED']);
+                return parts.reduce((value, part) => value[part], settings);
+            },
+        };
+        const sections = installer.reviewSections([action], () => h.service.processReviewSources(owner));
         const original = name + 'PublicationWorkflow';
         const successor = name + 'EmployeePublicationWorkflow';
         assert(sections.includes(original) && sections.includes(successor));

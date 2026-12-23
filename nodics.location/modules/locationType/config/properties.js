@@ -15,6 +15,9 @@
  * @layer config
  * @owner locationType
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists locationType resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named locationType policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies locationType releases used by guided preparation before application activation.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
@@ -37,8 +40,7 @@ module.exports = {
           "locationType:collection-categories": {
             "kind": "Collection location categories",
             "required": true,
-            "trigger": "USER",
-            "dataType": "core"
+            "trigger": "USER"
           }
         },
       },

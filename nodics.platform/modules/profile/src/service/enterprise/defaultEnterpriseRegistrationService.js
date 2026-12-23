@@ -523,7 +523,7 @@ module.exports = {
         {
           local: false,
           ...client,
-          apiName: "/internal/communications",
+          apiName: require("../../utils/utils").employeeCommunication().apiName,
           methodName: "POST",
           tenant,
           request: { tenant },

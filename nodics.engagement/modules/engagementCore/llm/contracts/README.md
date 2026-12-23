@@ -17,12 +17,7 @@
 
 ## Receiver contribution defaults
 
-engagementCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.engagementCore.accessDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers.
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -33,3 +28,9 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Enterprise participation in Reviews and Feedback
+
+Keep the receiver decision as the maximum allowed for each public or signed audience. An administrator with the domain permission may pause or resume participation only for the Enterprise verified by nAuth. Use the existing operation control with the owner, audience and Enterprise as its target. Absence inherits shared access without an insert. Bind confirmation to the original actor's Enterprise, effective shared revision, expected local revision and reason. Reject changed placement, permission loss, unconfirmed reads and revoked admission. Shared changes never overwrite Enterprise pauses.
+
+Use nRouter's resolved Enterprise for public traffic and the signed principal for authenticated work. Require consistent tenant and Enterprise coordinates. Persist the Enterprise on business records and carry it into projections, aggregates, revisions and recovery. Exclude unbound records. No read may infer ownership from a matching tenant, a client-supplied filter or the current operator. Privacy requests retain their separate authorization and original record checks.

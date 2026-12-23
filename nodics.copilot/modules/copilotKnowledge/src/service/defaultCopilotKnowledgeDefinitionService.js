@@ -55,11 +55,7 @@ module.exports = {
         !policy.hasPermission(context, "copilot.knowledge.internal.read") ||
         (permission && !policy.hasPermission(context, permission)))
       throw new CLASSES.NodicsError("ERR_CPK_00002");
-    const enterprise = await SERVICE.DefaultEnterpriseProviderService.loadEnterprise({
-      entCode: context.enterprise,
-    });
-    if (enterprise?.active !== true || enterprise.code !== context.enterprise ||
-        enterprise.tenant?.active !== true || enterprise.tenant.code !== context.tenant)
+    if (await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(context.enterprise, request) !== context.tenant)
       throw new CLASSES.NodicsError("ERR_CPK_00002");
     return { ...this.partition(context.tenant), enterpriseCode: context.enterprise, kind: "BASE" };
   },
@@ -136,6 +132,8 @@ module.exports = {
 
   /** Advances the reviewed revision. An approval may be read alongside a concurrent serving decision. */
   transition: async function (request, scope, original, patch) {
+    if (!isDeepStrictEqual(await this.scope(request, "copilot.knowledge.source.manage"), scope))
+      throw new CLASSES.NodicsError("ERR_CPK_00002");
     const revision = original.revision + 1;
     return this.commitPatch(
       request, scope, original.code, { revision: original.revision }, { ...patch, revision },
@@ -278,8 +276,6 @@ module.exports = {
       const draft = this.draft(prior.definition);
       for (const source of draft.sources)
         await SERVICE.DefaultCopilotKnowledgeModelService.readDescriptor(request, scope, source);
-      if (this.digest(await this.scope(request, "copilot.knowledge.source.manage")) !== this.digest(scope))
-        throw new CLASSES.NodicsError("ERR_CPK_00002");
       return this.project(await this.transition(request, scope, record, { draft }));
     }
     const draft = this.draft(body.draft);
@@ -304,8 +300,6 @@ module.exports = {
     const models = SERVICE.DefaultCopilotKnowledgeModelService;
     for (const source of definition.sources)
       await models.readDescriptor(request, scope, source);
-    if (this.digest(await this.scope(request, "copilot.knowledge.source.manage")) !== this.digest(scope))
-      throw new CLASSES.NodicsError("ERR_CPK_00002");
     const selected = new Set(definition.sources.map(source => this.sourceKey(source)));
     const removedSources = (record.approved?.definition?.sources || [])
       .filter(source => !selected.has(this.sourceKey(source)));
@@ -536,6 +530,8 @@ module.exports = {
     if (!apply || !definitions.length) return result;
     if (request.body?.confirmed !== true || request.body?.digest !== digest)
       throw new CLASSES.NodicsError("ERR_CPK_00028");
+    if (!isDeepStrictEqual(await this.scope(request, "copilot.configuration.admin"), scope))
+      throw new CLASSES.NodicsError("ERR_CPK_00002");
     const saved = await this.insert(request, partition, {
       legacy: { ...snapshot, digest, adoptedBy: request.authData.loginId },
     });

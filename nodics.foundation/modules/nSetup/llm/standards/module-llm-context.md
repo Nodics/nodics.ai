@@ -89,12 +89,10 @@ Nodics-specific metadata belongs under `package.json.nodics`:
   "nodics": {
     "kind": "capability",
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     },
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
+    "displayName": "Example capability",
     "owns": ["configuration", "schema", "router", "service", "test", "llm"]
   }
 }

@@ -95,7 +95,7 @@ module.exports = {
             targetAuthority: { ...target.targetAuthority },
             local: false, tenant: request.tenant, followRedirects: false, secureTransport: { required: true },
             methodName: 'POST',
-            apiName: '/publication/process/decision',
+            apiName: require('../../utils/utils').cmsDecisionRequest().apiName,
             requestBody: payload,
             timeoutMs: target.timeoutMs,
             maxAttempts: target.maxAttempts,

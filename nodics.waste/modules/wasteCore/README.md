@@ -61,13 +61,14 @@ It checks existing authorized registration and navigation without identity
 migration, runtime grant expansion, automatic activation or runtime startup.
 Customers supply topology and employee credentials, not replacement assertions.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.wasteCore.accessDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
+Explicit receiver selections and exclusions take precedence. Keep normal release admission, destination and operator checks. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
 
 - [Point reference ownership](llm/contracts/README.md#point-reference-ownership). Reject contradictory module and schema aliases before applying operational point access.
 
 - [Collection point owner aliases](llm/contracts/README.md#collection-point-owner-aliases). Resolve the operator from the existing Profile Enterprise reference under either complete naming convention.
+
+## Simulation access
+
+Viewers see the current qualification and status for each simulation decision. See [simulation access](llm/contracts/README.md#simulation-access).

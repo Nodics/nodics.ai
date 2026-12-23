@@ -15,6 +15,13 @@
  * @layer config
  * @owner import
  * @override Projects enable and register remote sources and adapters in later configuration layers without changing framework defaults.
+ * @property {Object} schemaPolicies Supplies named import policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} serviceCommunication Bounds remote service calls, connection reuse, retries and circuit breaking.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists import resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} data Defines import parsers, release handling and file staging for the data importer.
+ * @property {Object} defaultErrorCodes Maps failure categories to the default codes used when reporting errors.
+ * @property {Object} backofficeApplicationInitialization Identifies import releases used by guided preparation before application activation.
  */
 module.exports = {
   schemaPolicies: {
@@ -53,6 +60,7 @@ module.exports = {
   },
 
   data: {
+    import: { directory: "import" },
     dataImportPhasesLimit: 5,
     readBufferSize: 1024,
     stopImportOnFailure: false,
@@ -118,7 +126,6 @@ module.exports = {
       enabled: false,
       allowedContractVersions: [0, 1, 2],
       cleanupStaging: true,
-      stagingDirectory: "import/content-packs",
       defaults: {
         enabled: true,
         source: {
@@ -163,19 +170,13 @@ module.exports = {
   defaultErrorCodes: {
     DataImportError: "ERR_IMP_00000",
   },
-  apiExposure: {
-    categories: {
-      dataImport: {},
-    },
-  },
   backofficeApplicationInitialization: {
     preparationReleases: {
       import: {
         "import:specialAccessRoles": {
           "kind": "Sample import responsibility",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

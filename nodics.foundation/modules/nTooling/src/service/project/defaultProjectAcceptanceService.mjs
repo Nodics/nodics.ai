@@ -20,6 +20,7 @@
  */
 import { setTimeout as delay } from "node:timers/promises";
 import net from "node:net";
+import fs from "node:fs";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -81,7 +82,7 @@ export async function createAcceptanceContext({
   const raw = (role, route, options = {}) => {
     const {headers} = options;
     const supplied = Array.isArray(headers) || headers instanceof Headers ? Object.fromEntries(new Headers(headers)) : headers;
-    return fetchAcceptanceReceiver(secure => projectEndpointUrl(config, { role }, 'backends', secure ? 'secure' : 'runtime'),
+    return fetchAcceptanceReceiver(secure => projectEndpointUrl(config, typeof role === 'string' ? { role } : role, 'backends', secure ? 'secure' : 'runtime'),
       route, { ...options, headers: { Accept: 'application/json',
         ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...common, ...supplied } }, fetchRequest);
   };
@@ -335,10 +336,10 @@ export function parseAcceptanceScenarioArguments(argv = [], selection) {
   parsed.scenarios = [...new Set(parsed.scenarios.length ? parsed.scenarios : Object.keys(selection.scenarios))];
   parsed.approvals = [...new Set(parsed.approvals)];
   for (const code of parsed.scenarios) {
-    if (!selection.scenarios[code]) throw new Error(`Unknown ${selection.label} scenario: ${code}`);
+    if (!Object.hasOwn(selection.scenarios, code)) throw new Error(`Unknown ${selection.label} scenario: ${code}`);
   }
   for (const code of parsed.approvals) {
-    if (!selection.operations[code]) throw new Error(`Unknown ${selection.ownerLabel} owner operation approval: ${code}`);
+    if (!Object.hasOwn(selection.operations, code)) throw new Error(`Unknown ${selection.ownerLabel} owner operation approval: ${code}`);
   }
   if (parsed.execute && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u.test(parsed.runId || "")) {
     throw new Error("--execute requires a stable --run-id using 1-96 letters, digits, dot, underscore, colon or hyphen");
@@ -391,7 +392,7 @@ export function classifyAcceptanceScenario({ execute, operationResults, scenario
   if (!execute) return ACCEPTANCE_STATUSES.NOT_RUN;
   if (operationResults.some(result => result.status === ACCEPTANCE_STATUSES.FAIL)) return ACCEPTANCE_STATUSES.FAIL;
   if (operationResults.some(result => result.status !== ACCEPTANCE_STATUSES.PASS)) return ACCEPTANCE_STATUSES.BLOCKED;
-  if (scenarioDefinition.gap || scenarioDefinition.externalBoundary) return ACCEPTANCE_STATUSES.BLOCKED;
+  if (!operationResults.length || scenarioDefinition.gap || scenarioDefinition.externalBoundary) return ACCEPTANCE_STATUSES.BLOCKED;
   return ACCEPTANCE_STATUSES.PASS;
 }
 
@@ -403,19 +404,42 @@ export function classifyAcceptanceOwnerOperation(operation, result) {
 }
 
 
-/** Checks a named fixture on its selected receiver before dispatch to a read-only owner suite. */
-export async function inspectReadOnlyAcceptanceProfile({ projectRoot, configuration }, operation, environmentCode, role) {
+/** Resolves only real, project-contained acceptance fixtures and executable adapters. */
+export function acceptanceProjectFile(root, candidate, label) {
+  if (typeof candidate !== 'string' || !candidate.trim()) throw new Error(`${label} must remain inside the selected project`);
+  const resolved = path.resolve(root, candidate);
+  const relative = path.relative(root, resolved);
+  if (!candidate || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error(`${label} must remain inside the selected project`);
+  const realRoot = fs.realpathSync(root);
+  const realFile = fs.realpathSync(resolved);
+  const realRelative = path.relative(realRoot, realFile);
+  if (realRelative !== relative) throw new Error(`${label} must not redirect through a symlink`);
+  if (!fs.statSync(realFile).isFile()) throw new Error(`${label} must be a regular project file`);
+  return realFile;
+}
+
+/** Loads only the caller-selected project contract; framework source contains no project operations. */
+export function readAcceptanceSelection(projectRoot, selectionPath, maxBytes = toolingProperties.tooling.acceptance.writeRecoveryResilience.maxEvidenceBytes) {
+  const file = acceptanceProjectFile(projectRoot, selectionPath, 'Selection');
+  const stat = fs.statSync(file);
+  if (!Number.isSafeInteger(maxBytes) || stat.size < 2 || stat.size > maxBytes) throw new Error('Selection must be a bounded JSON file');
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+/** Checks only the selected receiver input. The owner command must still validate its contents and current authority. */
+export async function inspectAcceptanceProfile({ projectRoot, configuration }, operation, environmentCode, role) {
   const selections = operation.arguments.filter(argument => argument.startsWith("--acceptance="));
-  if (operation.mutation !== "READ_ONLY" || selections.length !== 1 || !environmentCode || !role) {
-    throw new Error("Read-only acceptance requires an exact environment, receiver role and named profile");
+  if (selections.length !== 1 || !environmentCode || !role) {
+    throw new Error("Acceptance requires an exact environment, receiver role and named profile");
   }
   const profile = selections[0].slice("--acceptance=".length);
   if (!/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(profile)) throw new Error("Invalid acceptance profile name");
   const { projectRuntimeAcceptance, readProjectEnvironmentConfiguration } = await import("./defaultProjectEnvironmentConfigurationService.mjs");
   const deployment = configuration ?? readProjectEnvironmentConfiguration(projectRoot, environmentCode);
   if (deployment.environment !== environmentCode) throw new Error("Acceptance environment differs from the selected deployment");
-  const inputs = projectRuntimeAcceptance(projectRoot, deployment, { role });
-  const ready = Object.hasOwn(inputs, profile) && Boolean(inputs[profile]);
+  const inputs = projectRuntimeAcceptance(projectRoot, deployment, { role }, process.env, [profile]);
+  const selected = Object.hasOwn(inputs, profile) && inputs[profile];
+  const ready = Boolean(selected && typeof selected === "object" && !Array.isArray(selected) && Object.keys(selected).length);
   return { ready, reasonCode: ready ? undefined : "ACCEPTANCE_PROFILE_REQUIRED", evidence: { profile } };
 }
 
@@ -435,25 +459,29 @@ export async function runAcceptanceScenarios(parsed, selection, dependencies = {
       const operation = selection.operations[code];
       if (!approved.has(code)) {
         executionPreflight[code] = { reason: `Missing explicit --approve=${code}.` };
-      } else if (operation.sourcePrerequisite) {
-        executionPreflight[code] = { reason: operation.sourcePrerequisite };
+      } else if (Object.hasOwn(operation, "sourcePrerequisite")) {
+        throw new Error("Use an owner prerequisite instead of a fixed source assertion: " + code);
       } else if (operation.prerequisite) {
         const inspect = (dependencies.prerequisites || {})[operation.prerequisite];
         if (!inspect) throw new Error(`Unknown acceptance prerequisite: ${operation.prerequisite}`);
-        const prerequisite = await inspect(roots, operation);
-        if (!prerequisite.ready) executionPreflight[code] = {
+        const prerequisite = await inspect(roots, operation, parsed);
+        if (prerequisite.ready !== true) executionPreflight[code] = {
           reason: prerequisite.reasonCode,
           prerequisiteEvidence: prerequisite.evidence,
         };
       }
     }
-    for (const [, definition] of selectedDefinitions) {
-      const blocker = definition.operations.find(code => executionPreflight[code]);
-      if (!blocker) continue;
-      for (const code of definition.operations) {
-        if (!executionPreflight[code]) executionPreflight[code] = {
-          reason: `Scenario preflight blocked before owner mutation: ${blocker}.`,
-        };
+    // A shared command runs only once. Propagate a denial through all overlapping
+    // scenarios before dispatch, regardless of their order on the command line.
+    const blocked = Object.keys(executionPreflight);
+    for (const blocker of blocked) {
+      for (const [, definition] of selectedDefinitions) {
+        if (!definition.operations.includes(blocker)) continue;
+        for (const code of definition.operations) {
+          if (executionPreflight[code]) continue;
+          executionPreflight[code] = { reason: `Scenario preflight blocked before owner mutation: ${blocker}.` };
+          blocked.push(code);
+        }
       }
     }
   }

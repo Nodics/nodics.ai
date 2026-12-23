@@ -11,6 +11,9 @@
 
 'use strict';
 
+/** Fixed request identifiers shared by dispatch and service discovery. */
+const { nPublishActionClaim } = require("../utils/utils");
+
 /** @module nPublish/service/DefaultPublicationApprovalCallbackService @description Claims Process-owned approval evidence before bounded publication transitions. @layer service @owner publish @override Preserve runtime principal verification, exact publication correlation, CAS transitions and committed-decision replay checks. */
 module.exports = {
     /** Returns the configured bridge service through the loader-visible owner. */
@@ -35,13 +38,14 @@ module.exports = {
         }
         const target = workflow.target();
         const execution = await SERVICE.DefaultModuleService.invokeModule({
+            requireInternalAuth: true,
             secureTransport: { required: true },
             followRedirects: false,
             moduleName: 'workflow', connectionName: target.connectionName,
             connectionType: target.connectionType, targetAuthority: { ...target.targetAuthority },
             local: false, tenant: request.tenant,
             header: { tenant: request.tenant, 'x-enterprise-code': auth.entCode },
-            methodName: 'POST', apiName: '/instances/' + encodeURIComponent(input.instanceCode) + '/actions/claim',
+            methodName: 'POST', apiName: nPublishActionClaim().apiName.replace(':instanceCode', encodeURIComponent(input.instanceCode)),
             requestBody: { executionCode: input.executionCode, actionKey: policy.actionKey,
                 sourceRuntimeInstanceId: auth.runtimeInstanceId },
             timeoutMs: target.timeoutMs, maxAttempts: 1,

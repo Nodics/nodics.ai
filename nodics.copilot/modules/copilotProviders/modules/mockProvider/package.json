@@ -10,17 +10,10 @@
         "kind": "capability",
         "displayName": "Mock Provider",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "service",
             "llm"
-        ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        }
-    },
-    "scripts": {}
+        ]
+    }
 }

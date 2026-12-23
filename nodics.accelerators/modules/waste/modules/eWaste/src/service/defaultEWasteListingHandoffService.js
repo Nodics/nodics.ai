@@ -197,6 +197,7 @@ module.exports = {
     let value;
     try {
       value = await SERVICE.DefaultModuleService.invokeModule({
+        requireInternalAuth: true,
         secureTransport: { required: true },
         followRedirects: false,
         local: false,

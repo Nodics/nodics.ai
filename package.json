@@ -12,17 +12,11 @@
   "nodics": {
     "kind": "framework",
     "runtimeModule": false,
-    "loadableByNodicsModuleLoader": false,
     "owns": [
       "repository",
       "workspace-governance",
       "release"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Nodics AI Framework",
     "dependencyGovernance": {
       "preferredNodeMajor": 24,

@@ -310,17 +310,20 @@ module.exports = {
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("changeRecurringBudget", request, callback);
   },
-  /** Reads permission-scoped token usage. */ getUsage: function (
+  /** Reads permission-scoped token usage. */
+  getUsage: function (
     request,
     callback,
   ) {
     return this.invoke("getUsage", request, callback);
   },
-  /** Reads current permitted conversation context. */ getConversationContext:
+  /** Reads current permitted conversation context. */
+  getConversationContext:
     function (request, callback) {
       return this.invoke("getConversationContext", request, callback);
     },
-  /** Reads permission-scoped enterprise activity without transcripts. */ getActivity:
+  /** Reads permission-scoped enterprise activity without transcripts. */
+  getActivity:
     function (request, callback) {
       return this.invoke("getActivity", request, callback);
     },
@@ -396,93 +399,112 @@ module.exports = {
     request.httpResponse?.setHeader?.("Cache-Control", "no-store");
     return this.invoke("inspectKnowledgeMigration", request, callback);
   },
-  /** Creates a conversation. */ createConversation: function (
+  /** Creates a conversation. */
+  createConversation: function (
     request,
     callback,
   ) {
     return this.invoke("createConversation", request, callback);
   },
-  /** Reads the personal Workspace snapshot. */ getWorkspace: function (
+  /** Reads the personal Workspace snapshot. */
+  getWorkspace: function (
     request,
     callback,
   ) {
     return this.invoke("getWorkspace", request, callback);
   },
-  /** Lists owned conversations. */ listConversations: function (
+  /** Lists owned conversations. */
+  listConversations: function (
     request,
     callback,
   ) {
     return this.invoke("listConversations", request, callback);
   },
-  /** Gets a conversation. */ getConversation: function (request, callback) {
+  /** Gets a conversation. */
+  getConversation: function (request, callback) {
     return this.invoke("getConversation", request, callback);
   },
-  /** Gets bounded conversation history. */ getConversationHistory: function (
+  /** Gets bounded conversation history. */
+  getConversationHistory: function (
     request,
     callback,
   ) {
     return this.invoke("getConversationHistory", request, callback);
   },
-  /** Submits a turn. */ submitTurn: function (request, callback) {
+  /** Submits a turn. */
+  submitTurn: function (request, callback) {
     return this.invoke("submitTurn", request, callback);
   },
-  /** Gets a turn. */ getTurn: function (request, callback) {
+  /** Gets a turn. */
+  getTurn: function (request, callback) {
     return this.invoke("getTurn", request, callback);
   },
-  /** Replays turn events. */ replayEvents: function (request, callback) {
+  /** Replays turn events. */
+  replayEvents: function (request, callback) {
     return this.invoke("replayEvents", request, callback);
   },
-  /** Opens the normalized SSE stream. */ streamTurn: function (
+  /** Opens the normalized SSE stream. */
+  streamTurn: function (
     request,
     callback,
   ) {
     return this.invoke("streamTurn", request, callback);
   },
-  /** Cancels a turn. */ cancelTurn: function (request, callback) {
+  /** Cancels a turn. */
+  cancelTurn: function (request, callback) {
     return this.invoke("cancelTurn", request, callback);
   },
-  /** Gets governed knowledge status. */ getKnowledgeStatus: function (
+  /** Gets governed knowledge status. */
+  getKnowledgeStatus: function (
     request,
     callback,
   ) {
     return this.invoke("getKnowledgeStatus", request, callback);
   },
-  /** Gets authorized source inventory. */ getKnowledgeInventory: function (
+  /** Gets authorized source inventory. */
+  getKnowledgeInventory: function (
     request,
     callback,
   ) {
     return this.invoke("getKnowledgeInventory", request, callback);
   },
-  /** Previews an authorized source without projection writes. */ previewKnowledgeSource:
+  /** Previews an authorized source without projection writes. */
+  previewKnowledgeSource:
     function (request, callback) {
       return this.invoke("previewKnowledgeSource", request, callback);
     },
-  /** Refreshes one governed knowledge source. */ refreshKnowledgeSource:
+  /** Refreshes one governed knowledge source. */
+  refreshKnowledgeSource:
     function (request, callback) {
       return this.invoke("refreshKnowledgeSource", request, callback);
     },
-  /** Prepares a governed product plan. */ prepareProductPlan: function (
+  /** Prepares a governed product plan. */
+  prepareProductPlan: function (
     request,
     callback,
   ) {
     return this.invoke("prepareProductPlan", request, callback);
   },
-  /** Gets a confirmation. */ getConfirmation: function (request, callback) {
+  /** Gets a confirmation. */
+  getConfirmation: function (request, callback) {
     return this.invoke("getConfirmation", request, callback);
   },
-  /** Approves a confirmation. */ approveConfirmation: function (
+  /** Approves a confirmation. */
+  approveConfirmation: function (
     request,
     callback,
   ) {
     return this.invoke("approveConfirmation", request, callback);
   },
-  /** Rejects a confirmation. */ rejectConfirmation: function (
+  /** Rejects a confirmation. */
+  rejectConfirmation: function (
     request,
     callback,
   ) {
     return this.invoke("rejectConfirmation", request, callback);
   },
-  /** Executes an approved confirmation. */ executeConfirmation: function (
+  /** Executes an approved confirmation. */
+  executeConfirmation: function (
     request,
     callback,
   ) {

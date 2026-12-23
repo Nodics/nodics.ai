@@ -1036,6 +1036,8 @@ module.exports = {
                 "icon",
                 "order",
                 "requiredPermissions",
+                "delegationAudience",
+                "receiverOperation",
                 "labelKey",
                 "parentId",
                 "parentModuleName",
@@ -1083,6 +1085,18 @@ module.exports = {
             this.validateNavigationWorkbenchTarget(item.workbenchTarget)) &&
           (item.backendWorkspace === undefined ||
             this.validateBackendWorkspace(item.backendWorkspace)) &&
+          (item.receiverOperation === undefined ||
+            (this.isString(item.receiverOperation, 128) &&
+              /^[A-Za-z][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9_]*$/.test(item.receiverOperation))) &&
+          (item.delegationAudience === undefined ||
+            (item.backendWorkspace?.renderer === "axis.workspace.native" &&
+              item.backendWorkspace.viewCode === "administration" &&
+              typeof item.backendWorkspace.workspaceCode === "string" &&
+              ((["receiver", "platform"].includes(item.delegationAudience) &&
+                item.backendWorkspace.workspaceCode.endsWith(".delegations")) ||
+                (item.backendWorkspace.workspaceCode === "publish.storeRollout" && item.delegationAudience === "platform") ||
+                (item.backendWorkspace.workspaceCode === "publish.enterpriseAccess" && item.delegationAudience === "enterprise")) &&
+              Boolean(item.backendWorkspace.ownerSelector))) &&
           (item.detailPanels === undefined ||
             this.validateNavigationDetailPanels(item.detailPanels)) &&
           (item.workbenchPresentation === undefined ||

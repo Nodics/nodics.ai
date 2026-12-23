@@ -9,7 +9,6 @@
   "nodics": {
     "kind": "capability",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -24,14 +23,11 @@
       "utility"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     },
     "displayName": "Installer and Application Builder"
   },
   "scripts": {
     "test": "node --test test/*.test.js"
-  },
-  "dependencies": {}
+  }
 }

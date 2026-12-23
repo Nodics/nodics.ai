@@ -66,14 +66,13 @@ beforeEach(() => {
     getNodicsHome: () => "/framework/nodics.foundation",
   };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: { hasPlatformFullAccess: command => command.authData === actor },
     DefaultModuleService: { isLocalModuleActive: name => name === "profile" },
     DefaultIdentityCatalogueGovernanceService: {
-      authorize: async command => {
+      authorize: async (command, options) => {
+        assert.deepEqual(options, { fullAccess: true });
         if (command.authData !== actor) throw new Error("Native Platform administrator required");
       },
-    },
-    DefaultEnterpriseMembershipService: {
-      permission: (command, action) => assert.equal(action, "profile.enterpriseAccess.assign"),
     },
     DefaultFrameworkInitializerService: {
       createModulePropertyReader: ({ roots }) => {
@@ -150,6 +149,25 @@ test("derives the installed owner and isolates enrollment by exact Enterprise an
     enterpriseCode: "another" })), /ERR_PROFILE_EXTERNAL_UNAVAILABLE/);
 });
 
+test("enrollment stops if the initiating grant or Enterprise placement changes before persistence", async () => {
+  const governance = SERVICE.DefaultIdentityCatalogueGovernanceService;
+  const authorize = governance.authorize;
+  let calls = 0;
+  governance.authorize = async (...args) => {
+    await authorize(...args);
+    if (++calls === 2) throw new Error("Revoked");
+  };
+  await assert.rejects(owner.configure(request(create)), /Revoked/);
+  assert.equal(rows.size, 0);
+  governance.authorize = authorize;
+  await owner.configure(request(create));
+  let reads = 0;
+  SERVICE.DefaultEnterpriseService.retrieveEnterprise = async () => ++reads === 1 ?
+    partner : { ...partner, tenant: { code: "another", active: true } };
+  await assert.rejects(owner.configure(request({ ...target, expectedRevision: 1, active: false })), /ERR_PROFILE_EXTERNAL_UNAVAILABLE/);
+  assert.equal([...rows.values()][0].model.active, true);
+});
+
 test("retains a disabled record, fails stale or changed identity edits, and does not replay Sample", async () => {
   assert.deepEqual(await owner.preflightContribution(contribution), { ready: true, retained: false });
   assert.deepEqual((await owner.installContribution(contribution)).data, { added: 1, retained: 0 });
@@ -198,4 +216,49 @@ test("an ambiguous save cannot acknowledge an application enrollment even after 
   const save = port.save;
   port.save = async command => ({ ...(await save(command)), acknowledged: false });
   await assert.rejects(owner.configure(request(create)));
+});
+
+test("Profile resolves only an active pack's exact application binding and honors an explicit empty selection", () => {
+  const binding = { sourceModule: "waste", applicationCodePath: "waste.application.code" };
+  NODICS.getRawModule = () => ({ metaData: { nodics: { kind: "content-pack", salesChannelApplication: binding } } });
+  const application = { projectModuleName: "sample.app", code: "SAMPLE" };
+  CONFIG.getProperties = () => ({ waste: { application } });
+  assert.equal(owner.descriptor("sample.app").provider, "TELEGRAM");
+  binding.sourceModule = "other.app";
+  assert.equal(owner.descriptor("sample.app"), undefined);
+  binding.sourceModule = "waste";
+  application.requiredScenarioModules = [];
+  assert.equal(owner.descriptor("sample.app"), undefined);
+  delete application.requiredScenarioModules;
+  activeModules = [];
+  assert.equal(owner.descriptor("sample.app"), undefined);
+});
+
+test("Enterprise status uses current access, omits enrollment details and never grants configuration", async () => {
+  const created = await owner.configure(request(create));
+  const entry = { tenant: "tenantA", authData: { entCode: "partner", tenant: "tenantA" },
+    payload: { ...target, includeChoices: true } };
+  let checks = 0;
+  SERVICE.DefaultEnterpriseMembershipService = {
+    async verifyEnterpriseOperator(input, enterprise, permission) {
+      assert.equal(input, entry);
+      assert.equal(enterprise, "partner");
+      assert.equal(permission, "profile.enterpriseAccess.search");
+      checks++;
+    },
+  };
+  assert.deepEqual((await owner.inspect(entry)).data, { ...target, readOnly: true, active: true });
+  assert.equal(checks, 2);
+  await assert.rejects(owner.configure(entry));
+  for (const invalid of [{ enterpriseCode: "another" }, { enterpriseCode: "foreign" }, { credentialReference: "private" }])
+    await assert.rejects(owner.inspect({ ...entry, payload: { ...entry.payload, ...invalid } }), { code: "ERR_PROFILE_EXTERNAL_UNAVAILABLE" });
+  await owner.configure(request({ ...target, active: false, expectedRevision: created.data.revision }));
+  assert.deepEqual((await owner.inspect(entry)).data, { ...target, readOnly: true, active: false });
+  entry.tenant = entry.authData.tenant = "tenantB";
+  await assert.rejects(owner.inspect(entry), { code: "ERR_PROFILE_EXTERNAL_UNAVAILABLE" });
+  entry.tenant = entry.authData.tenant = "tenantA";
+  SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator = async () => {
+    if (++checks % 2 === 1) throw Error("revoked");
+  };
+  await assert.rejects(owner.inspect(entry), /revoked/);
 });

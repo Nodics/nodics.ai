@@ -48,7 +48,7 @@ assert.deepStrictEqual(
   "nodics.process must extend nodics.foundation directly",
 );
 assert.strictEqual(
-  packageJson.nodics.functionalModule.identity,
+  require('../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(packageJson).functionalModule.identity,
   "nodics.process",
   "functional module identity must remain nodics.process",
 );

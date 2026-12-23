@@ -19,7 +19,7 @@ const { spawnSync } = require('child_process');
  * @layer service
  * @owner nTooling
  * @override Project tooling modules may replace or extend the release gate
- * through `tooling.commands.release:check` while preserving dry-run and execute
+ * through `tooling.commands.release:check.projectSteps` while preserving dry-run and execute
  * behavior.
  */
 module.exports = {
@@ -42,6 +42,13 @@ module.exports = {
      */
     createPlan: function (context) {
         const command = context.command || {};
+        // Load the Framework gate independently. Project additions must never run inside the vendor checkout.
+        if (context.frameworkHome && context.home !== context.frameworkHome) {
+            const framework = require('../defaultToolingCommandService').loadCommands(context.frameworkHome)['release:check'];
+            const gate = this.createPlan({ ...context, home: context.frameworkHome, command: framework });
+            return gate.map(step => ({ ...step, home: context.frameworkHome }))
+                .concat((command.projectSteps || []).map(step => ({ ...step, home: context.home })));
+        }
         const steps = [].concat(command.steps || []);
         if (this.hasFlag(context, '--project-qualification')) {
             if (this.hasFlag(context, '--full') || !command.projectQualificationSteps) {
@@ -90,7 +97,7 @@ module.exports = {
         console.log('Nodics clean-checkout release gate');
         plan.forEach((step, index) => {
             const normalized = this.normalizeStep(step);
-            console.log('  ' + (index + 1) + '. ' + normalized.label);
+            console.log('  ' + (index + 1) + '. ' + normalized.label + (step.home ? ' [' + step.home + ']' : ''));
         });
         console.log('Run with --execute to execute this gate. Add --full to include full release validation. Use --project-qualification with a separately validated downstream project.');
     },
@@ -106,7 +113,7 @@ module.exports = {
         const normalized = this.normalizeStep(step);
         const result = spawnSync(normalized.command, normalized.args, {
             cwd: context.home,
-            env: Object.assign({}, process.env, { NODICS_HOME: context.home }),
+            env: Object.assign({}, process.env, { NODICS_HOME: context.home, NODICS_PROJECT_ROOT: context.home }),
             stdio: 'inherit'
         });
         if (result.error) {
@@ -132,7 +139,7 @@ module.exports = {
             this.printPlan(plan);
             return true;
         }
-        plan.forEach(step => this.executeStep(context, step));
+        plan.forEach(step => this.executeStep({ ...context, home: step.home || context.home }, step));
         return true;
     }
 };

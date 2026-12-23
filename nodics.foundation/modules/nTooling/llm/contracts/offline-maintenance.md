@@ -100,6 +100,22 @@ scope and channel must be accounted for by a validated selected runtime before
 selection admission. Missing or malformed retained provenance, foreign, extra,
 changed or unsupported bindings refuse before effects.
 
+#### Retiring a duplicate content binding
+
+Only for an authorized offline reset, use read-only
+`--discover-registered-tenant-targets=<exact-codes>` with
+`--retire-stale-registered-bindings` to inspect the retained selection. Use the
+same retirement option for the exact dry-run and execution. A source-only
+content pack can cease to be a database member of its physical parent group.
+When its old master differs from the current fallback, the loaded pack must
+extend exactly that active group, with group inheritance still enabled and no
+current database binding of its own. Its entire retained binding must equal
+both the group's retained and fresh bindings in the same tenant and server.
+Keep the child's identity and every original channel in the provider proof.
+This permits no extra physical destination. Refuse missing membership evidence,
+changed endpoints, different target names or an independent current binding.
+Normal startup and tenant assignment remain unchanged.
+
 Projection honors the explicit calling environment plus declared runtime launch
 environment, with existing private credential bindings as defaults. It never
 calls credential creation/repair and never infers onboarding selection from the

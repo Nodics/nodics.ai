@@ -75,5 +75,11 @@ module.exports = {
     "name": "copilot.knowledge.cleanup.execute",
     "active": true,
     "ownerModule": "copilotKnowledge"
+  },
+  "copilotKnowledgeMigrationAuthority": {
+    "code": "copilot.knowledge.migration.authority",
+    "name": "copilot.knowledge.migration.authority",
+    "active": true,
+    "ownerModule": "copilotKnowledge"
   }
 };

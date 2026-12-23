@@ -16,7 +16,27 @@
  * @owner backoffice
  * @override Later active modules may extend or replace this registry through Nodics layering.
  */
+const { serviceClient } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 module.exports = {
+    /** The setup dispatcher implements these commands. Never enroll the whole CMS router. */
+    applicationBaselineRequests: serviceClient(() => {
+        const routes = require("../../../../../nodics.wcms/modules/cms/src/router/routers").cms.cmsPublicationBaseline;
+        const command = operation => {
+            const route = Object.hasOwn(routes, operation) && routes[operation];
+            if (!route || route.controller !== "DefaultCmsPublicationBaselineController" || route.operation !== operation ||
+                route.method !== (operation === "status" ? "GET" : "POST") || !route.key.includes(":baselineCode"))
+                throw new Error("Invalid CMS baseline operation");
+            return { moduleName: 'cms', publication: 'STAGED', methodName: route.method, apiName: route.key };
+        };
+        return {
+            status: command('status'), initiate: command('initiate'), reconcileApproval: command('reconcileApproval'),
+            installContentPack: command('installContentPack'), rollback: command('rollback'), retire: command('retire'),
+        };
+    }, {
+        authority: 'backofficeApplicationInitialization.target',
+        when: d => d.available('cms', 'STAGED'),
+    }),
     /** Checks the configured publisher's acknowledgement before deduplicating or confirming delivery. */
     acknowledgesBackofficeDelivery: function (receipt) {
         if (!receipt) return false;

@@ -15,6 +15,7 @@ const { isDeepStrictEqual } = require("node:util");
 // Only verified handoff can mint exact-request graph admission; inspect mode never writes.
 const humanAdmissions = new WeakMap();
 const handoffReads = new WeakMap();
+
 /**
  * @module product/service/defaultProductListingAuthoringService
  * @description Authors a source-referenced listing using Product-owned records without taking
@@ -33,6 +34,11 @@ const handoffReads = new WeakMap();
  * authority.
  */
 module.exports = {
+  /** Validate the explicit alias or the resolved placement alias before issuing a signed read. */
+  intentConnection: function (name) {
+    return typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(name) &&
+      !['default', 'options'].includes(name);
+  },
   /** Resolves authoring locales from Product localization unless explicitly narrowed. */
   authoringSettings: function (tenant) {
     const product = CONFIG.get('product', tenant);
@@ -279,7 +285,10 @@ module.exports = {
       check();
       if (store.code !== storeCode || !store.enterpriseCode || !isDeepStrictEqual(this.authoringSettings(request.tenant), settings))
         throw new Error('Store assignment changed');
-      return { enterpriseCode: store.enterpriseCode, storeCode, catalogVersion, phase: 'inspect' };
+      return {
+        entry: { enterpriseCode: store.enterpriseCode, storeCode, catalogVersion, phase: 'inspect' },
+        evidence: store.revision,
+      };
     } finally { handoffReads.delete(request); }
   },
 
@@ -310,28 +319,22 @@ module.exports = {
     if (!admitted || !isDeepStrictEqual(admitted.selectors, selectors)) throw new Error('Private listing proof read admission is required');
     admitted.check();
     const source = structuredClone(CONFIG.get('product', request.tenant)?.marketplaceAuthoring?.intentSource);
-    const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
-    const authority = source?.targetAuthority;
-    const exactAuthority = authority && typeof authority === 'object' && !Array.isArray(authority) &&
-      authority.publication === 'OPERATIONAL' &&
-      Object.keys(authority).every(key => ['publication', 'server', 'environment'].includes(key)) &&
-      ['server', 'environment'].every(key => authority[key] === undefined || identifier(authority[key]));
-    if (!source || Object.hasOwn(source, 'runtimeRole') || !exactAuthority || !identifier(source.moduleName) ||
-        source.connectionType !== 'abstract' ||
-        !Number.isInteger(source.timeoutMs) || source.timeoutMs < 1 || source.timeoutMs > 15000 ||
-        !SERVICE.DefaultModuleService?.invokeModule)
+    const proof = require("../utils/utils").listingIntentRequest(this, source, (name, group, operation) =>
+      SERVICE.DefaultDeploymentModuleOwnershipService?.selectedModuleRoute?.(name, 'OPERATIONAL', group, operation));
+    if (!proof || !SERVICE.DefaultModuleService?.invokeModule)
       throw new Error('Listing intent read transport is not qualified');
+    const authority = source.targetAuthority;
     const resolveConnection = () => source.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
       ?.staticModuleReceiver?.(source.moduleName, authority)?.connectionName;
     const connectionName = resolveConnection();
-    if (!identifier(connectionName) || ['default', 'options'].includes(connectionName))
+    if (!this.intentConnection(connectionName))
       throw new Error('Listing intent read transport is not qualified');
     const token = NODICS.getInternalAuthToken?.(request.tenant);
     if (typeof token !== 'string' || !token) throw new Error('Listing intent runtime authentication is unavailable');
     let response = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: source.moduleName,
       connectionName, connectionType: source.connectionType,
-      targetAuthority: structuredClone(authority), tenant: request.tenant, methodName: 'POST',
-      apiName: '/internal/listing-requests/proof', requestBody: selectors, maxAttempts: 1, timeoutMs: source.timeoutMs,
+      targetAuthority: structuredClone(authority), tenant: request.tenant, methodName: proof.methodName,
+      apiName: proof.apiName, requestBody: selectors, maxAttempts: 1, timeoutMs: source.timeoutMs,
       secureTransport: { required: true },
       followRedirects: false, rejectUnauthorized: true,
       header: { Authorization: 'Bearer ' + token, tenant: request.tenant } });
@@ -463,6 +466,7 @@ module.exports = {
   },
   /** Resolve only the direct listing assignment of this Enterprise. Store-bound authoring is separate. */
   catalogueDecision: async function (request, enterpriseCode) {
+    const employeeRequest = request.authData?.principalType === "human" ? request : undefined;
     const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
     const unavailable = () => new Error("Exact direct Product catalogue is unavailable");
     const identifier = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,191}$/.test(value);
@@ -480,7 +484,7 @@ module.exports = {
       const settings = this.authoringSettings(request.tenant);
       if (CONFIG.get("runtimeRole")?.publication !== "STAGED" ||
           !this.authoringAvailable(settings) || settings.catalogVersion != null ||
-          await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(enterpriseCode) !== request.tenant)
+          await SERVICE.DefaultEnterpriseProviderService.resolveEnterpriseTenant(enterpriseCode, employeeRequest) !== request.tenant)
         throw unavailable();
     };
     return { current, verify, enterpriseCode, selection, accepts: identifier, enabled: current.enabled ?? !!prior };
@@ -488,7 +492,7 @@ module.exports = {
   /** A Product administrator assigns one catalogue identifier to the signed Enterprise, without publication authority. */
   manageCatalogue: function (request, change) {
     return SERVICE.DefaultRuntimeReceiverApprovalService.manageSelection(request, change, "product", "directListingCatalogue",
-      "commerceManagement", "commerce.product.write", actor => this.catalogueDecision(request, actor.entCode));
+      "commerceManagement", "commerce.product.write", actor => this.catalogueDecision(request, actor.entCode), request.authData?.entCode);
   },
   /** Pin the decision revision for every graph write and replay check. */
   openDirectCatalogue: async function (request, scope) {

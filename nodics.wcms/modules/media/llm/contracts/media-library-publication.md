@@ -302,9 +302,14 @@ The request form declares `resultSummary` for state, publication reference, Medi
 Media exposes two read-only Staged endpoints for a publication's captured source:
 `GET /library/publications/:publicationCode/review?localeCode=en|ar` and
 `GET /library/publications/:publicationCode/review/image`. Both require human
-access tokens, the existing nPublish read access groups, `media.storage.policy.view`
-and `publish.lifecycle.view`; image bytes additionally require `media.content.read`.
-These are intersections of existing rights, not new grants or public delivery.
+access tokens, `media.storage.policy.view` and `publish.lifecycle.view`.
+Image bytes additionally require `media.content.read`. Existing operator and
+publisher access remains scoped to the original publication. For another
+employee, nPublish verifies current reviewer rights and one actionable Process
+task for this employee and the exact pending publication, Enterprise, workflow
+version and retained source. Repeat this check on each read. Reject a different
+assignee, ambiguous tasks, missing proof or a closed decision before reading
+the image. A preview never claims or completes the task.
 The module retains `mediaManagement` exposure and independent API authorization.
 Unselected retained publication or Online source roles reject before inspection.
 
@@ -343,51 +348,11 @@ separate acceptance gates; isolated checks do not certify a customer environment
 
 ## Retained image consumers
 
-`DefaultMediaDependencyReadinessService.inspectAssets(publication, selection, request)` accepts bounded exact saved asset selections under the original request authority. It verifies retained metadata, immutable versions, physical bytes and a fresh activation-pointer read. Unavailable providers and changed pointers do not qualify. It returns the existing exact Media inspection handoff without executing any stage. Legal hold is retained; it is not implicitly released or treated as a publication ban. CMS keeps sealed-bundle selection; Editorial keeps saved featured-image and revision selection.
+`DefaultMediaDependencyReadinessService.inspectAssets(publication, selection, request)` accepts bounded exact saved asset selections under the original request authority. It verifies retained metadata, immutable versions, physical bytes and a fresh activation-pointer read. Unavailable providers and changed pointers do not qualify. It returns the existing exact Media inspection handoff without executing any stage. Inspection grants no retirement or cleanup authority. CMS keeps sealed-bundle selection; Editorial keeps saved featured-image and revision selection.
 
 ## Exact retained review evidence reference
 
-Media exposes two read-only Staged endpoints for a publication's captured source:
-`GET /library/publications/:publicationCode/review?localeCode=en|ar` and
-`GET /library/publications/:publicationCode/review/image`. Both require human
-access tokens, the existing nPublish read access groups, `media.storage.policy.view`
-and `publish.lifecycle.view`; image bytes additionally require `media.content.read`.
-These are intersections of existing rights, not new grants or public delivery.
-The module retains `mediaManagement` exposure and independent API authorization.
-Unselected retained publication or Online source roles reject before inspection.
-
-The owner reads the exact nPublish Media root/source and uncached retained manifest,
-checks its full digest, tenant and existing library enterprise scope before provider
-IO, and projects only captured name, actual metadata version, MIME, byte count and
-SHA-256. It never reads current Media to stand in for an older reviewed source.
-Provider locators, filenames, URLs, private context and credentials do not enter
-this DTO. Metadata reads perform no provider IO and do not prove byte availability.
-`previewAvailable` reflects only configured bounds/type and the current permission;
-opening the image independently verifies exact retained bytes and checksum.
-
-Preview accepts only bounded PNG/JPEG/WebP/GIF, with no-store, nosniff, restrictive
-CSP and no public fallback. Unsupported types, excessive sizes or denied rights
-retain useful metadata without enabling inline preview. Storage reads preserve the
-original tenant/authentication context and narrow the provider read to that asset's
-exact byte count. Review does not create or update assets, approve a task, activate
-Online content or make a historical request current.
-
-Customize `media.library.review` inert EN/AR presentation, a narrower raster type
-subset and `maximumPreviewBytes` within the publication maximum. Media's provider,
-retained manifest and scope checks remain authoritative. Optional working-asset
-handoffs reuse the existing Media capability and frontend catalogue admission;
-opening them performs fresh current inspection and sends no publication command.
-The frontend correlates task publication/root/source identity, hashes preview bytes,
-retires old actor/source responses and revokes image URLs. Process's existing pinned
-review context and decision policy remain unchanged. Completed detail tasks already
-carry that bounded context; no workflow history or actor policy is rewritten.
-
-`mediaPublicationReviewContract.test.js` composes actual owner inspection, controller,
-facade and content handler with isolated generated-service/provider ports. It covers
-positive/negative acknowledgements, no current-row fallback, scope and permission
-denial before bytes, malformed identities, corrupt bytes, preview bounds and safe
-customization. Native roles, private-provider storage and deployment readiness remain
-separate acceptance gates; isolated checks do not certify a customer environment.
+Use the [retained review rules](#exact-retained-review-evidence) for both metadata and raster reads.
 
 Historical documentation provenance release 0.0.2 preserved article bodies and stable routes while correcting source integrity/navigation metadata. The [manifest](../../data/manifest.json) now selects its forward successor; prior exact bytes remain in test fixtures. Source validation does not install, approve or publish this release.
 
@@ -408,7 +373,7 @@ When ownership looks equivalent, verify the authoring identity at source
 before correcting it. Do not infer a module from a name, drop punctuation
 to make owner types match or infer rights from Sample membership. Preserve
 layout and impact references even when no additional rights decision is
-needed. Keep holds on deletion and byte replacement independent.
+needed. Check deletion and byte replacement rights independently.
 
 Media verifies the active Online version and retained bytes and rereads the
 current source and usage before returning scoped identifiers and digests.
@@ -423,7 +388,7 @@ Keep the signed employee, Enterprise, tenant, access permission, Staged role and
 
 ## Ownership across referenced Media transfer
 
-Both referenced export paths require fresh, acknowledged READY evidence in the selected partition before reading storage. Carry the tenant to storage. Preserve publication and manifest identity over asynchronous reads. Unversioned transfer treats only an explicit true as reusable, following the Media schema and upload service. On Online, require the original Enterprise, purpose, owner type, reference and reuse decision before reuse or refresh. A legacy CMS reference based on the checksum compares against its own preceding checksum. Protect held assets against changed bytes. Check the upload acknowledgement again before placement or replication. Reconcile mismatches through Media. Do not infer rights from a byte match. Disabled providers must never receive health probes.
+Both referenced export paths require fresh, acknowledged READY evidence in the selected partition before reading storage. Carry the tenant to storage. Preserve publication and manifest identity over asynchronous reads. Unversioned transfer treats only an explicit true as reusable, following the Media schema and upload service. On Online, require the original Enterprise, purpose, owner type, reference and reuse decision before reuse or refresh. A legacy CMS reference based on the checksum compares against its own preceding checksum. Preserve current and rollback references when bytes change. Check the upload acknowledgement again before placement or replication. Reconcile mismatches through Media. Do not infer rights from a byte match. Disabled providers must never receive health probes.
 
 ## Reviewing a restricted use in Axis
 

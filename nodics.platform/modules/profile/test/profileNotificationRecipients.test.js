@@ -570,7 +570,7 @@ function giftFixture(t) {
   NODICS.getModels = name => name === "digitalCore" ? { digitalBundleOperation: { primaryKey: "code", compareAndSetItem() {}, rawSchema: {} } } : models();
   UTILS.createModelName = name => name;
   f.config.communication = clone(require(path.join(commsRoot, "config/properties")).communication);
-  Object.assign(f.config.communication, { trustedSourceModules: ["digitalCore"], dispatchEligibilityOwners: clone(defaults.communication.dispatchEligibilityOwners) });
+  Object.assign(f.config.communication, { dispatchEligibilityOwners: clone(defaults.communication.dispatchEligibilityOwners) });
   for (const template of Object.values(f.config.digitalCore.giftNotifications.templates)) f.config.communication.templateResources.selections[template] = true;
   Object.assign(SERVICE, {
     DefaultProfileGiftNotificationRecipientService: profile,
@@ -578,6 +578,7 @@ function giftFixture(t) {
     DefaultDigitalBundleGiftNotificationService: digital, DefaultDigitalBundleService: bundles,
     DefaultDigitalCommerceEntitlementService: require(path.join(digitalRoot, "src/service/defaultDigitalCommerceEntitlementService")),
     DefaultDigitalCouponReminderDeliveryService: require(path.join(digitalRoot, "src/service/defaultDigitalCouponReminderDeliveryService")),
+    DefaultRuntimeReceiverApprovalService: require("../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["digitalCore"] }),
     DefaultCommunicationRuntimeService: communication, DefaultCommunicationCoreService: require(path.join(commsRoot, "src/service/defaultCommunicationCoreService")),
     DefaultCommunicationTemplateService: require(path.join(commsRoot, "src/service/defaultCommunicationTemplateService")),
     DefaultModelConcurrencyService: { getField: () => "revision" },

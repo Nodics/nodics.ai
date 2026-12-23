@@ -329,6 +329,13 @@ function fixture() {
       },
     },
     DefaultEnterpriseManagementService: management,
+    DefaultEnterpriseMembershipService: {
+      verifyEnterpriseOperator: async (request, enterprise, permission) => {
+        assert.equal(enterprise, request.authData.entCode);
+        assert.equal(permission, "communication.delivery.retry");
+        assert(SERVICE.DefaultSecuredRequestPipelineService.getGrantedPermissions(request).includes(permission));
+      },
+    },
     DefaultEnterpriseApplicationService: intake,
     DefaultModuleService: {
       invokeModule: async (command) => {
@@ -492,7 +499,7 @@ for (const [name, enterprise, revision] of [
       reviewEnterprise: () => enterprise,
     };
     SERVICE.DefaultSecuredRequestPipelineService = {
-      getGrantedPermissions: () => ["profile.enterpriseAccess.assign"],
+      getGrantedPermissions: () => ["communication.delivery.retry"],
       getRouteActionAuthorizationConfig: () => ({}),
       isPermissionGranted: (permission, granted) =>
         granted.includes(permission),
@@ -514,7 +521,7 @@ test("authorised notification recovery returns only projected evidence", async (
     reviewEnterprise: () => "example",
   };
   SERVICE.DefaultSecuredRequestPipelineService = {
-    getGrantedPermissions: () => ["profile.enterpriseAccess.assign"],
+    getGrantedPermissions: () => ["communication.delivery.retry"],
     getRouteActionAuthorizationConfig: () => ({}),
     isPermissionGranted: (permission, granted) => granted.includes(permission),
   };
@@ -549,7 +556,7 @@ test("authorised registered-applicant recovery projects completion without sendi
     reviewEnterprise: () => "example",
   };
   SERVICE.DefaultSecuredRequestPipelineService = {
-    getGrantedPermissions: () => ["profile.enterpriseAccess.assign"],
+    getGrantedPermissions: () => ["communication.delivery.retry"],
     getRouteActionAuthorizationConfig: () => ({}),
     isPermissionGranted: (permission, granted) => granted.includes(permission),
   };

@@ -50,7 +50,6 @@ beforeEach(() => {
   sends = 0;
   policy = {
     ...require("../config/properties").communication,
-    trustedSourceModules: ["eWaste"],
     templates: {
       outcome: {
         code: "outcome",
@@ -67,6 +66,7 @@ beforeEach(() => {
   };
   global.CONFIG = { get: () => policy };
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("./helpers/communicationReceiverFixture").receiver({ intentSources: ["eWaste"] }),
     DefaultLoggerService: {
       runSensitiveOperation: async (request, operation) => {
         privateEntries.add(request);
@@ -267,7 +267,7 @@ test("resource rendering is frozen for retries and replay survives resource remo
     getRawModule: () => profile,
   };
   try {
-    policy.trustedSourceModules = ["profile"];
+    SERVICE.DefaultRuntimeReceiverApprovalService = require("./helpers/communicationReceiverFixture").receiver({ intentSources: ["profile"] });
     policy.providers.EMAIL = { service: "EmailFixture" };
     SERVICE.DefaultCommunicationTemplateService = templates;
     const contents = [];
@@ -355,7 +355,7 @@ test("SMS resource flows through durable claims, sandbox text transport and repl
     getRawModule: () => module,
   };
   try {
-    policy.trustedSourceModules = ["commsCore"];
+    SERVICE.DefaultRuntimeReceiverApprovalService = require("./helpers/communicationReceiverFixture").receiver({ intentSources: ["commsCore"] });
     policy.templateResources = structuredClone(policy.templateResources);
     policy.templateResources.selections.COMMUNICATION_RUNTIME_NOTICE = true;
     policy.providers.SMS = {
@@ -886,7 +886,7 @@ test("new intents use only the authenticated tenant's channel policy and preserv
   global.CONFIG.get = (name, tenant) => {
     if (name !== "communication") return undefined;
     observed.push(tenant);
-    return tenant === request.tenant ? tenantPolicy : { ...policy, allowedChannels: [], trustedSourceModules: [] };
+    return tenant === request.tenant ? tenantPolicy : { ...policy, allowedChannels: [] };
   };
   const initial = await runtime.request(request, command);
   assert.equal(initial.status, "DELIVERED");
@@ -985,5 +985,30 @@ test("exact inbox replay wakes a due retry only through fresh eligibility and on
   Object.assign(pending, {status: "RETRY_PENDING", nextAttemptAt: new Date(0), attempt: 1});
   eligible = false;
   assert.equal((await runtime.request(request, command)).status, "SUPPRESSED");
+  assert.equal(sends, 0);
+});
+
+test("delivery status reports conflicts without leaking bindings or bypassing dispatch decisions", () => {
+  const original = { type: "TELEGRAM", credentialReference: "approvedSlot" };
+  SERVICE.DefaultTelegramCommunicationProviderService = telegram;
+  const status = (provider, setting) => runtime.deliveryStatus("t",
+    { ...policy, providers: { TELEGRAM: provider } }, "TELEGRAM", original, setting);
+  const selected = { type: "TELEGRAM", credentialReferences: ["approvedSlot"] };
+  assert.deepEqual(status(selected), { inherited: false, transport: "SELECTED" });
+  for (const conflict of [
+    { ...selected, credentialReferences: ["different"] },
+    { ...selected, credentialReferences: ["approvedSlot", "second"] },
+    { ...selected, sandboxOnly: true },
+    { type: "OTHER" },
+  ]) {
+    assert.deepEqual(status(conflict), { inherited: false, transport: "UNAVAILABLE" });
+    assert.throws(() => runtime.resolveChannelSelection("t", conflict, "TELEGRAM", original),
+      /COMMUNICATION_DELIVERY_SELECTION_INVALID/);
+  }
+  assert.deepEqual(status(selected, { enabled: false, reference: "approvedSlot" }),
+    { inherited: false, transport: "DISABLED" });
+  assert.deepEqual(status({ ...selected, enabled: false }), { inherited: false, transport: "DISABLED" });
+  delete SERVICE.DefaultTelegramCommunicationProviderService;
+  assert.deepEqual(status(selected), { inherited: false, transport: "UNAVAILABLE" });
   assert.equal(sends, 0);
 });

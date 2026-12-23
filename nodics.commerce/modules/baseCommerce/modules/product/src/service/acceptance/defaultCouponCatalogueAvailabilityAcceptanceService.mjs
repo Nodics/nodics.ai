@@ -140,7 +140,7 @@ export async function runCouponCatalogueAvailabilityAcceptance(options = {}) {
 /** Resolves the project profile and Product endpoint; no entitlement session or fixture is accepted. */
 export async function runConfiguredCouponCatalogueAvailabilityAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectCouponCatalogueAvailabilityAcceptance(
     receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);

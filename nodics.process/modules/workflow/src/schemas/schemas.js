@@ -30,8 +30,8 @@ module.exports = {
         additionalActionAdapters: "DefaultProcessActionAdapterRegistryService.validateActionReceivers",
       },
       runtimeReceiverApprovalScopes: {
-        ownedStarts: ["process", "runtime", "internalStarts", "allowedDefinitions"],
-        remoteActionEnterprises: ["process", "remoteActions", "runtimeEnterpriseScope", "enterpriseCodes"],
+        ownedStarts: null,
+        remoteActionEnterprises: null,
         deployedActionAdapters: null,
         additionalActionAdapters: null,
         operatorDeadLetterRequeue: null,

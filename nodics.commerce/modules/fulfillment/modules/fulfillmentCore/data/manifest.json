@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/fulfillmentCorePermissionHeader.js": "f83b9bf9086db584554c5427eab13357c981bcaccf8aedd1bde512afa268cdcd",
-        "init-v001/records/identity/fulfillmentCorePermissionData.js": "707976a77aa64249cadf5fa00b9914f8bb68cc5279e0f3a409d1f0d01ade87f5"
+        "init-v001/records/identity/fulfillmentCorePermissionData.js": "ff55a92b30de15eafa0b50b7e36c050971de3827a988222324d6be5810733b08"
       }
     },
     "documentation": {

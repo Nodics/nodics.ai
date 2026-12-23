@@ -15,6 +15,9 @@
  * @layer config
  * @owner discoveryConfig
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoveryConfig defaults remain the base.
+ * @property {Object} dataResetProvider Lists discoveryConfig resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} discovery Configures discovery projections, publication, queries and result ranking.
+ * @property {Object} schemaPolicies Supplies named discoveryConfig policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   // Declare ownership without overriding existing unknown-category exposure policy.

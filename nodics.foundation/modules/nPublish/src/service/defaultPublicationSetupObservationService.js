@@ -24,6 +24,9 @@ const configurationInitializer = require('../../../nConfig/src/service/DefaultFr
  * @owner publish
  * @override Preserve signed service identity, confined reviewed bytes and fresh generated owner reads.
  */
+const { serviceRoutePermission } = require('../../../nAuth/src/utils/utils');
+const observationRoute = require('../router/routers').publish.publicationLifecycle.setupObserve;
+
 module.exports = {
     /**
      * Refuses invalid setup observation without changing readiness or publication state.
@@ -72,9 +75,9 @@ module.exports = {
         return policy;
     },
     /** Reuses the same selected storefront projection as BackOffice. */
-    profileDeclarations: function (configured, owners) {
+    profileDeclarations: function (configured, owners, read) {
         const releases = typeof SERVICE === 'undefined' ? undefined : SERVICE.DefaultDataReleaseService;
-        return releases?.storefrontPreparationProfiles?.(configured, owners) || configured || {};
+        return releases?.storefrontPreparationProfiles?.(configured, owners, read) || configured || {};
     },
     /** Reads the plan bound to the selected owner's effective preparation recipe. */
     selectedPlanCode: function (profileCode, owner, read, owners) {
@@ -82,7 +85,7 @@ module.exports = {
         const profile = ['backofficeApplicationInitialization', 'profiles', profileCode];
         const raw = read(profile);
         if (!raw || raw.enabled === false || (raw.code !== undefined && raw.code !== profileCode)) return undefined;
-        const selected = this.profileDeclarations({ [profileCode]: raw }, owners)[profileCode];
+        const selected = this.profileDeclarations({ [profileCode]: raw }, owners, read)[profileCode];
         if (selected?.owner !== owner) return undefined;
         const selection = selected.preparationSelection;
         if (!this.identifier(selection)) return undefined;
@@ -94,6 +97,22 @@ module.exports = {
         }
         if (plan !== undefined && !this.identifier(plan)) this.fail();
         return plan;
+    },
+    /** Select the read-only duty only for this coordinator's active, checksum-verified preparation.
+     * An explicitly managed caller list retains its own enrollment. The receiver rechecks every request.
+     */
+    coordinatorDuty: function (placement, tenant) {
+        const policy = CONFIG.get('publish')?.setup?.observation;
+        if (!this.allowsObservation(policy) || policy.callers !== null || placement.runtimeRole?.publication !== 'OPERATIONAL' ||
+            !['backoffice', 'publish'].every(name => placement.modules.includes(name) && !placement.remoteModules.includes(name)) ||
+            !['projectCode', 'environmentCode', 'serverCode', 'instanceCode'].every(key =>
+                placement[key] && placement[key] === CONFIG.get('runtimeIdentity')?.[key])) return;
+        for (const [code, reference] of Object.entries(policy.plans || {})) {
+            if (!placement.modules.includes(reference?.moduleName) || placement.remoteModules.includes(reference.moduleName)) continue;
+            const { plan } = this.resolvePlan(code);
+            if (plan.tenant === tenant && this.coordinatorPlanCode(plan.profileCode, reference.moduleName) === code)
+                return serviceRoutePermission(observationRoute);
+        }
     },
     /** Resolves the coordinator's selected plan from its normal layered properties. */
     coordinatorPlanCode: function (profileCode, owner) {
@@ -353,7 +372,7 @@ module.exports = {
 
     /** Dedicated recognized permission plus an exact approved deployment; never expands or rewrites signed claims. */
     authorize: function (request, input) {
-        const policy = this.policy(), permission = 'publish.setup.observe';
+        const policy = this.policy(), permission = serviceRoutePermission(observationRoute);
         const expectedKeys = input?.mode === 'TARGET' ? 'checksum,contractVersion,mode,operations,planCode,revision,stageCode' :
             'checksum,contractVersion,mode,planCode,revision,stageCode';
         if (!input || Object.keys(input).sort().join(',') !== expectedKeys ||

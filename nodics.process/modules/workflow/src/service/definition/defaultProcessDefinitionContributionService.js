@@ -125,6 +125,82 @@ module.exports = {
         return payload.definitions;
     },
 
+    /**
+     * Match optional, routed Init definitions to the exact deployed callbacks. A definition
+     * sharing a release with an unrelated action cannot be admitted in part. Companion
+     * records are visible only for this owner's dormant, mutually linked trigger and job.
+     */
+    routedDefinitionSections: function (actions, packages) {
+        const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+        const allowed = new Set(actions.filter(action => action.remote && !action.remote.governedOnly)
+            .map(action => registry.actionKey(action)));
+        const codes = new Map(), result = [];
+        for (const { release } of packages.filter(entry => !entry.draft)) {
+            const definitions = this.validateContribution(release, this.loadPayload(release));
+            if (!definitions.every(definition => {
+                const callbacks = definition.graph.nodes.filter(node => node.type === 'ACTION');
+                return callbacks.length === 1 && allowed.has(registry.actionKey(callbacks[0].action));
+            })) continue;
+            for (const definition of definitions) {
+                if (codes.has(definition.code)) throw new CLASSES.NodicsError('ERR_PROCESS_00001', 'Duplicate routed Workflow definition');
+                codes.set(definition.code, release);
+            }
+            result.push(release.sectionCode);
+        }
+        const drafts = packages.filter(entry => entry.draft);
+        for (const { release, draft } of drafts) {
+            if (draft.owner !== this || draft.rows.length !== 1) continue;
+            const [trigger] = draft.rows;
+            const definition = codes.get(trigger.definitionCode);
+            const capability = definition?.capability?.code;
+            if (!capability || release.capability?.code !== capability || trigger.ownerModule !== definition.moduleName ||
+                trigger.status !== 'DRAFT' || trigger.triggerType !== 'CRON' || trigger.active !== false ||
+                !trigger.code || !trigger.cronJobCode) continue;
+            const jobs = drafts.filter(entry => entry.draft.schemaName === 'cronJob' &&
+                entry.release.capability?.code === capability && entry.draft.rows.length === 1 &&
+                entry.draft.rows[0].code === trigger.cronJobCode);
+            if (jobs.length !== 1) continue;
+            const [job] = jobs[0].draft.rows;
+            if (job.active === false && job.runOnInit === false && job.jobDetail?.processTrigger?.triggerCode === trigger.code) {
+                result.push(release.sectionCode, jobs[0].release.sectionCode);
+            }
+        }
+        return result;
+    },
+
+    /** Match checksum-qualified Init sections to exact owner reviews without starting or approving a workflow. */
+    reviewSections: function (actions, sources) {
+        const registry = SERVICE.DefaultProcessActionAdapterRegistryService;
+        const expected = new Map();
+        const fail = () => new CLASSES.NodicsError('ERR_PROCESS_00001', 'Workflow review source is ambiguous or inconsistent');
+        for (const action of actions) {
+            for (const { definitionCode: code, releaseCode } of registry.reviewBindings(action)) {
+                if (typeof code !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(code) || expected.has(code)) throw fail();
+                expected.set(code, { key: registry.actionKey(action), releaseCode, owner: action.moduleName });
+            }
+        }
+        if (!expected.size) return [];
+        const found = new Set(), selected = [];
+        for (const release of sources()) {
+            const definitions = this.validateContribution(release, this.loadPayload(release));
+            if (!definitions.some(row => expected.has(row.code))) continue;
+            for (const definition of definitions) {
+                const binding = expected.get(definition.code);
+                const callbacks = definition.graph.nodes.filter(node => node.type === 'ACTION');
+                if (!binding || found.has(definition.code) || definition.ownerModule !== release.moduleName ||
+                    binding.owner !== release.moduleName || callbacks.length !== 1 ||
+                    registry.actionKey(callbacks[0].action) !== binding.key) throw fail();
+                if (binding.releaseCode !== undefined && (release.dataType !== 'init' ||
+                    release.releaseCode !== binding.releaseCode ||
+                    release.moduleName + ':' + release.sectionCode !== binding.releaseCode)) throw fail();
+                found.add(definition.code);
+            }
+            selected.push(release.sectionCode);
+        }
+        if (found.size !== expected.size) throw fail();
+        return selected;
+    },
+
     /** Builds lifecycle-owned draft input while binding immutable contribution provenance. */
     model: function (definition, contribution) {
         return Object.assign({}, definition, {

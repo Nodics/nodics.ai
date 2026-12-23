@@ -18,13 +18,17 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const { isConfirmedGeneratedRevisionUpdate } = require('../../../../../../nDatabase/database/src/utils/utils');
+const { randomUUID } = require('node:crypto');
+const path = require('node:path');
+const searchDefaults = require('../../../../config/properties').search;
+const { resolveRuntimeDirectory } = require('../../../../../../nConfig/src/utils/utils');
 const dataWorkspace = require('../../../../../../nData/dataCore/src/utils/utils');
 
 module.exports = {
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -33,9 +37,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -118,6 +122,27 @@ module.exports = {
     },
 
     /**
+     * Keeps overlapping file-based runs separate, including runs for the same index.
+     * Explicit absolute destinations retain their owner-selected mount. Relative ones use the runtime storage root.
+     * @param {Object} target Admitted indexer target.
+     * @param {string} indexName Exact registered index.
+     * @returns {Object} Paths for this run. Only the file writer creates output.
+     */
+    indexOutputPaths: function (target, indexName) {
+        if (!dataWorkspace.isImportRunDirectoryName(indexName)) throw new Error('Invalid Search output name');
+        const directory = global.CONFIG?.get?.('search')?.storage?.directory;
+        const base = resolveRuntimeDirectory(target.tempRootPath ||
+            (directory === undefined ? searchDefaults.storage.directory : directory));
+        const rootPath = path.join(base, randomUUID());
+        return {
+            rootPath,
+            dataPath: path.join(rootPath, indexName),
+            successPath: target.successPath ? resolveRuntimeDirectory(target.successPath) : path.join(rootPath, 'success'),
+            errorPath: target.errorPath ? resolveRuntimeDirectory(target.errorPath) : path.join(rootPath, 'error')
+        };
+    },
+
+    /**
 
      * Builds options data.
 
@@ -169,14 +194,9 @@ module.exports = {
                     typeName: indexerConfig.target.typeName || indexerConfig.target.indexName || request.indexName,
                     moduleName: request.searchModel.moduleName
                 };
-                let tempRootPath = NODICS.getServerPath() + '/' + dataWorkspace.dataDirectoryName() + '/import/search';
-                if (indexerConfig.target.tempRootPath) {
-                    tempRootPath = indexerConfig.target.tempRootPath;
+                if (indexerConfig.finalizeData !== false) {
+                    Object.assign(request.target, this.indexOutputPaths(indexerConfig.target, request.target.indexName));
                 }
-                request.target.rootPath = tempRootPath;
-                request.target.dataPath = tempRootPath + '/' + request.target.indexName;
-                request.target.successPath = indexerConfig.target.successPath || tempRootPath + '/success';
-                request.target.errorPath = indexerConfig.target.errorPath || tempRootPath + '/error';
                 if (request.target.indexName) {
                     request.searchService = SERVICE['Default' + request.target.indexName.toUpperCaseFirstChar() + 'Service'] || SERVICE.DefaultSearchService;
                 } else {

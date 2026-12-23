@@ -44,6 +44,16 @@ DefaultWasteCarbonReadAccessService forwards the original bearer and signed Ente
 
 The holdings envelope is {data:{ownerRef,items,total,page,limit}}. Each item retains lotCode, revision, issuanceRef, programRef, unitOfMeasure, scale, state, synthetic, owner-only allocationRefs/acquisitionRefs and exact string total/prospective/realized/reserved/available. totalSpendable is false; eligibility is NOT_CHECKED and transferable is null. Available means unreserved, not currently registry-eligible. Reserved includes incoming destination holds. No provider call is needed to read persisted holdings, and provider selection or source-module activation never qualifies real issuance. Operation lookup returns {data:null} when absent or {data:operation} for the originating owner, with RESERVED/TRANSFERRED/COMPLETED/RELEASED status. It is not a whole-bundle status endpoint.
 
+An explicitly approved Native Local coordinator can use
+`inspectRealizedHoldings` in the [HTTP acceptance service](../../src/service/acceptance/defaultWasteCarbonHttpAcceptanceService.mjs)
+before a coordinated write. It sends the original participant bearer to the
+verified loopback HTTPS listener and requests only the holdings pages.
+The Profile owner, distinct lot codes, revisions, units and available
+quantities must match the reviewed selection. Prospective, synthetic,
+incomplete and ambiguous evidence fails closed. The read grants no permission,
+makes no reservation and leaves registry qualification and current eligibility
+to their owners.
+
 The carbonRead exposure category is separate from carbonInternal mutations. Both read routes are secured, sensitive, uncached and send Cache-Control: no-store. Controller/facade preserve original credentials and trusted authData; body tenant/provider/grant fields have no effect. config/properties.js owns Profile connectionName, targetAuthority and bounded positive timeoutMs defaults. Changing deployments may intentionally override them without changing identity authority. Profile absence/failure, unsuccessful nested envelopes, invalid settings or authority drift fail closed before lot reads.
 
 Unit tests cover customer codes distinct from login IDs, represented Enterprise access, explicit denies, spoofed owners/tenants, failed Profile responses, exact status projections, private route configuration and transport customization. No frontend, registry, server or live API is exercised.

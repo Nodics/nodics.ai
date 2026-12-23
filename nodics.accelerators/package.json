@@ -10,18 +10,12 @@
     "kind": "group",
     "displayName": "Nodics Accelerators",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "llm",
       "test"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       "foundation"
     ]

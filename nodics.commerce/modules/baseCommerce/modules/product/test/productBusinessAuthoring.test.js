@@ -154,7 +154,7 @@ function fixture(t, level = 'edit') {
     const hydrated = { ...structuredClone(actualGroup), parentGroups: [{ ...structuredClone(axis), parentGroups: [{ code: 'employeeUserGroup', active: true }] }] };
     const request = { tenant: 'tenant-a', entCode: 'enterprise-a', moduleName: 'product',
         authData: { tenant: 'tenant-a', entCode: 'enterprise-a', principalId: 'employee-a', principalType: 'human', tokenType: 'access',
-            userGroups: [hydrated], permissions: [] }, httpRequest: { body: {}, params: {} } };
+            userGroups: [hydrated], permissions: UTILS.getUserGroupPermissions([hydrated]) }, httpRequest: { body: {}, params: {} } };
     const seed = (changes = {}) => { const row = { tenant: 'tenant-a', enterpriseCode: 'enterprise-a', code: 'root-a', name: 'Product A',
         catalogVersion: 'catalog-a', status: 'DRAFT', versionId: 0, revision: 0, ...changes }; history.push(row); return row; };
     return { request, config, raw, wrapper, history, calls, inserted, pipelines, seed, actualGroup, role,
@@ -515,7 +515,7 @@ test('root navigation uses the agreed discovery contract and archive action; chi
 test('layered owner permission/field restrictions remain effective without changing generic ACLs', async t => {
     const f = fixture(t); f.config.product.businessAuthoring.writePermission = 'partner.product.author';
     await assert.rejects(command(f, 'create', create), { code: 'ERR_PRODUCT_AUTHORING_SCOPE' });
-    f.request.authData.permissions = ['partner.product.author'];
+    f.request.authData.permissions.push('partner.product.author');
     f.raw.backoffice.businessAuthoring.writableFields = f.raw.backoffice.businessAuthoring.writableFields.filter(name => name !== 'productType');
     await assert.rejects(command(f, 'create', { ...create, productType: 'PHYSICAL' }), { code: 'ERR_PRODUCT_AUTHORING_INPUT' });
     assert.equal((await command(f, 'create', create)).versionId, 0);
@@ -528,6 +528,7 @@ test('actual groups satisfy only their route permissions and No access cannot di
         ['fullControl', 'productBusinessFullControlUserGroup']]) {
         const group = Object.values(groups).find(row => row.code === code);
         f.request.authData.userGroups[0].permissions = [...group.permissions];
+        f.request.authData.permissions = UTILS.getUserGroupPermissions(f.request.authData.userGroups);
         for (const route of Object.values(routes)) {
             const permission = security.getRoutePermissions(route)[0];
             const expected = permission === 'commerce.product.read' ||
@@ -536,7 +537,7 @@ test('actual groups satisfy only their route permissions and No access cannot di
             assert.equal(owner.permitted(f.request, permission), expected);
         }
     }
-    f.request.authData.userGroups[0].permissions = [];
+    f.request.authData.permissions = [];
     await assert.rejects(controller.schemas(f.request), { code: 'ERR_PRODUCT_AUTHORING_SCOPE' });
     assert.equal(f.calls.length, 0);
 });

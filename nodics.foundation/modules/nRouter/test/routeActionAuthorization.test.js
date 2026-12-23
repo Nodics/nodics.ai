@@ -111,7 +111,11 @@ let backwardCompatible = executeCheckAccess(createRequest({
     permission: 'runtime.config.request.approve',
     permissions: []
 }));
-assert.strictEqual(backwardCompatible.success, true, 'Non-strict mode should allow routes when no permissions are available');
+assert.strictEqual(backwardCompatible.success, false, 'Route actions always require authority');
+routeActionAuthorization.enabled = false;
+assert.equal(executeCheckAccess(createRequest({ permission: 'runtime.config.request.approve', permissions: [] })).success, false);
+assert.deepEqual(service.getGrantedPermissions({authData: {permissions: [], userGroupPermissions: ['stale']}}), []);
+assert.deepEqual(service.getGrantedPermissions({authData: {permissions: ['a','b'], apiKeyScopes: ['a']}}), ['a']);
 
 routeActionAuthorization = {
     enabled: true,
@@ -333,7 +337,7 @@ require('node:test').test('actual original credential receipts precede admission
     global.SERVICE = { DefaultAuthorizationProviderService: auth };
     const advance = { nextSuccess: r => r.authData, error: (_r, _s, error) => { throw error; } };
     const captured = await service.authorizeAPIKey({ apiKey: 'fixture' }, {}, advance);
-    assert.deepEqual(captured.permissions, ['auth.internal.token.read']);
+    assert.deepEqual(captured.permissions, [], 'An empty API key cannot inherit the employee group');
     assert.deepEqual(captured.apiKeyScopes, []);
     assert.equal(await service.authorizeAuthToken({ authToken: 'fixture' }, {}, advance), claims);
     const observer = new Error('completion failed');
@@ -382,10 +386,72 @@ assert.strictEqual(executeCheckAccess(persistedRequest).success, false,
 
 const systemRequest = createRequest({ permissions: ['*'], permission: 'system.health.readiness.view' });
 systemRequest.authData.isSystem = true;
-assert.strictEqual(executeCheckAccess(systemRequest).success, true,
-    'Trusted system claims retain their existing explicit wildcard authority');
+assert.strictEqual(executeCheckAccess(systemRequest).success, false,
+    'A storage identity cannot carry a platform wildcard');
 systemRequest.authData.permissions = [];
 assert.strictEqual(executeCheckAccess(systemRequest).success, false,
     'A system marker is not an implicit permission grant');
 
 console.log('Route action authorization validated');
+
+// Co-location and extra groups cannot change who the verified person is.
+for (const [principalType, forbidden] of [['customer', 'employeeUserGroup'], ['human', 'customerUserGroup']]) {
+    const req = createRequest({userGroups: [forbidden], accessGroups: [forbidden], tokenType: 'access',
+        authTokenTypes: ['access'], permission: 'object.read', permissions: ['object.read']});
+    req.authData.principalType = principalType;
+    assert.equal(executeCheckAccess(req).success, false);
+}
+const crossTenant = createRequest({permission: 'object.read', permissions: ['object.read']});
+crossTenant.tenant = 'other';
+assert.equal(executeCheckAccess(crossTenant).success, false);
+assert.equal(executeCheckAccess(createRequest({authTokenTypes: [], tokenType: 'access'})).success, false);
+assert.deepEqual(service.getGrantedPermissions({authData: {permissions: [null, '*', 'a'], apiKeyScopes: ['a']}}), ['a']);
+
+require('node:test').test('one grant read per synchronous decision and a fresh read after withdrawal', t => {
+    const previous = identityGovernance;
+    identityGovernance = { principalPolicy: { serviceGroup: 'serviceAccountUserGroup' } };
+    t.after(() => { identityGovernance = previous; });
+    const router = { secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'], permission: 'owner.read' };
+    const authData = { tenant: 'default', entCode: 'default', authenticationMethod: 'PASSWORD',
+        principalType: 'human', tokenType: 'access', userGroups: ['platformAdministratorUserGroup'], permissions: ['*'] };
+    const request = { tenant: 'default', router, authData };
+    let reads = 0;
+    const pipeline = { ...service, getGrantedPermissions(input) {
+        reads++;
+        return service.getGrantedPermissions.call(this, input);
+    } };
+    const original = structuredClone(request);
+    assert.equal(pipeline.allowsHumanRoute(request, router), true);
+    assert.equal(reads, 1);
+    assert.deepEqual(pipeline.getAuthorizationView(request), { permissions: ['*'], platform: true });
+    assert.equal(reads, 2);
+    assert.deepEqual(request, original);
+    authData.permissions = [];
+    assert.equal(pipeline.allowsHumanRoute(request, router), false);
+    assert.equal(reads, 3);
+    assert.deepEqual(pipeline.getAuthorizationView(request), { permissions: [], platform: false });
+    assert.equal(reads, 4);
+    authData.permissions = ['*'];
+    request.tenant = 'different';
+    assert.deepEqual(pipeline.getAuthorizationView(request), { permissions: [], platform: false });
+    assert.equal(pipeline.allowsHumanRoute(request, router), false);
+});
+
+require('node:test').test('actor aliases must agree and service groups cannot retain a human wildcard', t => {
+    const previous = identityGovernance;
+    identityGovernance = { principalPolicy: { serviceGroup: 'renamedService' } };
+    t.after(() => { identityGovernance = previous; });
+    const router = { secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup'], permission: 'owner.read' };
+    const authData = { tenant: 'default', entCode: 'default', authenticationMethod: 'PASSWORD',
+        principalType: 'human', tokenType: 'access', userGroups: ['platformAdministratorUserGroup'], permissions: ['*'] };
+    const check = extra => executeCheckAccess({ tenant: 'default', router, authData: { ...authData, ...extra } }).success;
+    assert.equal(check({ tenantCode: 'default', enterpriseCode: 'default' }), true);
+    for (const conflict of [{ tenantCode: 'other' }, { enterpriseCode: 'other' }]) {
+        assert.equal(check(conflict), false);
+        assert.deepEqual(service.getGrantedPermissions({ authData: { ...authData, ...conflict, permissions: ['owner.read'] } }), []);
+    }
+    for (const code of ['serviceAccountUserGroup', 'renamedService']) {
+        assert.equal(check({ allUserGroupCodes: [code] }), false);
+        assert.equal(check({ userGroups: [...authData.userGroups, code] }), false);
+    }
+});

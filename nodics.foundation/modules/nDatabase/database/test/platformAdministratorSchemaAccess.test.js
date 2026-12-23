@@ -365,3 +365,24 @@ test("owner-scoped editing retains creation attribution and stamps the verified 
   await ownership.enforce(plain,"update");
   assert.deepEqual(plain.model,{title:"Plain edit",updatedBy:actor});
 });
+
+test("a second group cannot release a customer record or override a withdrawn grant", async t => {
+  const f = fixture(t);
+  const authData = { principalType: "customer", tokenType: "access", tenant: "authority", loginId: "shopper",
+    userGroups: ["customerUserGroup", "serviceAccountUserGroup"], permissions: ["own.read"] };
+  const request = f.request({ authData, router: { permission: "own.read" } });
+  const policy = { enabled: true, principalTypes: ["customer"], subjectGroups: ["customerUserGroup"],
+    bypassGroups: ["serviceAccountUserGroup"], ownerProperty: "ownerId" };
+  request.schemaModel.rawSchema.ownership = policy;
+  assert.equal(ownership.shouldBypass(request, policy), false);
+  await ownership.enforce(request, "read");
+  assert.equal(request.query.ownerId, "shopper");
+  await assert.rejects(ownership.enforce({ ...request, tenant: "other" }, "read"), { code: "ERR_AUTH_00003" });
+  await assert.rejects(ownership.enforce({ ...request, model: { ownerId: "other" } }, "create"));
+  assert.equal(access.getAccessPoint(authData, {}, request), 10);
+  assert.equal(access.getAccessPoint({ ...authData, permissions: [] }, {}, request), 0);
+  assert.equal(access.getAccessPoint(authData, {}, { ...request, router: {} }), 0);
+  assert.equal(ownership.shouldBypass({ authData: { userGroups: [
+    { code: "serviceAccountUserGroup", active: false }
+  ] } }, policy), false);
+});

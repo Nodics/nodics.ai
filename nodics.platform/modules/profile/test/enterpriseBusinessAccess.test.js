@@ -187,13 +187,33 @@ function fixture(linked = false) {
   };
   const request = { tenant: "businessTenant", authData: { tenant: "businessTenant", entCode: enterprise.code,
     loginId: actor.loginId, authVersion: actor.authVersion, tokenType: "access", principalType: "human", authenticationMethod: "PASSWORD",
-    permissions: ["profile.enterpriseAccess.assign"] } };
+    userGroups: ["adminGroup"], permissions: ["profile.enterpriseAccess.search", "profile.enterpriseAccess.assign"] } };
   const command = async (changes = [{ businessArea: "products", accessLevel: "edit" }], operationId = "operation_12345678") => {
     const workspace = await business.workspace(request);
     return { ...request, body: { employeeCode: person.code, reviewFingerprint: workspace.employees[0].reviewFingerprint, operationId, changes } };
   };
   return { business, memberships, team, person, item, enterprise, actor, identity, scope, roles, groups, codes, hooks, calls, request, command };
 }
+
+test("a current administrator can inspect employee levels without receiving an assignment command", async () => {
+  const f = fixture();
+  const pending = await f.command();
+  f.request.authData.permissions = ["profile.enterpriseAccess.search"];
+  const view = await f.business.workspace(f.request);
+  assert(view.employees.length);
+  assert.deepEqual(view.businessAccess.businessAreas.flatMap(area => area.levels.map(level => level.roleCode)).sort(),
+    ["CONTENT_VIEW", "ORDER_VIEW", "PRODUCT_VIEW"]);
+  for (const employee of view.employees) {
+    assert(employee.selections.every(item => item.accessLevel === "view"));
+    assert.equal(employee.reviewFingerprint, undefined);
+    assert.equal(employee.assignmentCode, undefined);
+    assert.deepEqual(employee.otherGroupCodes, []);
+  }
+  await assert.rejects(f.business.change(pending));
+  assert.equal(f.calls.employee.length + f.calls.assignment.length, 0);
+  f.request.authData.userGroups = ["employeeUserGroup"];
+  await assert.rejects(f.business.workspace(f.request));
+});
 
 test("fresh business group authority refuses unsuccessful shared-owner reads", async () => {
   for (const flag of [false, "false", "true", 0, null]) for (const field of ["acknowledged", "success"]) {

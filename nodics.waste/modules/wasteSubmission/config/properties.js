@@ -9,7 +9,11 @@
 
  */
 
-/** @module wasteSubmission/config/properties @description Provides Waste Submission policy defaults. @layer config @owner wasteSubmission @override Partner modules may tune staged journey requirements. */
+/** @module wasteSubmission/config/properties @description Provides Waste Submission policy defaults. @layer config @owner wasteSubmission @override Partner modules may tune staged journey requirements.
+ * @property {Object} dataResetProvider Lists wasteSubmission resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named wasteSubmission policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} wasteSubmission Specifies assessment requirements and photo suggestions for incoming submissions.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {
@@ -23,7 +27,7 @@ module.exports = {
             }
         }
     },
- schemaPolicies: { wasteSubmission: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10, customerGroup: 10 } } } },
+ schemaPolicies: { wasteSubmission: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10, customerUserGroup: 10 } } } },
  wasteSubmission: {
    requireEnvironmentalAssessment: false,
    metadataSuggestion: {
@@ -33,18 +37,4 @@ module.exports = {
      maximumRequestBytes: 8000000,
    },
  },
-   data: {
-     dataReleases: {
-       contributionDefaults: {
-         wasteSubmission: {
-           accessDefinitions: {
-             "$config": "replace",
-             "value": [
-               "permissionCatalogue"
-             ]
-           },
-         },
-       },
-     },
-   },
  };

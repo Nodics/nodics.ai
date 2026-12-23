@@ -69,11 +69,15 @@ Runtime-only sessions:
 
 ## Defaults And Recovery
 
-Reusable timeout, case bound and checkpoint location are defined only in
-`checkoutCore.couponAcceptance` in this module's `config/properties.js`.
-Customer projects may override those defined values and select acceptance
-profiles; they do not redefine the contract. The default checkpoint directory is
-`.nodics/acceptance/checkout-coupon` beneath the selected project root. Checkpoint
+The timeout and case bound belong to `checkoutCore.couponAcceptance`. The
+selected environment supplies the default private journal location under
+`envs/<environment>/generated/acceptance/checkout-coupon`. Keep an intentional
+project-relative `checkpointDirectory` override confined to the project.
+With default placement, consult the exact prior mode and profile under
+`.nodics/acceptance/checkout-coupon` before starting. Resume an existing journal
+in place. A missing historical journal must never be created in the retired
+directory. If both locations have that journal, stop for reconciliation.
+Never copy a checkpoint between selections. Checkpoint
 files contain only stable case state and public business identifiers, never bearer
 tokens, coupon tokens or validation capabilities.
 

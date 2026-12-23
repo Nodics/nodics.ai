@@ -83,11 +83,7 @@ module.exports = {
     /** Requires current metadata and lifecycle permissions independently. @param {Object} request Trusted request. @returns {Object} Scope. */
     scope: function (request) {
         const scope = SERVICE.DefaultCopilotActivityService.scope(request);
-        if (
-            !request.authData.permissions.some((value) =>
-                ['*', 'copilot.activity.lifecycle.read'].includes(value),
-            )
-        )
+        if (!SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'copilot.activity.lifecycle.read'))
             throw new CLASSES.NodicsError('ERR_CPC_00003');
         return scope;
     },

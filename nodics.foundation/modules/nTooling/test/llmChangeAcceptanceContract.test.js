@@ -423,7 +423,7 @@ requireClauses('modules/nSetup/llm/ai-enablement-index.md', [
 
 requireClauses('modules/nSetup/llm/standards/nodics-structure-matrix.md', [
     '# Nodics Structure Matrix',
-    '| Project root | `project` |',
+    '| Project root | `project` or existing `application` |',
     '| Environment module | `group` |',
     '| Server module | `server` |',
     '| Node module | `node` |',
@@ -431,7 +431,7 @@ requireClauses('modules/nSetup/llm/standards/nodics-structure-matrix.md', [
     '`activeModules` loads behavior into the current process',
     '## Metadata Matrix',
     '`package.json` is the source of truth for a boundary identity',
-    '`groupName` groups company/customer projects',
+    'Generated `project` packages require `groupName`. Existing `application` roots retain their registered identity.',
     '`runtimeModule`',
     '`loadableByNodicsModuleLoader`',
     '`owns`: the explicit ownership list',

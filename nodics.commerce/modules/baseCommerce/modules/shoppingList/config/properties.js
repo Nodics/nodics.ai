@@ -15,6 +15,9 @@
  * @layer config
  * @owner shoppingList
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The shoppingList defaults remain the base.
+ * @property {Object} dataResetProvider Lists shoppingList resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} shoppingList Controls the customer operations exposed for saved items.
+ * @property {Object} schemaPolicies Supplies named shoppingList policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
@@ -56,20 +59,6 @@ module.exports = {
           },
           subjectGroups: { customerUserGroup: true },
           principalTypes: { customer: true },
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        shoppingList: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

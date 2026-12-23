@@ -58,25 +58,26 @@ module.exports = {
     try {
       bound();
       const membership = SERVICE.DefaultEnterpriseMembershipService;
-      const actor = await membership.verifyAuthenticatedActor(request);
-      bound();
-      const target = await membership.enterprise(auth.entCode);
-      bound();
-      const enterprise = target.enterprise;
-      if (target.tenantCode !== tenant || enterprise?.tenant?.code !== tenant ||
-        enterprise?.code !== auth.entCode || enterprise.active !== true ||
-        enterprise.disabled === true || enterprise.registrationSuspended === true ||
-        enterprise.tenant.active !== true) fail();
-      if (!auth.sessionContext)
-        await SERVICE.DefaultAuthenticationProviderService.assertEmployeeRegistrationSession(actor.person, enterprise);
-      bound();
+      const readCurrentEnterprise = async () => {
+        const actor = await membership.verifyAuthenticatedActor(request);
+        bound();
+        const target = await membership.enterprise(auth.entCode);
+        bound();
+        const enterprise = target.enterprise;
+        if (target.tenantCode !== tenant || enterprise?.tenant?.code !== tenant ||
+          enterprise?.code !== auth.entCode || enterprise.active !== true ||
+          enterprise.disabled === true || enterprise.registrationSuspended === true ||
+          enterprise.tenant.active !== true) fail();
+        if (!auth.sessionContext)
+          await SERVICE.DefaultAuthenticationProviderService.assertEmployeeRegistrationSession(actor.person, enterprise);
+        bound();
+        return enterprise;
+      };
+      await readCurrentEnterprise();
       const scopes = await this.getEffectiveScopes({ tenant, authData: auth });
       bound();
-      const currentActor = await membership.verifyAuthenticatedActor(request);
-      bound();
-      if (!auth.sessionContext)
-        await SERVICE.DefaultAuthenticationProviderService.assertEmployeeRegistrationSession(currentActor.person, enterprise);
-      bound();
+      // Membership and Enterprise placement can change independently during the scope read.
+      const enterprise = await readCurrentEnterprise();
       const name = enterprise.name;
       const displayName = typeof name === "string" && name.trim() && name.length <= maximumNameLength &&
         !/[\u0000-\u001f\u007f]/.test(name) ? name.trim() : null;
@@ -571,6 +572,9 @@ module.exports = {
     const assignments = this.normalizeModels(request.model).map((model) =>
       this.validateAssignment(model),
     );
+    // First use and ordinary saves cannot supply an independent operator decision.
+    if (assignments.some(item => item.scopeType === "RUNTIME_DEPLOYMENT" && item.runtimeScope.independentPermissions))
+      SERVICE.DefaultRuntimeAuthorizationService.deny();
     if (
       assignments.some(
         (item) => typeof item.code !== "string" || !item.code.trim(),
@@ -641,6 +645,24 @@ module.exports = {
       const effective = existing.map((assignment) =>
         this.validateAssignment(this.applyUpdate(assignment, updates[0])),
       );
+      for (const [index, next] of effective.entries()) {
+        if (next.scopeType !== "RUNTIME_DEPLOYMENT" || !next.runtimeScope.independentPermissions) continue;
+        const prior = existing[index];
+        const unchanged = ["code", "scopeCode", "scopeType", "tenantCode", "enterpriseCode", "principalCode"]
+          .every(key => prior[key] === next[key]) && ["projectCode", "environmentCode", "serverCode", "instanceCode"]
+          .every(key => prior.runtimeScope?.[key] === next.runtimeScope[key]);
+        if (!unchanged) SERVICE.DefaultRuntimeAuthorizationService.deny();
+        const added = next.runtimeScope.independentPermissions.filter(code =>
+          !prior.runtimeScope.independentPermissions?.includes(code));
+        if (added.length) {
+          // Never relabel a retained duty or accept a bulk edit as a new independent grant.
+          if (existing.length !== 1 || added.length !== 1 || prior.runtimeScope.permissions.includes(added[0]) ||
+            !prior._id || !isDeepStrictEqual(request.query._id, prior._id) ||
+            !isDeepStrictEqual(request.query.runtimeScope, prior.runtimeScope) || !next.reasonCode?.trim())
+            SERVICE.DefaultRuntimeAuthorizationService.deny();
+          await SERVICE.DefaultRuntimeCallerApprovalService.authorizeOperator(request);
+        }
+      }
       if (existing.concat(effective).some(item => runtimeApprovalScopes.includes(item.scopeType))) {
         await SERVICE.DefaultRuntimeCallerApprovalService.authorizeUpdate(request, existing, effective);
       } else {
@@ -690,22 +712,20 @@ module.exports = {
     return true;
   },
   /**
-   * Executes the get principal group codes contract for this module surface.
-   *
-   * @param {...*} args Governed Nodics runtime arguments for this operation.
-   * @returns {*} Operation result, promise, or delegated service response.
+   * Uses the same current memberships for lookup and effect matching. Contradictions must not hide DENY rows.
+   * @param {Object} authData Original authenticated principal.
+   * @returns {string[]} Active group codes including inherited groups.
    */
   getPrincipalGroupCodes: function (authData) {
-    return Array.from(
-      new Set(
-        []
-          .concat(
-            (authData && authData.userGroups) || [],
-            (authData && authData.allUserGroupCodes) || [],
-          )
-          .filter((value) => typeof value === "string" && value.trim()),
-      ),
-    );
+    const groups = authData?.userGroups === undefined ? [] : authData.userGroups;
+    const retained = authData?.allUserGroupCodes;
+    const invalid = () => { throw new CLASSES.NodicsError("ERR_AUTH_00003", "Inconsistent principal memberships"); };
+    if (!Array.isArray(groups) || (retained !== undefined && !Array.isArray(retained))) invalid();
+    if (!groups.length && !retained?.length) return [];
+    const codes = SERVICE.DefaultSecuredRequestPipelineService?.getEffectiveUserGroupCodes?.(groups);
+    if (!Array.isArray(codes)) invalid();
+    if (retained?.some(code => !codes.includes(code))) invalid();
+    return codes;
   },
   /**
    * Executes the build scope key contract for this module surface.
@@ -722,17 +742,16 @@ module.exports = {
     ].join("::");
   },
   /**
-   * Executes the applies to principal contract for this module surface.
-   *
-   * @param {...*} args Governed Nodics runtime arguments for this operation.
-   * @returns {*} Operation result, promise, or delegated service response.
+   * Matches an assignment to its principal or the current group set computed by this owner.
+   * @param {Object} assignment Effective assignment.
+   * @param {Object} authData Original authenticated identity.
+   * @param {Set<string>} [currentGroups] Memberships derived inside this resolution, never from request options.
+   * @returns {boolean} Whether the assignment applies.
    */
-  appliesToPrincipal: function (assignment, authData) {
+  appliesToPrincipal: function (assignment, authData, currentGroups) {
     if (!assignment || !authData) return false;
     if (assignment.principalType === "group") {
-      return this.getPrincipalGroupCodes(authData).includes(
-        assignment.groupCode,
-      );
+      return (currentGroups || new Set(this.getPrincipalGroupCodes(authData))).has(assignment.groupCode);
     }
     return (
       assignment.principalType === authData.principalType &&
@@ -748,6 +767,7 @@ module.exports = {
    * @returns {*} Operation result, promise, or delegated service response.
    */
   resolveAssignments: function (authData, assignments, options) {
+    const currentGroups = new Set(this.getPrincipalGroupCodes(authData));
     let resolved = {};
     let denied = {};
     let now = options && options.now;
@@ -771,7 +791,7 @@ module.exports = {
         return this.normalizeAssignment(assignment);
       })
       .filter((assignment) => this.isEffective(assignment, now))
-      .filter((assignment) => this.appliesToPrincipal(assignment, authData))
+      .filter((assignment) => this.appliesToPrincipal(assignment, authData, currentGroups))
       .forEach((assignment) => {
         let key = this.buildScopeKey(assignment);
         if (assignment.effect === "DENY") {
@@ -807,7 +827,11 @@ module.exports = {
       ? Number(maximumAssignmentsPerPrincipal) : maximumAssignmentsPerPrincipal;
     if (!Number.isSafeInteger(maximum) || maximum < 1 || !Number.isSafeInteger(maximum + 1))
       throw new CLASSES.NodicsError("ERR_AUTH_00003", "Principal scope assignment limit is invalid");
-    let authData = request.authData || {};
+    const authData = structuredClone(request.authData || {});
+    const tenant = request.tenant;
+    if (authData.tenant !== undefined && authData.tenant !== tenant)
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "Principal tenant changed");
+    const groupCodes = this.getPrincipalGroupCodes(authData);
     let query = {
       status: "ACTIVE",
       $or: [
@@ -818,7 +842,7 @@ module.exports = {
         },
         {
           principalType: "group",
-          groupCode: { $in: this.getPrincipalGroupCodes(authData) },
+          groupCode: { $in: groupCodes },
         },
       ],
     };
@@ -842,6 +866,9 @@ module.exports = {
           "ERR_AUTH_00003",
           "Principal scope limit exceeded",
         );
+      if (request.tenant !== tenant || !isDeepStrictEqual(request.authData || {}, authData) ||
+          !isDeepStrictEqual(groupCodes, this.getPrincipalGroupCodes(authData)))
+        throw new CLASSES.NodicsError("ERR_AUTH_00003", "Principal scope identity changed");
       return this.resolveAssignments(
         authData,
         result.result,

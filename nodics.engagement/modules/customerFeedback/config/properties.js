@@ -15,6 +15,9 @@
  * @layer config
  * @owner customerFeedback
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists customerFeedback resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named customerFeedback policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} customerFeedback Controls feedback intake, follow-up and retention across the feedback lifecycle.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
@@ -44,18 +47,4 @@ module.exports = {
         insight: { policyVersion: '1', minimumConfidence: 0.6 },
         retention: { policyCode: 'customer-feedback-default' }
     },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        customerFeedback: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
-      },
-    },
-  },
 };

@@ -47,15 +47,15 @@ const configurationObservations = new WeakMap();
 module.exports = {
     /** Reuses an effective destination only within the current synchronous admission observation. */
     resolveObservedConfiguration: function (owner, moduleName, tenant) {
-    const observation = configurationObservations.get(owner);
-    if (!observation) return owner.resolveTenantDatabaseConfiguration(moduleName, tenant);
-    let modules = observation.destinations.get(tenant);
-    if (!modules) observation.destinations.set(tenant, modules = new Map());
-    if (!modules.has(moduleName)) {
-        modules.set(moduleName, owner.resolveTenantDatabaseConfiguration(moduleName, tenant));
-    }
-    return modules.get(moduleName);
-},
+        const observation = configurationObservations.get(owner);
+        if (!observation) return owner.resolveTenantDatabaseConfiguration(moduleName, tenant);
+        let modules = observation.destinations.get(tenant);
+        if (!modules) observation.destinations.set(tenant, modules = new Map());
+        if (!modules.has(moduleName)) {
+            modules.set(moduleName, owner.resolveTenantDatabaseConfiguration(moduleName, tenant));
+        }
+        return modules.get(moduleName);
+    },
 
     rawSchema: {},
     dbs: {},

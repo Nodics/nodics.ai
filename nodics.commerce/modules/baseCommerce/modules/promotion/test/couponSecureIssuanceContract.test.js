@@ -36,7 +36,15 @@ test('immutable coupon intent preflight is read-only and commits encrypted stock
     assert.equal(f.rows.coupon.length, 3); assert.equal(f.rows.couponBatch.length, 1); assert.equal(f.state.commits, 1);
     for (const key of ['enterpriseRef', 'issuerEnterpriseRef', 'vendorEnterpriseRef'])
         assert.deepEqual(f.rows.promotion[0][key], f.rows.coupon[0][key]);
-    const command = f.rows.couponBatch[0].secureIssuance.command;
+    const [batch] = f.rows.couponBatch;
+    assert.equal(batch.issuedCount, f.rows.coupon.length);
+    for (const coupon of f.rows.coupon) {
+        assert.equal(coupon.batchCode, batch.code);
+        assert.equal(coupon.status, 'ACTIVE');
+        assert.equal(coupon.maxUses, 1);
+        assert.equal(coupon.usedCount, 0);
+    }
+    const command = batch.secureIssuance.command;
     assert.equal(command.actorId, 'operatorA'); assert.deepEqual(command.contribution, {
         moduleName: f.request.contribution.moduleName, releaseCode: f.request.contribution.releaseCode,
         version: f.request.contribution.version, checksum: f.request.contribution.checksum });

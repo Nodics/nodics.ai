@@ -99,3 +99,14 @@ try {
     fs.rmSync(root, { recursive: true, force: true });
 }
 console.log('Documentation coverage scope contract validated');
+
+const compact = [
+    'const text = "fake: function () {}";',
+    'module.exports = service = { /** Counts visible records. */ count: function () { return 0; }, read: function () {},',
+    '/** Implements save as an overrideable service operation. */ save: async function () {},',
+    '/** Handles list within the module-owned contract. */ list: function () {} };'
+].join('\n');
+const discovered = coverage.findExportedMethods(compact);
+assert.deepEqual(discovered.map(item => item.name), ['count', 'read', 'save', 'list']);
+assert.deepEqual(discovered.map(item => coverage.hasMethodDocumentation(compact, item.index)), [true, false, false, false]);
+assert.deepEqual(coverage.findExportedMethods("const value = { 'find': function () {} }; module.exports = value;").map(item => item.name), ['find']);

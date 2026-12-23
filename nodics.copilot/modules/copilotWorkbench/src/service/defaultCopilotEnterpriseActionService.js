@@ -222,7 +222,7 @@ module.exports = {
         ),
         "Idempotency-Key": key,
       },
-      request: enterprise
+      requestBody: enterprise
         ? { model: record }
         : {
             email: record.email,

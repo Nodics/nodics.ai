@@ -15,6 +15,9 @@
  * @layer config
  * @owner customerReview
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists customerReview resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named customerReview policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} customerReview Defines review moderation, responses and publication to customer channels.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
@@ -58,18 +61,4 @@ module.exports = {
         solicitation: { enabled: false, policyVersion: '1', delayAfterFulfillmentHours: 24, requestExpiryDays: 30, maximumReminders: 1, reminderDelayHours: 168, quietPeriodStartHour: 21, quietPeriodEndHour: 8, allowedChannels: ['EMAIL', 'SMS', 'ACCOUNT', 'QR', 'IN_APP'] },
         syndication: { enabled: false, mappingVersion: '1', providers: { googleCustomerReviews: { enabled: false, mode: 'REFERENCE_ONLY' } } }
     },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        customerReview: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
-      },
-    },
-  },
 };

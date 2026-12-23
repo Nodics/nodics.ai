@@ -11,6 +11,9 @@
 
 'use strict';
 
+/** Fixed request identifiers shared by dispatch and service discovery. */
+const { editorialActionClaim } = require("../utils/utils");
+
 /** @module editorial/controller/DefaultEditorialProcessActionController @description Claims a currently executing Process action before invoking the exact Editorial revision. @layer controller @owner editorial @override Preserve runtime principal scope, single-use Process claims and domain publication authority. */
 module.exports = {
     /** Obtains authoritative context from Process; the callback carries no decision or article patch. */
@@ -37,11 +40,18 @@ module.exports = {
             );
         }
         const targetAuthority = { publication: target.publication };
+        for (const field of ['server', 'environment']) {
+            if (target[field] === undefined) continue;
+            if (typeof target[field] !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(target[field]))
+                throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial Process action authority is unavailable');
+            targetAuthority[field] = target[field];
+        }
         const connectionName = target.connectionName ?? SERVICE.DefaultDeploymentModuleOwnershipService
             ?.staticModuleReceiver?.('workflow', targetAuthority)?.connectionName;
         if (typeof connectionName !== 'string' || !connectionName.trim() || ['default', 'options'].includes(connectionName))
             throw new CLASSES.NodicsError('ERR_EDT_00003', 'Editorial Process action authority is unavailable');
         return SERVICE.DefaultModuleService.invokeModule({
+            requireInternalAuth: true,
             moduleName: 'workflow',
             connectionName,
             connectionType: target.connectionType,
@@ -52,7 +62,7 @@ module.exports = {
             tenant: request.tenant,
             header: { tenant: request.tenant },
             methodName: 'POST',
-            apiName: '/instances/' + encodeURIComponent(input.instanceCode) + '/actions/claim',
+            apiName: editorialActionClaim().apiName.replace(':instanceCode', encodeURIComponent(input.instanceCode)),
             requestBody: {
                 executionCode: input.executionCode,
                 actionKey: 'editorial.' + operation,

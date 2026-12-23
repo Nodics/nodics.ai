@@ -3,6 +3,77 @@
 Follow the [employee access and receiver selection path](../../../../../nodics.platform/modules/profile/llm/contracts/identity-access-lifecycle.md#employee-access-and-receiver-selection).
 Resolve placement independently of caller identity. Enforce the same business scope locally and remotely.
 
+## Acting identity at dispatch
+
+Apply [principal authority](../../../nSetup/llm/contracts/nodics-principles.md#principal-authority-across-local-and-remote-calls) before choosing local service or HTTPS. The caller must know
+whether the operation continues a person's request, executes an independent
+system duty or reads public data. Use the existing owner contract to establish
+that intent. Routing cannot choose the actor. Do not infer service authority
+from a missing bearer or attach a private credential to a public request.
+
+For local execution, preserve the trusted actor and apply the owner's equivalent
+operation and record checks. For remote execution, send only the accepted
+evidence to the resolved, verified recipient. Keep business input distinct from
+authentication context. Never serialize a whole trusted request as a substitute
+for a transport contract. Retain explicit receiver requirements for independent
+proof. Fail closed on missing evidence, ambiguous placement or denial.
+Do not retry with a different credential, publication or local implementation.
+
+## Projecting a remote service request
+
+For each selected caller, retain only its operational service requests. The
+owner supplies its actual method and path. A multi-purpose route needs the
+owner's permission selector. Compare the effective route on every replica
+with the original service contract, including its controller, operation,
+service authentication, exposure, configured permission and publication.
+Missing, disabled or redirected routes cannot add a duty. An internal-token
+route can add a destination without adding a business permission.
+Combine duplicate contributions from admitted calls. Sort the resulting module
+and permission lists independently by exact code. Preserve the original module
+loading sequence and every explicit restriction.
+Keep the startup destinations separate. An explicit narrower selection,
+Profile denial or revocation still wins.
+
+Project the same ordered module defaults, selected owner contributions and
+deployment overrides that the client reads at startup. Define pure service
+clients in the calling owner's existing `src/utils/utils.js` utility surface
+with [serviceClient](../../src/utils/utils.js). Invoke that builder in the
+actual service or controller. Remove the builder with its last consumer.
+Never maintain a parallel list in a lifecycle entry, a project or a startup
+registry. Reuse the receiver's named route and the client's effective gates.
+A client may return a single request or the named methods it dispatches.
+For a parameterized route, use the same template with its runtime arguments
+omitted. Resolve active providers through owner contributions. Keep customer
+values, tokens and payloads out of discovery.
+
+During projection, read only the installed local owner's own client exports.
+Never scan source strings, invoke a command, run a lifecycle hook, start a
+server or learn authority from traffic. Build only the request identities
+reachable in this publication. Confirm the effective service route and the
+precise permission selector. Keep recovery reachable independently of new
+writes. Startup selection cannot authorize an employee or restore a revocation.
+
+For Workflow, verify the selected action and its effective callback on every
+receiver. Only the client that actually consumes a claim can request it through
+its own target authority. Check review and scheduled triggers independently.
+The callback's inbound permission never becomes a grant to that client.
+A claim cannot start a workflow, approve an item or reinstate a revoked grant.
+
+### Client selection and evidence
+
+Use the named receiver API for a fixed service request. A selectable provider
+must supply its own named method through the active deployment graph.
+Resolve that method in both discovery and dispatch. A request parameter or
+configuration URL cannot substitute another operation. Check the same
+bounded transport settings before adding a duty and before making the call.
+
+Check each entry point that can reach the client, including recovery. Match
+employee routes on every replica with their original permission, role groups
+and exposure. This establishes reachability only. The original caller still
+needs current permission and the exact Enterprise and resource scope.
+Where two clients share a request, keep their admission independent. A
+conflicting receiver pin can never be bypassed by selecting another route.
+
 ## Enterprise Inventory
 
 Enterprise inventory failures retain the canonical held status. Diagnostics may

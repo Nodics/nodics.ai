@@ -9,7 +9,15 @@
 
  */
 
-/** @module axis/config/properties @description Defines Axis product initialization, CMS baseline publication and BackOffice application setup defaults. @layer config @owner axis @override Later layers may override target runtimes, publication source versions and customer documentation profile bindings. */
+/** @module axis/config/properties @description Defines Axis product initialization, CMS baseline publication and BackOffice application setup defaults. @layer config @owner axis @override Later layers may override target runtimes, publication source versions and customer documentation profile bindings.
+ * @property {Object} httpHardening Supplies the Axis browser origin for receivers admitting the BackOffice application.
+ * @property {Object} tooling Defines the checks used to verify this module during acceptance.
+ * @property {Object} axis Specifies the initialization inputs for the Axis application.
+ * @property {Object} cms Configures site design, content delivery and publication for registered CMS applications.
+ * @property {Object} backofficeApplicationInitialization Contributes preparation steps and selections for guided application setup.
+ * @property {Object} data Registers Axis release contributions and documentation content packs for import.
+ * @property {Object} backofficeRegistry Supplies the public bootstrap information required before employee sign-in.
+ */
 
 module.exports = {
   "httpHardening": {
@@ -57,9 +65,7 @@ module.exports = {
         axisdocs: {
           contentPackCode: "axisDocumentation",
           releaseVersion: require("../data/manifest.json").sections.documentation.version,
-          rootType: "site",
           rootCode: require("../data/manifest.json").sections.documentation.sites[0],
-          sourceVersion: "0",
         },
       }
     }
@@ -71,7 +77,6 @@ module.exports = {
         "owner": "nodics.docs",
         "applicationCode": "axis",
         "siteCode": "nodicsDocumentationSite",
-        "contentPackCode": "nodicsDocumentation",
         "presentation": {
           "title": "Framework Documentation",
           "order": 300,
@@ -84,7 +89,6 @@ module.exports = {
         "owner": "axis",
         "applicationCode": "axis",
         "siteCode": "axisDocumentationSite",
-        "contentPackCode": "axisDocumentation",
         "presentation": {
           "title": "Nodics Axis Documentation",
           "order": 400,
@@ -109,8 +113,7 @@ module.exports = {
               ]
             }
           }
-        ],
-        "remove": []
+        ]
       }
     },
     contentPacks: {

@@ -289,7 +289,9 @@ does not establish those facts.
 ### Cron coordination required
 
 The existing authorized scheduler calls `DefaultBiddingCloseService.close` for
-one round, or `runDue` for a page. It requires serviceAccountUserGroup plus
+one round, or `runDue` for a page. nAuth checks direct, active membership
+in the configured service account group. Inherited groups, legacy aliases
+and runtime transport claims cannot satisfy that check. The owner also requires
 `commerce.bid.manage`, signed Enterprise context and the configured runtime.
 `runDue` returns per-round status/recovery errors and `afterCode`; consume pages
 until null, then restart from the beginning on the next configured sweep.

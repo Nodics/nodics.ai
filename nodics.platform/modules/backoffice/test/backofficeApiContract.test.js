@@ -605,7 +605,7 @@ assert(
             id: "activate-record",
             label: "Activate",
             intent: "ACTIVATE",
-            permission: "cms.backoffice.manage",
+            permission: "cms.authoring.write",
             ownerModule: "cms",
             handlerAction: "DefaultCmsLifecycleService.activate",
             operationRoute: "/records/lifecycle",

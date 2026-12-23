@@ -9,7 +9,14 @@
 
  */
 
-/** @module wasteCarbon/config/properties @description Complete reusable defaults and validation bounds. Evidence selection remains governed data; no provider is qualified by default. @owner wasteCarbon @layer config @override Later layers supply intentional value overrides only. */
+/** @module wasteCarbon/config/properties @description Complete reusable defaults and validation bounds. Evidence selection remains governed data; no provider is qualified by default. @owner wasteCarbon @layer config @override Later layers supply intentional value overrides only.
+ * @property {Object} tooling Registers module commands and checks available to the tooling runner.
+ * @property {Object} wasteCarbon Specifies carbon provider qualification, evidence validation and calculation limits.
+ * @property {Object} schemaPolicies Supplies named wasteCarbon policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for wasteCarbon. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies wasteCarbon releases used by guided preparation before application activation.
+ * @property {Object} data Describes the release sections that other modules can select for wasteCarbon.
+ */
 module.exports = {
     tooling: {
         commands: {
@@ -49,8 +56,7 @@ module.exports = {
           "wasteCarbon:participantAccessGroups": {
             "kind": "Carbon customer participation access",
             "required": true,
-            "trigger": "USER",
-            "dataType": "init"
+            "trigger": "USER"
           }
         },
       },

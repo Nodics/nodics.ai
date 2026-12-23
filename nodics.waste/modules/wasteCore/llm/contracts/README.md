@@ -2,6 +2,13 @@
 
 Preserve shared Waste source-reference, enum, and lifecycle policy contracts.
 
+## Reviewing Waste capabilities
+
+Check the queue and Profile scope before building the response. Use one grant
+set for verification, approval, evidence and audit. Assignment is available to
+a verifier or approver. Each command independently checks current access,
+collection point, required verification and reviewer separation.
+
 ## Certificate Coupon Consumption
 
 `DefaultWasteCertificateCouponService` owns `inspect`, `reserve`, `consume` and
@@ -148,6 +155,14 @@ Later layers may customize presentation without altering those gates. Run
 and presentation override coverage, and sibling
 `wasteVerification/test/wasteOperationalRolesContract.test.js` for enforced
 same-actor approval and explicit separate-actor denial.
+
+## Opening availability
+
+The signed administrator of the active bootstrap Enterprise can inspect, suspend
+or resume one opening release with `waste.review.approve`. Verify
+the exact EXPLICIT Local release, checksum, bootstrap Enterprise, operational
+receiver and control revision. Only running the opening installer needs Sample
+import authority. The installer still checks suspension before writing.
 
 ## Installed Evidence Inspection
 
@@ -306,12 +321,7 @@ changes wallet ownership, rewrites receipts or authorizes a business operation.
 
 ## Receiver contribution defaults
 
-wasteCore owns the complete reusable section lists at `data.dataReleases.contributionDefaults.wasteCore.accessDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers.
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -381,3 +391,12 @@ Use nService's confirmed response reader for Profile scope responses. Require th
 ## Collection point access
 
 Resolve record visibility and queue choices through the same bounded point inventory. Check the current Profile identity throughout paging and reject incomplete or foreign selections. Use the point code for a business unit and the operating Enterprise for an Enterprise scope. Employment, asset ownership and Sample selection do not imply a grant. Explicit denials still apply.
+
+## Simulation access
+
+Use the existing signed owner access checks independently for generating and
+consuming evidence in Carbon and Material Value. Return only `enterpriseCode`,
+`enabled`, `selection` and `canChange: false` to viewers. Only an authorized
+editor receives `expectedCode` and `revision`. Revalidate the exact qualification,
+receiver, Enterprise and observed decision on submission. Preserve withdrawal
+after provider retirement. Generating evidence cannot authorize its use.

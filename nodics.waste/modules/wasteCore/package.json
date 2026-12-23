@@ -10,22 +10,18 @@
         "kind": "capability",
         "displayName": "Waste Core",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "data",
             "schema",
+            "interceptor",
             "service",
             "utility",
             "test",
             "llm"
         ],
         "runtime": {
-            "ownership": "functional",
-            "router": false,
-            "publish": false,
-            "web": false
+            "ownership": "functional"
         }
-    },
-    "scripts": {}
+    }
 }

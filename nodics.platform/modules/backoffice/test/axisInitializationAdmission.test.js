@@ -20,6 +20,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const service = require("../src/service/registry/defaultBackofficeRegistryService");
+const DefaultSecuredRequestPipelineService = require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService");
+global.CONFIG = { get: key => key === "identityGovernance" ? { principalPolicy: { serviceGroup: "serviceAccountUserGroup" } } : undefined };
+
 test("ordinary bootstrap admission reads only readiness with the original human scope", async () => {
   const request = {
     tenant: "tenant1",
@@ -27,6 +30,7 @@ test("ordinary bootstrap admission reads only readiness with the original human 
   };
   let reads = 0;
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService,
     DefaultAxisInitializationService: {
       status: async (original) => {
         reads++;
@@ -40,12 +44,13 @@ test("ordinary bootstrap admission reads only readiness with the original human 
 });
 test("missing, failed, malformed and non-ready owner results never admit a workspace", async () => {
   for (const status of [undefined, {}, { readiness: true }, { readiness: "PUBLICATION_PENDING" }]) {
-    global.SERVICE = { DefaultAxisInitializationService: { status: () => Promise.resolve(status) } };
+    global.SERVICE = { DefaultSecuredRequestPipelineService, DefaultAxisInitializationService: { status: () => Promise.resolve(status) } };
     assert.notEqual(await service.axisInitializationAdmission({}), "READY");
   }
-  global.SERVICE = {};
+  global.SERVICE = { DefaultSecuredRequestPipelineService };
   assert.equal(await service.axisInitializationAdmission({}), "UNAVAILABLE");
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService,
     DefaultAxisInitializationService: {
       status: () => Promise.reject(new Error("private detail")),
     },
@@ -54,10 +59,15 @@ test("missing, failed, malformed and non-ready owner results never admit a works
 });
 test("setup inspectors retain their existing detailed status path without another read", async () => {
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService,
     DefaultAxisInitializationService: {
       status: () => { throw new Error("Unexpected read"); },
     },
   };
-  for (const permission of ["*", "backoffice.axis.initialization.view"])
-    assert.equal(await service.axisInitializationAdmission({ authData: { permissions: [permission] } }), undefined);
+  const platform = { tenant: "default", entCode: "default", authenticationMethod: "PASSWORD",
+    principalType: "human", tokenType: "access", userGroups: ["platformAdministratorUserGroup"], permissions: ["*"] };
+  for (const authData of [platform, { permissions: ["backoffice.axis.initialization.view"] }])
+    assert.equal(await service.axisInitializationAdmission({ authData }), undefined);
+  for (const authData of [{ permissions: ["*"] }, { ...platform, permissions: [] }, { ...platform, tenant: "other" }])
+    assert.equal(await service.axisInitializationAdmission({ authData }), "UNAVAILABLE");
 });

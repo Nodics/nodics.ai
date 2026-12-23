@@ -10,7 +10,6 @@
     "kind": "capability",
     "runtimeModule": true,
     "initializationProfiles": true,
-    "loadableByNodicsModuleLoader": true,
     "storefrontCors": {
       "endpointCodes": ["axis"],
       "registeredReceivers": true
@@ -23,11 +22,6 @@
       "documentation",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Nodics Axis Data"
   },
   "scripts": {
@@ -35,6 +29,5 @@
     "docs:check": "node scripts/generate-documentation-content.mjs --check",
     "validate": "node scripts/validate-axis-content-pack.mjs",
     "test": "npm run docs:check && npm run validate && node test/axisInitializationService.test.js && node test/axisExperienceStudioDocumentation.test.js && node --test test/documentationForwardPackaging.test.js"
-  },
-  "dependencies": {}
+  }
 }

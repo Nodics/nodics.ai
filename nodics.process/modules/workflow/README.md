@@ -25,9 +25,10 @@ Human task lists support owner pagination and an actionable queue through the
 existing secured task API. See [task queue pagination](llm/contracts/README.md#task-queue-pagination)
 for filters, configuration, concurrency limits and operator recovery.
 
-Missing CMS approval definitions install through the governed nImport catalogue
-and executor using the observed contribution version. Existing definitions remain
-untouched, and release drift fails closed rather than forcing a replay.
+For [CMS approval](llm/contracts/workflow-runtime-governance.md#owner-review-discovery),
+Workflow matches the deployed Staged callback and first-use identity to one
+verified Init release. nImport installs a missing definition at the observed
+catalogue version. Version drift blocks installation. Existing definitions remain unchanged.
 
 Legacy publication decisions may retain `action: APPROVE|REJECT` when it agrees
 with the stored approval boolean. Recovery validates the original completed task,
@@ -157,7 +158,7 @@ Arabic proposals and scoped overrides through Localization draft, review,
 approval and release. Loading publishes nothing. Preserve parameters,
 authorization and uncertainty guidance.
 
-Workflow contributes bounded access definitions. Receivers retain release selection, permission checks and explicit admission. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+nImport derives Workflow access from selected profile prerequisites. Receiver permissions still apply. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
 
 Cron and Workflow share the operational receiver. The domain declares its
 action and published graph. Cron records target, Enterprise, graph version,
@@ -173,3 +174,13 @@ Inspect the retained approval instance and its task first. Completed decisions c
 - [UTC wait calendar](llm/contracts/README.md#utc-wait-calendar). Validate one-shot timer deadlines in the graph and at runtime.
 
 - [Waiting step inspection](llm/contracts/README.md#waiting-step-inspection). Require both native command authorizations and durable recording before offering a continuation in Axis.
+
+## Review Workflow access
+
+Axis can inspect a published review independently of the Enterprise picker.
+The selected owner checks access to that definition or Enterprise on every
+request. See [Workflow delegation inspection](llm/contracts/README.md#workflow-delegation-inspection).
+
+## Eligible reviews and recovery
+
+Workflow confirms eligible service starts on the current page. A retry operator can see recovery status without editing the receiver. See [Workflow delegation inspection](llm/contracts/README.md#workflow-delegation-inspection).

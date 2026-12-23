@@ -47,11 +47,11 @@ function readProfile(profileCode) {
   };
 }
 
-const dockerCandidates = Object.freeze([
+const dockerCandidates = [
   process.env.NODICS_DOCKER_BIN,
   '/Applications/Docker.app/Contents/Resources/bin/docker',
   'docker',
-].filter(Boolean));
+].filter(Boolean);
 
 function resolveDocker() {
   for (const candidate of dockerCandidates) {

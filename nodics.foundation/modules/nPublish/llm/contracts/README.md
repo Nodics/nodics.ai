@@ -34,3 +34,17 @@ Verify the journal, publication, authority, tenant and repository across asynchr
 ## Ordered setup roots
 
 Resolve dependsOn from earlier roots in the same plan. Require current Online proof before submission. Resume an existing Staged or validated request under its original identity.
+
+## Enterprise delegation inspection
+
+Use the active publishing receiver and `publicationLifecycle` exposure.
+Keep `publish.lifecycle.withdraw` as the existing workspace permission. Apply
+[nAuth selection access](../../../nAuth/llm/contracts/README.md#selection-access-and-effects)
+to the Enterprise list, direct lookup and command. Intersect current Profile
+placement with retained limits and recheck the snapshot, receiver and actor.
+An administrator with withdrawal rights may inspect. Require both
+`publish.lifecycle.activate` and `publish.lifecycle.withdraw` to manage
+participation for the signed user's own active Enterprise. Only verified
+Platform full access may select another active Enterprise in the same tenant.
+Recheck both rights, reason, code, revision, placement and confirmed readback.
+Keep execution authorization and publication review independent.

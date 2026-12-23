@@ -20,41 +20,72 @@ const structureGeneratorService = require('./defaultStructureGeneratorService');
  * @override Project tooling modules may replace or wrap topology planning while preserving no-write-by-default behavior and structure-audit compatibility.
  */
 
-
 let exportedService;
 module.exports = exportedService = {
-    /** Implements readOption as an overrideable service operation. */
+    /**
+     * Read a named topology option with its default.
+     * @param {Array} args Command-line arguments.
+     * @param {string} name Selection name.
+     * @param {*} defaultValue Value when the option is absent.
+     * @returns {*} Explicit option value or the supplied default.
+     */
     readOption: function (args, name, defaultValue) {
-    const prefix = name + '=';
-    const match = (args || []).find(arg => arg.indexOf(prefix) === 0);
-    return match ? match.slice(prefix.length) : defaultValue;
-},
+        const prefix = name + '=';
+        const match = (args || []).find(arg => arg.indexOf(prefix) === 0);
+        return match ? match.slice(prefix.length) : defaultValue;
+    },
 
-    /** Implements readCsv as an overrideable service operation. */
+    /**
+     * Parse comma-separated topology selections.
+     * @param {Array} args Command-line arguments.
+     * @param {string} name Selection name.
+     * @param {*} defaultValue Value when the option is absent.
+     * @returns {Array}
+     */
     readCsv: function (args, name, defaultValue) {
-    const value = (this.readOption || exportedService.readOption).call(this, args, name, '');
-    if (!value) {
-        return defaultValue || [];
-    }
-    return value.split(',').map(item => item.trim()).filter(Boolean);
-},
+        const value = (this.readOption || exportedService.readOption).call(this, args, name, '');
+        if (!value) {
+            return defaultValue || [];
+        }
+        return value
+            .split(',')
+            .map(item => item.trim())
+            .filter(Boolean);
+    },
 
-    /** Implements ensureArray as an overrideable service operation. */
+    /**
+     * Normalize an optional selection into an array.
+     * @param {*} value Input value.
+     * @param {*} fallback Alternative when the preferred input is unavailable.
+     * @returns {Array}
+     */
     ensureArray: function (value, fallback) {
-    return value && value.length > 0 ? value : fallback;
-},
+        return value && value.length > 0 ? value : fallback;
+    },
 
-    /** Implements toPosix as an overrideable service operation. */
+    /**
+     * Normalize separators in the topology plan.
+     * @param {string} filePath Source path.
+     * @returns {string}
+     */
     toPosix: function (filePath) {
-    return filePath.split(path.sep).join('/');
-},
+        return filePath.split(path.sep).join('/');
+    },
 
-    /** Implements upperCaseFirstChar as an overrideable service operation. */
+    /**
+     * Capitalize the first character of a topology label.
+     * @param {*} value Input value.
+     * @returns {string}
+     */
     upperCaseFirstChar: function (value) {
-    return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
-},
+        return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+    },
 
-    /** Supplies the normal empty server properties; existing project overrides receive their original plan arguments. */
+    /**
+     * Supplies the normal empty server properties; existing project overrides receive their original plan arguments.
+     * @param {string} moduleName Module identifier.
+     * @returns {string}
+     */
     serverProperties: function (moduleName) {
         return structureGeneratorService.propertiesFile(moduleName);
     },
@@ -67,7 +98,11 @@ module.exports = exportedService = {
     createOptions: function (args) {
         const name = (this.readOption || exportedService.readOption).call(this, args, '--name', '');
         const targetPath = (this.readOption || exportedService.readOption).call(this, args, '--path', name);
-        const modules = (this.ensureArray || exportedService.ensureArray).call(this, this.readCsv(args, '--modules', []), [name + 'Core']);
+        const modules = (this.ensureArray || exportedService.ensureArray).call(
+            this,
+            this.readCsv(args, '--modules', []),
+            [name + 'Core']
+        );
         return {
             apply: (args || []).includes('--apply'),
             name: name,
@@ -76,10 +111,18 @@ module.exports = exportedService = {
             baseIndex: (this.readOption || exportedService.readOption).call(this, args, '--index', '9000'),
             modules: modules,
             providers: (this.readCsv || exportedService.readCsv).call(this, args, '--providers', []),
-            envs: (this.ensureArray || exportedService.ensureArray).call(this, this.readCsv(args, '--envs', []), ['local']),
-            servers: (this.ensureArray || exportedService.ensureArray).call(this, this.readCsv(args, '--servers', []), [name + 'Server']),
+            envs: (this.ensureArray || exportedService.ensureArray).call(this, this.readCsv(args, '--envs', []), [
+                'local',
+            ]),
+            servers: (this.ensureArray || exportedService.ensureArray).call(this, this.readCsv(args, '--servers', []), [
+                name + 'Server',
+            ]),
             nodes: (this.readCsv || exportedService.readCsv).call(this, args, '--nodes', ['node0']),
-            activeGroups: (this.readCsv || exportedService.readCsv).call(this, args, '--activeGroups', ['nodics.foundation', 'nodics.platform', 'modules'])
+            activeGroups: (this.readCsv || exportedService.readCsv).call(this, args, '--activeGroups', [
+                'nodics.foundation',
+                'nodics.platform',
+                'modules',
+            ]),
         };
     },
 
@@ -115,14 +158,14 @@ module.exports = exportedService = {
             name: options.name,
             path: options.targetPath,
             index: base + '.0',
-            groupName: options.groupName
+            groupName: options.groupName,
         });
         options.modules.forEach((moduleName, index) => {
             entries.push({
                 kind: 'capability',
                 name: moduleName,
                 path: path.join(options.targetPath, 'modules', moduleName),
-                index: base + '.1.' + (index + 1)
+                index: base + '.1.' + (index + 1),
             });
         });
         options.providers.forEach((providerName, index) => {
@@ -130,7 +173,7 @@ module.exports = exportedService = {
                 kind: 'provider',
                 name: providerName,
                 path: path.join(options.targetPath, 'modules', providerName),
-                index: base + '.2.' + (index + 1)
+                index: base + '.2.' + (index + 1),
             });
         });
         options.envs.forEach((envName, envIndex) => {
@@ -139,10 +182,14 @@ module.exports = exportedService = {
                 kind: 'environment',
                 name: envName,
                 path: envPath,
-                index: base + '.3.' + (envIndex + 1)
+                index: base + '.3.' + (envIndex + 1),
             });
             options.servers.forEach((serverName, serverIndex) => {
-                const scopedServerName = options.envs.length > 1 ? envName + (this.upperCaseFirstChar || exportedService.upperCaseFirstChar).call(this, serverName) : serverName;
+                const scopedServerName =
+                    options.envs.length > 1
+                        ? envName +
+                          (this.upperCaseFirstChar || exportedService.upperCaseFirstChar).call(this, serverName)
+                        : serverName;
                 const serverPath = path.join(envPath, scopedServerName);
                 entries.push({
                     kind: 'server',
@@ -152,14 +199,14 @@ module.exports = exportedService = {
                     activeGroups: options.activeGroups,
                     // nConfig selects the environment/server/node from runtime metadata.
                     // Declare only the additional capabilities and providers here.
-                    activeModules: options.modules.concat(options.providers)
+                    activeModules: options.modules.concat(options.providers),
                 });
                 options.nodes.forEach((nodeName, nodeIndex) => {
                     entries.push({
                         kind: 'node',
                         name: nodeName,
                         path: path.join(serverPath, nodeName),
-                        index: base + '.3.' + (envIndex + 1) + '.' + (serverIndex + 1) + '.' + (nodeIndex + 1)
+                        index: base + '.3.' + (envIndex + 1) + '.' + (serverIndex + 1) + '.' + (nodeIndex + 1),
                     });
                 });
             });
@@ -169,11 +216,7 @@ module.exports = exportedService = {
             groupName: options.groupName,
             apply: options.apply,
             entries: entries,
-            validations: [
-                'npm run structure:audit -- --fail',
-                'npm run llm:generate',
-                'npm run llm:validate'
-            ]
+            validations: ['npm run structure:audit -- --fail', 'npm run llm:generate', 'npm run llm:validate'],
         };
     },
 
@@ -188,7 +231,7 @@ module.exports = exportedService = {
                 '--kind=' + entry.kind,
                 '--name=' + entry.name,
                 '--path=' + entry.path,
-                '--index=' + entry.index
+                '--index=' + entry.index,
             ];
             if (entry.kind === 'project') {
                 args.push('--groupName=' + entry.groupName);
@@ -201,7 +244,12 @@ module.exports = exportedService = {
             options.activeModules = { groups: entry.activeGroups, modules: entry.activeModules };
             const serverGenerator = Object.create(structureGeneratorService);
             serverGenerator.propertiesFile = name =>
-                (this.serverProperties || exportedService.serverProperties).call(this, name, entry.activeGroups, entry.activeModules);
+                (this.serverProperties || exportedService.serverProperties).call(
+                    this,
+                    name,
+                    entry.activeGroups,
+                    entry.activeModules
+                );
             serverGenerator.generate(options);
         });
         return plan;
@@ -219,7 +267,16 @@ module.exports = exportedService = {
         console.log('Mode           : ' + (plan.apply ? 'apply' : 'plan-only'));
         console.log('\nHierarchy:');
         plan.entries.forEach(entry => {
-            console.log('  - [' + entry.kind + '] ' + entry.name + ' @ ' + (this.toPosix || exportedService.toPosix).call(this, entry.path) + ' #' + entry.index);
+            console.log(
+                '  - [' +
+                    entry.kind +
+                    '] ' +
+                    entry.name +
+                    ' @ ' +
+                    (this.toPosix || exportedService.toPosix).call(this, entry.path) +
+                    ' #' +
+                    entry.index
+            );
             if (entry.kind === 'server') {
                 console.log('    activeModules.groups  : ' + entry.activeGroups.join(', '));
                 console.log('    activeModules.modules : ' + entry.activeModules.join(', '));
@@ -244,7 +301,7 @@ module.exports = exportedService = {
             (this.applyPlan || exportedService.applyPlan).call(this, plan);
         }
         (this.printPlan || exportedService.printPlan).call(this, plan);
-    }
+    },
 };
 
 if (require.main === module) {

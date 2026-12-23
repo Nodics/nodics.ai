@@ -221,7 +221,7 @@ module.exports = {
             'Discovery document projection service is unavailable');
         let saved = [];
         for (let document of documents) {
-            let response = await service.doSave({ tenant: context.tenant || request.tenant, authData: request.authData,
+            let response = await service.doSave({ assertCurrent: request.assertCurrent, tenant: context.tenant || request.tenant, authData: request.authData,
                 moduleName: 'discoveryProjection', targetAuthority: {publication: 'ONLINE'}, indexName: plan.indexName, model: document });
             if (response && Array.isArray(response.errors) && response.errors.length > 0) {
                 throw this.error('ERR_WCMS_EXPERIENCE_INDEX_SERVICE_UNAVAILABLE',

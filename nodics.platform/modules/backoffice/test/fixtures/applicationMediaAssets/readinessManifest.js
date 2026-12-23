@@ -17,9 +17,8 @@
  * @owner backoffice
  * @override Provide project-specific variants in the project test tree and select them explicitly from the consuming test.
  */
-module.exports = Object.freeze(
-  Array.from({ length: 37 }, (_, index) => ({
-    ...require("./assetManifest")[0],
-    mediaCode: `sample-asset-${index}`,
-  })),
-);
+const [asset] = require("./assetManifest");
+module.exports = Array.from({ length: 37 }, (_, index) => ({
+  ...asset,
+  mediaCode: `sample-asset-${index}`,
+}));

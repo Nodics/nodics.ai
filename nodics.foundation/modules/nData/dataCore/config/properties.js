@@ -15,12 +15,9 @@
  * @layer config
  * @owner dataCore
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} defaultErrorCodes Maps failure categories to the default codes used when reporting errors.
  */
 module.exports = {
-
-    data: {
-        dataDirName: 'temp'
-    },
 
     defaultErrorCodes: {
         DataError: 'ERR_DATA_00000'

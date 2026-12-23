@@ -26,7 +26,7 @@ const { isDeepStrictEqual: equal } = require('node:util');
 module.exports = {
     /** Only the current signed administrator can select a resource in the receiving partition. */
     authorize: function (request) {
-        review.administrator(request, 'runtime.config.update');
+        review.administrator(request, 'communication.template.manage');
     },
 
     /** Inspect, confirm one exact channel or withdraw it without changing sender or provider grants. */

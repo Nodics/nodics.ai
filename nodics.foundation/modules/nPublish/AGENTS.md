@@ -63,8 +63,8 @@ Reuse a retained selection or the specific Enterprise control managed through
 Axis. Never seed receiver or tenant lists in project data. Placement and role
 discovery alone grant nothing. A retained list limits the scope, a revocation
 stays terminal and a control revision change invalidates in-flight evidence.
-The existing explicit false disables cross-enterprise use. An
-explicit true permits a legacy list only after confirmed absence. Recheck the original signed
+An explicit false disables cross-Enterprise use. Enabling it cannot select a
+business Enterprise. Recheck the original signed
 request and exact approval before writes or returning evidence. An enterprise
 header supplies no authority. Preserve the separate human and domain grants.
 Native requester binding proves provenance, not separation of users. Reuse

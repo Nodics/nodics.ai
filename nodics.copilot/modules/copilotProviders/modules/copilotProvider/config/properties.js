@@ -9,7 +9,10 @@
 
  */
 
-/** @module copilotProvider/config/properties @description Defines provider-neutral activation, adapter selection, profiles, request bounds and accounting policy. @layer config @owner copilotProvider @override Later layers may activate and switch adapters without changing source. */
+/** @module copilotProvider/config/properties @description Defines provider-neutral activation, adapter selection, profiles, request bounds and accounting policy. @layer config @owner copilotProvider @override Later layers may activate and switch adapters without changing source.
+ * @property {Object} data Maps release types to their owner installation handlers.
+ * @property {Object} copilot Controls provider availability, health reporting and the provider contract.
+ */
 module.exports = {
     data: {
         dataReleases: {

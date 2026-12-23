@@ -9,7 +9,11 @@
 
  */
 
-/** @module loyaltyReservation/config/properties @description Defines default reservation policy for reward holds. @layer config @owner loyaltyReservation @override Project layers may shorten or lengthen holds. */
+/** @module loyaltyReservation/config/properties @description Defines default reservation policy for reward holds. @layer config @owner loyaltyReservation @override Project layers may shorten or lengthen holds.
+ * @property {Object} schemaPolicies Supplies named loyaltyReservation policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} loyalty Contributes reward amount, eligibility, reservation or wallet rules to loyalty operations.
+ * @property {Object} dataResetProvider Lists loyaltyReservation resources for an explicitly authorized reset. This inventory cannot enable reset.
+ */
 module.exports = {
   schemaPolicies: {
     loyaltyReservation: {
@@ -33,20 +37,6 @@ module.exports = {
         serviceNames: {
           DefaultRewardReservationService: true,
           DefaultRewardReservationDecisionService: true,
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        loyaltyReservation: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

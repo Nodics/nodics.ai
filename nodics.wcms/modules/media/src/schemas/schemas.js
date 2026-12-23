@@ -81,12 +81,6 @@ module.exports = {
                     required: false,
                     description: 'media-owned retention boundary coordinated with the business owner',
                 },
-                legalHold: {
-                    type: 'bool',
-                    required: true,
-                    default: false,
-                    description: 'Prevents deletion while an authorized legal hold is active',
-                },
                 allowedExtensions: {
                     type: 'array',
                     required: false,
@@ -181,6 +175,8 @@ module.exports = {
             event: { enabled: true, type: 'SYNC' },
             router: { enabled: true },
             backoffice: {
+                // Object retirement must check usage through Media, never generic deletion.
+                operations: ['search', 'read', 'create', 'update'],
                 excludedFields: ['storageKey', 'storedFileName', 'relativePath', 'fullPath', 'url', 'accessUrl'],
             },
             definition: {
@@ -322,13 +318,6 @@ module.exports = {
                     required: false,
                     searchOptions: { enabled: true },
                     description: 'Deletion boundary coordinated with the owning capability',
-                },
-                legalHold: {
-                    type: 'bool',
-                    required: true,
-                    default: false,
-                    searchOptions: { enabled: true },
-                    description: 'Deletion is forbidden while legal hold is active',
                 },
                 status: {
                     enum: ['UPLOADED', 'READY', 'CONSUMED', 'RETIRED', 'EXPIRED', 'DELETED', 'FAILED'],
@@ -834,9 +823,8 @@ module.exports = {
                 approvalCode: { type: 'string', required: false, searchOptions: { enabled: true }, description: 'External approval/workflow identity authorizing physical deletion' },
                 approvedBy: { type: 'string', required: false, searchOptions: { enabled: true }, description: 'Operator, workflow, or service principal that approved cleanup' },
                 approvedAt: { type: 'date', required: false, searchOptions: { enabled: true }, description: 'Approval timestamp for production physical deletion' },
-                legalHold: { type: 'bool', required: true, default: false, searchOptions: { enabled: true }, description: 'Cleanup is blocked while legal hold is true' },
                 status: {
-                    enum: ['CLEANUP_CANDIDATE', 'CLEANUP_PREVIEWED', 'PASSIVE_PENDING_APPROVAL', 'PASSIVE', 'CLEANUP_APPROVED', 'CLEANUP_IN_PROGRESS', 'CLEANED', 'CLEANUP_REJECTED', 'CLEANUP_FAILED', 'LEGAL_HOLD_BLOCKED'],
+                    enum: ['CLEANUP_CANDIDATE', 'CLEANUP_PREVIEWED', 'PASSIVE_PENDING_APPROVAL', 'PASSIVE', 'CLEANUP_APPROVED', 'CLEANUP_IN_PROGRESS', 'CLEANED', 'CLEANUP_REJECTED', 'CLEANUP_FAILED'],
                     required: true,
                     default: 'CLEANUP_CANDIDATE',
                     searchOptions: { enabled: true },
@@ -938,7 +926,7 @@ module.exports.media.mediaReplicationQueue.backoffice = Object.assign({ descript
 module.exports.media.mediaPhysicalArtifact.backoffice = Object.assign({ description: "Physical media artifact identities and retained-byte evidence managed by Media." }, module.exports.media.mediaPhysicalArtifact.backoffice);
 module.exports.media.mediaTransferManifest.backoffice = Object.assign({ description: "Immutable media transfer selections and verification evidence." }, module.exports.media.mediaTransferManifest.backoffice);
 module.exports.media.mediaPublicationReceipt.backoffice = Object.assign({ description: "Retained media publication acknowledgements. Receipts do not independently grant public delivery." }, module.exports.media.mediaPublicationReceipt.backoffice);
-module.exports.media.mediaCleanupCandidate.backoffice = Object.assign({ description: "Media cleanup eligibility evidence. Retention, legal hold and exact owner checks still control removal." }, module.exports.media.mediaCleanupCandidate.backoffice);
+module.exports.media.mediaCleanupCandidate.backoffice = Object.assign({ description: "Media cleanup eligibility evidence. Permissions, retention and exact owner checks still control removal." }, module.exports.media.mediaCleanupCandidate.backoffice);
 module.exports.media.mediaReference.backoffice = Object.assign({ description: "Business-owner links to governed media or media sets. The reference explains usage without owning the stored file." }, module.exports.media.mediaReference.backoffice);
 
 /** Separates direct customer intake and delegated byte-storage decisions. */

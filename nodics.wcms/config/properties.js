@@ -9,7 +9,11 @@
 
  */
 
-/** @module nodics.wcms/config/properties @description Defines WCMS delivery admission and content-pack composition. @layer config @owner nodics.wcms @override Later layers may override route admission, content-pack availability, source versions and publication profile bindings. */
+/** @module nodics.wcms/config/properties @description Defines WCMS delivery admission and content-pack composition. @layer config @owner nodics.wcms @override Later layers may override route admission, content-pack availability, source versions and publication profile bindings.
+ * @property {Object} apiExposure Defines route categories for nodics.wcms. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
+ * @property {Object} data Supplies WCMS content packs to the import catalogue.
+ */
 module.exports = {
   apiExposure: {
     categories: {
@@ -60,36 +64,5 @@ module.exports = {
         }
       }
     },
-    "dataReleases": {
-      "contributions": {
-        "$config": "keyed",
-        "key": "moduleName",
-        "entries": [
-          {
-            "moduleName": "cms",
-            "sections": {
-              "$config": "replace",
-              "value": {
-                "$config": "ref",
-                "module": "cms",
-                "path": "data.dataReleases.contributionDefaults.cms.processDefinitions"
-              }
-            }
-          },
-          {
-            "moduleName": "media",
-            "sections": {
-              "$config": "replace",
-              "value": {
-                "$config": "ref",
-                "module": "media",
-                "path": "data.dataReleases.contributionDefaults.media.processDefinitions"
-              }
-            }
-          }
-        ],
-        "remove": []
-      },
-    }
   },
 };

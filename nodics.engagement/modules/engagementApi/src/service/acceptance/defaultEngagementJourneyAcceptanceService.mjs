@@ -27,19 +27,19 @@ export async function runEngagementJourneyAcceptance(options = {}) {
   const { request, authenticate } = await createAcceptanceContext(options);
   const headers = await authenticate();
   const correlation = 'engagement-acceptance-' + randomUUID();
-  const submitted = await request('ENGAGEMENT', '/nodics/engagement/v0/public/feedback', {
+  const submitted = await request({ module: 'engagementApi' }, '/nodics/engagement/v0/public/feedback', {
     method: 'POST', headers: { 'x-correlation-id': correlation }, body: JSON.stringify({ type: 'SUGGESTION',
       subject: 'Functional acceptance', message: correlation, anonymous: true }),
   });
   if (submitted?.status !== 'RECEIVED' || !submitted.code) throw new Error('Feedback intake did not return a received reference');
   const secured = { ...headers, 'x-correlation-id': correlation };
-  const records = await request('ENGAGEMENT', `/nodics/engagement/v0/operator/feedback?code=${encodeURIComponent(submitted.code)}&limit=1`, { headers: secured });
+  const records = await request({ module: 'engagementApi' }, `/nodics/engagement/v0/operator/feedback?code=${encodeURIComponent(submitted.code)}&limit=1`, { headers: secured });
   const feedback = Array.isArray(records) && records.find(record => record.code === submitted.code);
   if (!feedback) throw new Error('Operator queue omitted the submitted feedback');
   let revision = feedback.revision;
   if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Feedback revision is missing');
   for (const [action, status] of [['TRIAGE', 'TRIAGED'], ['ASSIGN', 'ASSIGNED'], ['START', 'IN_PROGRESS'], ['RESOLVE', 'RESOLVED'], ['CONFIRM', 'CLOSED']]) {
-    const updated = await request('ENGAGEMENT', `/nodics/engagement/v0/operator/feedback/${encodeURIComponent(submitted.code)}/actions/${action}`, {
+    const updated = await request({ module: 'engagementApi' }, `/nodics/engagement/v0/operator/feedback/${encodeURIComponent(submitted.code)}/actions/${action}`, {
       method: 'POST', headers: secured, body: JSON.stringify({ expectedRevision: revision, reason: 'Framework feedback lifecycle acceptance' }),
     });
     if (updated?.code !== submitted.code || updated?.status !== status) throw new Error('Feedback action returned an incorrect record or status: ' + action);
@@ -47,9 +47,9 @@ export async function runEngagementJourneyAcceptance(options = {}) {
     revision = updated.revision;
   }
   const publicHeaders = { 'x-correlation-id': correlation };
-  const testimonials = await request('ENGAGEMENT', '/nodics/engagement/v0/public/testimonials', { headers: publicHeaders });
+  const testimonials = await request({ module: 'engagementApi' }, '/nodics/engagement/v0/public/testimonials', { headers: publicHeaders });
   if (!Array.isArray(testimonials)) throw new Error('Public Engagement projections returned an invalid contract');
-  const reviews = await request('ENGAGEMENT', '/nodics/engagement/v0/public/reviews', { headers: publicHeaders });
+  const reviews = await request({ module: 'engagementApi' }, '/nodics/engagement/v0/public/reviews', { headers: publicHeaders });
   if (!Array.isArray(reviews?.items)) throw new Error('Public Engagement projections returned an invalid contract');
   return { feedbackCode: submitted.code, revision, state: 'PASSED' };
 }

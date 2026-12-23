@@ -10,6 +10,7 @@
  */
 "use strict";
 const { isDeepStrictEqual } = require("node:util");
+const { isDirectServiceAccount } = require("../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
 
 /**
  * @module bidding/service/defaultBiddingAuctionService
@@ -31,6 +32,9 @@ const { isDeepStrictEqual } = require("node:util");
  * @override Customize through the existing loader-visible module members, preserving private
  * authority.
  */
+const { serviceRoutePermission } = require('../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
+const publicRoute = require('../router/routers').bidding.auctions.publicPublication;
+
 module.exports = {
   /**
    * Uses the existing Bidding error contract.
@@ -250,14 +254,13 @@ module.exports = {
    */
   scheduler: function (input) {
     const auth = input.authData || {}, policy = CONFIG.get("bidding", input.tenant);
-    const groups = (auth.userGroups || auth.groups || []).map((g) => typeof g === "string" ? g : g.code);
     const router = SERVICE.DefaultSecuredRequestPipelineService;
     if (policy?.enabled !== undefined && policy.enabled !== true ||
         SERVICE.DefaultModuleService?.isLocalModuleActive?.("bidding") !== true || CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
-        auth.principalType !== "service" || auth.tokenType !== "service" || auth.tenant !== input.tenant ||
+        !isDirectServiceAccount(auth) || auth.tenant !== input.tenant ||
         [input.tenantCode, auth.tenantCode].some(value => value !== undefined && value !== auth.tenant) ||
         [input.enterpriseCode, input.entCode].some(value => value !== undefined && value !== (auth.enterpriseCode || auth.entCode)) ||
-        !groups.includes("serviceAccountUserGroup") || !input.tenant ||
+        !input.tenant ||
         !auth.loginId || !(auth.enterpriseCode || auth.entCode) ||
         (auth.enterpriseCode && auth.entCode && auth.enterpriseCode !== auth.entCode) ||
         !router?.isPermissionGranted("commerce.bid.manage", router.getGrantedPermissions(input), {}))
@@ -319,7 +322,9 @@ module.exports = {
   publicPublication: async function (request) {
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'bidding');
     const p = request.httpRequest?.body ?? request.payload;
-    if (auth.principalType !== 'service' || auth.tenant !== request.tenant || !auth.permissions?.includes('commerce.bid.participate') ||
+    if (auth.principalType !== 'service' || auth.tenant !== request.tenant || !Array.isArray(auth.permissions) ||
+        !auth.permissions.includes(serviceRoutePermission(publicRoute, CONFIG.get('authSecurity')?.internalToken?.routePermission)) || auth.isSystem ||
+        (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
         !p || Object.keys(p).sort().join(',') !== 'productCode,publicationCode,storeCode' ||
         Object.values(p).some(value => typeof value !== 'string' || !/^[A-Za-z0-9._:-]{1,180}$/.test(value))) this.fail('Public auction source is unavailable');
     const store = await SERVICE.DefaultBiddingService.storePolicy(request, p.storeCode);

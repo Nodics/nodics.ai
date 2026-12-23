@@ -19,7 +19,6 @@ module.exports = {
     ],
     "permissions": [
       "cms.backoffice.view",
-      "cms.backoffice.manage",
       "cms.authoring.write",
       "cms.authoring.delete",
       "publish.lifecycle.create",

@@ -96,7 +96,10 @@ retry queue, compensation service, or replacement for the domain APIs.
   owners without implicit enterprise/product creation. Admission flags default
   false, each batch is bounded to 20 rows, every executed field is reviewed, and
   native original-result inspection uses the existing invitation/price receipts.
-  Invitation-only preparation needs assignment authority, not enterprise creation.
+  Invitation preparation and execution require assignment authority.
+  For the original invitation receipt check `profile.enterpriseAccess.search`
+  before and after inspection. Retain the independent Copilot reconciliation
+  checks. Only a newly authorized write can send an unstarted invitation.
   Price creation never activates a price book or publishes customer prices.
 - Coupon reconciliation inspects the original owner command/receipt and only then
   CAS-transitions an owned uncertain action. An expired approval may be inspected,

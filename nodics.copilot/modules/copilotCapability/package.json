@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Copilot Capability",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -24,12 +23,6 @@
       "test",
       "llm",
       "data"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
-  },
-  "scripts": {}
+    ]
+  }
 }

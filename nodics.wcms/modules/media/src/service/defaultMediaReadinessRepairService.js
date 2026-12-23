@@ -156,7 +156,7 @@ module.exports = {
         if (repair.operation === 'media.cleanup.reviewCandidates')
             candidate = await lifecycle.loadScoped(scope, SERVICE.DefaultMediaCleanupCandidateService, code);
         const media = await SERVICE.DefaultMediaLibraryService.current((reference || candidate || {mediaCode:code}).mediaCode, scope);
-        if (media.enterpriseCode !== scope.authData.entCode || media.active !== true || media.legalHold ||
+        if (media.enterpriseCode !== scope.authData.entCode || media.active !== true ||
             !Number.isSafeInteger(media.versionId) || media.versionId < 0 || !/^[a-f0-9]{64}$/.test(media.checksum || '')) this.refuse();
         if (reference) {
             const evidence = reference.evidence;
@@ -175,7 +175,7 @@ module.exports = {
         if (candidate) {
             const notice = candidate.evidence?.notice;
             const ownerModule = policy.mediaNoticeOwner(media);
-            if (candidate.active !== true || candidate.legalHold || candidate.status !== 'CLEANUP_CANDIDATE' ||
+            if (candidate.active !== true || candidate.status !== 'CLEANUP_CANDIDATE' ||
                 candidate.mediaChecksum !== media.checksum || !media.ownerReference || !ownerModule ||
                 notice?.ownerModule !== ownerModule || notice.ownerReference !== media.ownerReference ||
                 (candidate.ownerModule !== undefined && candidate.ownerModule !== ownerModule) ||

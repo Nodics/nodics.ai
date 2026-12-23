@@ -198,9 +198,11 @@ test("only the active direct service-account claim bypasses the participant wall
     DefaultSecuredRequestPipelineService: require("../../../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultModuleService: {invokeModule: () => assert.fail("No transport is needed for these admission decisions")}
   };
-  const check = authData => provider.assertWalletOwner({tenant: "default", authData: {tenant: "default", principalType: "service", ...authData}}, "wallet");
+  const check = authData => provider.assertWalletOwner({tenant: "default", authData: {tenant: "default", principalType: "service", tokenType: "service", ...authData}}, "wallet");
   await check({userGroups: [{code: "serviceAccountUserGroup", active: true}]});
-  await check({groups: ["serviceAccountUserGroup"]});
+  await assert.rejects(check({groups: ["serviceAccountUserGroup"]}), /Authenticated participant/);
+  for (const changed of [{ tokenType: "access" }, { runtimeScope: {} }, { isSystem: true }])
+    await assert.rejects(check({ userGroups: ["serviceAccountUserGroup"], ...changed }), /Authenticated participant/);
   for (const userGroups of [[{code: "serviceAccountUserGroup", active: false}], [{code: "child", parentGroups: ["serviceAccountUserGroup"]}], "serviceAccountUserGroup", []])
     await assert.rejects(check({userGroups, groups: ["serviceAccountUserGroup"]}), /Authenticated participant/);
   await assert.rejects(check({tenant: "other", userGroups: ["serviceAccountUserGroup"]}), /identity changed/);

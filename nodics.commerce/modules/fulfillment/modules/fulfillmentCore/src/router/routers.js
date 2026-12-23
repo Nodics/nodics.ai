@@ -33,7 +33,7 @@ module.exports.fulfillmentCore.physical = {
 module.exports.fulfillmentCore.reviewSettings = {
     delivery: {
         active: true, secured: true, authTokenTypes: ['access'], accessGroups: ['adminGroup', 'platformAdministratorUserGroup'],
-        permission: 'system.schema.manage', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
+        permission: 'commerce.fulfillment.method.manage', apiExposure: 'commerceManagement', cache: { enabled: false }, requestPrivacy: { sensitive: true },
         key: '/administration/review/delivery', method: 'POST', controller: 'DefaultFulfillmentCoreReviewSettingsController', operation: 'delivery',
     },
 };

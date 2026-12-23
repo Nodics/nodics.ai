@@ -22,7 +22,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
-import { runMonetaryCouponJourneyHttpAcceptance as runner } from '../src/service/acceptance/defaultMonetaryCouponJourneyHttpAcceptanceService.mjs';
+import { runMonetaryCouponJourneyHttpAcceptance as runner } from './acceptance/defaultMonetaryCouponJourneyHttpAcceptanceService.mjs';
 const require = createRequire(import.meta.url);
 const exact = require('../../../../baseCommerce/modules/pricing/src/service/defaultExactAmountService');
 const budget = require('../../../../baseCommerce/modules/promotion/src/service/defaultPromotionBudgetMutationService');
@@ -247,7 +247,7 @@ test('import and plan perform no HTTP or checkpoint writes and need no sessions'
   const previous = globalThis.fetch;
   try {
     globalThis.fetch = () => assert.fail('Import must be inert');
-    await import('../src/service/acceptance/defaultMonetaryCouponJourneyHttpAcceptanceService.mjs?inert-import');
+    await import('./acceptance/defaultMonetaryCouponJourneyHttpAcceptanceService.mjs?inert-import');
   } finally { globalThis.fetch = previous; }
 });
 

@@ -177,3 +177,23 @@ test('a documentation-source failure blocks the full release gate', async () => 
 });
 
 console.log('Release check command contract validated');
+
+test('project release keeps Framework work at the selected checkout and verifies the project only after success', async () => {
+    const home = path.join(repositoryRoot, 'test-project');
+    const request = { ...context, home, frameworkHome: repositoryRoot, args: ['--full'],
+        command: { ...command, steps: [{ npmRun: ['customer-only'] }] } };
+    const expected = fullLabels.map(label => [repositoryRoot, label]).concat([
+        [home, 'npm ci'], [home, 'npm audit --omit=dev'], [home, 'npm test']
+    ]);
+    assert.deepStrictEqual(releaseCheck.createPlan(request).map(step => [step.home, releaseCheck.normalizeStep(step).label]), expected);
+    const calls = [];
+    const service = { ...releaseCheck, executeStep(request, step) {
+        calls.push([request.home, this.normalizeStep(step).label]);
+    } };
+    await service.run({ ...request, args: ['--execute', '--full'] });
+    assert.deepStrictEqual(calls, expected);
+    await assert.rejects(({ ...service, executeStep(request) {
+        assert.equal(request.home, repositoryRoot);
+        throw new Error('Framework gate failed');
+    } }).run({ ...request, args: ['--execute'] }), /Framework gate failed/);
+});

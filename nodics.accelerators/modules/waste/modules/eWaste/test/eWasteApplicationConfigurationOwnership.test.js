@@ -80,8 +80,10 @@ test("eWaste owns neutral metadata profiles and evidence protocol without activa
   const evidence = properties.eWaste.marketplace.digitalOwnership;
   assert.equal(evidence.enabled, null);
   assert.equal(evidence.qualified, null);
-  assert.deepEqual(evidence.allowedServicePrincipals, []);
-  assert.equal(evidence.customerEvidenceApiName, "/internal/customer-evidence");
+  assert.equal(evidence.allowedServicePrincipals, undefined);
+  assert.equal(Object.hasOwn(evidence, "customerEvidenceApiName"), false);
+  const owner = require("../src/service/defaultEWasteDigitalSaleService");
+  assert.equal(owner.customerEvidence(evidence).apiName, "/internal/customer-evidence");
   assert.deepEqual(evidence.targets, {
     commerce: "COMMERCE",
     loyalty: "LOYALTY",
@@ -101,6 +103,7 @@ test("eWaste owns neutral metadata profiles and evidence protocol without activa
     changed.eWaste.marketplace.digitalOwnership.targets.profile,
     "CUSTOM_PROFILE",
   );
+  assert.equal(owner.customerEvidence(changed.eWaste.marketplace.digitalOwnership), undefined);
   assert.equal(changed.eWaste.marketplace.digitalOwnership.enabled, null);
 });
 
@@ -109,8 +112,6 @@ test("neutral application metadata does not choose customer branding or extra sc
   assert.deepEqual(base, {
     code: "EWASTE",
     frameworkModuleName: "nodics.waste",
-    backendModuleName: "eWaste",
-    requiredScenarioModules: ["eWaste"],
     telegramIdentity: { provider: "TELEGRAM", requireBrowserHandoff: true },
   });
   const standard = service.journeyContract({ application: base });
@@ -119,6 +120,9 @@ test("neutral application metadata does not choose customer branding or extra sc
   assert.equal(standard.projectModuleName, undefined);
   assert.equal(standard.frontendModuleName, undefined);
   assert.deepEqual(standard.requiredScenarioModules, ["eWaste"]);
+  assert.deepEqual(service.journeyContract({ application: { backendModuleName: "partnerWaste" } }).requiredScenarioModules,
+    ["partnerWaste"]);
+  assert.deepEqual(service.journeyContract({ application: { requiredScenarioModules: [] } }).requiredScenarioModules, []);
   for (const code of ["CATALOGUE_RECOVERY", "COMMUNITY_REUSE"]) {
     const customer = {
       code,

@@ -1041,7 +1041,6 @@ module.exports = {
       !permission.isPermissionGranted(
         this.policy(false).reviewPermission,
         permission.getGrantedPermissions(request),
-        permission.getRouteActionAuthorizationConfig(),
       )
     )
       this.fail("ASSIGNMENT");

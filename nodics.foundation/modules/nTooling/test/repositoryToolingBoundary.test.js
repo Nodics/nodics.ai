@@ -95,6 +95,6 @@ const toolingPackage = JSON.parse(fs.readFileSync(
     'utf8'
 ));
 assert.strictEqual(toolingPackage.nodics.runtimeModule, false);
-assert.strictEqual(toolingPackage.nodics.loadableByNodicsModuleLoader, false);
+assert.strictEqual(require('../../nConfig/src/utils/utils').isRuntimeModule(toolingPackage), false);
 
 console.log('Repository tooling and docs boundary validated');

@@ -22,25 +22,8 @@ import fs from 'node:fs/promises';
 import { fetchAcceptanceReceiver, parseAcceptanceResponse, unwrapAcceptanceOwnerData } from './defaultProjectAcceptanceService.mjs';
 import toolingProperties from '../../../config/properties.js';
 import path from 'node:path';
+import projectTooling from '../defaultToolingCommandService.js';
 import { readProjectEnvironmentConfiguration, projectEndpointUrl } from './defaultProjectEnvironmentConfigurationService.mjs';
-
-const sectionDefinitions = Object.freeze([
-  ['bootstrap', 'Bootstrap and admin access'],
-  ['runtimes', 'Runtime topology and heartbeat'],
-  ['runtimeCommunication', 'Runtime internal communication'],
-  ['moduleRegistry', 'Module registry activation'],
-  ['imports', 'Data import releases'],
-  ['manifestRepair', 'Manifest and descriptor repair'],
-  ['publishing', 'Publication readiness'],
-  ['approval', 'Process approval tasks'],
-  ['documentation', 'Documentation publishing and indexing'],
-  ['media', 'Media objects and references'],
-  ['search', 'Search index and read-source policy'],
-  ['assistant', 'Assistant knowledge sources'],
-  ['applications', 'Customer application readiness'],
-  ['browserValidation', 'Browser validation evidence'],
-  ['diagnostics', 'Support-safe diagnostics export'],
-]);
 
 function optionValue(args, name, fallback = '') {
   const prefix = `--${name}=`;
@@ -160,7 +143,7 @@ function browserValidationEvidencePath(projectRoot, configuration, options = {})
   if (options.browserValidationEvidenceFile) return path.resolve(projectRoot, String(options.browserValidationEvidenceFile));
   const configured = configuration.acceptance?.browserValidation?.evidenceFile;
   if (configured) return path.resolve(projectRoot, String(configured));
-  return path.resolve(projectRoot, 'envs', configuration.environment, 'generated', 'acceptance', 'browser-validation-evidence.json');
+  return path.resolve(projectRoot, projectTooling.environmentOutput(configuration.environment, 'acceptance', 'browser-validation-evidence.json'));
 }
 
 function freshnessAdjustedBrowserEvidence(evidence, browserValidation, now = new Date()) {

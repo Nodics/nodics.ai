@@ -109,6 +109,7 @@ module.exports = {
     const { tenant } = scope;
     if (!isDeepStrictEqual(this.scope(request), scope)) throw new CLASSES.NodicsError("ERR_EWASTE_CHANNEL_IDENTITY");
     const result = await SERVICE.DefaultModuleService.invokeModule({
+      requireInternalAuth: !customer,
       secureTransport: { required: true },
       followRedirects: false,
       local: false,

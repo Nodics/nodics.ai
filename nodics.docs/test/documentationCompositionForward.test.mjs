@@ -27,7 +27,6 @@ const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'nodics-library-history-
 const pastRoot = path.join(workspace, 'nodics.docs');
 before(() => prepareReview(workspace, false));
 after(() => fs.rmSync(workspace, { recursive: true, force: true }));
-const previous = require('./fixtures/documentationCompositionBefore003.json').sections;
 const current = require('./fixtures/documentationCompositionBefore004.json').sections;
 const active = require('../data/manifest.json').sections;
 const released007 = require('./fixtures/documentationCompositionBefore008.json').sections;
@@ -60,21 +59,6 @@ test('cache 0.0.3 and library 0.0.7 advance composed identities without rewritin
     assert.equal(child.checksum, standalone.checksum);
     assert.equal(standalone.children[0].version, active.foundation.version);
     assert.equal(standalone.children[0].checksum, active.foundation.releaseChecksum);
-});
-
-test('library 0.0.3 advances only the composition version and preserves shared Foundation 0.0.2', () => {
-    assert.equal(previous.documentation.version, '0.0.2');
-    assert.equal(current.documentation.version, '0.0.3');
-    assert.deepEqual({ ...current.documentation, version: previous.documentation.version }, previous.documentation);
-    assert.deepEqual(current.foundation, previous.foundation);
-    assert.equal(current.foundation.version, '0.0.2');
-    assert.equal(current.documentation.includes.length, 64);
-    contract.validateGeneration(previous.documentation, current.documentation);
-    // These frozen selections describe the historical composition-only change.
-    // The current unreleased v001 source has since advanced independently.
-    assert.deepEqual(current.documentation.generatedHashes, previous.documentation.generatedHashes);
-    assert.equal(contract.releaseChecksum(previous.documentation.generatedHashes), previous.documentation.releaseChecksum);
-    assert.equal(contract.releaseChecksum(current.documentation.generatedHashes), current.documentation.releaseChecksum);
 });
 
 test('native content-pack inspection includes current owner versions in its recursive checksum', () => {
@@ -150,7 +134,8 @@ test('documentation readers inherit their own named CMS baseline and retain the 
         assert.ok(baseline, code);
         assert.equal(Object.hasOwn(profile, 'baselineCode'), false, code);
         assert.equal(owner.resolveProfileIdentity(profile, code).baselineCode, code);
-        assert.equal(profile.contentPackCode, baseline.contentPackCode);
+        assert.equal(Object.hasOwn(profile, 'contentPackCode'), false, code);
+        assert.equal(owner.resolveProfileIdentity(profile, code).contentPackCode, baseline.contentPackCode);
     }
     const profile = configuration.backofficeApplicationInitialization.profiles['docs-apparelproduct'];
     assert.equal(owner.resolveProfileIdentity({ ...profile, contentPackCode: 'otherPack' }, 'docs-apparelproduct').baselineCode, undefined);
@@ -161,7 +146,8 @@ test('optional pack selectors resolve exact child sources independently of other
     const previous = { CONFIG: global.CONFIG, _: global._ };
     t.after(() => Object.assign(global, previous));
     const configuration = require('../config/properties').data.contentPacks;
-    const effective = { ...configuration, enabled: true, allowedContractVersions: [0, 1, 2],
+    const defaults = require('../../nodics.foundation/modules/nData/nImport/import/config/properties').data.contentPacks.defaults;
+    const effective = { defaults, ...configuration, enabled: true, allowedContractVersions: [0, 1, 2],
         packs: { ...configuration.packs } };
     global.CONFIG = { get: () => ({ contentPacks: effective }) };
     global._ = require('lodash');
@@ -176,7 +162,12 @@ test('optional pack selectors resolve exact child sources independently of other
         assert.deepEqual(source, originalSource);
         const baseline = baselines.find(selection => selection.contentPackCode === code);
         const manifest = JSON.parse(fs.readFileSync(path.join(root, '..', source.manifestPath), 'utf8'));
-        assert.equal(baseline?.releaseVersion, manifest.sections[source.manifestSection].version, code);
+        const selected = manifest.sections[source.manifestSection];
+        assert.equal(baseline.releaseVersion, undefined, code);
+        assert.equal(service.contentPackBaselineSite(baseline, selected, selected.version), selected.sites[0], code);
+        assert.equal(service.contentPackBaselineSite({ ...baseline, releaseVersion: '9.9.9' }, selected, selected.version), undefined);
+        assert.equal(service.contentPackBaselineSite(baseline, { ...selected, sites: [] }, selected.version), undefined);
+        assert.equal(service.contentPackBaselineSite(baseline, { ...selected, sites: ['a', 'b'] }, selected.version), undefined);
     }
     assert.equal(service.resolvePackContext('nodicsDocumentationFoundation').source.manifestSection, 'foundation');
     assert.equal(service.resolvePackContext('circaDocumentation').source.manifestSection, 'referenceDocumentation');
@@ -318,7 +309,8 @@ test('the standalone classification successor preserves its predecessor and exac
     const selected = contract.readDocumentationRelease(pastRoot, 'foundationCurrent');
     contract.validateGeneration(successor, selected.manifest);
     const defaults = require('../config/properties').cms.publication.baselines;
-    assert.equal(defaults['docs-foundation'].releaseVersion, active.foundation.version);
+    assert.equal(require('../../nodics.foundation/modules/nData/nImport/import/src/service/contentPack/defaultContentPackService').contentPackBaselineSite(
+        defaults['docs-foundation'], active.foundation, active.foundation.version), active.foundation.sites[0]);
     const aggregateRegister = contract.readDataCatalogue(root).documents.find(doc => doc.id === articleId);
     assert.doesNotMatch(JSON.stringify(aggregateRegister.blocks), /AGENTS still describes a scaffold/);
     assert.match(JSON.stringify(aggregateRegister.blocks), /Communication owns template rendering and delivery/);

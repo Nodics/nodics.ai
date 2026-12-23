@@ -281,6 +281,7 @@ module.exports = {
     if (!target)
       throw new Error("The configured reversal owner is unavailable");
     let v = await SERVICE.DefaultModuleService.invokeModule({
+      requireInternalAuth: true,
       local: false,
       tenant: r.tenant,
       request: { tenant: r.tenant },

@@ -114,6 +114,8 @@ test("reference fallbacks resolve only when the effective layered value is absen
   context.environmentVariables.FIXTURE_FEATURE = "invalid";
   assert.equal(resolver.resolve(declaration, earlier, context).exposed, false);
   assert.equal(resolver.resolveLayeredProperty(layers, "exposed", context), false);
+  const intervening = Array.from({ length: 80 }, (_, n) => ({ directory: __dirname, properties: { ["other" + n]: {} } }));
+  assert.equal(resolver.resolveLayeredProperty([layers[0], ...intervening, layers[1]], "exposed", context), false);
   assert.equal(resolver.resolve(declaration, { feature: { enabled: null } }, context).exposed, null);
   assert.throws(() => resolver.resolve(declaration, {}, context), /FIXTURE_FEATURE/);
   assert.throws(() => resolver.resolve({ exposed: { $config: "ref", path: "exposed", fallback: false } }), /reference cycle/);

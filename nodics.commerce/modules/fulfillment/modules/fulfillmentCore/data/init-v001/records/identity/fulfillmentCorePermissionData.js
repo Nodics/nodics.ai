@@ -21,5 +21,11 @@ module.exports = {
     "name": "commerce.fulfillment.return",
     "active": true,
     "ownerModule": "fulfillmentCore"
+  },
+  "deliveryMethods": {
+    "code": "commerce.fulfillment.method.manage",
+    "name": "Manage Store delivery and return methods",
+    "active": true,
+    "ownerModule": "fulfillmentCore"
   }
 };

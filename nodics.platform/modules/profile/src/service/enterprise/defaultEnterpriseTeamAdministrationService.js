@@ -1115,7 +1115,7 @@ module.exports = {
     const m = this.memberships();
     m.base().input(request.query || {}, []);
     const code = request.authData?.entCode;
-    await m.administrator(request, code);
+    await m.verifyEnterpriseOperator(request, code, "profile.enterpriseAccess.search");
     const target = await this.enterpriseForAccess(code);
     const enterprise = target.enterprise;
     const administrators = await this.administrators(code);
@@ -1176,7 +1176,7 @@ module.exports = {
         } } : {}),
         email: item.normalizedEmail,
         designated,
-        actions,
+        actions: m.mayAssignAccess(request) ? actions : [],
       });
     }
     return {
@@ -1218,7 +1218,7 @@ module.exports = {
     this.withdrawalPolicy();
     const m = this.memberships(), code = request.authData?.entCode;
     m.base().input(request.query || {}, []);
-    await this.withdrawalAdministrator(request, code);
+    await m.verifyEnterpriseOperator(request, code, "profile.enterpriseAccess.search");
     const target = await this.enterpriseForAccess(code), enterprise = target.enterprise;
     const response = await SERVICE.DefaultEnterpriseAccessAssignmentService.get({
       tenant: m.authority(), authData: SERVICE.DefaultIdentityGovernanceService.getSystemAuthData(),
@@ -1236,7 +1236,7 @@ module.exports = {
       const unused = !designated && item.active === true && ["PENDING", "ACTIVE"].includes(item.status) &&
         !item.registration && !item.membership && !item.identityClaimed;
       items.push({ ...(await m.project(item, current)), email: item.normalizedEmail, designated,
-        actions: unused ? ["WITHDRAW"] : [] });
+        actions: unused && m.mayAssignAccess(request) ? ["WITHDRAW"] : [] });
     }
     return { contractVersion: 1, owner: "profile", renderer: "axis.enterprise-team", enterpriseCode: code,
       enterpriseName: typeof enterprise.name === "string" ? enterprise.name : enterprise.name?.en || code,
@@ -1675,7 +1675,7 @@ module.exports = {
       !/^[A-Za-z0-9_.:-]{1,128}$/.test(input.enterpriseCode)
     )
       this.fail("CONFLICT");
-    await m.administrator(request, input.enterpriseCode);
+    await m.verifyEnterpriseOperator(request, input.enterpriseCode, "profile.enterpriseAccess.search");
     if (
       request.authData.authenticationMethod !== "PASSWORD" ||
       !SERVICE.DefaultEnterpriseManagementService.isPlatformAdministrator(
@@ -1714,7 +1714,7 @@ module.exports = {
             id: op.id,
             phase: op.phase,
             teamRevision: enterprise.teamRevision,
-            recoverable,
+            recoverable: recoverable && m.mayAssignAccess(request),
           }
         : null,
       presentation: CONFIG.get("enterpriseManagement").teamAdministration
@@ -1884,7 +1884,6 @@ module.exports = {
         secured.isPermissionGranted(
           "profile.enterpriseAccess.assign",
           secured.getGrantedPermissions({ authData }),
-          secured.getRouteActionAuthorizationConfig(),
         )
       )
         result.push(item);

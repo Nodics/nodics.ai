@@ -575,7 +575,6 @@ test("the actual durable dispatcher and existing provider compose without a sign
   f.config.communication = {
     ...require("../../commsCore/config/properties").communication,
     ...f.config.communication,
-    trustedSourceModules: ["profile"],
     providerTypes: require("../config/properties").communication.providerTypes,
     providers: { EMAIL: { type: "SMTP" } },
     templates: {
@@ -592,6 +591,7 @@ test("the actual durable dispatcher and existing provider compose without a sign
       },
     },
   };
+  global.SERVICE.DefaultRuntimeReceiverApprovalService = require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["profile"] });
   global.SERVICE.DefaultCommunicationCoreService = core;
   global.SERVICE.DefaultSmtpCommunicationProviderService = f.owner;
   const stores = {};

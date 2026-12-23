@@ -76,7 +76,8 @@ global.CONFIG = {
         : undefined,
 };
 global.SERVICE = {
-    DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
+  DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+  DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
   DefaultStatusService: {
     get: () => ({ code: 400, message: "Invalid request parameters" }),
   },
@@ -274,7 +275,7 @@ async function run() {
   );
 
   assert.equal(service.isPlatformAdministrator({ userGroups: ["renamedServiceGroup"] }), false);
-  assert.equal(service.isPlatformAdministrator({ userGroups: ["serviceAccountUserGroup"] }), true);
+  assert.equal(service.isPlatformAdministrator({ userGroups: ["serviceAccountUserGroup"] }), false);
   for (const claims of [
     { principalType: undefined },
     { principalType: "customer" },
@@ -807,7 +808,15 @@ async function run() {
   };
   const bootstrap = await registry.bootstrap({
     tenant: "default",
-    authData: { permissions: ["*"] },
+    authData: {
+      permissions: ["*"],
+      tenant: "default",
+      entCode: "default",
+      principalType: "human",
+      tokenType: "access",
+      authenticationMethod: "PASSWORD",
+      userGroups: ["platformAdministratorUserGroup"],
+    },
   });
   assertUnrelated(bootstrap.data.catalogue.profile.navigation);
   assertUnrelated(bootstrap.data.effectiveNavigationComposition.navigation);

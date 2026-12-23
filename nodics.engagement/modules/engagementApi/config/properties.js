@@ -15,6 +15,8 @@
  * @layer config
  * @owner engagementApi
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} engagementApi Restricts anonymous operations, result sizes and public response fields.
+ * @property {Object} apiExposure Defines route categories for engagementApi. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   engagementApi: {

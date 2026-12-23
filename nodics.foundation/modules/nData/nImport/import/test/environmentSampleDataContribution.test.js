@@ -55,6 +55,7 @@ global.UTILS = {
     }
 };
 global.CLASSES = {
+    /** Retain the import failure and message for negative Sample assertions. */
     DataImportError: function DataImportError(error, message) {
         this.error = error;
         this.message = message;

@@ -44,6 +44,20 @@ function fixture(t) {
   return { root, write, read, runtime, defaults, properties };
 }
 
+test('a scoped command resolves only its receiver inputs and still rejects an unavailable selected composition', t => {
+  const f = fixture(t);
+  f.write('test/fixtures/acceptance.json', {
+    suite: { enabled: true },
+    optional: { $config: 'composition', name: 'missing', field: 'domains' },
+  });
+  const read = names => readProjectAcceptanceInputs(f.root, { environment: 'acceptanceA' },
+    f.runtime, f.defaults, f.properties, {}, names);
+  assert.deepEqual(read(['suite']), { suite: { timeout: 30000, enabled: true } });
+  assert.deepEqual(read(['absent']), {});
+  assert.throws(() => read(['optional']), /composition is unavailable/);
+  assert.throws(() => f.read(), /composition is unavailable/);
+});
+
 test('absence of command inputs inherits defaults without creating project/runtime configuration', t => {
   const f = fixture(t);
   const result = f.read();
@@ -134,6 +148,7 @@ test('owner projection, topology and testing inputs use the same caller environm
     servers: { default: { endpoint: { httpHost: binding, httpPort: 4100 } } },
   }));
   f.write('test/fixtures/acceptance.json', { fixtureMarker: binding });
+  f.write('package.json', { name: 'independent.partner', nodics: { kind: 'application', runtimeModule: false } });
   const direct = readProjectEnvironmentConfiguration(f.root, 'acceptanceA', supplied);
   assert.equal(direct.acceptance.inheritedMarker, 'supplied');
   assert.equal(direct.topology.groups.backends[0].host, 'supplied');
@@ -146,7 +161,7 @@ test('owner projection, topology and testing inputs use the same caller environm
     return { properties: { servers: { default: { endpoint: { httpPort: 4100 } } },
       tooling: { acceptance: { ownerMarker: child.options.env.ACCEPTANCE_TEST_BINDING } } } };
   });
-  f.write('package.json', { name: 'independent.partner', nodics: { loadableByNodicsModuleLoader: true } });
+  f.write('package.json', { name: 'independent.partner', nodics: { kind: 'application', runtimeModule: true } });
   const metadata = readProjectEnvironmentConfiguration(f.root, 'acceptanceA', supplied);
   const result = projectRuntimeAcceptanceContext(f.root, metadata, { server: 'receiver' }, supplied);
   assert.deepEqual(observed, ['supplied', 'supplied']);

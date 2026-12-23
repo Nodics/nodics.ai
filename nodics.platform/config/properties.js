@@ -17,6 +17,7 @@
  * @layer config
  * @owner nodics.platform
  * @override A customer module can extend the keyed activation release list. Profile retains ownership of the enterpriseRoles release.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
  */
 module.exports = {
   backofficeFunctionalModuleActivationData: {

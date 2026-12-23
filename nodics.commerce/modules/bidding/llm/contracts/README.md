@@ -15,6 +15,11 @@ persistence. STAGED, ONLINE and missing publication refuse even when bidding is
 enabled. Runtime display code grants no authority; there is no local role allowlist. Enterprise representatives also require `commerce.bid.manage`
 and effective Profile scopes for the offer enterprise; explicit denial wins.
 
+Direct Store terms in Axis require verified Platform full access and
+`commerce.bid.manage`. Keep the original Store, receiving publication role,
+Tax and negotiation checks through preview and confirmation. Processing a
+Store policy release separately requires Sample import authority.
+
 Acceptance follows OPEN -> ACCEPTING -> ACCEPTED. An OPEN bid may instead become
 REJECTED or WITHDRAWN. Withdrawal remains available when a product is removed.
 Expiry is projected from the agreed expiry time. Single-unit exact positive
@@ -117,3 +122,10 @@ headers, checksums, prerequisites, destination/schema ownership, tenant and
 permissions remain authoritative. Keep Sample and actual reference choices out
 of these generic defaults. See [nImport's contract](../../../../../nodics.foundation/modules/nData/nImport/import/llm/contracts/import-release-contracts.md#receiver-contribution-defaults) for successful,
 rejected, narrowing/removal and no-execution examples.
+
+## Store terms and auction display
+
+The two service reads for public terms and publication project only the
+eligible Store or public auction in the current Enterprise. Verify the
+technical credential and the business evidence independently. Only the
+shopper's own authorized command can place a bid.

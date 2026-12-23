@@ -33,7 +33,7 @@ const cmsAsset = function (mediaCode, fileName, name, ownerCode, ownerType) {
   };
 };
 
-module.exports = Object.freeze([
+module.exports = [
   cmsAsset(
     "nexusBlogAxisOperations",
     "nexusBlogAxisOperations.png",
@@ -251,4 +251,4 @@ module.exports = Object.freeze([
     "nexusProductApparelStory",
     "CMS_COMPONENT",
   ),
-]);
+];

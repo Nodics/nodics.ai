@@ -15,6 +15,7 @@
  * @layer config
  * @owner catalog
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} dataResetProvider Lists catalog resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
   dataResetProvider: {
@@ -22,20 +23,6 @@ module.exports = {
       catalog: {
         serviceNames: {
           DefaultCatalogService: true,
-        },
-      },
-    },
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        catalog: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
         },
       },
     },

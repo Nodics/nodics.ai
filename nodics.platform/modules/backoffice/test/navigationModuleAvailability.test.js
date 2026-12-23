@@ -21,6 +21,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const service = require('../src/service/registry/defaultBackofficeRegistryService');
+global.SERVICE = { DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService') };
+global.CONFIG = { get: () => undefined };
 const root = path.resolve(__dirname, '../../../..');
 const groups = fs.readdirSync(root).filter(name => name.startsWith('nodics.') && fs.existsSync(path.join(root, name, 'package.json')));
 for (const owner of groups) {

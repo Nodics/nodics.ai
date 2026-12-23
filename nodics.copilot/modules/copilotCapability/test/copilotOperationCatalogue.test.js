@@ -21,6 +21,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const catalogue = require("../src/service/defaultCopilotExperienceCapabilityService");
 const policy = require("../../copilotPolicy/src/service/defaultCopilotPolicyService");
+const grants = catalogue.descriptors().flatMap(item => [item.permission, ...(item.requiredPermissions || [])]);
 const context = {
   channel: "EMPLOYEE",
   tenant: "t",
@@ -41,7 +42,7 @@ test("catalogue only exposes permissioned descriptors and retains source maturit
     ],
   );
   const all = catalogue.catalogue(
-    { ...context, permissions: ["*"] },
+    { ...context, permissions: grants },
     policy,
   ).items;
   assert.ok(all.every((item) => item.riskClass && !item.handler));
@@ -90,11 +91,7 @@ test("later-layer descriptors retain tenant restrictions, bounds and inert proje
 test("implemented command adapters are discoverable only with all preparation grants", () => {
   const codes = (permissions) =>
     catalogue.catalogue({ ...context, permissions }, policy).items;
-  const all = codes([
-    "*",
-    "copilot.mutation.prepare",
-    "profile.enterpriseAccess.assign",
-  ]);
+  const all = codes(grants);
   for (const code of [
     "commerce.product.create",
     "profile.enterprise.onboard",

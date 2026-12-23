@@ -20,6 +20,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import projectTooling from '../defaultToolingCommandService.js';
 import {
   buildPostResetReadinessReport,
   formatPostResetReadinessReport,
@@ -37,7 +38,7 @@ function optionValue(args, name, fallback = '') {
 function snapshotPath(projectRoot, environment, args) {
   const explicit = optionValue(args, 'snapshot-file', '');
   if (explicit) return path.resolve(projectRoot, explicit);
-  return path.resolve(projectRoot, 'envs', environment, 'generated', 'acceptance', 'local-recovery-readiness-snapshot.json');
+  return path.resolve(projectRoot, projectTooling.environmentOutput(environment, 'acceptance', 'local-recovery-readiness-snapshot.json'));
 }
 
 function sectionBlockers(section) {

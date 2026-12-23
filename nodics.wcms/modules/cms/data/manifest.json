@@ -40,7 +40,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/cmsPermissionHeader.js": "ae8491d6d4b6ee95cfbd482ea9c69bbc504497bbd7efa7c3a840792d177ec5d5",
-        "init-v001/records/identity/cmsPermissionData.js": "ebd227c8c2fde3f988af9a3ac65615350238d0c2586b2aeb41e1bc4d0fa15219"
+        "init-v001/records/identity/cmsPermissionData.js": "7f6e5faa2724b2a4c26f2f86926e658bd9ecaf6ca60a26287aa216c831e8878e"
       }
     },
     "accessGroups": {
@@ -64,20 +64,20 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/cmsUserGroupHeader.js": "fa3260d10d6e2c60901d5560d4f961a3bfc83f6b7fa1793d572c43759819fb8b",
-        "init-v001/records/identity/cmsUserGroupData.js": "ab6179250f6f142bc647c78eda57ecf69246bc06e4e172e97756470f247e7521"
+        "init-v001/records/identity/cmsUserGroupData.js": "de7fabf4476a17b8b0d9cf4fa309863536829743ddf8029683507874a5105013"
       },
       "prerequisites": [
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "checksum": "6e1f53e7f1af235e90602990f740c2064a87a2ca0b4a9874f8197379b441fe78",
           "partition": "DEFAULT"
         },
         {
@@ -91,13 +91,13 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
+          "checksum": "7797ae323265007a9972209738db91330a6ed127709bc2b2b8e0214ad12f9c5c",
           "partition": "DEFAULT"
         }
       ]
@@ -123,14 +123,20 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/cmsEnterpriseRoleHeader.js": "05e909eeddfad03c7ddf476e39bc86e650953ebe5e680cf148e3acb60b772ac3",
-        "init-v001/records/identity/cmsEnterpriseRoleData.js": "e8cfb1006365d04fd8fe92d1a472552cf7dad56e8595029ba1dec5920ddfe625"
+        "init-v001/records/identity/cmsEnterpriseRoleData.js": "6a348fe40d876964038708a7a39a46eb5987bc6115a136773eaf0b83cf602b22"
       },
       "prerequisites": [
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
+        },
+        {
+          "moduleName": "cms",
+          "sectionCode": "businessAccessGroups",
+          "version": "0.0.0",
+          "checksum": "ad137c1c1faade0b0c75d7479067bc4dca5214beb7643cc0acab8c9dd5f096ec"
         }
       ]
     },
@@ -164,7 +170,7 @@
           "moduleName": "catalog",
           "sectionCode": "init-v001",
           "version": "0.0.0",
-          "checksum": "f10ed7a81c3d0ae017448b2e7cadee2d035f78bb436735954d2e82bcf140cadb"
+          "checksum": "15c80b45ad1060b50a3d7d92eda342eeb4672964df956f5827805e39c1f43d57"
         }
       ]
     },
@@ -187,7 +193,7 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "5f2404d47317eae48c4fa29752365835aae727444b090596cbd22af7d10d10c2"
+        "init-v001/records/process/cmsPublicationApprovalDefinitionData.js": "6728eac3aa098c865f6bcd0e50e03b1e9853913ff94b9ebaaa4e6b6eb530ccfa"
       },
       "sourceRoot": "init-v001"
     },
@@ -254,7 +260,7 @@
       "selectionPolicy": "EXPLICIT",
       "sourceRoot": "init-v001",
       "files": {
-        "init-v001/records/identity/cmsBusinessAccessGroupData.js": "ccd4e523b3087015d07b890cfe0e55408119f2e05605b37e0353c93fff3b7432",
+        "init-v001/records/identity/cmsBusinessAccessGroupData.js": "74e9b90fe6e4ec6d556e1024ce12e8eb2ff08aecc64119c45b03bcdc6bc1e6d8",
         "init-v001/headers/identity/cmsBusinessAccessGroupHeader.js": "27218387ec1592cfc8e62ebdb04f7e42de1e1920ae6f534b01b55212b48e83b9"
       },
       "prerequisites": [
@@ -262,20 +268,20 @@
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "checksum": "6e1f53e7f1af235e90602990f740c2064a87a2ca0b4a9874f8197379b441fe78",
           "partition": "DEFAULT"
         }
       ]
@@ -308,7 +314,7 @@
           "moduleName": "cms",
           "sectionCode": "businessAccessGroups",
           "version": "0.0.0",
-          "checksum": "7ada0d4297c9c1df82cf5b4847e16e173e2a7ac788b342aa6ee9f5aed975aad1"
+          "checksum": "ad137c1c1faade0b0c75d7479067bc4dca5214beb7643cc0acab8c9dd5f096ec"
         }
       ]
     },
@@ -364,13 +370,13 @@
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
@@ -384,7 +390,7 @@
           "moduleName": "workflow",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
+          "checksum": "ad94357c949654d7c9605e0c2810fc23bb80e5bcbfb31c41e963fd7b7121cb6e",
           "partition": "DEFAULT"
         }
       ]
@@ -417,7 +423,7 @@
           "moduleName": "cms",
           "sectionCode": "publicationReviewGroups",
           "version": "0.0.0",
-          "checksum": "b9be8baf2eaa2d2b8d808cb3ee7ea18643ad84994413fb7c9b5938cd9fd786ae"
+          "checksum": "f1fdcf3a32de685539dcc12ffda920707350649242aa3f4cb47c22f010a78563"
         }
       ]
     },

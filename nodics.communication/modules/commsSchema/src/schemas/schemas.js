@@ -41,8 +41,8 @@ module.exports.commsSchema.commsSchemaRuntimeReceiverApproval = {
     model: true,
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
-        intentSources: ['communication', 'trustedSourceModules'],
-        verificationSources: ['communicationVerification', 'stored', 'trustedSourceModules'],
+        intentSources: null,
+        verificationSources: null,
         telegramOutboundDelivery: null,
         employeeSmtpDelivery: null,
     },
@@ -111,7 +111,11 @@ module.exports.commsSchema.commsTelegramUpdate = {
 
 module.exports.commsSchema.commsSchemaDelegationControl = {
     super: 'runtimeDelegationControl', model: true, service: { enabled: true }, router: { enabled: false },
-    delegationWorkspace: { label: 'Communication', permission: 'communication.delivery.retry', category: 'communicationManagement', order: 1866 },
+    // Both sender resolvers return module codes. Neither represents a business Enterprise.
+    delegationWorkspace: {
+        label: 'Communication', subject: 'module', permission: '*',
+        category: 'communicationManagement', order: 1866,
+    },
     delegationActions: {
         intentSources: { receiver: 'OPERATIONAL', choices: [{
             label: 'Request messages', field: 'Sending module', options: 'DefaultCommunicationRuntimeService.senderOptions',

@@ -59,14 +59,14 @@ module.exports = {
 
     /** Returns service account auth data for internal Pricing reads. @param {Object} request Request. @returns {Object} Auth data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
             tenant: request.tenant,
             enterpriseCode: request.enterpriseCode,
             loginId: 'productSearchPublication',
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
 
     /** Loads active Price Books for a currency. @param {Object} request Request. @param {string} currency Currency. @returns {Promise<Array>} Price books. */

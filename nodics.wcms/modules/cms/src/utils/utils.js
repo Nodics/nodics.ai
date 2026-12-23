@@ -11,12 +11,31 @@
 
 /**
  * @module cms/utils/utils
- * @description Defines CMS page resolution route metadata helpers.
+ * @description Registers CMS history selection and page resolution route metadata.
  * @layer module
  * @owner cms
  * @override Project modules may add or replace CMS utility helpers when shared content behavior is needed outside services.
  */
+const { serviceClient } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 module.exports = {
+    /** Bind the Workflow commands used to submit and reconcile CMS approval. */
+    cmsApprovalRequests: serviceClient(() => {
+        const routes = require("../../../../../nodics.process/modules/workflow/src/router/routers").workflow.processOperations;
+        const command = operation => {
+            const route = routes[operation];
+            if (route?.method !== 'POST' || route.operation !== operation) throw new Error('Invalid Workflow approval command');
+            return { moduleName: 'workflow', methodName: route.method, apiName: route.key };
+        };
+        return {
+            start: command('startPublicationApproval'),
+            diagnose: command('diagnosePublicationApproval'),
+        };
+    }, {
+        on: 'STAGED', authority: 'cms.publication.workflow.target', when: d => d.available('workflow'),
+    }),
+    ...require('./currentRecordHeads'),
+
     /** Describes the public CMS page resolution query for the requested example path. */
     cmsPageResolutionParameters: function (pagePath) {
         return [

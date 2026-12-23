@@ -26,10 +26,7 @@ let articleUpdates = [];
 global.SERVICE = {
         ...require('./helpers/editorialOwnerServices.js'),
     DefaultEditorialDraftCommandService: require('../src/service/defaultEditorialDraftCommandService'),
-    DefaultSecuredRequestPipelineService: {
-        getEffectiveUserGroupCodes: groups => groups, getGrantedPermissions: req => req.authData.permissions,
-        isPermissionGranted: (permission, grants) => grants.includes(permission)
-    },
+    DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
     DefaultCmsSiteService: { get: async req => ({ code: 'SUC_FIND_00000', result: [
         { code: 'newsSite', tenant: req.tenant, enterpriseCode: req.authData.entCode, active: true }
     ] }) },

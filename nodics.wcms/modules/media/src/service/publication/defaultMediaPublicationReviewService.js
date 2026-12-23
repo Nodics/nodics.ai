@@ -44,6 +44,15 @@ module.exports = {
             publication.rootType !== 'media' || !library.identifier(publication.rootCode) ||
             !/^[a-f0-9]{64}$/.test(publication.sourceVersion || '') || !states.has(publication.state) ||
             !Number.isSafeInteger(publication.revision) || publication.revision < 1) library.fail();
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        const operator = security.hasAccessGroup({ tenant: request.tenant, authData: auth,
+            router: { accessGroups: ['runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup'] } });
+        if (auth.accessRestriction || auth.apiKeyScopes !== undefined ||
+            (auth.enterpriseCode && auth.enterpriseCode !== auth.entCode) ||
+            (publication.tenantCode && publication.tenantCode !== request.tenant) ||
+            [publication.enterpriseCode, publication.entCode].some(value => value && value !== auth.entCode) ||
+            (!operator && await SERVICE.DefaultPublicationApprovalWorkflowService?.canReviewPublication?.(publication, request) !== true))
+            library.fail();
         const manifest = await retained.inspectMetadata(publication.sourceVersion, publication.rootCode, request);
         const asset = manifest.artifacts.asset;
         // Scope is checked before provider IO, even for a publication readable elsewhere in the tenant.

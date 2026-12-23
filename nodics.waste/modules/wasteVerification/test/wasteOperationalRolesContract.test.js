@@ -821,3 +821,26 @@ test("an operator needs a current direct grant and complete point evidence befor
   }
   assert.equal(writes.length, 0);
 });
+
+test("capabilities use one current grant set after queue and Profile admission", async () => {
+  const req = request();
+  let grants = [], reads = 0;
+  const owner = { ...access, authorize: async (input, duty) => {
+    assert.equal(input, req);
+    assert.equal(duty, "waste.review.queue.read");
+  }, context: async input => assert.equal(input, req), permissions: () => {
+    reads++;
+    return grants;
+  } };
+  for (const verify of [true, false]) {
+    for (const approve of [true, false]) {
+      grants = [verify && "waste.verification.record", approve && "waste.review.approve"].filter(Boolean);
+      const before = reads;
+      const result = await owner.describe(req);
+      assert.equal(reads, before + 1);
+      assert.equal(result.canVerify, verify);
+      assert.equal(result.canApprove, approve);
+      assert.equal(result.canAssign, verify || approve);
+    }
+  }
+});

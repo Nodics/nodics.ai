@@ -104,7 +104,9 @@ module.exports = {
    * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
    */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
+      enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
+      entCode: request.enterpriseCode ?? request.authData?.entCode,
       tenant: request.tenant || (request.authData && request.authData.tenant),
       principalId: "loyaltyRewardOperationService",
       code: "loyaltyRewardOperationService",
@@ -112,7 +114,7 @@ module.exports = {
       principalType: "service",
       userGroups: ["serviceAccountUserGroup"],
       groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
   /**
    * Resolves the named loader-composed service and rejects a required service that is unavailable.

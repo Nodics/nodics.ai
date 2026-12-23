@@ -104,17 +104,21 @@ and callers checking a stored token must first use the authorization provider.
 Remote business execution also requires the owning capability's current action
 proof; runtime identity alone cannot authorize a caller-supplied decision.
 
+Separate read-only inspection from adoption and control changes. Follow
+[selection access](llm/contracts/README.md#selection-access-and-effects) on
+local and routed calls. Scope both menus and direct reads. Keep assignment,
+withdrawal, signed source and replay checks independent of the Axis display.
+
 For adopted receiver caller scopes, use the owning domain's private
 `runtimeReceiverApprovalRecord` subtype and the shared
-`DefaultRuntimeReceiverApprovalService`. The owner declares the scope code and
-compatibility field and continues to enforce signed caller, permission, capture
-and operation-specific selectors. The reviewed EXPLICIT Sample adopts the
-complete scope for its exact receiver and tenant. Match the old list exactly
-when it exists. Acknowledged absence may use the compatibility field during
-cutover. A retained record is decisive. Revocation retains the record and closes
-the scope permanently. The existing signed nImport preflight reports the
-verified retained status and digest for selected scopes. Confirm an exact
-`APPROVED` state before retiring a compatibility field.
+`DefaultRuntimeReceiverApprovalService`. Declare each supported operation with
+a `null` value in the owner's private `runtimeReceiverApprovalScopes`.
+Configuration paths are invalid. Check the signed actor, permission, capture
+and operation-specific selectors independently. An empty read grants nothing.
+Use the owner's existing operation control or signed EXPLICIT nImport adoption
+where supported. Bind each decision to the exact receiver, tenant and operation.
+Preserve the retained record and its digest for preflight and replay.
+Revocation closes the scope even if configuration or deployment changes.
 Recheck the private proof at the owner's critical reads,
 writes and response boundaries. Use the existing Profile-issued signed token
 and independent owner evidence for every admitted operation.

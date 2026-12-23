@@ -105,5 +105,29 @@ module.exports = {
     "name": "engagement.compatibility.read",
     "active": true,
     "ownerModule": "engagementCore"
+  },
+  "engagementOperationsBatchExecute": {
+    "code": "engagement.operations.batch.execute",
+    "name": "engagement.operations.batch.execute",
+    "active": true,
+    "ownerModule": "engagementCore"
+  },
+  "engagementOperationsExportExecute": {
+    "code": "engagement.operations.export.execute",
+    "name": "engagement.operations.export.execute",
+    "active": true,
+    "ownerModule": "engagementCore"
+  },
+  "engagementOperationsRepairExecute": {
+    "code": "engagement.operations.repair.execute",
+    "name": "engagement.operations.repair.execute",
+    "active": true,
+    "ownerModule": "engagementCore"
+  },
+  "engagementPrivacyExecute": {
+    "code": "engagement.privacy.execute",
+    "name": "engagement.privacy.execute",
+    "active": true,
+    "ownerModule": "engagementCore"
   }
 };

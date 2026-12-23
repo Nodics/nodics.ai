@@ -15,6 +15,8 @@
  * @layer config
  * @owner loyaltyRedemption
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyRedemption defaults remain the base.
+ * @property {Object} schemaPolicies Supplies named loyaltyRedemption policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} dataResetProvider Lists loyaltyRedemption resources for an explicitly authorized reset. This inventory cannot enable reset.
  */
 module.exports = {
   schemaPolicies: {

@@ -94,7 +94,9 @@ export function selectEnvironmentConfiguration(projectRoot, code = '', container
     : !code && item.properties.environment?.class === 'LOCAL');
   if (candidates.length === 1) return candidates[0];
   if (!code && !container && environments.length === 1) return read(environments[0]);
-  throw new Error('Select an available environment: ' + environments.map(item => item.code).join(', '));
+  const error = new Error('Select an available environment: ' + environments.map(item => item.code).join(', '));
+  error.code = 'ENVIRONMENT_SELECTION_REQUIRED';
+  throw error;
 }
 
 /** Reads container inputs from the existing environment contribution; no environment descriptor is loaded. @param {string} projectRoot Project root. @param {string} profileCode Explicit container/environment selector. @returns {Object} Derived operation inputs. */

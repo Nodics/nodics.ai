@@ -12,6 +12,17 @@
 /** @module editorial/service/DefaultEditorialArticleAuthoringService @description Owns saved-revision Editorial validation and readiness using current tenant-scoped source and content-type policy. @layer service @owner editorial @override Preserve original actor, saved source authority, exact revision and state acknowledgements. */
 const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = require('../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils');
 
+const actions = require('../router/routers').editorial.editorialAuthoring;
+
+/** Bind the saved revision review to the original employee through all owner reads. */
+const authorizeReview = (request, action) => {
+    const authorize = () => SERVICE.DefaultEditorialDraftCommandService.authorize(request, action.permissions || action.permission);
+    const actor = authorize();
+    return () => {
+        if (authorize() !== actor) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'The reviewing employee changed');
+    };
+};
+
 module.exports = {
     /** Checks the generated read acknowledgement before any returned rows become authoring evidence. */
     confirmedRead: function (response, maximum = Number.MAX_SAFE_INTEGER, tenant) {
@@ -97,17 +108,20 @@ module.exports = {
     },
     /** Validates saved copy and marks only its eligible exact revision READY after an acknowledged state CAS. */
     validate: async function (request) {
-        let input = await this.storedInput(request);
+        const verify = authorizeReview(request, actions.validate);
+        const input = await this.storedInput(request);
         if (!['DRAFT', 'CHANGES_REQUESTED', 'READY'].includes(input.article.status)) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'This article is already governed by review or publication; inspect its current state');
         }
         const featuredMedia = await SERVICE.DefaultEditorialFeaturedMediaService.evaluate(request, input.article);
         let validation = SERVICE.DefaultEditorialReadinessService.evaluate(input.article, input.localizations, input.policy, featuredMedia).validation;
+        verify();
         if (!validation.valid) return validation;
         if (input.article.status === 'READY') return Object.assign({}, validation, { article: input.article });
         const updated = await SERVICE.DefaultEditorialArticleService.update({ tenant: request.tenant, authData: request.authData,
             query: { code: input.article.code, revision: input.article.revision, status: input.article.status },
             model: { status: 'READY' }, options: { recursive: false } });
+        verify();
         if (!isConfirmedGeneratedRevisionUpdate(updated)) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'The article changed or validation could not be confirmed; inspect the saved revision');
         }
@@ -115,8 +129,10 @@ module.exports = {
     },
     /** Evaluates pre-workflow readiness without starting a Process instance. */
     evaluateReadiness: async function (request) {
+        const verify = authorizeReview(request, actions.evaluateReadiness);
         const input = await this.storedInput(request);
         const featuredMedia = await SERVICE.DefaultEditorialFeaturedMediaService.evaluate(request, input.article);
+        verify();
         const result = SERVICE.DefaultEditorialReadinessService.evaluate(input.article, input.localizations, input.policy, featuredMedia);
         const eligible = ['DRAFT', 'CHANGES_REQUESTED', 'READY'].includes(input.article.status);
         return Object.assign({}, result, { ready: result.ready && eligible, status: result.ready && eligible ? 'READY' : 'BLOCKED',

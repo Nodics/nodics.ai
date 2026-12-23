@@ -42,9 +42,10 @@ function fixture(t) {
     const request = {
         tenant: 'tenant',
         authData: {
+            tenant: 'tenant', principalType: 'human', tokenType: 'access',
             loginId: 'admin',
             enterpriseCode: 'enterprise',
-            permissions: ['*'],
+            permissions: ['copilot.activity.read', 'copilot.activity.lifecycle.read', 'copilot.activity.lifecycle.execute'],
         },
         conversationCode: 'conversation-one',
         body: { reason: 'Approved retention period elapsed' },
@@ -109,6 +110,8 @@ function fixture(t) {
                   : _.isEqual(observed, value);
         });
     global.SERVICE = {
+        DefaultCopilotPolicyService: require('../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultCopilotConversationService: conversation,
         DefaultCopilotActivityService: activity,
         DefaultCopilotConversationLifecycleService: lifecycle,
@@ -355,6 +358,10 @@ test('reviewed closure freezes an active parent, starts its retention age, and n
         await service.inspectClosure({ ...f.request, body: {} }),
         closed,
     );
+    await assert.rejects(service.inspectClosure({
+        ...f.request, body: {}, authData: { ...f.request.authData,
+            permissions: ['copilot.activity.read', 'copilot.activity.lifecycle.read'] },
+    }), { code: 'ERR_CPC_00006' });
     f.config.conversation.lifecycle.deletionEnabled = true;
     await assert.rejects(service.preview(f.request));
     await assert.rejects(service.previewClosure(f.request));
@@ -764,4 +771,11 @@ test('the routed tenant can veto new retention deletion independently of the dep
     };
     assert.throws(() => service.admission(f.request, true));
     assert.deepEqual(selection, [f.request.tenant]);
+});
+
+test('a lifecycle reader cannot recover an execution handle after losing execution permission', async t => {
+    const f = fixture(t);
+    await f.begin();
+    f.request.authData.permissions = ['copilot.activity.read', 'copilot.activity.lifecycle.read'];
+    await assert.rejects(service.inspect({ ...f.request, body: {} }), { code: 'ERR_CPC_00006' });
 });

@@ -84,11 +84,14 @@ module.exports = {
       !policy
     )
       throw new Error("COPILOT_KNOWLEDGE_INGESTION_CONTEXT_INVALID");
+    const ownerIngestion = context?.channel === "SYSTEM" &&
+      typeof SERVICE !== "undefined" &&
+      SERVICE.DefaultCopilotKnowledgeRuntimeService?.consumeOwnerIngestion?.(request) === true;
     const manageDecision = policy.decideCapabilityAccess(
       {
         code: "knowledge.source.ingest",
         riskClass: "ADMINISTRATIVE",
-        permission: "copilot.knowledge.source.manage",
+        ...(ownerIngestion ? {} : { permission: "copilot.knowledge.source.manage" }),
         mutates: true,
       },
       context,
@@ -156,6 +159,7 @@ module.exports = {
         const write = async () => {
           await request.assertCurrent?.();
           const saved = await dependencies.discoveryProjectionService.doSave({
+            assertCurrent: request.assertCurrent,
             tenant: request.indexTenant,
             model: model,
             authData: request.authData,
@@ -200,6 +204,7 @@ module.exports = {
       else if (!publication) {
         await request.assertCurrent?.();
         const refreshed = await dependencies.discoveryProjectionService.doRefresh({
+          assertCurrent: request.assertCurrent,
           tenant: request.indexTenant, authData: request.authData,
           indexName
         });

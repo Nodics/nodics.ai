@@ -8,7 +8,9 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsVerification/config/properties @description Defines bounded verification challenge policy and explicit persisted-operation rollout. @layer config @owner commsVerification @override Later owners opt in only after authenticating callers and qualifying the generated store. */
+/** @module commsVerification/config/properties @description Defines bounded verification challenge policy and explicit persisted-operation rollout. @layer config @owner commsVerification @override Later owners opt in only after authenticating callers and qualifying the generated store.
+ * @property {Object} communicationVerification Bounds verification attempts, challenge lifetime and stored verification material.
+ */
 module.exports = {
     communicationVerification: {
         enabled: true,
@@ -22,7 +24,6 @@ module.exports = {
               "type": "boolean",
               "fallback": false
             },
-            trustedSourceModules: [],
             proofTtlSeconds: 300,
             resendCooldownSeconds: 60,
             maximumIssues: 3

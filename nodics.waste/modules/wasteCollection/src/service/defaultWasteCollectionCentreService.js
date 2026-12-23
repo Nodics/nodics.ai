@@ -18,6 +18,8 @@
  * @owner wasteCollection
  * @override A later active module can extend DefaultWasteCollectionCentreService through the service loader using the same artifact name.
  */
+const { centreAddress, centreEnterprise } = require("../utils/utils");
+
 module.exports = {
     /** Throws a Nodics-compatible error when available. */
     fail: function (code, message) {
@@ -110,6 +112,7 @@ module.exports = {
         codes = this.uniqueCodes(codes);
         if (codes.length === 0) return Promise.resolve([]);
         return Promise.all(codes.map(code => this.invokeModule({
+            requireInternalAuth: true,
             moduleName: 'locationCore',
             connectionName: 'location',
             serviceName: 'DefaultLocationOperationService',
@@ -129,19 +132,23 @@ module.exports = {
     loadProfileRecords: function (context, schemaName, codes) {
         codes = this.uniqueCodes(codes);
         if (codes.length === 0) return Promise.resolve([]);
+        const operation = schemaName === 'address' ? centreAddress() : schemaName === 'enterprise' ? centreEnterprise() : undefined;
+        if (!operation) throw new Error('Unsupported Profile reference type');
         return this.invokeModule({
+            requireInternalAuth: true,
+            secureTransport: { required: true }, followRedirects: false,
             local: false,
-            moduleName: typeof CONFIG !== 'undefined' && CONFIG.get && CONFIG.get('profileModuleName') || 'profile',
+            moduleName: typeof CONFIG !== 'undefined' && CONFIG.get && CONFIG.get('profileModuleName') || operation.moduleName,
             connectionName: 'profile',
-            apiName: '/references/read',
-            methodName: 'POST',
+            apiName: operation.apiName,
+            methodName: operation.methodName,
             request: {
                 tenant: context.tenant,
                 authData: context.authData
             },
             requestBody: {
-                type: schemaName,
-                codes: codes
+                type: operation.type,
+                codes
             },
             responseSelector: response => this.records(response)
         });
@@ -157,6 +164,10 @@ module.exports = {
         } catch (error) {
             unavailableSources.push('locationCore:location');
         }
+        const scoped = (values, codes) => values.filter(row => codes.includes(row?.code) &&
+            (row.tenant === undefined || row.tenant === context.tenant) &&
+            values.filter(other => other?.code === row.code).length === 1);
+        locations = scoped(locations, locationCodes);
         let locationsByCode = this.byCode(locations);
         let addressCodes = this.uniqueCodes(locations.map(location => this.refCode(location.addressRef)));
         let addresses = [];
@@ -175,8 +186,8 @@ module.exports = {
         } catch (error) {
             unavailableSources.push('profile:enterprise');
         }
-        let addressesByCode = this.byCode(addresses);
-        let enterprisesByCode = this.byCode(enterprises);
+        let addressesByCode = this.byCode(scoped(addresses, addressCodes));
+        let enterprisesByCode = this.byCode(scoped(enterprises, enterpriseCodes));
         return {
             records: records.map(record => {
                 let location = locationsByCode.get(this.refCode(record.locationRef));
@@ -185,11 +196,13 @@ module.exports = {
                 let assetOwnerEnterpriseCode = this.refCode(record.assetOwnerEnterpriseRef);
                 let operatorEnterprise = enterprisesByCode.get(operatorEnterpriseCode);
                 let assetOwnerEnterprise = enterprisesByCode.get(assetOwnerEnterpriseCode);
+                const project = (value, keys) => value && Object.fromEntries(keys.filter(key =>
+                    value[key] !== undefined).map(key => [key, value[key]]));
                 return Object.assign({}, record, {
-                    location: location,
-                    address: address,
-                    operatorEnterprise: operatorEnterprise,
-                    assetOwnerEnterprise: assetOwnerEnterprise,
+                    location: location && { ...project(location, ['code', 'name', 'latitude', 'longitude']), addressRef: this.refCode(location.addressRef) },
+                    address: project(address, ['code', 'addressLine1', 'addressLine2', 'city', 'countryCode', 'latitude', 'longitude']),
+                    operatorEnterprise: project(operatorEnterprise, ['code', 'name']),
+                    assetOwnerEnterprise: project(assetOwnerEnterprise, ['code', 'name']),
                     operatorEnterpriseName: this.localizedText(operatorEnterprise && operatorEnterprise.name) || operatorEnterpriseCode,
                     assetOwnerEnterpriseName: this.localizedText(assetOwnerEnterprise && assetOwnerEnterprise.name) || assetOwnerEnterpriseCode,
                     addressCode: address && address.code || location && this.refCode(location.addressRef) || '',
@@ -215,6 +228,8 @@ module.exports = {
         request = request || {};
         let tenant = request.tenant || request.authData && request.authData.tenant;
         if (!tenant) this.fail('ERR_WASTE_COLLECTION_CENTRE_RUNTIME_TENANT_REQUIRED', 'Runtime tenant context is required');
+        if (request.authData?.tenant !== undefined && request.authData.tenant !== tenant)
+            this.fail('ERR_AUTH_00003', 'Collection centre tenant differs from the principal');
         return { tenant: tenant, authData: request.authData };
     },
 

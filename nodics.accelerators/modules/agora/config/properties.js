@@ -15,6 +15,7 @@
  * @layer config
  * @owner agora
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} activeModules Defines named module selections that the loader expands before resolving dependencies.
  */
 module.exports = {
   activeModules: {

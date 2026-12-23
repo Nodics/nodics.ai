@@ -17,6 +17,10 @@
  * @owner wasteImpact
  * @override Override only intentional deltas. The factor 1 is illustrative, not an
  * emissions coefficient. Disable the default fallback factor by setting it to null.
+ * @property {Object} data Registers wasteImpact installation handlers and selectable release sections.
+ * @property {Object} dataResetProvider Lists wasteImpact resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named wasteImpact policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} wasteImpact Connects environmental assessments to calculation profiles.
  */
 module.exports = {
   data: { dataReleases: { installers: { WASTE_OPENING_IMPACT: "DefaultWasteOpeningImpactContributionService" },

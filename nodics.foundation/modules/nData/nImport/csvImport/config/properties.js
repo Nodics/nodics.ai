@@ -15,6 +15,7 @@
  * @layer config
  * @owner csvImport
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} data Supplies conversion, CSV parsing and processor selection for delimited files.
  */
 module.exports = {
     data: {

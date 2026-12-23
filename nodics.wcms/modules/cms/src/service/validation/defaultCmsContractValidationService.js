@@ -17,7 +17,7 @@
  * @override Later modules may strengthen validation through service overrides or additional interceptors.
  */
 const _ = require('lodash');
-const currentRecordHeads = require('../../utils/currentRecordHeads');
+const cmsUtilities = require('../../utils/utils');
 const runtimeSettings = require('../../utils/cmsRuntimeSettings');
 
 module.exports = {
@@ -96,7 +96,11 @@ module.exports = {
         let heads = [];
         if (codes.length) {
             const rows = await this.associationRecords(request, { code: { $in: codes } });
-            try { heads = currentRecordHeads(rows); } catch (_) {
+            try {
+                // Standalone validation can run before the module loader builds UTILS.
+                const registry = typeof UTILS !== 'undefined' && 'cmsCurrentRecordHeads' in UTILS ? UTILS : cmsUtilities;
+                heads = registry.cmsCurrentRecordHeads(rows);
+            } catch (_) {
                 throw this.error('ERR_CMS_00104', 'Current slot positions have invalid or ambiguous history');
             }
             if (heads.length !== codes.length) throw this.error('ERR_CMS_00104', 'Current slot position evidence is incomplete');
@@ -323,21 +327,27 @@ module.exports = {
 
     /** Validates media identity through media-owned reference lookup. */
     validateNMediaReference: async function (request, referenceType, referenceCode) {
-        if (SERVICE.DefaultMediaReferenceLookupService && typeof SERVICE.DefaultMediaReferenceLookupService.validateInternal === 'function') {
+        const policy = this.mediaReferencePolicy();
+        const local = !policy.targetAuthority ||
+            SERVICE.DefaultModuleService?.isCurrentRuntimeAuthority?.(policy.targetAuthority) === true;
+        const enterprise = request.authData?.entCode || request.authData?.enterpriseCode;
+        const matches = value => value && value.referenceType === referenceType && value.code === referenceCode &&
+            (!value.enterpriseCode || value.enterpriseCode === enterprise);
+        if (local && typeof SERVICE.DefaultMediaReferenceLookupService?.validateInternal === 'function') {
             let result = await SERVICE.DefaultMediaReferenceLookupService.validateInternal({
                 tenant: request.tenant,
                 authData: request.authData,
                 body: { referenceType: referenceType, referenceCode: referenceCode }
             });
-            if (result && result.referenceType === referenceType && result.code === referenceCode) return true;
+            if (matches(result)) return true;
         } else if (SERVICE.DefaultModuleService && SERVICE.DefaultModuleService.invokeModule &&
             typeof NODICS !== 'undefined' && NODICS.getInternalAuthToken) {
-            let policy = this.mediaReferencePolicy();
             let token = NODICS.getInternalAuthToken(request.tenant);
             if (!token) throw this.error('ERR_CMS_00094', 'Media service token is unavailable');
             let result = await SERVICE.DefaultModuleService.invokeModule({
                 secureTransport: { required: true },
                 followRedirects: false,
+                local: false,
                 moduleName: runtimeSettings.text(policy, runtimeSettings.defaults.mediaReference, 'moduleName'),
                 connectionName: policy.connectionName,
                 targetAuthority: policy.targetAuthority,
@@ -351,7 +361,7 @@ module.exports = {
                 header: { Authorization: 'Bearer ' + token },
                 responseSelector: response => response && (response.data || response.result)
             });
-            if (result && result.referenceType === referenceType && result.code === referenceCode) return true;
+            if (matches(result)) return true;
         }
         throw this.error('ERR_CMS_00094', 'media reference is unavailable for CMS component media');
     },

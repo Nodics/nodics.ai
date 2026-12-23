@@ -9,7 +9,11 @@
 
  */
 
-/** @module loyaltyCore/config/properties @description Provides shared Loyalty defaults. @layer config @owner loyaltyCore @override Later active modules may refine defaults through configuration layering. */
+/** @module loyaltyCore/config/properties @description Provides shared Loyalty defaults. @layer config @owner loyaltyCore @override Later active modules may refine defaults through configuration layering.
+ * @property {Object} schemaPolicies Supplies named loyaltyCore policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} loyalty Contributes reward amount, eligibility, reservation or wallet rules to loyalty operations.
+ * @property {Object} dataResetProvider Lists loyaltyCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ */
 module.exports = {
   schemaPolicies: {
     loyaltyCore: {

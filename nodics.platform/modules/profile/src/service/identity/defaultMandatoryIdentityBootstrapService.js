@@ -10,6 +10,8 @@
  */
 
 const { isCompleteGeneratedFind, confirmedGeneratedInsertRow } = require("../../../../../../nodics.foundation/modules/nDatabase/database/src/utils/utils");
+const { NativeRuntimePrincipal } = require("../../../../../../nodics.foundation/modules/nAuth/src/utils/enums");
+const deploymentSeeds = new WeakSet();
 const serviceToken = require("../../../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService");
 
 /**
@@ -27,6 +29,13 @@ module.exports = {
         SERVICE.DefaultDataReleaseService?.isIdentityAuthorityReleaseExecution?.(request.tenant, schemaName, "ensureBootstrapAll") !== true) {
       throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
     }
+  },
+
+  /** Only the original service Employee import can hold a first-insert deployment request. */
+  isDeploymentSeed: function (request) {
+    if (!deploymentSeeds.has(request)) return false;
+    this.assertBootstrapImport(request, "employee");
+    return true;
   },
 
   /** Validates source identity keys without treating mutable groups, credentials or lifecycle values as desired updates. */
@@ -116,6 +125,23 @@ module.exports = {
           !(await this.readBootstrapIdentity(service, schemaName, request, models[index]))) {
         throw new CLASSES.NodicsError("ERR_PROFILE_CREDENTIAL_OWNERSHIP");
       }
+      const employee = models[index];
+      if (schemaName === "employee" && employee.principalType === "service" &&
+          employee.code === NativeRuntimePrincipal.definition[0] && employee.loginId === employee.code &&
+          request.tenant === (CONFIG.get("defaultTenant") || "default")) {
+        // Assignment writes rotate the Employee stamp. A retained identity can only enroll through an explicit Profile command.
+        const deployments = SERVICE.DefaultDeploymentAccessService.startupModels(request.tenant);
+        if (deployments.length) {
+          const seed = { tenant: request.tenant, authData: request.authData, models: deployments };
+          deploymentSeeds.add(seed);
+          try {
+            await SERVICE.DefaultPrincipalScopeAssignmentService.ensureDeploymentAll(seed);
+          } finally {
+            deploymentSeeds.delete(seed);
+          }
+          this.assertBootstrapImport(request, schemaName);
+        }
+      }
     }
     return { result: models.map(model => ({ code: model.code })) };
   },
@@ -186,7 +212,7 @@ module.exports = {
       ? NODICS.getCustomHome() : null;
   },
 
-  /** Projects isolated deployment topology for provisioning; topology never supplies permissions or creates assignments. */
+  /** Projects isolated deployment topology for provisioning; projection alone never creates assignments or authorizes issuance. */
   readResolvedRuntimeDeployment: function (coordinates) {
     const path = require("path");
     const probe = require(path.join(NODICS.getNodicsHome(),

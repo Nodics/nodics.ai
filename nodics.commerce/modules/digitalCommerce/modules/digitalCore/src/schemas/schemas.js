@@ -28,6 +28,9 @@ const common = {
     evidence: { type: 'object', required: false , description: 'Stores structured evidence that explains how this record or decision was produced.'}
 };
 
+const { serviceOperation } = require("../../../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
+const proofRoutes = require("../router/routers").digitalCore.ownershipEvidence;
+
 module.exports = { digitalCore: {
     digitalBundleListingContext: { super: 'base', model: true, schemaPolicies: ['listingContext'], service: { enabled: true },
         router: { groups: { schemaOperations: true }, enabled: true }, cache: { enabled: false }, event: { enabled: false }, search: { enabled: false },
@@ -149,11 +152,11 @@ module.exports.digitalCore.digitalCoreRuntimeReceiverApproval = {
     model: true,
     service: { enabled: true },
     runtimeReceiverApprovalScopes: {
-        couponAcquisitionSource: ["digitalCore", "couponAcquisition", "sourceProof", "callers"],
-        ownershipEvidence: ["digitalCore", "ownershipEvidence", "callers"],
-        sourceCallers: ["digitalCore", "couponReminders", "sourceCallers"],
-        sweepCallers: ["digitalCore", "couponReminders", "sweepCallers"],
-        dispatchCallers: ["digitalCore", "couponReminders", "dispatchCallers"],
+        couponAcquisitionSource: null,
+        ownershipEvidence: null,
+        sourceCallers: null,
+        sweepCallers: null,
+        dispatchCallers: null,
         merchantRedemption: null,
     },
     runtimeReceiverApprovalValidators: {
@@ -171,7 +174,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
             "choices": [
                 {
                     "label": "Verify coupon reservation",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.couponAcquisitionProof),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "phases": [
@@ -180,7 +183,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
                 },
                 {
                     "label": "Verify coupon consumption",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.couponAcquisitionProof),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "phases": [
@@ -189,7 +192,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
                 },
                 {
                     "label": "Verify coupon release",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.couponAcquisitionProof),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "phases": [
@@ -203,7 +206,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
             "choices": [
                 {
                     "label": "Verify listings",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.queryOwnershipEvidence),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "kinds": [
@@ -212,7 +215,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
                 },
                 {
                     "label": "Verify bindings",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.queryOwnershipEvidence),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "kinds": [
@@ -221,7 +224,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
                 },
                 {
                     "label": "Verify purchases",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.queryOwnershipEvidence),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "kinds": [
@@ -230,7 +233,7 @@ module.exports.digitalCore.digitalCoreDelegationControl = {
                 },
                 {
                     "label": "Verify refunds",
-                    "callerModule": "eWaste",
+                    "callerOperation": serviceOperation(proofRoutes.queryOwnershipEvidence),
                     "publication": "OPERATIONAL",
                     "enterprise": true,
                     "kinds": [

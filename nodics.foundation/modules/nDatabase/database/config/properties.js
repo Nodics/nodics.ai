@@ -15,6 +15,17 @@
  * @layer config
  * @owner database
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} commandReceipts Controls persistence and replay of commands identified by their original request keys.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} installedVersionMigration Bounds record count, page size and bytes processed during installed version migration.
+ * @property {number} defaultPageSize Limits records returned when a query omits its page size.
+ * @property {number} defaultPageNumber Selects the initial page when the caller omits a page number.
+ * @property {number} queryMaxTimeMS Bounds database query execution time in milliseconds.
+ * @property {Object} referenceIntegrity Bounds relationship scans and determines how unresolved references affect a write.
+ * @property {Object} schemaApi Maps schema operations to permissions checked for the authenticated caller.
+ * @property {Object} schemaPolicies Collects named schema fragments applied before schema inheritance.
+ * @property {Object} accessPoints Maps access levels to the numeric values used by schema checks.
+ * @property {Object} database Supplies connection defaults and database options used when resolving module storage.
  */
 module.exports = {
   commandReceipts: {

@@ -15,6 +15,15 @@
  * @layer config
  * @owner backoffice
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} tooling Registers module commands and checks available to the tooling runner.
+ * @property {Object} dataResetProvider Lists backoffice resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} backofficeApplicationInitialization Contributes preparation steps and selections for guided application setup.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
+ * @property {Object} backofficeFunctionalModuleCatalogue Bounds the number of modules examined per eligibility page.
+ * @property {Object} schemaPolicies Supplies named backoffice policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeAxisPolicy Defines employee workspace lock behavior and allowed idle times.
+ * @property {Object} backofficeReset Restricts reset requests by environment, confirmation and target limits.
+ * @property {Object} backofficeRegistry Controls capability registration, lease expiry and the public bootstrap projection.
  */
 module.exports = {
   tooling: {
@@ -68,7 +77,7 @@ module.exports = {
     preparationStepDefaults: { batchBoundaryBefore: false },
     presentationDefaults: {
       project: { kind: "PROJECT", activationPolicy: { approvalRequiredForOnline: true, sampleDataTrigger: "USER" } },
-      documentation: { kind: "DOCUMENTATION", category: "documentation", requiredServers: ["Platform", "WCMS Staged", "WCMS Online", "Process"],
+      documentation: { kind: "DOCUMENTATION", category: "documentation",
         activationPolicy: { approvalRequiredForOnline: true, requiredDataTrigger: "USER", sampleDataTrigger: "USER" } },
     },
     readinessWorkers: 4,
@@ -157,7 +166,6 @@ module.exports = {
       },
       maximumDecodedBytes: 16777216, // Derived immutable bytes only; every provider read remains fresh.
     },
-    modulePermissions: {},
     compatibility: {
       registryContractVersion: 1,
       minimumClientContractVersion: 0,

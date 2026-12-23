@@ -8,7 +8,10 @@
     root LICENSE file or a separate written agreement with Nodics.
 
  */
-/** @module commsSchema/config/properties @description Defines internal Communication schema access policies. @layer config @owner commsSchema @override Projects may narrow groups through layered configuration. */
+/** @module commsSchema/config/properties @description Defines internal Communication schema access policies. @layer config @owner commsSchema @override Projects may narrow groups through layered configuration.
+ * @property {Object} dataResetProvider Lists commsSchema resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named commsSchema policy fragments that nDatabase merges before schema inheritance.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {

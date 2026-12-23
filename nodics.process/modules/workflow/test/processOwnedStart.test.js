@@ -22,10 +22,10 @@ const assert = require('node:assert/strict');
 const lifecycle = require('../src/service/operation/defaultProcessRuntimeLifecycleService');
 const authority = require('../../../../nodics.foundation/modules/nAuth/src/service/identity/defaultServiceTokenService');
 function fixture() {
-    const policy = { enabled: true, allowedDefinitions: ['review'], permission: 'process.instance.start.internal', maximumContextBytes: 16384 };
+    const policy = { enabled: true, permission: 'process.instance.start.internal', maximumContextBytes: 16384 };
     const definition = { code: 'review', ownerModule: 'exampleDomain', status: 'PUBLISHED', active: true };
     const version = { code: 'review_v3', definitionCode: 'review', version: 3, status: 'PUBLISHED', policy: { contextAllowlist: ['enterpriseCode', 'requestHash'] } };
-    const calls = { reads: 0, starts: 0 }, faults = {};
+    const calls = { reads: 0, starts: 0 }, faults = { approvedDefinitions: ['review'] };
     global.CONFIG = { get: key => key === 'process' ? { runtime: { internalStarts: policy } } : undefined };
     global.CLASSES = { NodicsError: class extends Error { constructor(code) { super(code); this.code = code; } } };
     global.SERVICE = { DefaultServiceTokenService: authority,
@@ -35,7 +35,7 @@ function fixture() {
                 assert.equal(owner, 'workflow');
                 assert.equal(scope, 'ownedStarts');
                 if (requireAdopted && !faults.approvedDefinitions) throw new CLASSES.NodicsError('ERR_AUTH_00003');
-                return { entries: faults.approvedDefinitions ?? policy.allowedDefinitions };
+                return { entries: faults.approvedDefinitions ?? [] };
             },
             assertCurrent: async () => {
                 if (faults.revoked) throw new CLASSES.NodicsError('ERR_AUTH_00003');
@@ -62,9 +62,10 @@ test('authorised owner delegates once to the canonical lifecycle and preserves r
     assert.equal(f.calls.request.runtimeOperation.version, 3);
     assert.notEqual(f.calls.request.runtimeOperation.context, f.request.runtimeOperation.context);
 });
-test('reviewed start evidence survives legacy retirement and refuses revocation', async () => {
+test('reviewed start evidence requires adoption and refuses revocation', async () => {
     const f = fixture();
     delete f.policy.enabled;
+    delete f.faults.approvedDefinitions;
     await assert.rejects(f.owner.startOwnedInstance(f.request), { code: 'ERR_AUTH_00003' });
     f.faults.approvedDefinitions = ['review'];
     await f.owner.startOwnedInstance(f.request);
@@ -83,9 +84,9 @@ for (const patch of [{ tokenType: 'access' }, { principalType: 'human' }, { serv
         await assert.rejects(f.owner.startOwnedInstance(f.request)); assert.equal(f.calls.starts, 0); assert.equal(f.calls.reads, 0);
     });
 }
-for (const patch of [{ enabled: false }, { allowedDefinitions: [] }, { maximumContextBytes: 0 }, { permission: '' }]) {
+for (const patch of [{ enabled: false }, { approvedDefinitions: [] }, { maximumContextBytes: 0 }, { permission: '' }]) {
     test('missing deployment admission fails: '+JSON.stringify(patch), async () => {
-        const f = fixture(); Object.assign(f.policy, patch);
+        const f = fixture(); Object.assign(patch.approvedDefinitions ? f.faults : f.policy, patch);
         await assert.rejects(f.owner.startOwnedInstance(f.request)); assert.equal(f.calls.starts, 0);
     });
 }

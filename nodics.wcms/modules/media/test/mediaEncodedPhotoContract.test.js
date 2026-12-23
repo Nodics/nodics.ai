@@ -102,35 +102,12 @@ test("controller forwards transport authorization and ignores body credentials",
   }), { data: { code: "PHOTO" } });
 });
 
-test("controller forwards trusted internal encoded owner payload", async () => {
+test("encoded intake rejects owner substitution and has no alternate service upload", async () => {
   const controller = require("../src/controller/storage/defaultCustomerMediaController");
-  const body = { mimeType: "image/png", contentBase64: "cGhvdG8=", owner: { code: "CUSTOMER" } };
-  SERVICE.DefaultCustomerMediaService = { uploadInternalEncoded: async input => {
-    assert.equal(input.tenant, "test");
-    assert.deepEqual(input.authData, { tokenType: "service", principalType: "service" });
-    assert.equal(input.authorization, "Bearer service-token");
-    assert.deepEqual(input.payload, body);
-    return { code: "INTERNAL_PHOTO" };
-  } };
-  assert.deepEqual(await controller.uploadInternalEncoded({ tenant: "test",
-    authData: { tokenType: "service", principalType: "service" },
-    httpRequest: { headers: { authorization: "Bearer service-token" }, body }
-  }), { data: { code: "INTERNAL_PHOTO" } });
-  assert.deepEqual(await controller.uploadInternalEncoded({ tenant: "test",
-    authData: { tokenType: "service", principalType: "service" },
-    httpRequest: { headers: { authorization: "Bearer service-token" } },
-    body
-  }), { data: { code: "INTERNAL_PHOTO" } });
-});
-
-test("internal encoded owner accepts bounded framework service token shape", async () => {
-  const trusted = { tenant: "test", payload: { owner: { tenant: "test", code: "CUSTOMER", loginId: "customer", principalType: "customer" } },
-    authData: { tenant: "test", tokenType: "service", serviceId: "waste-runtime", runtimeScope: { instanceCode: "waste-1" } } };
-  assert.equal(service.internalOwner(trusted), "CUSTOMER");
-  await assert.rejects(async () => service.internalOwner({
-    ...trusted,
-    authData: { tenant: "test", tokenType: "access", serviceId: "waste-runtime" },
-  }), { code: "ERR_MED_00007" });
+  assert.equal(controller.uploadInternalEncoded, undefined);
+  assert.equal(service.internalOwner, undefined);
+  await assert.rejects(ownerService.uploadEncoded({ authData: { code: "self" },
+    payload: { owner: { code: "another" } } }), { code: "ERR_MED_00007" });
 });
 
 test("internal evidence reads keep request tenant and return bounded media bytes", async () => {
@@ -139,10 +116,15 @@ test("internal evidence reads keep request tenant and return bounded media bytes
     evidenceRead: { maximumBytes: 1024, publicPreviewMimeTypes: ["image/svg+xml"] }
   }) };
   global.SERVICE = {
+    DefaultServiceTokenService: { requireRuntimePrincipal: (req, name) => {
+      assert.equal(name, "media");
+      assert.equal(req.authData.tenant, req.tenant);
+    } },
     DefaultMediaReferenceLookupService: { loadReference: async (context, type, code) => {
       assert.equal(context.tenant, "requestTenant");
       assert.equal(context.authData.tenant, "requestTenant");
-      assert.equal(context.authData.tokenType, "service");
+      assert.equal(context.authData.tokenType, undefined);
+      assert.equal(context.authData.principalType, "service");
       assert.equal(type, "MEDIA");
       assert.equal(code, "sample-public-photo");
       return { code, ownerType: "APPLICATION", ownerReference: "CIRCA_EWASTE", access: "PUBLIC",
@@ -155,7 +137,23 @@ test("internal evidence reads keep request tenant and return bounded media bytes
     } },
   };
   const response = await service.read({ tenant: "requestTenant", internalEvidenceRead: true,
-    authData: { tokenType: "service", principalType: "service" }, code: "sample-public-photo" });
+    authData: { tokenType: "service", principalType: "service", tenant: "requestTenant",
+      permissions: ["media.evidence.read"] }, code: "sample-public-photo" });
   assert.equal(response.previewType, "PUBLIC_MEDIA");
   assert.equal(response.contentBase64, bytes.toString("base64"));
+});
+
+test("staff review uses active inherited memberships and current rights before photo lookup", async () => {
+  const marker = new Error("reference boundary");
+  let reads = 0;
+  SERVICE.DefaultSecuredRequestPipelineService = require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService");
+  SERVICE.DefaultMediaReferenceLookupService = { loadReference: async () => { reads++; throw marker; } };
+  const staff = { principalType: "human", tokenType: "access", tenant: "test", entCode: "shop",
+    permissions: ["media.customer.read"], userGroups: [{ code: "staff", parentGroups: ["employeeUserGroup"] }] };
+  const read = changes => service.read({ tenant: "test", code: "photo", authData: { ...staff, ...changes } });
+  await assert.rejects(read({}), error => error === marker);
+  for (const changes of [{ permissions: [] }, { tenant: "foreign" },
+    { userGroups: [{ code: "employeeUserGroup", active: false }] },
+    { userGroups: undefined, groups: ["adminGroup"] }]) await assert.rejects(read(changes), { code: "ERR_MED_00007" });
+  assert.equal(reads, 1);
 });

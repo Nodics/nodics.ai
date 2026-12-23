@@ -53,6 +53,7 @@ beforeEach(() => {
     message:
       "Create enterprise ACME named Acme Limited with administrator admin@example.invalid and no employees.",
     authData: {
+      tenant: "tenant", tokenType: "access", principalType: "human",
       loginId: "employee",
       enterpriseCode: "ACME",
       permissions: [
@@ -75,6 +76,7 @@ beforeEach(() => {
   global.CONFIG = { get: () => configuration };
   global.CLASSES = { NodicsError: class extends Error {} };
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotInvitationActionService: require("../../copilotWorkbench/src/service/defaultCopilotInvitationActionService"),
     DefaultCopilotPriceActionService: require("../../copilotWorkbench/src/service/defaultCopilotPriceActionService"),
     DefaultCopilotOrchestrationService: core,

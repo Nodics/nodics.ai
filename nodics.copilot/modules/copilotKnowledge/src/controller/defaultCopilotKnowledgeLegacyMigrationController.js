@@ -48,10 +48,10 @@ module.exports = {
       const securityContext = SERVICE.DefaultCopilotOrchestrationService.securityContext(
         request, CONFIG.get("copilot", request.tenant) || {},
       );
-      securityContext.permissions = SERVICE.DefaultSecuredRequestPipelineService.getGrantedPermissions(request);
       const input = {
         tenant: request.tenant,
         authData: auth,
+        authToken: request.authToken,
         body: apply ? { confirmed: true, digest: body.digest } : {},
         securityContext,
       };

@@ -343,7 +343,7 @@ module.exports = {
                   ...Object.fromEntries(["templateCode", "recipientId", "recipientAddressReference", "purpose", "channel", "locale", "idempotencyKey", "variables"].map(k => [k, frozen[k]])),
                   requiresSourceEligibility: true };
                 const result = await this.rpc(r, "commsApi", frozen.intentCode ? "/internal/communications/" + frozen.intentCode + "/inspect"
-                  : "/internal/communications", frozen.intentCode ? {} : message, p);
+                  : require("../utils/utils").digitalNotification().apiName, frozen.intentCode ? {} : message, p);
                 if (result?.intentCode !== communicationIntentCode(r.tenant, frozen.idempotencyKey) ||
                     !["ACCEPTED", "DELIVERING", "DELIVERED", "RETRY_PENDING", "UNCERTAIN", "SUPPRESSED", "FAILED", "CANCELLED", "DEAD_LETTER", "UNCONFIGURED"].includes(result.status)) this.fail();
                 if (!frozen.intentCode) {

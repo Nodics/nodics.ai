@@ -24,17 +24,20 @@
  * @property {Object} success.cacheControl Optional cache-control header.
  */
 
-
 let exportedService;
 module.exports = exportedService = {
-    /** Implements toHttpStatus as an overrideable service operation. */
+    /**
+     * Validate the numeric HTTP response status and use 500 when invalid.
+     * @param {*} value Candidate status code.
+     * @returns {number} HTTP status in the range 100–599.
+     */
     toHttpStatus: function (value) {
-    let status = Number(value);
-    if (!Number.isInteger(status) || status < 100 || status > 599) {
-        return 500;
-    }
-    return status;
-},
+        let status = Number(value);
+        if (!Number.isInteger(status) || status < 100 || status > 599) {
+            return 500;
+        }
+        return status;
+    },
 
     /**
      * Initializes the file download response handler during service loading.
@@ -62,20 +65,27 @@ module.exports = exportedService = {
 
     /**
      * Sends a file download response.
-     *
      * @param {Object} request Express request.
      * @param {Object} response Express response.
      * @param {Object} success Successful pipeline result containing file path.
+     * @param {*} _route Unused route metadata.
+     * @param {boolean} authenticated Whether the request is authenticated.
      * @returns {void}
      * @sideEffects Writes a file download HTTP response.
      */
     handleSuccess: function (request, response, success, _route, authenticated) {
         if (!success || !success.filePath) {
-            (this.handleError || exportedService.handleError).call(this, request, response, this.normalizeError({
-                code: 'ERR_SYS_00000',
-                responseCode: '500',
-                message: 'File download response is missing filePath'
-            }), authenticated);
+            (this.handleError || exportedService.handleError).call(
+                this,
+                request,
+                response,
+                this.normalizeError({
+                    code: 'ERR_SYS_00000',
+                    responseCode: '500',
+                    message: 'File download response is missing filePath',
+                }),
+                authenticated
+            );
             return;
         }
         if (success.mimeType && response.type) {
@@ -84,8 +94,16 @@ module.exports = exportedService = {
         if (success.cacheControl && response.set) {
             response.set('Cache-Control', success.cacheControl);
         }
-        let fileName = (this.safeHeaderFileName || exportedService.safeHeaderFileName).call(this, success.fileName || success.originalFileName || success.name);
-        let transferCallback = (this.handleTransferCallback || exportedService.handleTransferCallback).call(this, request, response, authenticated);
+        let fileName = (this.safeHeaderFileName || exportedService.safeHeaderFileName).call(
+            this,
+            success.fileName || success.originalFileName || success.name
+        );
+        let transferCallback = (this.handleTransferCallback || exportedService.handleTransferCallback).call(
+            this,
+            request,
+            response,
+            authenticated
+        );
         if (fileName) {
             response.download(success.filePath, fileName, transferCallback);
         } else {
@@ -95,10 +113,10 @@ module.exports = exportedService = {
 
     /**
      * Sends file download errors as JSON.
-     *
      * @param {Object} request Express request.
      * @param {Object} response Express response.
      * @param {Object} error Error produced by pipeline execution.
+     * @param {boolean} authenticated Whether the request is authenticated.
      * @returns {void}
      */
     handleError: function (request, response, error, authenticated) {
@@ -118,9 +136,9 @@ module.exports = exportedService = {
     /**
      * Creates a transfer callback that converts stream/download failures to
      * normal bounded JSON errors when the response has not already started.
-     *
      * @param {Object} request Express request.
      * @param {Object} response Express response.
+     * @param {boolean} authenticated Whether the request is authenticated.
      * @returns {Function} Express download callback.
      */
     handleTransferCallback: function (request, response, authenticated) {
@@ -134,15 +152,17 @@ module.exports = exportedService = {
     /**
      * Returns a safe public error envelope without leaking circular objects,
      * raw request/response objects, or stack traces.
-     *
      * @param {Error|Object} error Error produced by routing or transfer.
+     * @param {boolean} authenticated Whether the request is authenticated.
      * @returns {Object} Public error object.
      */
     publicError: function (error, authenticated) {
-        if (typeof SERVICE !== 'undefined' &&
+        if (
+            typeof SERVICE !== 'undefined' &&
             SERVICE &&
             SERVICE.DefaultJsonResponseHandlerService &&
-            SERVICE.DefaultJsonResponseHandlerService.publicError) {
+            SERVICE.DefaultJsonResponseHandlerService.publicError
+        ) {
             return SERVICE.DefaultJsonResponseHandlerService.publicError(error, authenticated);
         }
         return SERVICE.DefaultRouterOperationService.publicStatusError(error);
@@ -155,10 +175,7 @@ module.exports = exportedService = {
      * @returns {Error|Object} Normalized error.
      */
     normalizeError: function (error) {
-        if (typeof CLASSES !== 'undefined' &&
-            CLASSES &&
-            CLASSES.NodicsError &&
-            error instanceof CLASSES.NodicsError) {
+        if (typeof CLASSES !== 'undefined' && CLASSES && CLASSES.NodicsError && error instanceof CLASSES.NodicsError) {
             return error;
         }
         if (typeof CLASSES !== 'undefined' && CLASSES && CLASSES.NodicsError) {
@@ -167,17 +184,17 @@ module.exports = exportedService = {
             } catch (ignored) {
                 return {
                     name: 'NodicsError',
-                    code: error && error.code || error && error.defaultCode || 'ERR_SYS_00000',
-                    responseCode: error && error.responseCode || '500',
-                    message: error && error.message || 'File download failed'
+                    code: (error && error.code) || (error && error.defaultCode) || 'ERR_SYS_00000',
+                    responseCode: (error && error.responseCode) || '500',
+                    message: (error && error.message) || 'File download failed',
                 };
             }
         }
         return {
-            name: error && error.name || 'Error',
-            code: error && error.code || error && error.defaultCode || 'ERR_SYS_00000',
-            responseCode: error && error.responseCode || '500',
-            message: error && error.message || 'File download failed'
+            name: (error && error.name) || 'Error',
+            code: (error && error.code) || (error && error.defaultCode) || 'ERR_SYS_00000',
+            responseCode: (error && error.responseCode) || '500',
+            message: (error && error.message) || 'File download failed',
         };
     },
 
@@ -192,5 +209,5 @@ module.exports = exportedService = {
             return undefined;
         }
         return fileName.replace(/[\r\n\\/"]/g, '-').trim() || undefined;
-    }
+    },
 };

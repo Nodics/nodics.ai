@@ -43,10 +43,11 @@ function build() {
     database:{tenantNamespaceBindings:{[scopeKey]:binding}}}},
     candidate, grants:{default:1,target:2},writes:0};
   const settings={defaultTenant:"default",defaultEnterprise:"default",defaultAuthDetail:{entCode:"default"},
+    identityGovernance:{principalPolicy:{serviceGroup:"automationGroup"}},
     profile:{tenantProvisioning:{enabled:true,permission:"profile.tenant.namespace.bind"}}};
   global.CONFIG={get:key=>settings[key]};
   global.NODICS={getEnvironmentName:()=>scope.projectCode,getSelectedEnvironmentName:()=>scope.environmentCode};
-  const auth={authVersion:1,loginId:"admin",tenant:"default",entCode:"default",principalType:"human",tokenType:"access",authenticationMethod:"PASSWORD"};
+  const auth={authVersion:1,loginId:"admin",userGroups:["adminGroup"],tenant:"default",entCode:"default",principalType:"human",tokenType:"access",authenticationMethod:"PASSWORD"};
   const transport={tenant:"default",headers:{authorization:"Bearer ownerProof"},params:{tenantCode:"target"},
     body:{serverCode:"receiver",successorGroup:"newGroup"}};
   env.transport=transport;env.auth=auth;env.scopeKey=scopeKey;env.scope={...scope,instanceCode};
@@ -56,8 +57,11 @@ function build() {
       [structuredClone(env.tenant)] : [{code:"enterprise",tenant:"target",active:true,...setup}]},
     DefaultLoggerService:{assertSensitiveRequest:()=>{}},
     DefaultAuthorizationProviderService:{authorizeToken:async({authToken})=>authToken==="ownerProof"?{code:"SUC_AUTH",result:auth}:{}},
-    DefaultEnterpriseMembershipService:{permission:()=>{},verifyAdministrator:async()=>({person:{active:true,loginId:"admin",principalType:"human"}})},
-    DefaultEnterpriseManagementService:{isPlatformAdministrator:a=>a.loginId==="admin"},
+    DefaultEnterpriseMembershipService:{permission:()=>{},verifyEnterpriseOperator:async(request,code,permission)=>{
+      assert.equal(permission,"identity.migration.apply");
+      return {person:{active:true,loginId:"admin",principalType:"human"}};
+    }},
+    DefaultEnterpriseManagementService:require("../src/service/enterprise/defaultEnterpriseManagementService"),
     DefaultIdentityGovernanceService:{getSystemAuthData:()=>({isSystem:true})},
     DefaultDeploymentModuleOwnershipService:{
       runtimeTopology:()=>[{...scope,instanceCode, modules:["profile","newGroup","newModel","web","other"],remoteModules:[]}],
@@ -92,7 +96,9 @@ test("approved successor preserves original properties, unrelated module ceiling
 });
 test("stored grants, physical configuration and private human admission cannot be substituted by caller values",async()=>{
   for(const mutate of [
-    e=>{e.transport.headers.authorization="Bearer altered";},e=>{e.auth.principalType="service";},e=>{e.transport.body.candidate={};},e=>{e.auth.userGroups=["serviceAccountUserGroup"];},
+    e=>{e.transport.headers.authorization="Bearer altered";},e=>{e.auth.principalType="service";},e=>{e.transport.body.candidate={};},e=>{e.auth.userGroups.push("serviceAccountUserGroup");},
+    e=>{e.auth.userGroups.push("automationGroup");},e=>{e.auth.allUserGroupCodes=["serviceAccountUserGroup"];},
+    e=>{e.auth.allUserGroupCodes=["automationGroup"];},e=>{e.auth.userGroups=[];},
     e=>{e.transport.body.successorGroup="another";},e=>{e.transport.params.tenantCode="other";},
     e=>{e.candidate.binding.modules.newModel.channels.master.destination.databaseName="other";},
     e=>{e.grants.default=0;},e=>{e.grants.target=0;}
@@ -114,4 +120,20 @@ test("forged direct calls and a different replica cannot receive successor autho
   await e.adopt(proof.review);
   await assert.rejects(provisioning.currentNamespace(e.tenant,e.scopeKey,{...e.scope,instanceCode:"another"}));
   assert.equal(e.writes,1);
+});
+
+test("withdrawal during grant reads denies both review and adoption before any namespace write", async () => {
+  for (const adopt of [false, true]) {
+    const e = build();
+    const preview = await e.review();
+    const owner = SERVICE.DefaultRuntimeAuthorizationService;
+    const read = owner.approvedDeploymentRecord;
+    owner.approvedDeploymentRecord = async (...args) => {
+      const grant = await read(...args);
+      SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator = async () => { throw Error("revoked"); };
+      return grant;
+    };
+    await assert.rejects(adopt ? e.adopt(preview.review) : e.review(), /revoked/);
+    assert.equal(e.writes, 0);
+  }
 });

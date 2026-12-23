@@ -313,7 +313,9 @@ module.exports = {
         }
 
         let resolvedModulePath = path.resolve(modulePath);
-        let filePath = path.resolve(resolvedModulePath, 'generated', 'openapi', moduleName + '.openapi.json');
+        let filePath = path.resolve(NODICS.getGeneratedArtifactPath ? NODICS.getGeneratedArtifactPath('openapi') :
+            path.join(resolvedModulePath, ...require('../../../../nConfig/src/utils/utils').getGeneratedArtifactLocations().openapi),
+            moduleName + '.openapi.json');
         if (filePath.indexOf(resolvedModulePath + path.sep) !== 0) {
             throw new CLASSES.NodicsError('ERR_SYS_00001', 'Resolved OpenAPI contract path is outside active module');
         }
@@ -358,7 +360,7 @@ module.exports = {
         if (NODICS.getNodicsHome && NODICS.getNodicsHome()) {
             return path.relative(NODICS.getNodicsHome(), contractContext.filePath);
         }
-        return path.join(contractContext.moduleName, 'generated', 'openapi', contractContext.moduleName + '.openapi.json');
+        return path.join(contractContext.moduleName, ...require('../../../../nConfig/src/utils/utils').getGeneratedArtifactLocations().openapi, contractContext.moduleName + '.openapi.json');
     },
 
     /**

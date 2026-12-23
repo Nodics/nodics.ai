@@ -11,12 +11,39 @@
 
 /**
  * @module product/src/utils/utils
- * @description Validates Product-owned technical bounds and registry selectors.
+ * @description Validate Product bounds and resolve intent proof from the selected listing source.
  * @layer module
  * @owner product
  * @override A later active module can extend the shared utility registry through src/utils/utils.js.
  */
+const { serviceClient, servicePost } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 module.exports = {
+    /** Resolve the selected intent provider for human authoring or independently secured source evidence. */
+    listingIntentRequest: serviceClient((client, source, route) => {
+        const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+        const authority = source?.targetAuthority;
+        const exactAuthority = authority && typeof authority === 'object' && !Array.isArray(authority) &&
+          authority.publication === 'OPERATIONAL' &&
+          Object.keys(authority).every(key => ['publication', 'server', 'environment'].includes(key)) &&
+          ['server', 'environment'].every(key => authority[key] === undefined || identifier(authority[key]));
+        if (!source || Object.hasOwn(source, 'runtimeRole') || !exactAuthority || !identifier(source.moduleName) ||
+            source.connectionType !== 'abstract' || !Number.isInteger(source.timeoutMs) ||
+            source.timeoutMs < 1 || source.timeoutMs > 15000 ||
+            (source.connectionName != null && !client.intentConnection(source.connectionName))) return undefined;
+        const proof = route(source.moduleName, 'listingHandoff', 'listingRequestProof');
+        if (!proof || proof.active === false || proof.operation !== 'proof') return undefined;
+        return servicePost(source.moduleName, proof);
+    }, {
+        on: 'STAGED',
+        inputs: d => {
+            const client = require('../service/defaultProductListingAuthoringService');
+            if (!client.authoringAvailable(d.setting('product', 'product', 'marketplaceAuthoring'))) return;
+            const routes = require('../router/routers').product.operator;
+            if (d.acceptsEmployee('product', routes.createHumanListing) || d.accepts('product', routes.listingSourceEvidence))
+                return [client, d.contribution('product.marketplaceAuthoring.intentSource'), d.ownerRoute];
+        },
+    }),
     /** Validate optional Product metadata without changing historical roots, SKU keys or Apparel's own checks. */
     validateProductDetails: function (root, variants) {
         const reject = () => { throw new Error('Invalid Product catalogue details'); };

@@ -55,7 +55,8 @@ function fixture() {
     addContext(context) { (this.contexts ||= []).push(context); }
     add(error) { (this.errors ||= []).push(error); }
   } };
-  global.UTILS = { isObject: value => value && typeof value === "object" };
+  global.UTILS = { ...require("../../../../nodics.foundation/modules/nCommon/src/utils/utils"),
+    isObject: value => value && typeof value === "object" };
   const catalogue = { ...catalogueSource }, governance = { ...governanceSource };
   const matches = (row, query) => Object.entries(query).every(([key, value]) => {
     const actual = key.split(".").reduce((item, field) => item?.[field], row);
@@ -83,13 +84,12 @@ function fixture() {
     DefaultPrincipalGovernanceService: require("../src/service/identity/defaultPrincipalGovernanceService"),
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultPrincipalSecurityStampGovernanceService: { ...stamps, invalidatePreparedGroupMembers: async request => { invalidations.push(structuredClone(request)); return true; } },
-    DefaultEnterpriseManagementService: { isPlatformAdministrator: auth => auth.entCode === "PLATFORM" && auth.userGroups?.includes("adminGroup") },
+    DefaultEnterpriseManagementService: require("../src/service/enterprise/defaultEnterpriseManagementService"),
     DefaultEnterpriseMembershipService: {
       verifyAuthenticatedActor: async () => { if (!state.fresh) throw new Error("stale actor"); },
       read: async () => ({ active: true, principalType: "human", userGroups: state.groups, ...state.person }),
       groups: async (tenant, values) => values,
     },
-    DefaultAuthenticationProviderService: { resolveSessionUserGroups: person => person.userGroups },
     DefaultDataReleaseService: { isIdentityAuthorityReleaseExecution: tenant => state.import && tenant === (state.importTenant || "authority") },
   };
   for (const name of Object.keys(rows)) SERVICE["Default" + name[0].toUpperCase() + name.slice(1) + "Service"] = makeOwner(name);
@@ -156,7 +156,14 @@ test("registry management requires fresh human Platform authority, not tenant ad
   for (const override of [{ entCode: "BUSINESS" }, { principalType: "service" }, { isSystem: true }, { tenant: "business" }])
     await assert.rejects(f.governance.authorize({ ...f.request, authData: { ...f.request.authData, ...override } }));
   f.state.groups = ["enterpriseAdministrator"];
-  SERVICE.DefaultAuthenticationProviderService.resolveSessionUserGroups = () => ["enterpriseAdministrator", "adminGroup"];
+  await assert.rejects(f.governance.authorize(f.request));
+  f.state.groups = ["adminGroup", "renamedServiceGroup"];
+  await assert.rejects(f.governance.authorize(f.request));
+  f.state.groups = ["adminGroup"];
+  await assert.rejects(f.governance.authorize({ ...f.request, authData: {
+    ...f.request.authData, allUserGroupCodes: ["serviceAccountUserGroup"],
+  } }));
+  f.state.groups = ["platformAdministratorUserGroup"];
   await assert.rejects(f.governance.authorize(f.request));
   f.state.groups = ["adminGroup"];
   f.state.fresh = false;

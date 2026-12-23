@@ -90,13 +90,15 @@ module.exports = {
 
     /** Returns service account auth data for cross-domain summary calls. @param {Object} request Request. @returns {Object} Auth data. */
     serviceAuthData: function (request) {
-        return Object.assign({}, request.authData || {}, {
+        return {
+            enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
+            entCode: request.enterpriseCode ?? request.authData?.entCode,
             tenant: request.tenant,
             loginId: 'productSearchPublication',
             principalType: 'service',
             userGroups: ['serviceAccountUserGroup'],
             groups: ['serviceAccountUserGroup']
-        });
+        };
     },
 
     /** Returns Product variant SKUs for internal summary calls. @param {Array} variants Product variants. @returns {Array} SKUs. */

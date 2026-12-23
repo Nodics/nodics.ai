@@ -81,10 +81,7 @@ for (const domain of ["product", "pricing", "tax", "inventory", "promotion"]) {
           null,
         );
         assert.equal(staged[domain].publication.delivery, undefined);
-        assert.deepEqual(
-          staged[domain].publication.target.callers,
-          domain === "pricing" ? [] : undefined,
-        );
+        assert.equal(staged[domain].publication.target.callers, undefined);
         assert.equal(online[domain].publication.runtimeRole, "ONLINE");
       }
       const customized = resolve(defaults, "STAGED", {

@@ -15,6 +15,8 @@
  * @layer config
  * @owner event
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} event Supplies event delivery and handling settings to the messaging layer.
+ * @property {Object} defaultErrorCodes Maps failure categories to the default codes used when reporting errors.
  */
 module.exports = {
     event: {

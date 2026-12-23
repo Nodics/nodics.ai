@@ -1,0 +1,54 @@
+{
+  "reviewedAt": "2026-12-22",
+  "reviewer": "Codex",
+  "boundary": "Source and loader checks only. No deployment changes or live tests.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-22",
+    "reviewer": "Codex",
+    "scope": [
+      "Service runtime and override precedence",
+      "Workflow and BPM source map",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 3,
+    "retainedCurrentItems": 19,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-profile-access-2026-12-22.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Compared the service guide with nConfig ownership selection, nService projection, Profile Init, service permissions and Axis withdrawal. All fourteen offline projections retained their original module order. The guide distinguishes automatic first use from existing deployment grants, explicit withdrawal and token renewal.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the nConfig selector, module index order, property bindings and final deployment derivation against the service precedence guide. Exact installed names take precedence and an ambiguous owner fails. Layered overrides remain distinct from authorization. The revised startup section describes the service Employee, per-instance grant, Axis operator and withdrawal behavior. All fourteen offline loader projections preserve target order.",
+        "evidenceFile": "semantic-documentation-profile-access-2026-12-22.json"
+      },
+      "changedSources": {},
+      "article": {
+        "id": "foundation.service-runtime-overrides",
+        "before": "86bfda0f76c8644fd2a493282b9faf33a2c686d3827270b0830c4d7db7b00a23",
+        "after": "49d9ac5ca5d1b4634cc7d804e417ed4fe5ff1edb01658cc52918d57dce4939ab"
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Reviewed the ten Workflow targets against the registry, published action declarations and receiving router metadata. The registry now returns the existing API name with each owner, including the completed CMS callback. The graph uses it to verify the exact service route. Dispatch, claim and completed task authorization have not changed.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the adapter registry against the Workflow model, action contracts and callback section. The active receiver and publication filter runs before action resolution. The CMS completed-task bridge still requires its original owner and exact publication. Declared actions and approved delegations remain separate from a Profile service credential. Workflow tests cover changed targets and direct or completed-task bindings.",
+        "evidenceFile": "semantic-documentation-profile-access-2026-12-22.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "590e1b6563797823bc17cb08bf27e534106015a6c77fc1419e430adb06b9b9f1",
+          "after": "4bfc053acabe21221a0721753e4800afdf1e24a787e48ad9800f6f5eebf8d51c",
+          "proof": "Reviewed the ten Workflow targets against the registry, published action declarations and receiving router metadata. The registry now returns the existing API name with each owner, including the completed CMS callback. The graph uses it to verify the exact service route. Dispatch, claim and completed task authorization have not changed."
+        }
+      }
+    }
+  ]
+}

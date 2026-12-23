@@ -142,13 +142,23 @@ module.exports = {
     const application = {
       code: "EWASTE",
       displayName: "E-Waste",
-      backendModuleName: "eWaste",
+      backendModuleName: require("../../package.json").name,
       frontendModuleName: undefined,
       projectModuleName: undefined,
       frameworkModuleName: "nodics.waste",
     };
-    application.requiredScenarioModules = [application.backendModuleName];
     Object.assign(application, request.application || {});
+    if (application.requiredScenarioModules === undefined)
+      application.requiredScenarioModules = [application.backendModuleName];
+    if (application.frontendModuleName === undefined && application.projectModuleName && typeof NODICS !== "undefined") {
+      const pack = NODICS.getRawModule?.(application.projectModuleName)?.metaData?.nodics;
+      if (pack?.kind === "content-pack" && pack.salesChannelApplication?.sourceModule === application.backendModuleName &&
+          pack.salesChannelApplication.applicationCodePath === application.backendModuleName + ".application.code" &&
+          NODICS.getActiveModules?.().includes(application.projectModuleName)) {
+        const metadata = NODICS.getRawModule(application.backendModuleName)?.metaData?.nodics;
+        application.frontendModuleName = SERVICE.DefaultHttpHardeningService.storefrontFrontend(metadata?.storefrontCors)?.packageName;
+      }
+    }
     let context = {
       now: request.now || new Date(),
       correlationId: request.correlationId,

@@ -14,6 +14,7 @@
  * @layer config
  * @owner baseCommerce
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The baseCommerce defaults remain the base.
+ * @property {Object} apiExposure Defines route categories for baseCommerce. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   apiExposure: {

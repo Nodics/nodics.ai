@@ -20,10 +20,12 @@
 module.exports = {
     /** Initializes the response handler. */ init: function () { return Promise.resolve(true); },
     /** Completes initialization. */ postInit: function () { return Promise.resolve(true); },
-    /** Leaves an already committed stream untouched. */ handleSuccess: function (_request, _response, success) {
+    /** Leaves an already committed stream untouched. */
+    handleSuccess: function (_request, _response, success) {
         if (!success || !success.metadata || success.metadata.responseCommitted !== true) throw new Error('COPILOT_SSE_NOT_COMMITTED');
     },
-    /** Delegates pre-commit errors to JSON and safely terminates committed streams. */ handleError: function (request, response, error) {
+    /** Delegates pre-commit errors to JSON and safely terminates committed streams. */
+    handleError: function (request, response, error) {
         if (!response.headersSent) return SERVICE.DefaultJsonResponseHandlerService.handleError(request, response, error);
         if (!response.writableEnded) {
             const event = { contractVersion: 1, eventCode: String(request.turnCode || 'turn') + '-failed',

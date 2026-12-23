@@ -39,6 +39,7 @@ function writeFixture(relativePath, content) {
 }
 
 try {
+    writeFixture('.nodics/qualification/never-read.mjs', 'function () {');
     const validFile = writeFixture('src/valid.js', 'module.exports = { ok: true };\n');
     writeFixture('dist/ignored.js', 'function () {\n');
     writeFixture('src/readme.md', '# ignored\n');
@@ -60,6 +61,40 @@ try {
     assert.strictEqual(result.failures.length, 1, 'Invalid JavaScript syntax must fail the gate');
     assert.strictEqual(result.failures[0].filePath, invalidFile,
         'Failure output must identify the invalid source file');
+    const server = 'envs/local/example';
+    writeFixture(server + '/package.json', JSON.stringify({ name: 'example', nodics: { kind: 'server' } }));
+    writeFixture('envs/local/config/properties.js', 'module.exports = ' + JSON.stringify({
+        servers: { default: { storage: { root: 'jobs' } } },
+        media: { storage: { providers: { partner: { basePath: path.join(tempRoot, 'asset-volume') } } } }
+    }) + ';');
+    writeFixture(server + '/config/properties.js', "module.exports = { data: { import: { directory: { $config: 'path', base: 'project', relative: 'private-incoming' } } } };");
+    const privateFiles = [
+        writeFixture('asset-volume/private.mjs', 'invalid'),
+        writeFixture(server + '/jobs/output.js', 'invalid'),
+        writeFixture('private-incoming/hidden.js', 'invalid'),
+        writeFixture('envs/local/generated/local-runtime/preview.mjs', 'invalid'),
+        writeFixture('nodics.foundation/modules/nTooling/generated/repository-build/config/properties.js', 'invalid')
+    ];
+    for (const file of privateFiles.slice(-2)) assert.deepStrictEqual(syntaxCheckQualityService.collectFiles(path.dirname(file)), []);
+    const build = writeFixture(server + '/generated/contract.js', 'module.exports = {};');
+    const ordinary = writeFixture('src/jobs/code.js', 'module.exports = {};');
+    files = syntaxCheckQualityService.collectFiles(tempRoot);
+    assert.ok(files.includes(build) && files.includes(ordinary));
+    assert.ok(privateFiles.every(file => !files.includes(file)));
+    const headers = require('../src/service/quality/defaultCopyrightHeaderQualityService');
+    const coverage = require('../src/service/quality/defaultDocumentationCoverageQualityService');
+    const ownership = require('../src/service/quality/defaultOwnershipLanguageQualityService');
+    for (const directory of [tempRoot, ...privateFiles.slice(-2).map(file => path.dirname(file))]) {
+        const sources = [[], [], []];
+        headers.walk(directory, sources[0], tempRoot);
+        coverage.walk(directory, sources[1], true, true, tempRoot);
+        ownership.walk(directory, tempRoot, sources[2]);
+        for (const list of sources) {
+            assert.ok(privateFiles.slice(-2).every(file => !list.includes(file)));
+            if (directory !== tempRoot) assert.deepStrictEqual(list, []);
+        }
+        if (directory === tempRoot) assert.ok(sources[0].includes(build));
+    }
 } finally {
     fs.rmSync(tempRoot, { force: true, recursive: true });
 }

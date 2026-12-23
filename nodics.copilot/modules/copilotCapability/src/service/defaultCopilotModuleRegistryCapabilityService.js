@@ -17,9 +17,8 @@ const ownerDefaults = require('../../config/properties').copilot.capability;
 module.exports = {
     /** Resolves the caller-authorized module registry projection. */
     snapshot: async function (request, configuration) {
-        const auth = request?.authData, permissions = auth?.permissions;
-        if (request?.tenant !== undefined && auth?.tenant !== undefined && request.tenant !== auth.tenant ||
-            !Array.isArray(permissions) || !permissions.includes('*') && !permissions.includes('backoffice.registry.view'))
+        const auth = request?.authData;
+        if (!SERVICE.DefaultCopilotPolicyService.employeeHasPermission(request, 'backoffice.registry.view'))
             throw new Error('COPILOT_CAPABILITY_FORBIDDEN');
         const maximum = Number(configuration?.maximumModuleRows ?? ownerDefaults.maximumModuleRows);
         if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('COPILOT_MODULE_LIMIT_INVALID');

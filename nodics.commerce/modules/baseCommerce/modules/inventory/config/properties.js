@@ -15,6 +15,14 @@
  * @layer config
  * @owner inventory
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The inventory defaults remain the base.
+ * @property {Object} data Contributes release definitions and selection rules to the import catalogue.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} dataResetProvider Lists inventory resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} inventory Governs opening receipts, customer stock summaries and stock publication.
+ * @property {Object} schemaPolicies Supplies named inventory policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for inventory. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies inventory releases used by guided preparation before application activation.
  */
 module.exports = {
   data: {
@@ -34,13 +42,6 @@ module.exports = {
               "permissionCatalogue"
             ]
           },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "inventoryPublicationWorkflow",
-              "inventoryEmployeePublicationWorkflow"
-            ]
-          },
         },
       },
     },
@@ -57,8 +58,8 @@ module.exports = {
             "name": "publication",
             "cases": {
               "STAGED": undefined,
-              "ONLINE": "DefaultInventoryPublicationService",
-              "OPERATIONAL": "DefaultInventoryPublicationService"
+              "ONLINE": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
+              "OPERATIONAL": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider
             }
           }
         }
@@ -70,7 +71,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultInventoryPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -81,7 +82,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultInventoryPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -103,9 +104,6 @@ module.exports = {
       "domains": {
         "inventory": {
           "definitionCode": "inventoryPublicationApproval",
-          "ownerModule": "inventory",
-          "actionKey": "inventory.applyPublicationDecision",
-          "sourcePublication": "STAGED",
           "employeeReview": {
             "definitionCode": "inventoryEmployeePublicationApproval",
             "reviewNodeCode": "policyReview",
@@ -119,11 +117,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "inventory.applyPublicationDecision": {
-          moduleName: "inventory",
-          operation: "applyPublicationDecision",
           remote: {
             target: "inventory",
-            moduleName: "inventory",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyPublicationDecision",
             requiresCompletedTask: true,
@@ -264,14 +259,12 @@ module.exports = {
         "inventory:inventoryPublicationWorkflow": {
           "kind": "Inventory publication approval workflow",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "inventory:specialAccessRoles": {
           "kind": "Circa Local opening Inventory role",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

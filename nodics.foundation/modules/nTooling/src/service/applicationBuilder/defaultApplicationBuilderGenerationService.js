@@ -515,7 +515,15 @@ module.exports = {
       );
     }
     if (relativePath === ".gitignore") {
-      return "node_modules/\nlogs/\ntmp/\ndist/\ncoverage/\n.DS_Store\n";
+      const { root } = require("../../../../nConfig/config/properties").servers.default.storage;
+      const serverOutputs = Object.values(source.getGeneratedArtifactLocations())
+        .filter(parts => parts[parts.length - 1] === "gen")
+        .map(parts => "**/" + parts.join("/") + "/");
+      return [
+        "node_modules/", ".nodics/", "logs/", "tmp/", "temp/", "envs/**/generated/",
+        "**/llm/generated/", ...serverOutputs, root + "/", "envs/**/runtime/", "envs/**/state/",
+        "*.log", "*.pid", "*.tmp", ".env", ".env.local", "dist/", "build/", "coverage/", ".DS_Store", ""
+      ].join("\n");
     }
     if (relativePath === "builder-handoff.json") {
       return (

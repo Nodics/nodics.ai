@@ -24,23 +24,15 @@
       "foundation"
     ],
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "llm",
       "test"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Nodics WCMS",
     "functionalModule": {
-      "identity": "nodics.wcms",
       "displayName": "WCMS",
-      "type": "STANDARD",
       "protected": true
     }
   },

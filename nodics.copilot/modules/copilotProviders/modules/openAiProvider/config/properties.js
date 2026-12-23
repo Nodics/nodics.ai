@@ -14,6 +14,7 @@
  * @layer config
  * @owner openAiProvider
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The openAiProvider defaults remain the base.
+ * @property {Object} copilot Supplies model and connection defaults for the openAiProvider adapter.
  */
 module.exports = { copilot: { providers: { adapters: { openai: {
     enabled: false, contractVersion: 1, handler: 'DefaultOpenAiCopilotProviderAdapterService', locality: 'EXTERNAL',

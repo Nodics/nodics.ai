@@ -15,6 +15,16 @@
  * @layer config
  * @owner promotion
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The promotion defaults remain the base.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} secretProtection Identifies the purposes for which Promotion may protect sensitive values.
+ * @property {Object} data Contributes release definitions and selection rules to the import catalogue.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} dataResetProvider Lists promotion resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} promotion Defines offer review, acquisition, issuance and reporting constraints.
+ * @property {Object} schemaPolicies Supplies named promotion policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for promotion. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies promotion releases used by guided preparation before application activation.
  */
 module.exports = {
   tooling: {
@@ -59,27 +69,6 @@ module.exports = {
       targetValidators: {
         promotion: "DefaultPromotionOperationService",
       },
-      contributionDefaults: {
-        promotion: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "accessGroups",
-              "enterpriseRoles",
-              "businessAccessRoles",
-              "permissionCatalogue",
-              "businessAccessGroups"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "promotionPublicationWorkflow",
-              "promotionEmployeePublicationWorkflow"
-            ]
-          },
-        },
-      },
     },
   },
   publish: {
@@ -94,8 +83,8 @@ module.exports = {
             "name": "publication",
             "cases": {
               "STAGED": undefined,
-              "ONLINE": "DefaultPromotionPublicationService",
-              "OPERATIONAL": "DefaultPromotionPublicationService"
+              "ONLINE": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
+              "OPERATIONAL": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider
             }
           }
         }
@@ -107,7 +96,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultPromotionPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -118,7 +107,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultPromotionPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -140,9 +129,6 @@ module.exports = {
       "domains": {
         "promotion": {
           "definitionCode": "promotionPublicationApproval",
-          "ownerModule": "promotion",
-          "actionKey": "promotion.applyPublicationDecision",
-          "sourcePublication": "STAGED",
           "employeeReview": {
             "definitionCode": "promotionEmployeePublicationApproval",
             "reviewNodeCode": "policyReview",
@@ -156,11 +142,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "promotion.applyPublicationDecision": {
-          moduleName: "promotion",
-          operation: "applyPublicationDecision",
           remote: {
             target: "promotion",
-            moduleName: "promotion",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyPublicationDecision",
             requiresCompletedTask: true,
@@ -229,7 +212,6 @@ module.exports = {
       },
       "refresh": {
         "startNode": "DefaultCouponAcquisitionRefreshService.run",
-        "callers": [],
         "maximumCallers": 100,
         "target": {
           "moduleName": "promotion",
@@ -431,26 +413,22 @@ module.exports = {
         "promotion:enterpriseRoles": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "promotion:businessAccessRoles": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "promotion:promotionPublicationWorkflow": {
           "kind": "Promotion publication approval workflow",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "promotion:accessGroups": {
           "kind": "Enterprise-scoped coupon issuer role",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

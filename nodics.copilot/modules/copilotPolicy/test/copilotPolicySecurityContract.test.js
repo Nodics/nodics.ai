@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const policy = require('../src/service/defaultCopilotPolicyService');
 const configuration = require('../config/properties').copilot.policy;
+global.SERVICE = { DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService') };
 
 test('security contexts are normalized, immutable, and fail closed', () => {
     const publicContext = policy.normalizeSecurityContext({ channel: 'public', permissions: ['copilot.record.delete'] }, configuration);
@@ -133,5 +134,63 @@ test('permission, role and group bindings accept only their original typed membe
     assert.deepEqual(context.groups, []);
     assert.equal(policy.hasPermission({permissions:'unrelated.copilot.data.query'}, 'copilot.data.query'), false);
     assert.equal(policy.hasPermission(context, 'copilot.mutation.execute'), false);
-    assert.equal(policy.hasPermission({permissions:['*']}, 'copilot.data.query'), true);
+    assert.equal(policy.hasPermission({permissions:['*']}, 'copilot.data.query'), false);
+});
+
+test('full access stays bound to the authenticated native employee and current scope', t => {
+    const previous = global.CONFIG;
+    t.after(() => { if (previous === undefined) delete global.CONFIG; else global.CONFIG = previous; });
+    global.CONFIG = { get: key => key === 'identityGovernance'
+        ? { principalPolicy: { serviceGroup: 'serviceAccountUserGroup' } } : undefined };
+    const authData = { tenant: 'default', entCode: 'default', loginId: 'operator', tokenType: 'access',
+        principalType: 'human', authenticationMethod: 'PASSWORD', userGroups: ['platformAdministratorUserGroup'],
+        permissions: ['*'] };
+    const request = { tenant: 'default', authData };
+    const projected = () => policy.normalizeSecurityContext(policy.employeeContext(request), configuration);
+    const current = projected();
+    assert.equal(policy.hasPermission(current, 'employee.read'), true);
+    assert.equal(policy.hasPermission(structuredClone(current), 'employee.read'), false);
+    assert.equal(policy.hasPermission(policy.normalizeSecurityContext({ ...current }, configuration), 'employee.read'), false);
+    assert.throws(() => policy.employeeContext({ ...request, enterpriseCode: 'other' }), /CONTEXT_INVALID/);
+    assert.throws(() => policy.employeeContext({ ...request, tenant: 'other' }), /CONTEXT_INVALID/);
+    authData.authenticationMethod = 'EXTERNAL';
+    assert.equal(policy.hasPermission(projected(), 'employee.read'), false);
+    authData.authenticationMethod = 'PASSWORD';
+    authData.permissions = [];
+    assert.equal(policy.hasPermission(projected(), 'employee.read'), false);
+});
+
+test('employee checks share one effective scope and honor revocation and restrictions', () => {
+    const authData = { tokenType: 'access', principalType: 'human', loginId: 'reader', tenant: 'one',
+        entCode: 'company', userGroupPermissions: ['copilot.activity.read', 'copilot.activity.lifecycle.read'] };
+    const request = { tenant: 'one', authData };
+    const eligible = () => policy.employeeHasPermission(request, 'copilot.activity.read', 'copilot.activity.lifecycle.read');
+    assert.equal(eligible(), true);
+    authData.permissions = ['copilot.activity.*'];
+    assert.equal(eligible(), true);
+    authData.permissions = [];
+    assert.equal(eligible(), false);
+    authData.permissions = authData.userGroupPermissions;
+    authData.apiKeyScopes = ['copilot.activity.read'];
+    assert.equal(eligible(), false);
+    delete authData.apiKeyScopes;
+    for (const mismatch of [{ tenant: 'other' }, { enterpriseCode: 'other' }, { principalType: 'service' },
+        { permissions: ['*'] }, { tokenType: 'service' }, { loginId: '' }]) {
+        assert.equal(policy.employeeHasPermission({ ...request, authData: { ...authData, ...mismatch } },
+            'copilot.activity.read'), false);
+    }
+    assert.equal(policy.employeeHasPermission(request), false);
+});
+
+test('employee source and capability restrictions use active issuer groups even with contradictory aliases', () => {
+    const current = { loginId: 'staff', principalType: 'human', tokenType: 'access', tenant: 'a', entCode: 'retail' };
+    const eligible = changes => {
+        const context = policy.employeeContext({ tenant: 'a', authData: { ...current, ...changes } }, { groups: ['reviewers'] });
+        assert(Object.isFrozen(context.groups));
+        return policy.assessRestrictions({ requiredGroups: ['reviewers'] }, context).allowed;
+    };
+    assert.equal(eligible({ groups: [], userGroups: [{ code: 'staff', parentGroups: ['reviewers'] }] }), true);
+    assert.equal(eligible({ groups: ['reviewers'], userGroups: [] }), false);
+    assert.equal(eligible({ groups: ['reviewers'] }), false);
+    assert.equal(eligible({ userGroups: [{ code: 'reviewers', active: false }] }), false);
 });

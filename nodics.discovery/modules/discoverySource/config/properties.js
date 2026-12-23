@@ -15,6 +15,8 @@
  * @layer config
  * @owner discoverySource
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The discoverySource defaults remain the base.
+ * @property {Object} dataResetProvider Lists discoverySource resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named discoverySource policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.

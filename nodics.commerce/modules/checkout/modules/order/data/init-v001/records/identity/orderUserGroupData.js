@@ -25,7 +25,6 @@ module.exports = {
       "commerce.lifecycle.read",
       "commerce.fulfillment.read",
       "profile.scope.read",
-      "axis.view",
       "axis.dashboard.view",
       "backoffice.bootstrap.view"
     ]

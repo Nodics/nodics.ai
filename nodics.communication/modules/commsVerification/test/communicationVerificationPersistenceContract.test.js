@@ -42,7 +42,6 @@ const record = (issue) =>
   records.get(request.tenant + ":" + issue.challengeCode);
 test("stored verification checks its own governed scope and keeps the independent rollout switch", async () => {
   let allowed = true;
-  policy.stored.trustedSourceModules = [];
   SERVICE.DefaultCommunicationRuntimeService = {
     async sourceApproval(original, sourceModule, scope) {
       assert.equal(original, request);
@@ -81,7 +80,6 @@ test.beforeEach(() => {
     secretBytes: 6,
     stored: {
       enabled: true,
-      trustedSourceModules: ["testOwner"],
       proofTtlSeconds: 30,
       resendCooldownSeconds: 10,
       maximumIssues: 3,
@@ -168,6 +166,8 @@ test.beforeEach(() => {
   };
   privateEntries = new WeakSet();
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ verificationSources: ["testOwner"] }),
+    DefaultCommunicationRuntimeService: runtimeContext,
     DefaultCommsVerificationChallengeService: repository,
     DefaultLoggerService: {
       assertSensitiveRequest: (input) => {
@@ -299,6 +299,15 @@ test("stored operations require explicit enablement and source policy", async ()
   await assert.rejects(issue(), codeIs("ERR_COMMS_VERIFY_POLICY"));
   assert.equal(calls.length, 0);
 });
+test("verification cannot inherit an intent grant or a property without its decision owner", async () => {
+  policy.stored.trustedSourceModules = [command.sourceModule];
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: [command.sourceModule] });
+  await assert.rejects(owner.issueStored(request, command), codeIs("ERR_COMMS_VERIFY_POLICY"));
+  delete SERVICE.DefaultCommunicationRuntimeService;
+  await assert.rejects(owner.issueStored(request, command), codeIs("ERR_COMMS_VERIFY_POLICY"));
+  assert.equal(calls.length, 0);
+});
+
 test("unknown source has no persistence or privilege fallback", async () => {
   command.sourceModule = "anotherOwner";
   await assert.rejects(issue(), codeIs("ERR_COMMS_VERIFY_POLICY"));
@@ -1227,7 +1236,7 @@ test("RPC does not enable stored operations or widen trusted source policy", asy
   await assert.rejects(rpc("ISSUE"), codeIs("ERR_COMMS_VERIFY_POLICY"));
   assert.equal(calls.length, 0);
   policy.stored.enabled = true;
-  policy.stored.trustedSourceModules = [];
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ verificationSources: [] });
   await assert.rejects(rpc("ISSUE"), codeIs("ERR_COMMS_VERIFY_POLICY"));
   assert.equal(calls.length, 0);
 });
@@ -1326,7 +1335,7 @@ const profileVerificationClient = require("../../../../nodics.platform/modules/p
 function profileRpcSetup() {
   rpcSetup();
   command.sourceModule = "profile";
-  policy.stored.trustedSourceModules = ["profile"];
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ verificationSources: ["profile"] });
   request.authData.modules = ["profile", "commsApi"];
   request.authData.entCode = "authorityEnterprise";
   const verificationPolicy = {

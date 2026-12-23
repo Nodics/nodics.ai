@@ -1,0 +1,99 @@
+{
+  "reviewedAt": "2026-12-22",
+  "reviewer": "Codex",
+  "boundary": "Source review, offline projections and focused tests only. No live grant adoption, publication or E2E.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "Workflow and BPM source map"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-cms-discovery-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Checked the nConfig selector, module index order, property bindings and final deployment derivation against the service precedence guide. Exact installed names take precedence and an ambiguous owner fails. Layered overrides remain distinct from authorization. The revised startup section describes the service Employee, per-instance grant, Axis operator and withdrawal behavior. All fourteen offline loader projections preserve target order.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed early composition collection and the later module reader against service precedence guidance. The package reader only fills the mapping of a group with a declared runtime composition and one matching domain. It leaves the cached source and explicit mappings intact. Service registration, node precedence and reset behavior are unchanged.",
+        "evidenceFile": "semantic-documentation-owner-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+          "before": "df9739d3ce662dd19b4b3ad0341911370817827840de5307be2aea3a0df4fce1",
+          "after": "3f1926aeb64d339cc6079cb8fb993eae87bc497f4f4b564446a0937d6ab276de",
+          "proof": "Checked the nConfig selector, module index order, property bindings and final deployment derivation against the service precedence guide. Exact installed names take precedence and an ambiguous owner fails. Layered overrides remain distinct from authorization. The revised startup section describes the service Employee, per-instance grant, Axis operator and withdrawal behavior. All fourteen offline loader projections preserve target order."
+        },
+        "nodics.foundation/modules/nConfig/src/utils/utils.js": {
+          "before": "1dab447a7782e2dfae86d241a99c520601d5965d65c04025c6439041890425e1",
+          "after": "83affb51888673764741cb32a135e35d85c7cf7ce120596f29bef4c371dbccd0",
+          "proof": "Checked the nConfig selector, module index order, property bindings and final deployment derivation against the service precedence guide. Exact installed names take precedence and an ambiguous owner fails. Layered overrides remain distinct from authorization. The revised startup section describes the service Employee, per-instance grant, Axis operator and withdrawal behavior. All fourteen offline loader projections preserve target order."
+        }
+      },
+      "article": {
+        "id": "foundation.service-runtime-overrides",
+        "before": "9884bdad8db305a9b44d767641ec739693a8eb93ac0b57e227e486f32b6993d7",
+        "after": "86bfda0f76c8644fd2a493282b9faf33a2c686d3827270b0830c4d7db7b00a23"
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Checked the adapter registry against the Workflow model, action contracts and callback section. The active receiver and publication filter runs before action resolution. The CMS completed-task bridge still requires its original owner and exact publication. Declared actions and approved delegations remain separate from a Profile service credential. Workflow tests cover changed targets and direct or completed-task bindings.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Reviewed the Workflow and BPM source map, runtime lifecycle and action adapter sections against the Staged callback, registry and definition matcher. The fixed CMS first-use identity selects one verified Init release through the deployed bridge. Discovery neither completes a review nor dispatches a callback. Published instance versions, employee and task checks, Enterprise scope, revocation and retry identity still govern execution.",
+        "evidenceFile": "semantic-documentation-cms-discovery-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "c88dca78b8d3b9eff3f90c5b6a659498621220f29d2cbbd7e23659511f9a36d6",
+          "after": "590e1b6563797823bc17cb08bf27e534106015a6c77fc1419e430adb06b9b9f1",
+          "proof": "Checked the adapter registry against the Workflow model, action contracts and callback section. The active receiver and publication filter runs before action resolution. The CMS completed-task bridge still requires its original owner and exact publication. Declared actions and approved delegations remain separate from a Profile service credential. Workflow tests cover changed targets and direct or completed-task bindings."
+        }
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "assessment": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked Nexus Core against the selected six steps. Deriving release types and destination roles leaves the operational Workflow and physical Media manifest in scope. It neither enrolls optional Web releases nor creates another public feature.",
+        "evidenceFile": "semantic-documentation-setup-selectors-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.accelerators/modules/nexus/modules/nexusCore/package.json": {
+          "before": "f7a74b3dcedf1c6e3a18984845cfa2e220d5875d94d1a690ebb3f11cbdaabd1b",
+          "after": "439c1e97b2b1dbba2301aba00ee620c1707ece8a80a502441f0d59fa254945fd",
+          "proof": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections."
+        },
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/cyberSourceProvider/package.json": {
+          "before": "5de92d87efdb2b3f11d77444150bca5af71a5841bfaa89e3bbeb6b528925c9ff",
+          "after": "8c6166feac98421b4f72c91b063416038d12141a161f62883e0fb30d055359f9",
+          "proof": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections."
+        },
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/paypalProvider/package.json": {
+          "before": "56d8e6d054be93b14ecd67571ab11fb079adc8e0fc0c61ea00723cbf232c6f22",
+          "after": "2cc813988970c18e93bc8da3b3576de8c8e113e2174b76e930ab6e40660e40bc",
+          "proof": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections."
+        },
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/visaProvider/package.json": {
+          "before": "85376eb12b1c460bd7ec30f25d46799ecaa613cd8d27444f421863a559978a6d",
+          "after": "3373f907ec3c802149b2248e801be86b70b5628f9da5c0f953709ea3f3fd4bd6",
+          "proof": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections."
+        },
+        "nodics.foundation/modules/nSetup/package.json": {
+          "before": "92df457aa977d67e5218a0fc242a2e3a830e302ff1e7d80b042a84c0bb2db5fe",
+          "after": "731fd7a265d4b4a1b6d4861dbdb848b9f349a9926344ad8934b68a90b0fafdcc",
+          "proof": "Inspected current package declarations for Nexus Core, nSetup and the CyberSource, PayPal and Visa providers. Nexus remains the owner of setup descriptors. The three provider capabilities supply configuration, with no new executing adapter or provider qualification implied. nSetup remains a non-runtime setup package. Their source ownership is covered by the existing Nexus, payment boundary and developer workflow sections."
+        }
+      }
+    }
+  ]
+}

@@ -156,7 +156,7 @@ test("published reference activation requires matching source, version and a com
     require("../data/sample-v001/records/communication/commsSampleTemplateData").record0;
   const version =
     require("../data/sample-v001/records/communication/commsSampleTemplateVersionData").record0;
-  policy.trustedSourceModules = ["contactSubmission", "customerReview"];
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("./helpers/communicationReceiverFixture").receiver({ intentSources: ["contactSubmission", "customerReview"] });
   let stored,
     creates = 0;
   const owner = {
@@ -256,7 +256,7 @@ test("published records cannot bypass source ownership or mix resource and inlin
     require("../data/sample-v001/records/communication/commsSampleTemplateData").record0;
   const version =
     require("../data/sample-v001/records/communication/commsSampleTemplateVersionData").record0;
-  policy.trustedSourceModules = ["contactSubmission"];
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("./helpers/communicationReceiverFixture").receiver({ intentSources: ["contactSubmission"] });
   const command = {
     sourceModule: "contactSubmission",
     sourceType: "CONTACT",
@@ -303,7 +303,7 @@ test("an active published reference selects only its own inactive source in a sp
   const parent = require("../data/sample-v001/records/communication/commsSampleTemplateData").record0;
   const version = require("../data/sample-v001/records/communication/commsSampleTemplateVersionData").record0;
   NODICS.getIndexedModules = () => new Map([["commsCore", modules.commsCore]]);
-  policy.trustedSourceModules = [source, "customerReview"];
+  SERVICE.DefaultRuntimeReceiverApprovalService = require("./helpers/communicationReceiverFixture").receiver({ intentSources: [source, "customerReview"] });
   policy.templateResources.modules = {};
   const command = {
     sourceModule: source, sourceType: "CONTACT", sourceCode: "CONTACT1",

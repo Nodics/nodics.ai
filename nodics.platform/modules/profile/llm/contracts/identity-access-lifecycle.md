@@ -29,6 +29,42 @@ exact replay without a second write.
    A list of active tenants supplies no authorization. Preserve revocation,
    request provenance and recovery evidence across both paths.
 
+### Enterprise and group evidence
+
+Take the current Enterprise only from the authenticated employee. Signed
+`entCode` and `enterpriseCode` must agree when both are present. Keep the
+invitation or customer decision target separate, including on receipt readback.
+Cross-Enterprise work requires the existing Platform administrator boundary
+or the specific delegation supported by the command. A selected target cannot
+supply missing placement. A technical account cannot act as a human administrator.
+
+Use current `userGroups` for active inheritance and the same membership set
+for assignment lookup and evaluation. Reject conflicting retained group codes
+before filtering. A suppressed group denial could otherwise leave an individual
+allow in effect. Recheck the original tenant and identity after the owner read.
+Keep expiry, explicit denial and security stamp invalidation effective.
+
+For a direct administrator check use the original active entries. When Profile
+loads group records for inviter or consent verification, pass those records
+to the administrator check before expanding their parents. A derived permission
+list is sufficient only for the matching permission decision.
+
+### Direct appointments in a session
+
+On sign-in, an Enterprise switch and renewal, use the active groups of the
+employee or the current Enterprise assignment. Keep ordinary effective codes.
+When expansion would turn an inherited administrator, Platform or service
+group into a direct appointment, sign only the active root codes and their
+active parent codes in the existing `userGroups` representation. An expanded
+code list alone cannot prove such an appointment. Keep permission inheritance
+and scope denials effective. Issue no extra role claim or persisted grant.
+
+Use the fresh direct records at owner rechecks. Identity catalogue and namespace
+administration share Profile's administrator check, including its exclusion of
+current and retained service groups. A membership or stamp change invalidates
+the previous decision. For registration, use the same active group projection
+for administrative exclusion and the assignment lookup.
+
 ## Business Access Presentation
 
 Ordinary business levels are persisted enterpriseRole definitions, not a new
@@ -502,10 +538,32 @@ financial, simulation and owner qualification checks still apply.
 - Platform administrators may create enterprises and pre-assign users for any
   enterprise. Enterprise administrators may pre-assign users only for their own
   authenticated enterprise context.
-- `profile.enterpriseAccess.search` and `profile.enterpriseAccess.assign`
-  protect authenticated management routes. Public registration routes may
-  resolve and complete only a matching, active pre-assignment and must not
-  expose recursive identity data.
+- Use `verifyEnterpriseOperator` for a scoped human administrator acting
+  under the permission selected by the owner. Revalidate the principal,
+  security stamp, session, active Enterprise and tenant. Platform governance
+  remains separate from ordinary Enterprise administration.
+- Team, business access, recovery and original invitation receipt reads use
+  `profile.enterpriseAccess.search` with those checks. Check the original
+  command and any cross-Enterprise consent. Return only the permitted view.
+  Withhold assignable roles and access changes from read-only operators.
+- Use `verifyAdministrator` and `profile.enterpriseAccess.assign` for actual
+  invitations, changes to access, suspension, resumption, revocation,
+  withdrawal, handover and repair that can reapply a committed membership.
+  Preserve last-administrator protection and invalidate affected sessions.
+  Public registration may complete only the matching active pre-assignment.
+- Recheck the original event and its recipient for `communication.delivery.retry`.
+  Application recovery also needs the configured review permission. Require
+  `process.instance.retry` for start or retirement and delivery retry for
+  notification. Only the signed Process decision can decide an application.
+- For external enrollment, deployment, lookup and evidence grants, require
+  fresh native Profile governance and existing Platform full access. Compare
+  the signed grant with the current direct, active Platform group and its
+  persisted full-access permission. Empty or revoked rights deny the request.
+  Recheck the employee and Enterprise placement before enrollment writes.
+  Preserve the application, duty, placement, capture qualification, denials,
+  epochs and revocations. A human never inherits a service's authority.
+- Profile roles carry user permissions. A service placement supplies no
+  employee rights. Use exact owner checks for delegated business actions.
 - Registration must create an employee, save the password through Profile's
   password service, assign groups resolved from fresh persisted enterpriseRole records, and
   create a Profile `principalScopeAssignment` with `scopeType: ENTERPRISE`.
@@ -566,6 +624,22 @@ email-proof enforcement, global identity linking and existing-person membership
 acceptance need their own owner-level tests and acceptance before enabling the
 complete onboarding journey. Do not infer those guarantees from this helper.
 
+## Principal and deployment boundaries
+
+Follow [principal authority](../../../../../nodics.foundation/modules/nSetup/llm/contracts/nodics-principles.md#principal-authority-across-local-and-remote-calls).
+Resolve permissions for the authenticated principal in the current Enterprise.
+Enterprise determines tenant placement. Sharing storage gives no additional
+record rights. Permission definitions belong to the implementing capability.
+A service assignment limits a service principal and cannot stand in for a
+customer's or employee's authorization. A beneficiary is never an implicit
+actor. Preserve separate decisions for review and execution.
+
+Keep enrollment, token issue, refresh, scope changes and withdrawal distinct.
+Preserve exact signed scope, deny precedence, time bounds, security stamps and
+dedicated tenant bindings. Module activation, restart and import cannot expand
+an existing assignment or recreate withdrawn rights. Check the current actor
+and selected record again before a new effect or recovery command.
+
 ## Principal authorization scopes
 
 - Profile owns the `principalScopeAssignment` schema and
@@ -599,9 +673,14 @@ Empty plain or null-prototype query/body maps are valid, including Express query
 getters; every nonempty selector map is refused. No query/body selector can select
 another principal, Enterprise or tenant.
 
-Reuse `DefaultEnterpriseMembershipService.verifyAuthenticatedActor` before and
-after owner reads, its existing `enterprise` resolver and the Enterprise/Tenant
-hierarchy owner. Preserve exact signed tenant placement, active records, native
+Use `DefaultEnterpriseMembershipService.verifyAuthenticatedActor` and its
+`enterprise` resolver both before and after scope resolution. On each pass
+read the persisted Enterprise and its referenced Tenant without cached results.
+Recheck membership and native registration against that pass's fresh records.
+A move, suspension, inactive Tenant or uncertain result ends the request.
+Return only the current confirmed display. An authorized owner can confirm the
+signed employee's placement through [nService](../../../../../nodics.foundation/modules/nService/llm/contracts/README.md#runtime-enterprise-placement)
+without authorizing a service. Preserve exact signed tenant placement, active records, native
 Employee binding/registration gates and current linked membership context. Native
 sessions work while optional membership features are disabled; this self-read
 never enables those features. Same-tenant placement grants no foreign Enterprise
@@ -694,43 +773,49 @@ the recovery command and excludes private assignment fields.
 
 ## Runtime deployment grants
 
-The data-backed dedicated-tenant provisioning path uses
-`principalScopeAssignment` as its deployment approval store.
-`RUNTIME_DEPLOYMENT` requires a direct service principal, tenant, enterprise and
-`runtimeScope: { projectCode, environmentCode, serverCode, instanceCode, modules,
-permissions }`. A single principal cannot represent several active instance
-identities. Modules and permissions are bounded unique explicit values. Runtime
-headers request a scope; they never grant it. Derived tenant issuance requires one effective
-ALLOW, rejects matching DENY/expiry/ambiguity, and requires every requested module
-to belong to that exact grant. Excess modules fail before token issuance in every
-environment, including names ending in `Local`; the caller's `requireExactModules`
-flag cannot disable this ceiling. Approved subsets remain valid. The separate
-Local shared-service-principal compatibility rule does not widen any matched
-deployment grant. Permissions must also fit the authenticated principal's scope.
-Issued groups are empty so group expansion cannot widen the approved credential.
-`test/profileRuntimeBoundInternalToken.test.js` exercises the actual issuance
-owner for QA, Local and misleading `*Local` environment names, without creating
-runtime grants or issuing live credentials.
+Profile owns every deployment decision in `principalScopeAssignment`.
+A `RUNTIME_DEPLOYMENT` row binds the direct service principal, tenant,
+Enterprise, project, environment, server, instance, modules and permissions.
+Use nAuth's sorted copies of module names and permission codes for previews,
+scope comparisons, readback and token issuance. A change in enumeration order
+alone cannot rotate a credential or restore a grant. For conditional writes
+match the exact record as read, including its original arrays and revision.
+Only the first confirmed insert of the standard service Employee in Profile
+Init can seed standard default-tenant assignments through private nImport.
+The Employee must exist first because grants invalidate its credential stamp.
+Local modules, Profile lookup, enabled BackOffice registration, token read and
+Enterprise search form the startup minimum. Add only active caller operations
+matched to a unique published receiver and its exact service route. Profile
+validates their permissions against the installed owner Init catalogues. The
+service credential and direct assignment must both admit each permission.
+Workflow owns its internal start permission and still checks the source and
+definition. Neither namespace binding nor dedicated authority follows from Init.
+No deployment Sample or second administrator approval is needed for first use.
 
-The built-in proof path uses existing Profile API-key authentication. Deployments
-provision a distinct principal and retained secret per instance, then approve its
-assignment through governed Profile records. The first Profile authority uses
-trusted initializer data or existing privileged setup; runtimes cannot enroll
-themselves by choosing headers. A single-use enrollment-grant provider is not
-implemented by this path. Restart and renewal reauthenticate retained proof and
-re-read the assignment for a derived dedicated tenant. Ordinary shared-service
-tokens reuse the authenticated Profile credential and canonical runtime placement.
-The dedicated-tenant approval check applies independently of their shared contract.
+Use **Service access → Runtime access** on the Operational Profile receiver.
+A human with verified Platform full access reviews the
+exact first enrollment or a single module or permission change and
+confirms with a reason. The owner checks the actor and current record again.
+A stale preview, changed placement, denied or inactive grant cannot save.
+After a fresh operator check, include explicit `canChange` on the action read
+and confirmed result. Present required startup entries and optional standard
+integrations separately on first use. Bind that distinction to the preview.
+On enrollment, refresh the list to replace the startup action. Show only the
+requested change for later edits, remaining choices for additions and a
+withdrawal control only for optional grants. The server enforces the startup
+minimum even if a client sends its identifier directly.
+Keep historical rows intact. A node can have its own stored assignment key
+while the signed server assignment code and exact instance remain unchanged.
 
-Startup is not an identity-repair or authorization source, including canonical
-LOCAL deployments. First-install employees, groups, scopes and assignments are
-module-owned records installed by the existing governed nImport Init path.
-After import, `DefaultMandatoryIdentityBootstrapService.reconcile` only reads
-the complete tenant-scoped runtime-assignment inventory and validates active
-assignments through the existing runtime authorization owner. It never discovers
-permissions from deployment configuration, recreates missing groups or grants,
-reclassifies service principals, rotates keys, restores administrator passwords,
-clears lockouts or emits a mutation audit for a no-write validation.
+Before upgrading an installed authority without assignments, explicitly
+enroll each instance through Profile while the prior authority is available.
+An interrupted first insert after Employee creation needs the same owner
+path for missing grants. Restart never restores rows. Reconcile returns
+no changes. A missing grant prevents issuance even on the default tenant.
+On issuance and renewal, require one current direct ALLOW, intersect the
+authenticated permissions with the grant, limit modules to current placement
+and retain the earlier expiry. Signed groups remain empty. Keep dedicated
+namespace pins, credential scopes and owner checks in force.
 
 Axis changes remain persisted authority: removing a grant permission, module,
 API-key scope, group membership or parent group survives restart in every
@@ -742,8 +827,7 @@ authority. Explicit approved changes use existing Profile commands and their
 invalidation/audit hooks, not a startup exception.
 
 The deployment bootstrap selection flag remains a tenant-provisioning admission
-selector, not a role or permission source. Topology projection is retained for
-provisioning compatibility checks only. Deployments continue to use exact signed
+selector, not a role or permission source. Topology supplies placement and eligible targets only. Deployments continue to use exact signed
 proof, persisted assignments and immutable namespace pins. First-install data
 must not become an upgrade-time authority fallback: changing seed bytes or
 replaying an already installed release is not a grant migration. Retained
@@ -1205,9 +1289,10 @@ serviceScopeManagement.permission path; admission does not replace native proof.
 
 The exact body contains `principalCode`, `loginId`, `expectedAuthVersion`,
 `expectedScopeCodes`, `scopeCodes`, and `confirmed: true`. Both scope arrays are
-complete, ordered, duplicate-free, nonempty sets of registered active permission
-codes; wildcards are prohibited. The expected array must match the retained order
-and expectedAuthVersion must match current owner readback. `scopeCodes` replaces
+complete, duplicate-free, nonempty sets of registered active permission
+codes. Reject wildcards. Compare sorted copies to verify exact membership
+regardless of storage order. The expected version must match current owner
+readback. `scopeCodes` replaces
 the ceiling, so callers retain all permissions they intend to preserve. A stale
 command is not retried automatically. An exact confirmed no-op returns NO_CHANGES.
 Technical bounds and the command permission are defined only in Profile's
@@ -1263,12 +1348,31 @@ already admitted original request. Object spreading cannot carry the logger's
 private object identity. Keep original command/actor binding checks and never
 replace this derivation with caller flags or relaxed capture qualification.
 
+### Deployment duties at issuance and renewal
+
+Profile intersects the current service Employee, the direct assignment and
+the exact deployment on every request for a token. Check startup access
+against nAuth and Profile routes. Resolve standard operations only for
+selected targets. A shared duty survives while any selected client still
+needs it. Removing the final operation also removes that duty on renewal.
+The selected setup coordinator may observe its approved plan. Namespace
+binding requires enabled provisioning and the selected Profile target.
+
+Axis can approve an independent service permission outside the current
+standard operations. Profile stores that decision as a subset of the same
+assignment's permissions in `runtimeScope.independentPermissions`. Withdrawing
+a permission removes its marker. An imported assignment, a request header
+and an unmatched historical duty cannot supply this decision. The marker
+never enters a signed token. An active operation still needs its target.
+Dedicated deployments also require the exact bound tenant and direct key
+scope. Expiration, suspension and withdrawal still take precedence.
+
 ### Local delegated evidence ownership
 
 Both delegated readers require a locally active OPERATIONAL Profile owner,
 their independent enablement, exact runtime proof and named route permission.
 
-Enterprise placement uses a direct service `RUNTIME_ENTERPRISE_RESOLUTION`
+A runtime lookup for another Enterprise uses a direct service `RUNTIME_ENTERPRISE_RESOLUTION`
 `principalScopeAssignment`. Use `scopeCode` for the target Enterprise and
 `permissionCode: "profile.enterprise.search"`. `tenantCode` and
 `enterpriseCode` match the original service credential's context.
@@ -1280,8 +1384,7 @@ tenant. The caller's authentication remains unchanged. The response contains
 only the active Enterprise and Tenant codes and active flags.
 
 Use the existing Profile scope assignment owner to create an approval and
-update its lifecycle with fresh native Platform administrator proof and
-`profile.enterpriseAccess.assign`. The grant identity is immutable. Revoke
+update its lifecycle with fresh native Platform full-access evidence. The grant identity is immutable. Revoke
 by deactivating the record or setting DENY so future lookups refuse it
 immediately. The approval cannot establish general principal scope or issue
 a service token. The optional `RUNTIME_ENTERPRISE_LOOKUP` installer uses the
@@ -1442,3 +1545,36 @@ the profile explicitly and supplies only its intended differences.
 ## Identity reference estimates
 
 Profile advertises a read-only estimate for ensureReferenceAll on permission, enterpriseRole and userGroup. Recheck the current Platform administrator with the existing catalogue governance service. Read exact codes in bounded uncached pages in the authority partition. Preserve installed definitions, including disabled ones. A different declared owner is a conflict. Missing codes are prospective inserts. This path cannot create or update definitions, grant access, activate a principal, or approve execution. Incomplete reads supply no estimate.
+
+## Effective rights and placement
+
+Evaluate employee roles from the active assignment and inherited groups.
+An authenticated, registered employee with completed enrollment can receive
+the employee base group. A customer never acquires it by selecting an employee
+endpoint. Viewer access conveys no Enterprise assignment right. Recurring budget
+administration still requires its Copilot action and administrator evidence.
+A permission catalogue defines vocabulary. It creates no grant.
+
+For technical principals combine verified key rights with assigned duties only
+within the current Profile deployment scope. Narrow the duties when narrowing
+the requested targets. Reject missing or revoked grants. Neither discovery nor
+a service group is evidence that an employee made a business decision.
+Keep the personal session separate from scoped runtime Enterprise resolution.
+
+The runtime Enterprise lookup requires service proof and `profile.enterprise.search`.
+Directory inventory through `/tenant/get` requires an authorized administrator
+access session and the configured inventory permission. Customer existence
+checks and structured signup require service registration authority. Only
+the login identifier is taken from the existence form. Browser registration
+keeps its own origin and enrollment checks.
+
+## Initial duties and effective rights
+
+Only a new default deployment can take eligible owner duties during private
+Init. Preserve the smaller startup minimum for subsequent changes. Check the
+current service Employee, key, exact assignment, module selection and tenant
+binding on issuance. Existing denials and narrower selections survive changes
+to owner metadata. A qualified communication command, Workflow start and
+review retirement are independent. Reference reads select one type, bounded
+fields, active rows and the correct Enterprise for private addresses.
+Customer evidence and notifications retain their receiver checks.

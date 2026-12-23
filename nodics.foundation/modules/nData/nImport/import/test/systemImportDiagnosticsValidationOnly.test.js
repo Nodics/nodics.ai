@@ -36,6 +36,7 @@ String.prototype.toUpperCaseFirstChar = String.prototype.toUpperCaseFirstChar ||
     return this.charAt(0).toUpperCase() + this.slice(1);
 };
 global.CLASSES = {
+    /** Expose the validation-only diagnostic code and message to the fixture. */
     DataImportError: function DataImportError(code, message) {
         this.code = code;
         this.message = message;
@@ -51,7 +52,6 @@ global.CONFIG = {
     get: function (key) {
         if (key === 'data') {
             return {
-                dataDirName: 'temp',
                 fileTypeProcess: {
                     js: 'jsFileDataInitializerPipeline'
                 }

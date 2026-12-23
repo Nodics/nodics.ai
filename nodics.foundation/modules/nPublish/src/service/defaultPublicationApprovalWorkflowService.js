@@ -39,19 +39,52 @@ module.exports = {
         return { ...domain, ...review, requesterBinding: 'NATIVE_ACTOR' };
     },
 
-    /** Resolves the explicit domain policy without falling back to another approval owner. */
-    policy: function (domain, employee = false) {
-        const settings = (CONFIG.get('publish') || {}).approvalWorkflow || {};
-        const configured = (settings.domains || {})[domain];
-        const policy = employee ? this.nativeReviewPolicy(configured) : configured;
+    /** Complete a selected domain only from the same Staged capability and its completed-task callback. */
+    selectedDomain: function (code, configured) {
+        if (!configured || ['ownerModule', 'actionKey', 'sourcePublication'].every(key => Object.hasOwn(configured, key)))
+            return configured;
+        const graph = typeof SERVICE !== 'undefined' && SERVICE.DefaultDeploymentModuleOwnershipService;
+        if (!graph?.readSelectedModuleProperty || !graph.selectedModuleMetadata?.('kind', 'STAGED')
+            .some(row => row.moduleName === code && row.value === 'capability')) return undefined;
+        const read = parts => graph.readSelectedModuleProperty(code, parts, 'STAGED', { optionalProperty: true });
+        return this.completeDomain(code, configured, read);
+    },
+
+    /** Complete a selected capability from its own domain and completed-task action, even before startup. */
+    completeDomain: function (code, configured, read) {
+        const domains = read(['publish', 'approvalWorkflow', 'domains']);
+        const key = code + '.applyPublicationDecision';
+        const actions = read(['process', 'actionAdapters', 'definitions']);
+        const action = actions && Object.hasOwn(actions, key) && actions[key];
+        const remote = action?.remote;
+        if (!domains || !Object.hasOwn(domains, code) || !domains[code]?.definitionCode ||
+            !remote || remote.requiresCompletedTask !== true || remote.governedOnly === true ||
+            remote.targetAuthority?.publication !== 'STAGED' || remote.apiName !== '/workflow/actions/applyPublicationDecision' ||
+            (action.moduleName !== undefined && action.moduleName !== code) ||
+            (action.operation !== undefined && action.operation !== 'applyPublicationDecision') ||
+            (remote.moduleName !== undefined && remote.moduleName !== code)) return undefined;
+        const policy = { ownerModule: code, actionKey: key, sourcePublication: remote.targetAuthority.publication, ...configured };
+        if (policy.ownerModule !== code || policy.actionKey !== key || policy.sourcePublication !== 'STAGED') return undefined;
+        return policy;
+    },
+
+    /** Share the domain checks with first use without reading a live request or starting a workflow. */
+    validDomain: function (policy) {
         if (!policy || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(policy.definitionCode || '') ||
             !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(policy.ownerModule || '') ||
             policy.actionKey !== policy.ownerModule + '.applyPublicationDecision' ||
-            policy.sourcePublication !== 'STAGED' || Object.hasOwn(policy, 'sourceRuntimeRole') ||
-            (policy.requesterBinding !== undefined && policy.requesterBinding !== 'NATIVE_ACTOR') ||
-            (policy.requesterBinding === 'NATIVE_ACTOR' &&
-                (!/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(policy.reviewNodeCode || '') ||
-                    !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(policy.reviewPermission || '')))) {
+            policy.sourcePublication !== 'STAGED' || Object.hasOwn(policy, 'sourceRuntimeRole')) return false;
+        return policy.requesterBinding === undefined || (policy.requesterBinding === 'NATIVE_ACTOR' &&
+            /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(policy.reviewNodeCode || '') &&
+            /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(policy.reviewPermission || ''));
+    },
+
+    /** Resolves the explicit domain policy without falling back to another approval owner. */
+    policy: function (domain, employee = false) {
+        const settings = (CONFIG.get('publish') || {}).approvalWorkflow || {};
+        const configured = this.selectedDomain(domain, (settings.domains || {})[domain]);
+        const policy = employee ? this.nativeReviewPolicy(configured) : configured;
+        if (!this.validDomain(policy)) {
             throw new CLASSES.NodicsError('ERR_PUB_00001', 'Publication approval domain policy is unavailable');
         }
         return policy;
@@ -242,7 +275,8 @@ module.exports = {
         const matching = graph.runtimeTopology().filter(row => row.runtimeRole.code === role.code &&
             row.runtimeRole.publication === role.publication && row.modules.includes('publish') && !row.remoteModules.includes('publish'));
         if (new Set(matching.map(row => row.serverCode)).size !== 1 || matching[0].serverCode !== NODICS.getServerName()) return;
-        const source = role.publication === 'STAGED' && Object.values(CONFIG.get('publish')?.approvalWorkflow?.domains || {})
+        const source = role.publication === 'STAGED' && Object.entries(CONFIG.get('publish')?.approvalWorkflow?.domains || {})
+            .map(([code, policy]) => this.selectedDomain(code, policy))
             .some(domain => domain?.sourcePublication === role.publication && domain.ownerModule &&
                 domain.actionKey === domain.ownerModule + '.applyPublicationDecision' &&
                 SERVICE.DefaultModuleService.isLocalModuleActive(domain.ownerModule));
@@ -266,18 +300,13 @@ module.exports = {
         const scope = [request, 'publish', 'runtimeEnterprises'];
         const target = { enterpriseCode };
         const control = await owner.operationControl(...scope, target);
-        const requireAdopted = enabled !== true && !inspect && control.enabled !== true;
+        const requireAdopted = !inspect && control.enabled !== true;
         const proof = await owner.open(...scope, { requireAdopted });
         const entries = proof?.entries;
         if (!Array.isArray(entries) || entries.length > 100 || new Set(entries).size !== entries.length ||
             entries.some(code => typeof code !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(code))) fail();
         const bounded = entries.length > 0 || enabled === true;
         if (bounded && !entries.includes(enterpriseCode)) fail();
-        // A dormant compatibility list must never become an adopted decision through an Axis change.
-        if (entries.length && enabled !== true && !requireAdopted) {
-            const adopted = await owner.open(...scope, { requireAdopted: true });
-            if (!equal(adopted.entries, entries) || await owner.assertCurrent(adopted, ...scope) !== true) fail();
-        }
         const admitted = control.enabled ?? bounded;
         if (!inspect && !admitted) fail();
         const verify = async () => {
@@ -296,14 +325,18 @@ module.exports = {
     manageEnterprise: async function (request, operation) {
         const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
         const tenant = request.tenant, command = structuredClone(request.httpRequest?.body);
-        const actor = owner.operator(request);
         const fail = () => { throw new CLASSES.NodicsError('ERR_PUB_00004', 'Publication delegation could not be confirmed'); };
+        if (!['list', 'inspect', 'change'].includes(operation)) fail();
+        // A lifecycle administrator can change only their own Enterprise with both duties.
+        const authorize = () => owner.administration(request, 'publicationLifecycle', 'publish.lifecycle.withdraw',
+            operation === 'change', { moduleName: 'publish', scopeCode: 'runtimeEnterprises' },
+            { enterprise: 'publish.lifecycle.activate' });
+        const access = authorize();
+        const receiver = structuredClone(this.enterpriseReceiver());
         const verify = () => {
-            const security = SERVICE.DefaultSecuredRequestPipelineService;
-            if (tenant !== request.tenant || !equal(command, request.httpRequest?.body) ||
-                !equal(actor, owner.operator(request)) || !this.enterpriseReceiver() ||
-                CONFIG.get('apiExposure')?.categories?.publicationLifecycle?.enabled !== true ||
-                !security.isPermissionGranted('publish.lifecycle.withdraw', security.getGrantedPermissions(request))) fail();
+            if (!receiver || tenant !== request.tenant || owner !== SERVICE.DefaultRuntimeReceiverApprovalService ||
+                !equal(command, request.httpRequest?.body) || !equal(access, authorize()) ||
+                !equal(receiver, this.enterpriseReceiver())) fail();
         };
         verify();
         if (operation === 'list') {
@@ -311,19 +344,21 @@ module.exports = {
             if (enabled !== true && enabled !== undefined) fail();
             const scope = [request, 'publish', 'runtimeEnterprises'];
             const proof = await owner.open(...scope);
-            const enterprises = NODICS.getActiveEnterprises().filter(code => NODICS.getTenantForEnterprise(code) === tenant &&
+            const eligible = () => NODICS.getActiveEnterprises().filter(code => owner.visibleEnterprise(access, code) &&
                 (proof.entries.length || enabled === true ? proof.entries.includes(code) : true)).sort();
+            const enterprises = eligible();
             if (await owner.assertCurrent(proof, ...scope) !== true ||
                 enabled !== CONFIG.get('publish', tenant)?.approvalWorkflow?.runtimeEnterpriseScope?.enabled) fail();
             verify();
+            if (!equal(enterprises, eligible())) fail();
             return enterprises;
         }
         const enterpriseCode = request.httpRequest?.params?.enterpriseCode;
-        if (!this.placedEnterprise(tenant, enterpriseCode)) fail();
+        if (!this.placedEnterprise(tenant, enterpriseCode) || !owner.visibleEnterprise(access, enterpriseCode)) fail();
         const decision = await this.enterpriseDecision(request, enterpriseCode, true);
         const check = () => {
             verify();
-            if (enterpriseCode !== request.httpRequest?.params?.enterpriseCode) fail();
+            if (enterpriseCode !== request.httpRequest?.params?.enterpriseCode || !owner.visibleEnterprise(access, enterpriseCode)) fail();
         };
         check();
         let result = decision.control;
@@ -333,13 +368,13 @@ module.exports = {
                 command.expectedCode !== result.code || command.enabled === decision.admitted) fail();
             const { enabled, expectedRevision, reason } = command;
             result = await owner.changeOperationControl(request, 'publish', 'runtimeEnterprises', { enterpriseCode },
-                { enabled, expectedRevision, reason }, async () => { await decision.verify(); check(); });
+                { enabled, expectedRevision, reason }, async () => { await decision.verify(); check(); }, access);
             check();
             const saved = await this.enterpriseDecision(request, enterpriseCode, true);
             if (!equal(result, saved.control) || saved.admitted !== enabled) fail();
             check();
-        } else if (operation !== 'inspect') fail();
-        return { enterpriseCode, expectedCode: result.code, revision: result.revision, enabled: result.enabled ?? decision.admitted };
+        }
+        return { enterpriseCode, canChange: access.canChange, expectedCode: result.code, revision: result.revision, enabled: result.enabled ?? decision.admitted };
     },
 
     /** Keeps same-Enterprise requests independent of any standing service delegation. */
@@ -404,6 +439,57 @@ module.exports = {
         };
         if (requester !== undefined) Object.assign(context, requester);
         return context;
+    },
+
+    /** Verify the current employee's single open review against the exact journaled publication. No task is claimed. */
+    canReviewPublication: async function (publication, request) {
+        const auth = request.authData, security = SERVICE.DefaultSecuredRequestPipelineService;
+        if (publication.state !== 'PENDING_APPROVAL' || !publication.workflowRef || !auth?.loginId ||
+            auth.principalType !== 'human' || auth.tokenType !== 'access' || auth.isSystem || auth.runtimeScope ||
+            auth.accessRestriction || auth.tenant !== request.tenant || !auth.entCode ||
+            !this.requesterEvidence(publication)) return false;
+        const policy = this.policy(publication.domain, true);
+        const grants = security.getGrantedPermissions(request);
+        if (![policy.reviewPermission, 'process.backoffice.view', 'process.task.complete'].every(permission =>
+            permission && security.isPermissionGranted(permission, grants))) return false;
+        this.assertSource(policy);
+        const context = this.context(publication, request);
+        if (context.enterpriseCode !== auth.entCode || !Number.isSafeInteger(context.workflowVersion)) return false;
+        const instanceCode = context.workflowRef;
+        const modules = SERVICE.DefaultModuleService;
+        let detail;
+        if (modules.isLocalModuleActive('workflow')) {
+            const reader = SERVICE.DefaultProcessCommandCapabilityService;
+            if (await reader.routeAuthorization(request, 'getInstanceDetail') !== 'AUTHORIZED') return false;
+            const reply = await SERVICE.DefaultProcessRuntimeLifecycleService.getInstanceDetail({
+                tenant: request.tenant, authData: auth, instanceCode,
+            });
+            detail = this.processPayload(reply, ['SUC_PROCESS_00000'], false);
+        } else {
+            const target = this.target();
+            if (!/^Bearer \S+$/.test(request.authorization || '')) return false;
+            detail = await modules.invokeModule({
+                moduleName: 'workflow', connectionName: target.connectionName, connectionType: target.connectionType,
+                targetAuthority: { ...target.targetAuthority }, secureTransport: { required: true },
+                local: false, followRedirects: false, tenant: request.tenant, timeoutMs: target.timeoutMs, maxAttempts: 1,
+                methodName: 'GET', apiName: '/instances/' + encodeURIComponent(instanceCode) + '/detail',
+                header: { Authorization: request.authorization, tenant: request.tenant, 'x-enterprise-code': auth.entCode },
+                responseSelector: response => this.processPayload(response, ['SUC_PROCESS_00000'], false),
+            });
+        }
+        const instance = detail?.instance;
+        if (instance?.code !== instanceCode || instance.definitionCode !== policy.definitionCode ||
+            instance.version !== context.workflowVersion || !['RUNNING', 'WAITING'].includes(instance.status) ||
+            !Object.entries(context).every(([key, value]) => instance.context?.[key] === value) ||
+            !Array.isArray(detail.tasks) || detail.tasks.length >= 100) return false;
+        const tasks = detail.tasks.filter(task => task.instanceCode === instanceCode && task.nodeCode === policy.reviewNodeCode &&
+            ['OPEN', 'CLAIMED', 'ESCALATED'].includes(task.status));
+        const task = tasks[0], subject = task?.reviewContext;
+        return tasks.length === 1 && !!task.code && task.reviewerEligibility?.eligible === true &&
+            (!task.assignee || task.assignee === auth.loginId) && (task.status !== 'CLAIMED' || task.assignee === auth.loginId) &&
+            subject?.contractVersion === 1 && subject.owner === policy.ownerModule &&
+            subject.publicationCode === publication.code && subject.sourceVersion === publication.sourceVersion &&
+            subject.rootType === publication.rootType && subject.rootCode === publication.rootCode;
     },
 
     /** Starts the configured definition through the existing human-authorized Process API. */

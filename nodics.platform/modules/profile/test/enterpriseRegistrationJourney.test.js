@@ -118,7 +118,7 @@ test.beforeEach(() => {
       accessAssignments: { roles: { OPERATOR: { groupCodes: ['operators'] }, ENTERPRISE_ADMIN: { groupCodes: ['admins'] } },
         registrationVerification: { enabled: true, mode: 'REMOTE', connectionName: 'commsApi', purpose: 'ENTERPRISE_EMPLOYEE_REGISTRATION', timeoutMilliseconds: 10000, maximumResponseBytes: 16384 } } };
     if (name === 'communicationVerification') return { enabled: true, ttlSeconds: 600, maximumAttempts: 3, secretBytes: 6,
-      stored: { enabled: true, trustedSourceModules: ['profile'], proofTtlSeconds: 300, resendCooldownSeconds: 30, maximumIssues: 3 } };
+      stored: { enabled: true, proofTtlSeconds: 300, resendCooldownSeconds: 30, maximumIssues: 3 } };
   } };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message || code); this.code = code; } } };
   global.UTILS = { compareHash: async (password, hash) => hash === checksum(password) };
@@ -132,6 +132,7 @@ test.beforeEach(() => {
   const privateEntries = new WeakSet();
   global.SERVICE = {
     DefaultIdentityCatalogueService: require("./helpers/identityCatalogueFixture").catalogue(() => CONFIG.get("enterpriseManagement")?.accessAssignments?.roles),
+    DefaultRuntimeReceiverApprovalService: require("../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ verificationSources: ["profile"] }),
     DefaultCommunicationRuntimeService: require('../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService'),
     // This isolated journey fixture selects legacy credential mode explicitly.
     DefaultPasswordSaveInterceptorService: { mutationQuery: () => undefined },

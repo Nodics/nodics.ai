@@ -133,16 +133,26 @@ const root = path.resolve(__dirname, "../../../../../..");
         marker: CONFIG.get("acceptanceNode"),
       });
       const decision = await verdict;
-      if (decision.phase === "credential-revoked") {
-        await assert.rejects(SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: token}));
-        await assert.rejects(SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default"));
+      if (decision.phase === "check-withdrawal") {
+        await assert.rejects(SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: token }));
+        const issue = () => SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default");
+        if (decision.withdrawn) await assert.rejects(issue());
+        else {
+          const sibling = await issue();
+          const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: sibling.authToken });
+          assert.deepEqual(verified.result.runtimeScope, decoded.runtimeScope);
+        }
+        const final = new Promise(resolve => process.once("message", resolve));
+        process.send({ phase: "withdrawal-checked" });
+        assert.equal((await final).phase, "credential-revoked");
+        await assert.rejects(issue());
         console.log("PERSISTED_RUNTIME_REVOCATION_PASS");
       } else {
-        assert.equal(decision.phase, "approval-revoked");
-        await assert.rejects(SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: token}));
+        assert.equal(decision.phase, "approved");
         const fresh = await SERVICE.DefaultInternalAuthenticationProviderService.fetchInternalAuthToken("default");
-        const renewed = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({authToken: fresh.authToken});
+        const renewed = await SERVICE.DefaultAuthorizationProviderService.authorizeToken({ authToken: fresh.authToken });
         assert.deepEqual(renewed.result.runtimeScope, decoded.runtimeScope);
+        assert.deepEqual(renewed.result.modules, decoded.modules);
         assert.equal(renewed.result.tenant, decoded.tenant);
         assert.equal(renewed.result.entCode, decoded.entCode);
         console.log("SHARED_CREDENTIAL_RENEWAL_PASS");
@@ -216,17 +226,22 @@ const root = path.resolve(__dirname, "../../../../../..");
         assert.equal(auth.entCode, "default");
         assert.equal(auth.runtimeScope.serverCode, "remoteWorkerServer");
         const inspect = () => authorization.approvedDeployment(auth, auth.runtimeScope, ["profile"], "profile.enterprise.search");
-        if (auth.runtimeScope.instanceCode !== eligibleInstance) assert.equal(await inspect(), undefined);
+        assert.equal((await inspect()).instanceCode, auth.runtimeScope.instanceCode);
         return { auth, inspect, remote };
       }));
       const selected = peersWithScope.filter(peer => peer.auth.runtimeScope.instanceCode === eligibleInstance);
       assert.equal(selected.length, 1);
       const { auth, inspect } = selected[0];
       if (!restart) {
-        assert.equal((await inspect()).instanceCode, eligibleInstance);
+        for (const peer of peersWithScope) peer.remote.send({ phase: "approved" });
+        return;
+      }
+      {
+        const record = await authorization.approvedDeploymentRecord(auth, auth.runtimeScope, ["profile"], "profile.enterprise.search");
+        assert.equal(record.runtimeScope.instanceCode, eligibleInstance);
         const result = await SERVICE.DefaultPrincipalScopeAssignmentService.update({
           tenant: "default", authData,
-          query: { code: auth.runtimeScope.assignmentCode, status: "ACTIVE", principalCode: auth.serviceId,
+          query: { code: record.code, status: "ACTIVE", principalCode: auth.serviceId,
             "runtimeScope.instanceCode": eligibleInstance },
           model: { $set: { status: "INACTIVE" } },
         });
@@ -234,7 +249,19 @@ const root = path.resolve(__dirname, "../../../../../..");
         assert.equal(result.result.matchedCount, 1);
       }
       await assert.rejects(inspect, error => error.code === "ERR_AUTH_00003");
-      if (restart) {
+      await Promise.all(peersWithScope.map(peer => new Promise((resolve, reject) => {
+        const interrupted = () => reject(new Error("Peer exited before withdrawal verification"));
+        peer.remote.once("exit", interrupted);
+        const receive = message => {
+          if (message.phase !== "withdrawal-checked") return;
+          peer.remote.off("message", receive);
+          peer.remote.off("exit", interrupted);
+          resolve();
+        };
+        peer.remote.on("message", receive);
+        peer.remote.send({ phase: "check-withdrawal", withdrawn: peer === selected[0] });
+      })));
+      {
         const result = await SERVICE.DefaultEmployeeService.update({
           tenant: "default", authData,
           query: { loginId: "apiAdmin", code: "apiAdmin", principalType: "service", apiKeyStatus: "active" },
@@ -244,7 +271,7 @@ const root = path.resolve(__dirname, "../../../../../..");
         assert.equal(result.result.matchedCount, 1);
       }
       for (const peer of peersWithScope)
-        peer.remote.send({ phase: restart ? "credential-revoked" : "approval-revoked" });
+        peer.remote.send({ phase: "credential-revoked" });
     }
     await Promise.all(
       selections.map(

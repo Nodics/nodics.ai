@@ -15,6 +15,8 @@
  * @layer config
  * @owner localizationApi
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} localization Defines locale selection and translation handling for localized content.
+ * @property {Object} apiExposure Defines route categories for localizationApi. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   localization: {

@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Discovery Projection",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "schema",
@@ -24,8 +23,6 @@
         ],
         "runtime": {
             "router": true,
-            "publish": false,
-            "web": false,
             "ownership": "functional"
         }
     },

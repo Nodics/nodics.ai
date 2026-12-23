@@ -56,7 +56,7 @@ function fixture(t, enterpriseSender = false) {
   Object.assign(config.loyalty.transferNotifications, { enabled: true, qualified: true });
   Object.assign(config.profileTransferNotifications, { enabled: true, qualified: true });
   const contributions = copy(require("../config/properties").communication);
-  Object.assign(config.communication, { trustedSourceModules: ["loyaltyWallet"],
+  Object.assign(config.communication, {
     dispatchEligibilityOwners: contributions.dispatchEligibilityOwners });
   assert.equal(config.communication.templateResources.modules.loyaltyWallet, undefined);
   config.communication.templateResources.selections = { LOYALTY_TRANSFER_SENT_IN_APP: true, LOYALTY_TRANSFER_RECEIVED_IN_APP: true };
@@ -114,6 +114,7 @@ function fixture(t, enterpriseSender = false) {
     DefaultEnterpriseRegistrationService: registration,
     DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
     DefaultServiceTokenService: tokens, DefaultSecuredRequestPipelineService: router,
+    DefaultRuntimeReceiverApprovalService: require("../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["loyaltyWallet"] }),
     DefaultCommunicationRuntimeService: runtime, DefaultCommunicationCoreService: core,
     DefaultCommunicationTemplateService: templates, DefaultCommunicationOperationsService: commsOperations,
     DefaultLoggerService: {

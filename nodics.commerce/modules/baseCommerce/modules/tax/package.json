@@ -8,13 +8,12 @@
   "description": "Nodics Commerce Tax capability.",
   "nodics": {
     "publicationDeliveryPolicy": {
-      "storeAuthority": "DefaultStoreContextService",
+      "versionProvider": "DefaultTaxPublicationService",
       "rootCodesRequired": true
     },
     "kind": "capability",
     "displayName": "Tax",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "data",
@@ -28,9 +27,7 @@
       "llm"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
   }
 }

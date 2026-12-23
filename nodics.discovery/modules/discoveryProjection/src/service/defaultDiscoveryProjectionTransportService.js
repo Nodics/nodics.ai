@@ -90,7 +90,19 @@ module.exports = {
      */
     execute: async function (operation, request) {
         const body = this.body(operation, request);
-        if (!request.authData) throw new Error('Discovery projection actor required');
+        if (!request.authData || request.authData.tenant !== request.tenant)
+            throw new Error('Discovery projection actor required');
+        if (typeof request.confirmOwner === 'function') {
+            if (request.confirmOwner(operation, request, body) !== true) throw new Error('Discovery owner scope mismatch');
+        } else {
+            const definitions = require('../router/routers').discoveryProjection.projection;
+            const action = {doDescribeIndex: 'binding', doSave: 'save', doSearch: 'search',
+                doRefresh: 'refresh', doRemoveByQuery: 'removeGeneration'}[operation];
+            const definition = definitions[action];
+            const actor = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, 'discoveryProjection');
+            if (!definition?.permission || definition.active === false || !Array.isArray(actor.permissions) ||
+                !actor.permissions.includes(definition.permission)) throw new Error('Discovery projection permission required');
+        }
         return SERVICE.DefaultDiscoveryProjectionOwnerService[operation]({...body, authData: request.authData});
     },
     /** Describes an existing model binding. @param {Object} request Qualified request. @returns {Promise<Object>} Opaque binding. @throws {Error} Owner denial. */

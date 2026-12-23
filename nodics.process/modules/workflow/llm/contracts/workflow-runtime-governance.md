@@ -3,6 +3,35 @@
 Follow the [Workflow sequence](README.md#manual-and-automatic-steps).
 Use the recorded task for continuation. Check independent execution separately.
 
+## Outbound module selection
+
+Use [active receiver actions](../../src/service/operation/defaultProcessActionAdapterRegistryService.js)
+on each selected capability in its own publication. Match the action key,
+owner, trigger, callback and each effective replica. A completed task, a
+scheduled firing and the Staged CMS bridge each have their own admission
+rules. Project only the operations used for these duties. A separately
+permissioned scheduled subject may require a reverse claim. It cannot add a
+forward destination on its own. A governed action still needs its owner
+decision. A route or an installed module cannot grant access.
+
+Sort discovered targets by module and operation code. Framework derives the
+signed module and permission lists from the approved scope. Never maintain
+a central owner list or assign positions in owner declarations. Preserve
+workflow step order, callback identity and recorded decisions. Check the
+actor, Enterprise, task and current Profile assignment again at execution.
+Revocations retain precedence.
+
+### Reverse claims
+
+A completed Profile application review may still need a claim when the
+receiver stops admitting new starts. Check the enabled review connection,
+the exact owner action, its callback and every replica. Claiming cannot add
+a forward destination, a start duty or an employee permission. Retirement
+has its own qualification. Keep Knowledge refresh subject to its existing
+owner decision and current assignment. A governed action alone cannot
+enroll a service. Keep Editorial review and scheduled execution independent
+and carry any explicit server and environment pins to the Process receiver.
+
 ## Completed Decision Action Recovery
 
 Local adapters selected with `requiresCompletedTask: true` recover their execution
@@ -290,6 +319,15 @@ Verify these proofs before installing the definition or writing a task. A missin
 
 Opening a task does not grant review permission. Each claim and decision still uses the current employee's authorization and the task's published policy. The CMS callback derives its source identity from the stored instance and completed task.
 
+### Personal command inspection
+
+An employee can inspect command availability under the native read route.
+Expose the recording mode only to someone eligible for a trigger command.
+For a definition or trigger receipt, require the inspection right and the
+original command's current permission. Bind the read to the original employee,
+tenant, Enterprise, operation and command key. Recording, execution and
+recovery keep their own checks.
+
 ### Public task decision projection
 
 A claimed task can be completed only by its current assignee. Explicit assignment changes that identity through the existing scoped task operation. The completion write retains the inspected assignee in its conditional predicate.
@@ -489,10 +527,10 @@ code, so a governed retry at the ACTION node reuses the original decision and ac
 rather than searching for a task named after the action or accepting replacement
 decision data from the retry request.
 
-Cross-enterprise remote actions require a current adopted Workflow
-`remoteActionEnterprises` record. The existing
-`process.remoteActions.runtimeEnterpriseScope.enabled` policy can explicitly
-deny admission or retain legacy compatibility with a bounded deployment list.
+Cross-enterprise remote actions require a current Workflow decision for
+`remoteActionEnterprises`. A retained scope constrains the selection.
+`process.remoteActions.runtimeEnterpriseScope.enabled` can explicitly
+deny admission. Enabling it grants no Enterprise access.
 Admission requires the authenticated
 human enterprise and immutable Process instance `context.enterpriseCode` to match
 the same selected code. The Process service credential remains bound to its own
@@ -522,10 +560,14 @@ Process instance/task and immutable version schemas expose generic read/search
 only; owning lifecycle and publication services retain their internal writes.
 
 An exhausted incident remains `DEAD_LETTER` by default. Workflow resolves the
-receiver and tenant from the verified session. An administrator can enroll or
-pause new cycles in Axis through GET and POST `/operations/requeue-admission`.
-The change requires the existing receiver administrator checks as well as
+receiver and tenant from the verified session. GET `/operations/requeue-admission`
+uses the effective retry route checks. A retry operator receives availability,
+the maximum number of cycles and `mayManage: false`. A Platform group label
+alone cannot open the status view. Only an authorized editor sees the revision
+and may use POST on the same path to allow or pause new cycles.
+A change requires verified Platform full access,
 `process.instance.retry`, a reason, the desired state and the observed revision.
+No Sample import is involved. A retry uses the incident owner's checks.
 A new partition with no decision remains closed under the default. An existing
 `operatorDeadLetterRequeue` approval admits its original partition unless paused.
 A previous revocation or an explicit deployment denial cannot be overridden.
@@ -611,3 +653,47 @@ verifies execution at run time. A published graph retains its recorded reference
 ## Fixed CMS review recovery
 
 Use complete, uncached generated reads for the fixed definition, instance and its single review task. Include terminal tasks in the query. Missing, unacknowledged, duplicate or foreign results cannot be interpreted as an empty selection. Only a confirmed empty result permits the existing missing-task path. Match the publication and revision plus retained source and Enterprise context. Pass the pinned version into task governance when restoring the same human node. Preserve employee qualification, insert-only identity and the existing decision callback. This applies to the fixed CMS workflow. Other workflow graphs keep their own task sequences.
+
+### Remote adapter identity
+
+For an already selected remote declaration, match the action key to the
+contributing module and resolve omitted module and operation fields before
+comparing declarations or claims. Reject contradictions. Keep the remote
+target explicit because it can differ from the contributing module. Preserve
+governed-only restrictions, completion evidence, revocation and replay.
+
+## Owner review discovery
+
+Use the deployed publication review binding for the original and employee
+definition codes. For employee applications use the operational Profile
+owner's configured review definition and its declared completed-task callback.
+Match each code once in verified owner Init data. Require one matching ACTION
+per definition and reject mixed or incomplete matches. No discovery result
+changes action admission, reviewer authority, revocation or recorded retry
+identity.
+
+For the fixed CMS callback use the same definition and release identity as
+the first-use installer. Match the selected Staged owner and completed-task
+bridge to one checksum-verified Init section. Reject a different release even
+when it contains the same definition. Do not infer a section name from a
+definition code. The manifest supplies the version through the catalogue.
+Retain explicit receiver choices, including suppression by an empty recipe.
+
+For independently routed optional Workflow packages, verify the exact source
+and every callback against the selected deployment actions. Do not partially
+select a release containing an unrelated action. Editorial therefore retains
+both releases and all three definitions when both actions are present.
+Digital's reminder draft pair requires a matching definition, capability,
+owner, trigger and job, and a local Cron receiver. A missing schedule owner
+does not select the trigger independently. No discovery path starts a job,
+authorizes a callback or bypasses a revoked approval.
+
+## Human review duties
+
+Profile, Rules and CMS publish their reviewer duty once in
+`actorPolicy.permission`. Keep assignment, separation of duties, Enterprise,
+decision shape and current task checks in force. A typed single-review decision
+does not accept an emergency field. For workflows that explicitly support a
+quorum override, use the current authenticated employee's effective nRouter
+permissions and the task's original Enterprise and tenant. A withdrawn right
+cannot be restored from a group hint or an earlier task snapshot.

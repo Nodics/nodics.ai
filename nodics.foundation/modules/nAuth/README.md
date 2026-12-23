@@ -79,3 +79,16 @@ See [Common Mistakes](llm/contracts/authentication-security-guide.md#common-mist
 ## Continue
 
 See [Continue](llm/contracts/authentication-security-guide.md#continue).
+
+## Inspect service access
+
+An authorized administrator can review a scoped service responsibility in
+Axis. The receiver checks its administrator and write rights before accepting
+an exact service proposal, confirmation or withdrawal. The owner still verifies
+the action, signed Enterprise and current evidence. These operations require
+neither an employee invitation right nor a Sample import.
+Axis shows controls only when the owner also allows changes. See [selection access](llm/contracts/README.md#selection-access-and-effects).
+
+## Service access visibility
+
+The action owner supplies its inspection audience. nAuth checks the signed person again when they open the workspace. See [selection access](llm/contracts/README.md#selection-access-and-effects).

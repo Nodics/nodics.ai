@@ -364,8 +364,6 @@ const { createFixtureTls } = require('./helpers/runtimeAcceptance/loopbackTls.cj
           },
           runtimeIdentity: {
             instanceCode: "worker-1",
-            remoteModules:
-              variant === "process" ? ["profile", "backoffice"] : ["profile"],
           },
           mandatoryBootstrapServices: {
             acceptanceGrant: { enabled: false },

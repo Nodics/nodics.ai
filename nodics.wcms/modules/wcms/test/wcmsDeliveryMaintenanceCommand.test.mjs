@@ -19,7 +19,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Readable } from 'node:stream';
-import { parseOptions, selections } from '../src/service/maintenance/defaultWcmsDeliveryMaintenanceCommand.mjs';
+import projection from '../../../../nodics.foundation/modules/nConfig/src/service/defaultDeploymentConfigurationProjectionService.js';
+import { parseOptions, selections, projectMaintenance } from '../src/service/maintenance/defaultWcmsDeliveryMaintenanceCommand.mjs';
 
 const common = ['--mode=preflight', '--environment=example', '--server=exampleServer'];
 const item = { enterpriseCode: 'shop', releaseCode: 'project:policy', version: '0.0.0', checksum: 'a'.repeat(64), token: 'fixture.input' };
@@ -39,4 +40,21 @@ test('grouped maintenance takes only original Enterprise selections and rejects 
     for (const batch of [[],[item,item],[{...item,tenant:'other'}],[{...item,enterpriseCode:'*'}],[{...item,token:''}]])
         await assert.rejects(selections(options,input(JSON.stringify(batch))));
     await assert.rejects(selections(options,Object.assign(input('token'),{isTTY:true})));
+});
+
+test('only a selected explicit release with exact pins reaches the maintenance window', t => {
+    const source = { moduleName: 'project', sectionCode: 'policy', dataType: 'sample',
+        version: item.version, checksum: item.checksum, selectionPolicy: 'EXPLICIT' };
+    const snapshot = { dataReleaseSources: [source] };
+    const read = t.mock.method(projection, 'read', () => snapshot);
+    assert.equal(projectMaintenance({}, [item, { ...item, enterpriseCode: 'other' }]), snapshot);
+    assert.deepEqual(read.mock.calls[0].arguments, [{ dataReleaseSources: [
+        { moduleName: 'project', sectionCode: 'policy', dataType: 'sample',
+            installer: 'RUNTIME_RECEIVER_APPROVALS', payloadName: 'runtimeReceiverApprovals.json' },
+    ] }]);
+    for (const rows of [[], [source, source], [{ ...source, version: '0.0.1' }], [{ ...source, checksum: 'b'.repeat(64) }],
+        [{ ...source, selectionPolicy: 'DEFAULT' }], [{ ...source, sectionCode: 'other' }]]) {
+        snapshot.dataReleaseSources = rows;
+        assert.throws(() => projectMaintenance({}, [item]), /No matching explicit/);
+    }
 });

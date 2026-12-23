@@ -209,7 +209,7 @@ module.exports = {
           context.assertBound();
           if (CONFIG.get("environment")?.class !== "LOCAL") this.fail();
         } };
-      });
+      }, request.authData?.entCode);
   },
 
   /**

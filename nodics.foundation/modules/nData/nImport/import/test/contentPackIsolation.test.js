@@ -45,7 +45,7 @@ function fixture(t, contentPath = 'docs-v001') {
     const section = { kind: 'CONTENT_PACK', pack: 'partner.catalogue', version: '0.0.0', contentPath, generatedHashes: hashes };
     const save = () => write('data/manifest.json', JSON.stringify({ contractVersion: 2, module: 'partner.catalogue', sections: { documentation: section } }));
     save();
-    global.CONFIG = { get: key => key === 'data' ? { dataDirName: 'temp' } : undefined };
+    global.CONFIG = { get: () => undefined };
     global.NODICS = { getEnvironmentPath: () => root, getServerPath: () => path.join(root, 'runtime') };
     global.CLASSES = { DataImportError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     const service = Object.assign({}, definition);
@@ -76,7 +76,11 @@ test('server-owned staging accepts nested deployment paths and preserves existin
     assert.deepEqual(before, f.files['headers/partnerHeader.js']);
     assert.throws(() => f.service.prepareStaging(f.context, release, 'owned-run'), /staging directory or run identity/);
     assert.deepEqual(fs.readFileSync(header), before);
-    for (const malformed of [null, '', ' ', f.root]) {
+    assert.equal(first.rootPath, fs.realpathSync(path.join(f.root, 'runtime/runtimeData/partner/import-staging/owned-run')));
+    f.context.configuration.stagingDirectory = path.join(f.root, 'mounted');
+    const mounted = f.service.prepareStaging(f.context, release, 'separate');
+    assert.equal(mounted.rootPath, fs.realpathSync(path.join(f.root, 'mounted/separate')));
+    for (const malformed of [null, '', ' ', '../outside', path.parse(f.root).root]) {
         f.context.configuration.stagingDirectory = malformed;
         assert.throws(() => f.service.prepareStaging(f.context, release, 'other-run'), /staging directory or run identity/);
     }
@@ -87,7 +91,7 @@ test('source changes after inspection fail closed and clean up incomplete stagin
     const release = f.service.inspectRelease(f.context);
     f.write('data/docs-v001/records/documentation/partnerPageData.js', 'changed');
     assert.throws(() => f.service.prepareStaging(f.context, release, 'changed'), /changed before staging/);
-    assert.equal(fs.existsSync(path.join(f.root, 'runtime/temp/import/content-packs/changed')), false);
+    assert.equal(fs.existsSync(path.join(f.root, 'runtime/runtimeData/import/content-packs/changed')), false);
 });
 
 test('undiscoverable nested or absent headers fail before local import and clean staging', t => {
@@ -104,7 +108,7 @@ test('undiscoverable nested or absent headers fail before local import and clean
         f.save();
         const release = f.service.inspectRelease(f.context);
         assert.throws(() => f.service.prepareStaging(f.context, release, 'undiscoverable'), /discoverable/);
-        assert.equal(fs.existsSync(path.join(f.root, 'runtime/temp/import/content-packs/undiscoverable')), false);
+        assert.equal(fs.existsSync(path.join(f.root, 'runtime/runtimeData/import/content-packs/undiscoverable')), false);
     }
 });
 

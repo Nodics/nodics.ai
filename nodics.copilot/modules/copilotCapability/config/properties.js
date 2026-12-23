@@ -15,6 +15,7 @@
  * @layer config
  * @owner copilotCapability
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} copilot Bounds the capability rows exposed to the assistant and the modules it can enumerate.
  */
 module.exports = {
   copilot: {

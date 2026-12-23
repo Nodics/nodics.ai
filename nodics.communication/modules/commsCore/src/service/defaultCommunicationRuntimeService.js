@@ -95,24 +95,17 @@ module.exports = {
     return { entry: name };
   },
   /** Opens one receiver scope. Its module selections never replace caller authentication. */
-  sourceApproval: function (request, sourceModule, scopeCode) {
-    const verification = scopeCode === "verificationSources";
+  sourceApproval: async function (request, sourceModule, scopeCode) {
     const fail = () => { throw new Error("Communication source is not configured"); };
-    if (!verification && scopeCode !== "intentSources") fail();
     const authority = SERVICE.DefaultRuntimeReceiverApprovalService;
-    if (authority) {
-      return authority.open(request, "commsSchema", scopeCode).then(proof => {
-        if (!proof.entries.every(source => typeof source === "string") || !proof.entries.includes(sourceModule)) fail();
-        return () => authority.assertCurrent(proof, request, "commsSchema", scopeCode);
-      });
-    }
-    // A framework runtime must use nAuth's acknowledged lookup. Standalone
-    // service composition has no NODICS schema registry or persisted scope.
-    if (typeof NODICS !== "undefined" && typeof NODICS.getModule === "function") fail();
-    const tenant = request.authData?.tenant || request.tenant;
-    const configured = verification ? CONFIG.get("communicationVerification", tenant)?.stored?.trustedSourceModules :
-      CONFIG.get("communication", tenant)?.trustedSourceModules;
-    if (!Array.isArray(configured) || !configured.includes(sourceModule)) fail();
+    if (!["intentSources", "verificationSources"].includes(scopeCode) || !authority?.open || !authority.assertCurrent) fail();
+    const proof = await authority.open(request, "commsSchema", scopeCode);
+    if (!Array.isArray(proof?.entries) || !proof.entries.every(source => typeof source === "string") ||
+        !proof.entries.includes(sourceModule)) fail();
+    return async () => {
+      if (authority !== SERVICE.DefaultRuntimeReceiverApprovalService ||
+          await authority.assertCurrent(proof, request, "commsSchema", scopeCode) !== true) fail();
+    };
   },
   /** Resolves an explicitly selected provider type; definitions never enroll credentials or enable channels. */
   providerPolicy: function (policy, channel) {
@@ -152,31 +145,61 @@ module.exports = {
         CONFIG.get('runtimeRole')?.publication !== 'OPERATIONAL') approval.fail();
     const telegram = operation === 'telegram';
     const scope = telegram ? 'telegramOutboundDelivery' : 'employeeSmtpDelivery';
-    return approval.manageSelection(request, change, owner, scope, 'communicationManagement', 'runtime.config.update', async actor => {
+    let delivery;
+    const result = await approval.manageSelection(request, change, owner, scope, 'communicationManagement', '*', async actor => {
       const prior = await approval.selectionDecision(request, owner, scope, scope);
       const [original] = prior.entries;
       if (prior.adopted && (prior.entries.length !== 1 || !this.validDelivery(telegram ? 'TELEGRAM' : 'EMAIL', original))) approval.fail();
       const policy = () => CONFIG.get('communication', request.tenant);
       const channel = telegram ? 'TELEGRAM' : 'EMAIL';
+      const type = telegram ? 'TELEGRAM' : 'SMTP';
+      const provider = policy()?.providers?.[channel];
+      const references = provider?.credentialReferences;
+      const suggestion = Array.isArray(references) && references.length === 1 ? references[0] : undefined;
       const eligible = reference => {
-        const provider = policy()?.providers?.[channel];
-        const type = telegram ? 'TELEGRAM' : 'SMTP';
-        if (provider !== undefined && (provider?.type !== type || provider?.sandboxOnly === true || provider?.enabled === false || provider?.mode === "SANDBOX")) return false;
-        if (!SERVICE[policy()?.providerTypes?.[type]?.service]) return false;
-        if (telegram) return typeof reference === 'string' && /^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(reference) &&
-          (!provider || (provider.credentialReferences?.length === 1 && provider.credentialReferences[0] === reference));
-        const smtp = CONFIG.get('smtpCommsProvider', request.tenant);
-        return reference === 'employeeMail' && smtp?.senderReference === 'employeeMail' && smtp.credentialReference === 'employeeMail';
+        const active = policy();
+        if (!SERVICE[active?.providerTypes?.[type]?.service]) return false;
+        try {
+          // Evaluate the proposed binding with the same conflicts and provider limits as dispatch.
+          return Boolean(this.resolveChannelSelection(request.tenant, active.providers?.[channel], channel,
+            original, { enabled: true, reference }));
+        } catch { return false; }
       };
-      const selection = telegram ? prior.current.selection ?? original?.credentialReference : "employeeMail";
       const enabled = prior.current.enabled ?? prior.adopted;
+      const selection = telegram ? prior.current.selection ?? original?.credentialReference ??
+        (eligible(suggestion) ? suggestion : undefined) : 'employeeMail';
+      const setting = prior.current.revision ? { enabled, reference: prior.current.selection } : undefined;
+      const canEnable = telegram && provider === undefined
+        ? Boolean(SERVICE[policy()?.providerTypes?.[type]?.service]) : eligible(telegram ? suggestion : selection);
       return { current: prior.current, enabled, enterpriseCode: actor.entCode, selection,
-        accepts: eligible,
+        canChange: enabled || canEnable, accepts: eligible,
         verify: async () => {
           await prior.verify();
           if (change && request.httpRequest.body?.enabled && !eligible(request.httpRequest.body.selection)) approval.fail();
+          delivery = this.deliveryStatus(request.tenant, policy(), channel, original, setting);
         } };
     });
+    return { ...result, delivery };
+  },
+
+  /** Expose only selection state. Provider availability never attests credentials or a successful send. */
+  deliveryStatus: function (tenant, policy, channel, original, setting) {
+    const inherited = !setting && !original;
+    let transport = 'UNAVAILABLE';
+    try {
+      const selected = this.resolveChannelSelection(tenant, policy?.providers?.[channel], channel, original, setting);
+      if (selected === false || selected === null || selected?.enabled === false) transport = 'DISABLED';
+      else if (!selected) transport = 'UNSELECTED';
+      else {
+        const provider = this.providerPolicy({ ...policy, providers: { [channel]: selected } }, channel);
+        if (provider?.sandboxOnly === true || provider?.mode === 'SANDBOX') transport = 'SANDBOX';
+        else if (SERVICE[provider?.service]) transport = 'SELECTED';
+      }
+    } catch {
+      // A conflicting deployment prevents delivery. The operator may still withdraw its saved decision.
+      transport = 'UNAVAILABLE';
+    }
+    return { inherited, transport };
   },
 
   /** Resolves exact transport selection independently of content, intent admission and credential values. */
@@ -185,9 +208,10 @@ module.exports = {
     const scopeCode = channel === "TELEGRAM" ? "telegramOutboundDelivery" :
       channel === "EMAIL" ? "employeeSmtpDelivery" : undefined;
     // A private Telegram or employee SMTP decision cannot replace another adaptor or upgrade a sandbox.
-    const type = channel === "EMAIL" ? "SMTP" : "TELEGRAM";
-    if (!scopeCode || selected === false || selected === null || selected?.enabled === false ||
-        (typeof NODICS === "undefined" || !NODICS.getModule?.("commsSchema"))) return selected;
+    if (!scopeCode) return selected;
+    if (selected?.enabled === false) return false;
+    if (selected === false || selected === null || typeof NODICS === "undefined" ||
+        !NODICS.getModule?.("commsSchema")) return selected;
 
     const approval = SERVICE.DefaultRuntimeReceiverApprovalService;
     const scope = approval.scope(tenant, "commsSchema", scopeCode);
@@ -199,26 +223,30 @@ module.exports = {
     const setting = await this.ownerSetting(scope, "commsSchema");
     if (!isDeepStrictEqual(decision, await approval.read(scope)) || setting?.enabled === false)
       throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
-    if (!setting && !decision) return selected;
+    return this.resolveChannelSelection(tenant, selected, channel, decision?.entries[0], setting);
+  },
+
+  /** Resolve only verified owner values, identically for administration and dispatch. */
+  resolveChannelSelection: function (tenant, selected, channel, original, setting) {
+    const type = channel === "EMAIL" ? "SMTP" : "TELEGRAM";
+    if (setting?.enabled === false || selected?.enabled === false || selected === false || selected === null) return false;
+    if (!setting && !original) return selected;
     // Conflicting selections must never turn a sandbox into live delivery or silently switch providers.
     if (selected?.sandboxOnly === true || selected?.mode === "SANDBOX" ||
         (selected !== undefined && selected?.type !== type))
       throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
-    if (decision && !this.validDelivery(channel, decision.entries[0]) ||
+    if (setting && original && !this.validDelivery(channel, original) ||
         setting && channel === 'EMAIL' && setting.reference !== 'employeeMail')
       throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
-    const entry = !setting ? decision.entries[0] : channel === "TELEGRAM"
+    const entry = !setting ? original : channel === "TELEGRAM"
       ? { type: "TELEGRAM", credentialReference: setting.reference }
       : { type: "SMTP", mode: "SMTP", sandboxOnly: false };
-    if (channel === "TELEGRAM" && entry?.type === "TELEGRAM" &&
-        Object.keys(entry).length === 2 && typeof entry.credentialReference === "string" &&
-        /^[A-Za-z][A-Za-z0-9._-]{0,127}$/.test(entry.credentialReference) &&
-        (!selected || (selected.type === "TELEGRAM" && selected.credentialReferences?.length === 1 &&
-          selected.credentialReferences[0] === entry.credentialReference))) {
+    if (!this.validDelivery(channel, entry)) throw new Error("COMMUNICATION_DELIVERY_SELECTION_INVALID");
+    if (channel === "TELEGRAM" && (!selected || (Array.isArray(selected.credentialReferences) &&
+        selected.credentialReferences.length === 1 && selected.credentialReferences[0] === entry.credentialReference))) {
       return { ...selected, type: "TELEGRAM", credentialReferences: [entry.credentialReference] };
     }
-    if (channel === "EMAIL" && entry?.type === "SMTP" && entry.mode === "SMTP" && entry.sandboxOnly === false &&
-        Object.keys(entry).length === 3 && (!selected || selected.type === "SMTP")) {
+    if (channel === "EMAIL") {
       const smtp = CONFIG.get("smtpCommsProvider", tenant);
       if (smtp?.senderReference === "employeeMail" && smtp?.credentialReference === "employeeMail")
         return { ...selected, type: "SMTP", mode: "SMTP", sandboxOnly: false };
@@ -433,7 +461,7 @@ module.exports = {
     ]);
     let existing = await this.read(request, code);
     if (existing) {
-      await confirmAdmission?.();
+      await confirmAdmission();
       if (existing.commandHash !== commandHash)
         throw new Error("Communication idempotency conflict");
       // Only a committed owner replay can wake an inbox retry. External delivery requires separate recovery.
@@ -541,18 +569,18 @@ module.exports = {
       correlationId: command.correlationId || code,
       ...(command.requiresSourceEligibility === true ? { requiresSourceEligibility: true } : {}),
     };
-    await confirmAdmission?.();
+    await confirmAdmission();
     try {
       await this.create("CommsIntent", request, intent);
     } catch (error) {
       existing = await this.read(request, code);
       if (!existing) throw error;
-      await confirmAdmission?.();
+      await confirmAdmission();
       if (existing.commandHash !== commandHash)
         throw new Error("Communication idempotency conflict");
       return this.project(existing);
     }
-    await confirmAdmission?.();
+    await confirmAdmission();
     return prepared.suppressed ? this.project(intent) : this.deliver(request, code);
   },
   /** Sends one persisted command; an expired external-send claim is uncertain and never blindly replayed. */

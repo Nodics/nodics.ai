@@ -15,6 +15,14 @@
  * @layer config
  * @owner system
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} runtimeConfigurationSchemas Describes settings available for governed runtime edits and validation.
+ * @property {Object} runtimeConfiguration Supplies values to the runtime configuration layer for supported settings.
+ * @property {Object} secureConfiguration Defines how protected configuration entries are resolved.
+ * @property {Object} credentials Provides named credential bindings for consumers that require private values.
+ * @property {Object} runtimeConfigurationSecurity Binds the encryption key used to protect runtime configuration.
+ * @property {Object} dataResetProvider Describes the services and indexes the reset provider can process within an admitted reset.
+ * @property {Object} readiness Bounds readiness probes and determines how degraded contributors affect the result.
+ * @property {Object} apiExposure Defines route categories for system. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   // Registry mechanics belong here; active owners supply schemas and later
@@ -58,8 +66,6 @@ module.exports = {
   },
   apiExposure: {
     categories: {
-      dataImport: {
-      },
       logManagement: {
         enabled: false,
       },

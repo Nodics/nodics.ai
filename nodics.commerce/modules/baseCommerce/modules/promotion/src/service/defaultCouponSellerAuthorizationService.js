@@ -19,6 +19,8 @@ const { isAcknowledgedModuleResponse } = require("../../../../../../../nodics.fo
 const consentWrites = new WeakMap();
 const expiredConsentDenials = new WeakSet();
 /** @module promotion/service/defaultCouponSellerAuthorizationService @description Owns issuer-reviewed seller consent on the existing campaign and fresh sale-time admission. @layer service @owner promotion @override Later layers may narrow policy and Profile scope matching; preserve issuer authority, bounded consent, private writes and revision binding. */
+const { promotionEnterprise } = require("../utils/utils");
+
 module.exports = {
   /** Rejects ambiguous authority without exposing Profile payloads or credentials. @returns {never} Typed refusal. */
   failAuthority: function () {
@@ -140,16 +142,18 @@ module.exports = {
     const unique = [...new Set(codes)];
     for (let offset = 0; offset < unique.length; offset += maximum) {
       const chunk = unique.slice(offset, offset + maximum);
+      const operation = promotionEnterprise();
       const value = this.profileResult(await SERVICE.DefaultModuleService.invokeModule({
+        requireInternalAuth: true,
         local: false,
-        moduleName: "profile",
+        moduleName: operation.moduleName,
         connectionName: "profile",
         targetAuthority: { publication: "OPERATIONAL" },
         tenant: r.tenant,
         request: { tenant: r.tenant },
-        apiName: "/references/read",
-        methodName: "POST",
-        requestBody: { type: "enterprise", codes: chunk },
+        apiName: operation.apiName,
+        methodName: operation.methodName,
+        requestBody: { type: operation.type, codes: chunk },
         secureTransport: { required: true }, followRedirects: false,
         timeoutMs: 10000,
         maxAttempts: 1,

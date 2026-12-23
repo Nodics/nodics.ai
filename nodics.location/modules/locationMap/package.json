@@ -11,7 +11,6 @@
     "displayName": "Location Map",
     "runtimeModule": true,
     "initializationProfiles": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -29,10 +28,7 @@
       "data"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     }
-  },
-  "scripts": {}
+  }
 }

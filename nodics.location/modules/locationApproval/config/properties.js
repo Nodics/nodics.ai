@@ -15,6 +15,7 @@
  * @layer config
  * @owner locationApproval
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} schemaPolicies Supplies named locationApproval policy fragments that nDatabase merges before schema inheritance.
  */
 module.exports = {
     schemaPolicies: { locationApproval: { operational: { accessGroups: { adminGroup: 10, serviceAccountUserGroup: 10, employeeUserGroup: 10 } } } }

@@ -11,11 +11,11 @@
 /** @module customerReview/src/service/defaultCustomerReviewPublicExperienceService @description Reconciles public review projections and target aggregates after lifecycle changes. @layer service @owner customerReview @override Later modules may replace persistence, cache, or search adapters while preserving source-led rebuild semantics. */
 module.exports = {
     /** Returns the public aggregate scope for one review. */
-    scope: function (review) { return { tenant: review.tenant, targetType: review.targetType, targetCode: review.targetCode, variantCode: review.variantCode, site: review.site, locale: review.locale }; },
+    scope: function (review) { return { tenant: review.tenant, enterpriseCode: review.enterpriseCode, targetType: review.targetType, targetCode: review.targetCode, variantCode: review.variantCode, site: review.site, locale: review.locale }; },
     /** Reject conflicting public evidence instead of silently selecting the first match. */
     evidence: async function (type, review, filter = {}) {
         const page = await SERVICE.DefaultCustomerReviewRepositoryService.readPage(
-            type, review.tenant, { reviewCode: review.code, ...filter }, 1, 2, { code: 1 });
+            type, review.tenant, { reviewCode: review.code, ...filter, enterpriseCode: review.enterpriseCode }, 1, 2, { code: 1 });
         if (page.count > 1)
             throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00001', 'ambiguous review evidence');
         return page.rows[0];
@@ -46,6 +46,7 @@ module.exports = {
             throw SERVICE.DefaultCustomerReviewGovernanceService.error('ERR_REVIEW_00014', 'review content changed');
         const policy = (CONFIG.get('customerReview', review.tenant) || {}).publicExperience || {};
         const projection = publisher.publish(review, version, authenticity, response, { ...policy, ...options });
+        projection.enterpriseCode = review.enterpriseCode;
         if (current) projection.code = current.code;
         return repository.save('customerReviewProjection', review.tenant, projection);
     },
@@ -86,5 +87,5 @@ module.exports = {
         return repository.save('customerReviewAggregate', scope.tenant, aggregate);
     },
     /** Rebuilds the public review projection and aggregate and returns their tenant-scoped invalidation coordinates. */
-    reconcile: async function (review, options) { let projection = await this.projection(review, options); let aggregate = await this.aggregate(review, options); let invalidation = { cache: 'customerReview:' + review.tenant + ':' + review.targetType + ':' + review.targetCode, search: projection && projection.code, sourceHash: aggregate.sourceHash }; return { projection: projection, aggregate: aggregate, invalidation: invalidation }; }
+    reconcile: async function (review, options) { let projection = await this.projection(review, options); let aggregate = await this.aggregate(review, options); let invalidation = { cache: 'customerReview:' + review.tenant + ':' + review.enterpriseCode + ':' + review.targetType + ':' + review.targetCode, search: projection && projection.code, sourceHash: aggregate.sourceHash }; return { projection: projection, aggregate: aggregate, invalidation: invalidation }; }
 };

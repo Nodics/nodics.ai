@@ -50,6 +50,11 @@ test("runtime binding reads authored module paths and invalidates evidence when 
   );
   fs.writeFileSync(path.join(root, "unrelated.js"), "not loaded");
   for (const directory of [
+    ".nodics/qualification",
+    "generated/repository-build",
+    "envs/local/generated/local-runtime",
+    "jobs/processing",
+    "separate/uploads",
     "modules/inactive",
     "envs/unselected",
     "nodes/other",
@@ -63,7 +68,13 @@ test("runtime binding reads authored module paths and invalidates evidence when 
   const modules = new Map([
     [10, { name: "sample", index: 10, path: modulePath }],
   ]);
-  global.NODICS = { getIndexedModules: () => modules };
+  const oldConfig = global.CONFIG;
+  t.after(() => { global.CONFIG = oldConfig; });
+  global.CONFIG = { get: key => ({
+    servers: { default: { storage: { root: "jobs" } } },
+    data: { import: { directory: path.join(modulePath, "separate/uploads") } },
+  })[key] };
+  global.NODICS = { getIndexedModules: () => modules, getServerPath: () => modulePath };
   global.SERVICE = {
     DefaultCopilotPolicyService: policy,
     DefaultCopilotKnowledgeSourceRegistryService: registry,
@@ -103,6 +114,14 @@ test("runtime binding reads authored module paths and invalidates evidence when 
     files.map((file) => file.relativePath),
     ["modules/sample/src/service/sample.js"],
   );
+  for (const relativeRoot of [
+    "modules/sample/.nodics", "modules/sample/jobs", "modules/sample/separate/uploads",
+    "modules/sample/generated/repository-build", "modules/sample/envs/local/generated/local-runtime",
+  ]) {
+    await assert.rejects(provider.read({ ...bound, runtimeBinding: { ...bound.runtimeBinding, relativeRoot } }, {
+      configuration: defaults.ingestion, repositoryRoots: { repo: root },
+    }), /COPILOT_PRIVATE_STORAGE_SOURCE/);
+  }
   assert.equal(bound.runtimeBinding.loadIndex, "10");
   modules.set(10, { name: "sample", index: "1.17.5.20", path: modulePath });
   assert.equal(

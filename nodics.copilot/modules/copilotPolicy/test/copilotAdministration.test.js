@@ -1027,3 +1027,25 @@ test("runtime registration uses loaded partitions and trusted scope, stays disab
   request.body.values.partitions = ["repo/inactive"];
   await assert.rejects(owner.preview(request));
 });
+
+test("Axis reads the exact administration labels without installing a release", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { createHash } = require("node:crypto");
+  const releases = require("../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService");
+  const moduleRoot = path.resolve(__dirname, "..");
+  const workspaceOwner = { name: require("../package.json").name, path: moduleRoot };
+  const reader = {
+    ...releases,
+    configuration: () => require("../../../../nodics.foundation/modules/nData/nImport/import/config/properties").data.dataReleases,
+    discoveryOwners: () => [{ active: true, moduleName: workspaceOwner.name, workspaceOwner }],
+  };
+  const manifest = reader.readAggregateManifest(workspaceOwner, path.join(moduleRoot, "data/manifest.json"));
+  const section = manifest.sections["backoffice-capability"];
+  const file = "backoffice/administrationPresentation.json";
+  const bytes = fs.readFileSync(path.join(moduleRoot, "data", file));
+  assert.equal(section.kind, "SOURCE_CONTRIBUTION");
+  assert.equal(section.files[file], createHash("sha256").update(bytes).digest("hex"));
+  assert.deepEqual(require("../config/properties").copilot.policy.administration.presentation, JSON.parse(bytes).presentation);
+  assert.deepEqual(reader.discoverReleases(), []);
+});

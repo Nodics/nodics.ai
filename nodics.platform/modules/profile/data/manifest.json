@@ -89,7 +89,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/profilePermissionHeader.js": "08aaa79c69c1db6372432418b07c84d15b737777dd68ebc7928cbdbc7cffb254",
-        "init-v001/records/identity/profilePermissionData.js": "f31e1b70bdee5961a18b5e67b8379e84314524905809514e8d645880aeb5b49c"
+        "init-v001/records/identity/profilePermissionData.js": "3cb3425ca297daba6bc72fbc42c633bfedba65e0aa111c0df9b28a2784e30834"
       }
     },
     "accessGroups": {
@@ -113,28 +113,28 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/profileUserGroupHeader.js": "79dc8789427e928ca117b5888ee2b4d367be337e05b1d7d96e7e8e350c97c41d",
-        "init-v001/records/identity/profileUserGroupData.js": "74d99fbcbeb5f291483da38f7fb88338c5be8982097828f7f4062c0e6bb7b457"
+        "init-v001/records/identity/profileUserGroupData.js": "7c3d0d53d93767bea7827ac74a4abb593a59535a58c4fc21aee412daf6da027c"
       },
       "prerequisites": [
         {
           "moduleName": "auth",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "06ad5ee344b908ee4749d2126146813c9ebfe0a906b20d20590624d279923a68",
+          "checksum": "4d8bd1d571836f9db5f4446b407aa8c21bcc9f0e75825bed03509073cc90a583",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
+          "checksum": "57c1fcf91ad01aac2b654bb4e5eca6b82a8709e6d0fb246ff369f8ee22dc713a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
+          "checksum": "5f105fff8891d6cc462520f74affbbb17d9beda45a521d45b364d663d88f6527",
           "partition": "DEFAULT"
         },
         {
@@ -152,13 +152,6 @@
           "partition": "DEFAULT"
         },
         {
-          "moduleName": "catalog",
-          "sectionCode": "permissionCatalogue",
-          "version": "0.0.0",
-          "checksum": "85aa1657fb6ce92d185d96053cdbd8a012a2f7f3a8d2381b85457b0809cea5f1",
-          "partition": "DEFAULT"
-        },
-        {
           "moduleName": "checkoutCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
@@ -169,7 +162,7 @@
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "checksum": "6e1f53e7f1af235e90602990f740c2064a87a2ca0b4a9874f8197379b441fe78",
           "partition": "DEFAULT"
         },
         {
@@ -183,14 +176,14 @@
           "moduleName": "commsCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "3381a705a2b839eb13a371a7e43a5832d0b7aaffd15c95607a2cebf238e61b9b",
+          "checksum": "bba806029cb5a8243c1d5aee6614cef185e6b3849a2875160e97531e55cd632b",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotCapability",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "64f1dac8c318dd919ffe04a72cde3511d316d163fd21b4b687c9b3514bfcbd3d",
+          "checksum": "af521aac9fe5dd2266970b935ba2ac5eaca317215f2fdca3d501be45ecad68d4",
           "partition": "DEFAULT"
         },
         {
@@ -204,7 +197,7 @@
           "moduleName": "copilotKnowledge",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "dd36db1ba809193dae71ea5d51dfc3d2897fdf8ab80d0b67bd39300bfd4446b4",
+          "checksum": "3a38c9d2438f718e0094b5a95e65ee2b593f23462943750fd55d68aac4114261",
           "partition": "DEFAULT"
         },
         {
@@ -218,21 +211,21 @@
           "moduleName": "customerReview",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "0bf2379f6155c80c050753e4c0f5ad72128bd355327a40b47f9906d080fdfa77",
+          "checksum": "61053b4d651f59f8c68d6fc740bf3e68a6bf67741e0abe5c6f4c44a9384b875a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "checksum": "0945c5fe781421dbdd1c61fd629f85b4a98e20218c34b6806b0cde840b2a380d",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "discoveryConfig",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "2b8b05f5ca1c5dc1e38df3319261db2e7ab613d84e5349053a36bd82eafa0038",
+          "checksum": "60539953fd9705637de88f48c1c09481b89a8a51adb255c8c59d2e8c412f7ad8",
           "partition": "DEFAULT"
         },
         {
@@ -246,14 +239,14 @@
           "moduleName": "engagementCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "1c4a300c72d8a2c6194d7fa8ac111671f7a4c718421aaada74cb05bf3ff8dc3c",
+          "checksum": "1e34a3f0041a4b460097e5db6a2e206b29ee74bcb3962abb5b55868933df0e20",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "fulfillmentCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "d43b69913c35c3d2fafe0f4f34a6df6f8c5aada28883cf634bfb27705704c39b",
+          "checksum": "b760cea039716f27bc280ecd1811d97204050bdd0830932aae13c4503d06bb12",
           "partition": "DEFAULT"
         },
         {
@@ -316,7 +309,7 @@
           "moduleName": "paymentCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "dfd04d385707064e2593fc6bb275bc9d1a87c11d389d6e7ab401cc7c2aef659f",
+          "checksum": "990f49f3c4bd342b8cd2e07897b9163368351abacb84895cd1bd68c41f800e5f",
           "partition": "DEFAULT"
         },
         {
@@ -337,7 +330,7 @@
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
@@ -351,7 +344,7 @@
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
+          "checksum": "7797ae323265007a9972209738db91330a6ed127709bc2b2b8e0214ad12f9c5c",
           "partition": "DEFAULT"
         },
         {
@@ -365,7 +358,7 @@
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
+          "checksum": "50d934925bbf47fb76eacd10aef0877155ee56044bd4fdd52b3aeff37577cc70",
           "partition": "DEFAULT"
         },
         {
@@ -423,6 +416,13 @@
           "version": "0.0.0",
           "checksum": "1c10620eebfc5c713eebc6332e49b1f50c80c6c011d191a39e5f817e39d707cc",
           "partition": "DEFAULT"
+        },
+        {
+          "moduleName": "copilotCore",
+          "sectionCode": "permissionCatalogue",
+          "version": "0.0.0",
+          "checksum": "81a01dc4301f99c0eef2a40563b33e80650e5179d274d04c3f4fcd4af4ad8d43",
+          "partition": "DEFAULT"
         }
       ]
     },
@@ -447,26 +447,26 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/profileEnterpriseRoleHeader.js": "9724cf5492bd6f53edce5933bd7eb043ef40f79df8d856886a589816d4c9a120",
-        "init-v001/records/identity/profileEnterpriseRoleData.js": "3271a56a6671e83a863baf3e2adab364ff3b57d13480b9e5b22eba8a4c4e6214"
+        "init-v001/records/identity/profileEnterpriseRoleData.js": "af13a9e97b71828b9ff1de81ae90371fb7b6bd8968356b0c2209a107ff8ec9a4"
       },
       "prerequisites": [
         {
           "moduleName": "axis",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "babed7b0b1e1fe87a4d0bddc89d3630219ac7441eea1d493c223096095bf4f99"
+          "checksum": "8b287e134bdfa0eb8873e7c37cbc256044b4ea171d022e39582c23c3aee5d3c9"
         },
         {
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         }
       ]
@@ -492,7 +492,7 @@
         "init-v001/records/enterprise/defaultTenantsData.js": "99f546346edb4851bf6a2e5bc32852978b93958d9952a91d88f8edee6421ad7b",
         "init-v001/records/user/defaultCutomerData.js": "a06ed7aa01352ca3c7605b396fb9ea95e2c6f96f7be507b078a9c28f631bbcbc",
         "init-v001/records/user/defaultEmployeeData.js": "8f4094d9b01d311ef7a31f987c9463c6aed2d02c7685ec8fbc1de75898a6947c",
-        "init-v001/records/identityBootstrap/preservedServiceEmployeeData.js": "d2c36f877510581109ed97e5b7cece20cdeeb251100d65fd68479d490612e24e",
+        "init-v001/records/identityBootstrap/preservedServiceEmployeeData.js": "d8d9b119f2db83c68866bfaf44bc72a4f22ed984ee9c964a2203b19a68e0c16a",
         "init-v001/headers/identityBootstrap/preservedEnterpriseHeader.js": "abf6db0106238d0e24e4dee89d221badbbf0349337603e151f4da5ffdaffffa9",
         "init-v001/headers/identityBootstrap/preservedTenantsHeader.js": "18d4f6dcf9c2a45509c3a0ba745923aa5e93d1d42ae9fb9f55c8c3867bb23a42",
         "init-v001/headers/identityBootstrap/preservedUsersHeader.js": "d9fb26825c36cf605c7034e785872bf2c7563b5f3305f92a33a1dd09ce1323b3"
@@ -503,21 +503,21 @@
           "moduleName": "auth",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "06ad5ee344b908ee4749d2126146813c9ebfe0a906b20d20590624d279923a68",
+          "checksum": "4d8bd1d571836f9db5f4446b407aa8c21bcc9f0e75825bed03509073cc90a583",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "axis",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "6f411a90fd89c1894fa7a92a1de5d35796dec3481514073a2aa38e0247c44b1c",
+          "checksum": "57c1fcf91ad01aac2b654bb4e5eca6b82a8709e6d0fb246ff369f8ee22dc713a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "backoffice",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "8ad193e9316013aa5a65de9c57d2b3a09cd8855b46d218173353793b448eefba",
+          "checksum": "5f105fff8891d6cc462520f74affbbb17d9beda45a521d45b364d663d88f6527",
           "partition": "DEFAULT"
         },
         {
@@ -542,13 +542,6 @@
           "partition": "DEFAULT"
         },
         {
-          "moduleName": "catalog",
-          "sectionCode": "permissionCatalogue",
-          "version": "0.0.0",
-          "checksum": "85aa1657fb6ce92d185d96053cdbd8a012a2f7f3a8d2381b85457b0809cea5f1",
-          "partition": "DEFAULT"
-        },
-        {
           "moduleName": "checkoutCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
@@ -559,7 +552,7 @@
           "moduleName": "cms",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "ef0ae0b518de51b906ff36e9c8459c8da923133f3fa056cb83698a17142b3d73",
+          "checksum": "6e1f53e7f1af235e90602990f740c2064a87a2ca0b4a9874f8197379b441fe78",
           "partition": "DEFAULT"
         },
         {
@@ -573,7 +566,7 @@
           "moduleName": "commsCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "3381a705a2b839eb13a371a7e43a5832d0b7aaffd15c95607a2cebf238e61b9b",
+          "checksum": "bba806029cb5a8243c1d5aee6614cef185e6b3849a2875160e97531e55cd632b",
           "partition": "DEFAULT"
         },
         {
@@ -587,7 +580,7 @@
           "moduleName": "config",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "1482543a917ff4963c3af4035bc80b12cc61f33602bb91455b5e8193419d2413"
+          "checksum": "0e50529d0224963bbc09e07275c8d0d1db6687898f716ae9220fba8dc408b2ae"
         },
         {
           "moduleName": "config",
@@ -607,7 +600,7 @@
           "moduleName": "copilotCapability",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "64f1dac8c318dd919ffe04a72cde3511d316d163fd21b4b687c9b3514bfcbd3d",
+          "checksum": "af521aac9fe5dd2266970b935ba2ac5eaca317215f2fdca3d501be45ecad68d4",
           "partition": "DEFAULT"
         },
         {
@@ -621,14 +614,14 @@
           "moduleName": "copilotCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "c4d459186950e05493a5348233674a61f4c5cddf5b444a61eaabdb6b3dd40ed1",
+          "checksum": "81a01dc4301f99c0eef2a40563b33e80650e5179d274d04c3f4fcd4af4ad8d43",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "copilotKnowledge",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "dd36db1ba809193dae71ea5d51dfc3d2897fdf8ab80d0b67bd39300bfd4446b4",
+          "checksum": "3a38c9d2438f718e0094b5a95e65ee2b593f23462943750fd55d68aac4114261",
           "partition": "DEFAULT"
         },
         {
@@ -649,14 +642,14 @@
           "moduleName": "customerReview",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "0bf2379f6155c80c050753e4c0f5ad72128bd355327a40b47f9906d080fdfa77",
+          "checksum": "61053b4d651f59f8c68d6fc740bf3e68a6bf67741e0abe5c6f4c44a9384b875a",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "digitalCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "5d7626014d06296a0e33e00e4a22d18fa8a6e52d48bb41e8daaecbe787e49ae1",
+          "checksum": "0945c5fe781421dbdd1c61fd629f85b4a98e20218c34b6806b0cde840b2a380d",
           "partition": "DEFAULT"
         },
         {
@@ -670,7 +663,7 @@
           "moduleName": "discoveryConfig",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "2b8b05f5ca1c5dc1e38df3319261db2e7ab613d84e5349053a36bd82eafa0038",
+          "checksum": "60539953fd9705637de88f48c1c09481b89a8a51adb255c8c59d2e8c412f7ad8",
           "partition": "DEFAULT"
         },
         {
@@ -691,7 +684,7 @@
           "moduleName": "engagementCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "1c4a300c72d8a2c6194d7fa8ac111671f7a4c718421aaada74cb05bf3ff8dc3c",
+          "checksum": "1e34a3f0041a4b460097e5db6a2e206b29ee74bcb3962abb5b55868933df0e20",
           "partition": "DEFAULT"
         },
         {
@@ -712,7 +705,7 @@
           "moduleName": "fulfillmentCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "d43b69913c35c3d2fafe0f4f34a6df6f8c5aada28883cf634bfb27705704c39b",
+          "checksum": "b760cea039716f27bc280ecd1811d97204050bdd0830932aae13c4503d06bb12",
           "partition": "DEFAULT"
         },
         {
@@ -775,7 +768,7 @@
           "moduleName": "paymentCore",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "dfd04d385707064e2593fc6bb275bc9d1a87c11d389d6e7ab401cc7c2aef659f",
+          "checksum": "990f49f3c4bd342b8cd2e07897b9163368351abacb84895cd1bd68c41f800e5f",
           "partition": "DEFAULT"
         },
         {
@@ -803,13 +796,13 @@
           "moduleName": "profile",
           "sectionCode": "accessGroups",
           "version": "0.0.0",
-          "checksum": "5b455d7121c79941434e8a45f9fd672422be642c409cd34c80f5876b705f4451"
+          "checksum": "40e229294b901340b9da064e0ab469bf9ade2c9e837efaedc37421215723b5a5"
         },
         {
           "moduleName": "profile",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "b37fbb6fcdab6399de2e4feb50eab3c9e0cd73626db22ae920553269c945daf4",
+          "checksum": "7bf9020e9cbfab823989db15e4124f92c7a9dcc4961c4b2211d267fdb869b830",
           "partition": "DEFAULT"
         },
         {
@@ -830,14 +823,14 @@
           "moduleName": "publish",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a02257cb5a9ea08397b4662e2b720f4a2e0f5318421d8a01e7daa7b0e6ca9376",
+          "checksum": "7797ae323265007a9972209738db91330a6ed127709bc2b2b8e0214ad12f9c5c",
           "partition": "DEFAULT"
         },
         {
           "moduleName": "rulesApi",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "625207a9f8fa737db46265bc2f622b3b317299b597eb0f985460608af623e945",
+          "checksum": "a48571541bd34993526b0f4c546ba557b8bc341addc9173341eddd8c0a2e9e7c",
           "partition": "DEFAULT"
         },
         {
@@ -851,7 +844,7 @@
           "moduleName": "store",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "a4989b176f5eb13747bbca9d31972e4e6525e04269d25246f40c756c549b60d3",
+          "checksum": "50d934925bbf47fb76eacd10aef0877155ee56044bd4fdd52b3aeff37577cc70",
           "partition": "DEFAULT"
         },
         {
@@ -918,17 +911,10 @@
           "partition": "DEFAULT"
         },
         {
-          "moduleName": "wcmsExperience",
-          "sectionCode": "permissionCatalogue",
-          "version": "0.0.0",
-          "checksum": "aa47c1a6b1d1031406ddb62a8bea39d94e55c7ad89499eda8b4e7b9fc27c320a",
-          "partition": "DEFAULT"
-        },
-        {
           "moduleName": "workflow",
           "sectionCode": "permissionCatalogue",
           "version": "0.0.0",
-          "checksum": "9566b57a2b8b6230534305adaef173c7e1ecf28d5493c7193e9dd79c54d3a35e",
+          "checksum": "ad94357c949654d7c9605e0c2810fc23bb80e5bcbfb31c41e963fd7b7121cb6e",
           "partition": "DEFAULT"
         },
         {
@@ -993,7 +979,7 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/profileEmployeeApplicationReviewDefinitionData.js": "f893cb83bcc7dfbce4b53b3b4048a0be31d17904f939588102a88438bb3f9852"
+        "init-v001/records/process/profileEmployeeApplicationReviewDefinitionData.js": "36e7254d50d711f23ab8374ec4df46ca7bd5b7a4d06e1b87d8eed958a64d082f"
       },
       "sourceRoot": "init-v001"
     },

@@ -154,7 +154,6 @@ function fixture(managed = false) {
           secretBytes: 6,
           stored: {
             enabled: true,
-            trustedSourceModules: ["profile"],
             proofTtlSeconds: 300,
             resendCooldownSeconds: 30,
             maximumIssues: 3,
@@ -218,6 +217,7 @@ function fixture(managed = false) {
   };
   const privateEntries = new WeakSet();
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("../../../../nodics.communication/modules/commsCore/test/helpers/communicationReceiverFixture").receiver({ verificationSources: ["profile"] }),
     DefaultCommunicationRuntimeService: require("../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService"),
     DefaultDatabaseConfigurationService: {
       toObjectId: (_model, value) => value,

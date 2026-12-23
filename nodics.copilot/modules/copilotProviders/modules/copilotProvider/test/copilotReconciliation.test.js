@@ -60,6 +60,8 @@ function fixture(t) {
     const store = storage(rows),
         evidence = storage(receipts);
     global.SERVICE = {
+        DefaultCopilotPolicyService: require('../../../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+        DefaultSecuredRequestPipelineService: require('../../../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultCopilotUsageService: usage,
         DefaultCopilotReconciliationService: repair,
         DefaultCopilotUsagePeriodService: store,
@@ -80,6 +82,7 @@ function fixture(t) {
     const request = {
         tenant: 'tenant',
         authData: {
+            tenant: 'tenant', tokenType: 'access',
             loginId: 'employee',
             principalType: 'human',
             enterpriseCode: 'enterprise',

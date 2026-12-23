@@ -94,3 +94,12 @@ for deployment facts; generic defaults, assertions and independent execution,
 approval, tenant and preflight gates remain here. See [input ownership](../../../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs).
 
 Cash-on-delivery placement forwards the shopper’s explicit `acceptTerms: true` to the Payment method before recording offline authorization. The customer review screen explains the payment obligation at confirmation. Completed purchases replay their retained result. [Payment method selection](test/checkoutPaymentMethodSelectionContract.test.js)
+
+## Coupon acceptance recovery
+
+The selected environment owns private journals under
+`envs/<environment>/generated/acceptance/checkout-coupon/`. Each mode and
+profile keeps its own file. An explicit project-contained checkpoint directory
+still takes precedence. Previously started commands resume the existing exact
+journal in `.nodics/acceptance/checkout-coupon/`. Ambiguous or unsafe paths
+stop recovery. Keep the original selection and receipt checks before retrying.

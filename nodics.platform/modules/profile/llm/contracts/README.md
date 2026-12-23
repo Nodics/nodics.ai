@@ -74,6 +74,13 @@ Runtime transport should omit a business enterprise header and let the original
 outgoing token establish its namespace; normalized default-principal request fields
 must not be compared to the business selector. Alias drift during reads refuses.
 
+Use the runtime caller approval owner's `placement` reader before and after the
+private Customer lookup. Require both owner record identities and compare them
+with their revisions on return. Reusing a code and revision on a replacement
+record must fail. Keep those identities private. Only the Enterprise's current
+tenant may supply the Customer. The employee's own scope read cannot authorize
+a service lookup.
+
 Profile pins its configured authority tenant before reading fresh active Enterprise/Tenant placement. A missing or changed partition or unacknowledged owner read refuses. It then reads at most two
 matching active Customers to detect code/login ambiguity, then rechecks placement
 and the original approval, policy, credential and capture protection.

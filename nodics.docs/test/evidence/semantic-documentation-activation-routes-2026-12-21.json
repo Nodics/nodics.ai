@@ -1,0 +1,42 @@
+{
+  "reviewedAt": "2026-12-21",
+  "reviewer": "Codex",
+  "boundary": "Owner source and offline projections only. No publication, data changes or E2E.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-21",
+    "reviewer": "Codex",
+    "scope": [
+      "Commerce Search guide",
+      "Payment Core and provider split",
+      "Shopping List Commerce boundary",
+      "NMS runtime monitoring",
+      "Workflow and BPM source map",
+      "Release and upgrade compatibility"
+    ],
+    "requalifiedItems": 6,
+    "retainedCurrentItems": 16,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-receiver-derivation-2026-12-21.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "Verified discovery against the current release reader. Owner routes identify Init sections without changing installation, startup admission or historical receipts. validateUpgradePolicy rejects changed same-version completed receipts including 0.0.0. A failed first attempt must match both the original version and checksum. Downgrade remains a separate decision.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked eligible peer access pins and Process manifest inspection against the release graph. All seven ordered Init projections retain their release codes, checksums, positions and selection policies with Apparel enabled or disabled. Discovery does not admit new recovery requests or change receipt handling.",
+        "evidenceFile": "semantic-documentation-receiver-derivation-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": {
+          "before": "1d06fe50131746fc6c97f33a6d247e998d5f4965133ab51cf1267392dd9e330c",
+          "after": "87bd4d2245e3b8ef1aa2478418f4095672a782fb68d82c96ee4fa39dccd509c6",
+          "proof": "Checked prerequisite versions and hashes, exact Profile operations, inactive Process draft headers, explicit receiver precedence and all 14 ordered Init catalogue projections."
+        }
+      }
+    }
+  ]
+}

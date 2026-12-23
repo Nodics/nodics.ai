@@ -15,11 +15,5 @@ module.exports = {
     "name": "auth.internal.token.read",
     "active": true,
     "ownerModule": "auth"
-  },
-  "record1": {
-    "code": "auth.internal.token.read.anyTenant",
-    "name": "auth.internal.token.read.anyTenant",
-    "active": true,
-    "ownerModule": "auth"
   }
 };

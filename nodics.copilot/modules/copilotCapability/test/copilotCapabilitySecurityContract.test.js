@@ -25,11 +25,18 @@ const capability = require('../src/service/defaultCopilotCapabilityService');
 const moduleRegistry = require('../src/service/defaultCopilotModuleRegistryCapabilityService');
 const policy = require('../../copilotPolicy/src/service/defaultCopilotPolicyService');
 
-test('capabilities enforce permission and mutation boundaries', async () => {
+const employee = { tenant: 'one', principalType: 'human', tokenType: 'access', loginId: 'employee', entCode: 'acme' };
+
+test('capabilities require a policy even for a permission-only caller', async () => {
     const tool = { code: 'customer.list', permission: 'customer.read', riskClass: 'SENSITIVE_READ', handler: async () => ['ok'] };
-    await assert.rejects(capability.invoke(tool, {}, { permissions: [] }), /COPILOT_CAPABILITY_FORBIDDEN/);
-    assert.deepEqual(await capability.invoke(tool, {}, { permissions: ['customer.read'] }), ['ok']);
-    await assert.rejects(capability.invoke(Object.assign({}, tool, { mutates: true }), {}, { permissions: ['customer.read'] }), /COPILOT_MUTATION_REQUIRES_GOVERNED_EXECUTION/);
+    const context = { permissions: ['customer.read'] };
+    const missing = { policyService: {} };
+    assert.throws(() => capability.listAllowed([tool], context, missing), /COPILOT_CAPABILITY_POLICY_REQUIRED/);
+    await assert.rejects(capability.invoke(tool, {}, context, missing), /COPILOT_CAPABILITY_POLICY_REQUIRED/);
+    await assert.rejects(capability.invoke(tool, {}, context, { policyService: policy }), /COPILOT_CAPABILITY_FORBIDDEN/);
+    const unclassified = { ...context, channel: 'OTHER' };
+    assert.deepEqual(capability.listAllowed([tool], unclassified, { policyService: policy }), []);
+    await assert.rejects(capability.invoke(tool, {}, unclassified, { policyService: policy }), /COPILOT_CAPABILITY_FORBIDDEN/);
 });
 
 test('capability catalogue and invocation use policy decisions when security context is present', async () => {
@@ -48,6 +55,8 @@ test('capability catalogue and invocation use policy decisions when security con
     const employeeContext = policy.normalizeSecurityContext({ channel: 'EMPLOYEE', actor: 'u1', tenant: 't1', permissions: ['copilot.data.export', 'copilot.product.create'] }, {});
     assert.deepEqual(await capability.invoke(tools[1], {}, employeeContext, { policyService: policy }), 'export');
     await assert.rejects(capability.invoke(tools[2], {}, employeeContext, { policyService: policy }), /COPILOT_MUTATION_REQUIRES_GOVERNED_EXECUTION/);
+    const inferred = { ...tools[2], mutates: false };
+    await assert.rejects(capability.invoke(inferred, {}, employeeContext, { policyService: policy }), /COPILOT_MUTATION_REQUIRES_GOVERNED_EXECUTION/);
 });
 
 test('exports are bounded and neutralize spreadsheet formulas', () => {
@@ -72,16 +81,19 @@ test('export format admission restricts the real renderer before delegation', as
 test('module registry capability uses authorized BackOffice state and fails before access when forbidden', async () => {
     const originalService = global.SERVICE;
     let invoked = false;
-    global.SERVICE = { DefaultBackofficeRegistryService: { list: async () => {
+    global.SERVICE = {
+        DefaultCopilotPolicyService: policy,
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+        DefaultBackofficeRegistryService: { list: async () => {
         invoked = true;
         return { code: 'SUC_BOF_00002', data: { modules: { profile: [{ state: 'UP' }], cms: [{ state: 'UP' }, { state: 'DEGRADED' }] } } };
     } } };
     try {
         await assert.rejects(moduleRegistry.invoke('framework.modules.count', { authData: { permissions: [] } }, {}), /COPILOT_CAPABILITY_FORBIDDEN/);
         assert.equal(invoked, false);
-        const counted = await moduleRegistry.invoke('framework.modules.count', { authData: { permissions: ['backoffice.registry.view'] } }, {});
+        const counted = await moduleRegistry.invoke('framework.modules.count', { tenant: 'one', authData: { ...employee, permissions: ['backoffice.registry.view'] } }, {});
         assert.equal(counted.count, 2);
-        const listed = await moduleRegistry.invoke('framework.modules.list', { authData: { permissions: ['backoffice.registry.view'] } }, {});
+        const listed = await moduleRegistry.invoke('framework.modules.list', { tenant: 'one', authData: { ...employee, permissions: ['backoffice.registry.view'] } }, {});
         assert.deepEqual(listed.modules[0], { moduleName: 'cms', activeInstances: 2, states: ['DEGRADED', 'UP'] });
     } finally {
         global.SERVICE = originalService;
@@ -92,9 +104,12 @@ test('registry reads distinguish a confirmed empty inventory from an unavailable
     const original = global.SERVICE;
     t.after(() => { global.SERVICE = original; });
     const valid = { code: 'SUC_BOF_00002', data: { modules: {} } };
-    const request = { tenant: 'one', authData: { tenant: 'one', permissions: ['backoffice.registry.view'] } };
+    const request = { tenant: 'one', authData: { ...employee, permissions: ['backoffice.registry.view'] } };
     let receipt = valid, reads = 0;
-    global.SERVICE = { DefaultBackofficeRegistryService: { list: async () => { reads++; return receipt; } } };
+    global.SERVICE = {
+        DefaultCopilotPolicyService: policy,
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
+        DefaultBackofficeRegistryService: { list: async () => { reads++; return receipt; } } };
     assert.equal((await moduleRegistry.snapshot(request, {})).count, 0);
     for (receipt of [null, {}, { ...valid, acknowledged: false }, { ...valid, failed: true },
         { ...valid, data: { ...valid.data, success: false } }, { ...valid, data: { modules: { profile: [{ state: {} }] } } }, { ...valid, code: 'ERR_BOF_00001' },
@@ -110,11 +125,14 @@ test('registry reads distinguish a confirmed empty inventory from an unavailable
     await assert.rejects(moduleRegistry.snapshot(request, {}), /COPILOT_CAPABILITY_FORBIDDEN/);
 });
 
-test('the permission-only extension path requires exact grants and returns rejected handler promises', async () => {
-    const tool = { permission: 'example.read', handler() { throw new Error('owner could not read'); } };
-    for (const permissions of ['unrelated.example.read', 'publish:*', {}]) {
-        assert.deepEqual(capability.listAllowed([tool], { permissions }), []);
-        await assert.rejects(capability.invoke(tool, {}, { permissions }), /COPILOT_CAPABILITY_FORBIDDEN/);
+test('governed invocation rejects unrelated permissions and propagates owner failures', async () => {
+    const tool = { code: 'example', riskClass: 'INTERNAL_READ', permission: 'example.read',
+        handler() { throw new Error('owner could not read'); } };
+    const options = { policyService: policy };
+    const context = { channel: 'EMPLOYEE', tenant: 'one', actor: 'employee' };
+    for (const permissions of ['unrelated.example.read', 'publish:*', {}, ['*']]) {
+        assert.deepEqual(capability.listAllowed([tool], { ...context, permissions }, options), []);
+        await assert.rejects(capability.invoke(tool, {}, { ...context, permissions }, options), /COPILOT_CAPABILITY_FORBIDDEN/);
     }
-    await assert.rejects(capability.invoke(tool, {}, { permissions: ['example.read'] }), /owner could not read/);
+    await assert.rejects(capability.invoke(tool, {}, { ...context, permissions: ['example.read'] }, options), /owner could not read/);
 });

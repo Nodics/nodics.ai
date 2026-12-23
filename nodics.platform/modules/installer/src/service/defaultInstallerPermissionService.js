@@ -105,7 +105,6 @@ module.exports = {
       !authority.isPermissionGranted(
         permission,
         authority.getGrantedPermissions(request),
-        authority.getRouteActionAuthorizationConfig(),
       )
     ) {
       throw this.installerError(

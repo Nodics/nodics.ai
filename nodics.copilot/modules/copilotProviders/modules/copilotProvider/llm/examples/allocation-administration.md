@@ -122,7 +122,8 @@ and permissions.
 ## Recurring Budgets
 
 Use the existing Copilot API namespace. Profile verifies the human Enterprise
-administrator with `profile.enterpriseAccess.assign`. A verified Platform
+administrator and the relevant `copilot.budget.enterprise.manage` or
+`copilot.budget.user.manage` right. A verified Platform
 Super Admin may additionally select an explicit Enterprise. The server gets
 its tenant from the Enterprise record.
 

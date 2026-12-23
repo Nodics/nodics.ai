@@ -15,6 +15,13 @@
  * @layer config
  * @owner loyaltyWallet
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyWallet defaults remain the base.
+ * @property {Object} tooling Registers module commands and checks available to the tooling runner.
+ * @property {Object} loyalty Contributes reward amount, eligibility, reservation or wallet rules to loyalty operations.
+ * @property {Object} data Registers loyaltyWallet installation handlers and selectable release sections.
+ * @property {Object} communication Contributes dispatch eligibility, message resources or provider settings for communications.
+ * @property {Object} schemaPolicies Supplies named loyaltyWallet policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} dataResetProvider Lists loyaltyWallet resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} backofficeApplicationInitialization Identifies loyaltyWallet releases used by guided preparation before application activation.
  */
 module.exports = {
   tooling: {
@@ -37,7 +44,7 @@ module.exports = {
     },
   },
   loyalty: {
-    reservationDecisions: { callers: [], maximumLedgerEntries: 10000 },
+    reservationDecisions: { maximumLedgerEntries: 10000 },
     transferNotifications: {
       enabled: false, qualified: false,
       timeoutMs: 5000, maxResponseBytes: 16384, allowInsecureLoopback: false, locale: "en", maximumRecipients: 20,
@@ -144,20 +151,17 @@ module.exports = {
         "loyaltyWallet:participantAccessGroups": {
           "kind": "Loyalty customer participation access",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "loyaltyWallet:enterpriseParticipationAccess": {
           "kind": "Internal capability definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "loyaltyWallet:specialAccessRoles": {
           "kind": "Circa Local demo credit role",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

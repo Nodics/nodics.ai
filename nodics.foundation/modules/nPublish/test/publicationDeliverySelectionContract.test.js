@@ -48,7 +48,7 @@ function fixture(t, tenant) {
     const request = { tenant, authData: { tenant, principalType: 'human', tokenType: 'access', loginId: 'reviewer' },
         contribution: { installer: 'PUBLICATION_DELIVERY_POLICY_DRAFTS', selectionPolicy: 'EXPLICIT', dataType: 'sample' } };
     global.NODICS = { getRawModule: moduleName => moduleName === 'pricing' ? { metaData: { nodics: {
-        publicationDeliveryPolicy: { rootCodesRequired: true, storeAuthority: 'DefaultStoreContextService' },
+        publicationDeliveryPolicy: { rootCodesRequired: true },
     } } } : undefined, getModels: (moduleName, partition) => {
         assert.equal(moduleName, 'publish');
         assert.equal(partition, tenant);
@@ -62,6 +62,7 @@ function fixture(t, tenant) {
         DefaultModuleService: { isLocalModuleActive: moduleName => moduleName === 'pricing' },
         DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ isSystem: true }) },
         DefaultSecuredRequestPipelineService: {
+            getAuthorizationView: require('../../nRouter/src/service/request/defaultSecuredRequestPipelineService').getAuthorizationView,
             hasPlatformFullAccess: () => state.admin,
             getGrantedPermissions: () => ['publish.lifecycle.withdraw'],
             isPermissionGranted: (permission, grants) => grants.includes(permission),
@@ -365,4 +366,17 @@ test('two operators racing for the first draft cannot replace one another and a 
         return value;
     };
     await assert.rejects(controller.deliveryPolicyRead(command));
+});
+
+test('Store authority defaults only on an admitted delivery owner', t => {
+    fixture(t, 'default');
+    assert.equal(owner.owner('pricing').storeAuthority, 'DefaultStoreContextService');
+    assert.throws(() => owner.owner('unknown'), /unavailable/);
+    const raw = NODICS.getRawModule('pricing');
+    NODICS.getRawModule = () => raw;
+    const policy = raw.metaData.nodics.publicationDeliveryPolicy;
+    policy.storeAuthority = 'DefaultPartnerStoreService';
+    assert.equal(owner.owner('pricing').storeAuthority, 'DefaultPartnerStoreService');
+    policy.storeAuthority = '';
+    assert.throws(() => owner.owner('pricing'), /unavailable/);
 });

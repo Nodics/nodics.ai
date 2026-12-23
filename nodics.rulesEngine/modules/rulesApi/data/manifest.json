@@ -23,7 +23,7 @@
       "sourceRoot": "init-v001",
       "files": {
         "init-v001/headers/identity/rulesApiPermissionHeader.js": "00d1a999a2284073a066c4f4d5fa4a77a50c42967329b32d6f2b322b2651092f",
-        "init-v001/records/identity/rulesApiPermissionData.js": "6603677ef24a048dfd51f20709597cee9bd192b41b65d48bc52a30b0a8b1f353"
+        "init-v001/records/identity/rulesApiPermissionData.js": "9d78b2cf009e5b84456c6cd94a453856d6ca982d9a5f64b151036c26d1c69f09"
       }
     },
     "rulesPolicyApproval": {
@@ -45,7 +45,7 @@
       "removalPolicy": "RETAIN",
       "installer": "PROCESS_DEFINITION",
       "files": {
-        "init-v001/records/process/rulesPolicyApprovalDefinitionData.js": "238dc39236e9fc2692ee861f27fe19d316e6a86e36cbb0471f73b89bacb6afe6"
+        "init-v001/records/process/rulesPolicyApprovalDefinitionData.js": "bc2b868316c8a66426d8e9e9030712fe275d1f8fa379751157e2f57e2b0fd139"
       },
       "sourceRoot": "init-v001"
     },

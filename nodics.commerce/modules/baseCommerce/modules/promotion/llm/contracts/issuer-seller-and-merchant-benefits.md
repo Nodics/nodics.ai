@@ -130,8 +130,7 @@ pricing/promotion modules. For a different signed namespace, Pricing independent
 requires the exact governed `pricing / merchantEvidence` receiver approval
 for the tenant, principal and business Enterprises, service ID and five signed
 deployment coordinates on the operational Pricing owner. A revoked decision
-denies the call. Only an explicitly qualified legacy deployment can read its
-compatibility list after confirmed absence. Same-enterprise
+denies the call. A missing decision cannot admit delegation. Same-enterprise
 requests keep the existing strict path. This is neither customer admission nor a
 generic authority bridge. See [Pricing membership and handoff](../../../pricing/llm/contracts/native-merchant-priced-evidence-v1.md).
 Keep `commerceMerchantPricing` exposure and `pricing.merchantEvidence.qualified`

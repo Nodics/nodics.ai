@@ -309,7 +309,7 @@ test('runtime identity projections preserve node overrides and reject contradict
  const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(value));};
  const env=path.join(root,'envs','qa'), server=path.join(env,'authority'), node=path.join(server,'blue');
  put(path.join(root,'package.json'),{name:'identity.project'});
- for(const [dir,kind] of [[env,'group'],[server,'server'],[node,'node']]) put(path.join(dir,'package.json'),{name:path.basename(dir),nodics:{kind,runtimeModule:true,...(kind==='server'?{runtimeIdentity:{instanceCode:'base',remoteModules:['profile']}}:{})}});
+ for(const [dir,kind] of [[env,'group'],[server,'server'],[node,'node']]) put(path.join(dir,'package.json'),{name:path.basename(dir),nodics:{kind,runtimeModule:true,...(kind==='server'?{runtimeIdentity:{instanceCode:'base',remoteModules:['profile','cms']}}:{})}});
  const write=(dir,value)=>{const file=path.join(dir,'config/properties.js');fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,'module.exports='+JSON.stringify(value));delete require.cache[require.resolve(file)];};
  write(env,{});write(server,{runtimeIdentity:{remoteModules:{$config:'replace',value:['cms']}}});write(node,{runtimeIdentity:{instanceCode:'replica'}});
  const context=initializer.deploymentPropertyContext({projectRoot:root,environmentCode:'qa',serverCode:'authority'});
@@ -318,6 +318,8 @@ test('runtime identity projections preserve node overrides and reject contradict
  assert.equal(identity.projectCode,'identity.project');assert.equal(identity.environmentCode,'qa');assert.equal(identity.serverCode,'authority');assert.equal(identity.nodeCode,'blue');
  assert.equal(initializer.readRuntimeProperty(context,'authority',['runtimeIdentity','instanceCode']),'base');
  identity.remoteModules.push('foreign');assert.deepEqual(initializer.readRuntimeProperty(context,'authority',['runtimeIdentity','remoteModules'],'blue'),['cms']);
+ write(node,{runtimeIdentity:{instanceCode:'replica',remoteModules:{$config:'replace',value:['unlisted']}}});
+ assert.throws(()=>initializer.readRuntimeProperty(context,'authority',['runtimeIdentity'],'blue'),/exceeds/);
  write(node,{runtimeIdentity:{instanceCode:'replica',serverCode:'foreign'}});
  assert.throws(()=>initializer.readRuntimeProperty(context,'authority',['runtimeIdentity'],'blue'),/contradict/);
 });

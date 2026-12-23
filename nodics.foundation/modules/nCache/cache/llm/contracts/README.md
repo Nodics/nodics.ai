@@ -84,3 +84,12 @@ A receiving Cache listener checks the addressed module’s currently active Cach
 ## Structured Search Isolation
 
 Structured search cache keys include the complete normalized query (text/vector, fields, source-policy filters, mode and bounds), raw DSL/query-string inputs, read options and current non-secret caller scope. Canonical object ordering preserves equivalent requests; credentials never enter key material. A source or permission change cannot reuse another query result. The derived digest is versioned; existing storage namespaces and TTLs remain unchanged and no retained-key migration is performed. Run `test/searchCacheKeyIsolation.test.js` with cache isolation and search pipeline coverage.
+
+## Current caller on API, item and Search reads
+
+Use the same caller partition for all three caches. Include the actor's Enterprise
+separately from the target, identity and membership versions, authentication class,
+current and retained groups, API scopes and restrictions. An explicit empty grant
+set must miss a result cached under inherited grants. Never include bearer secrets
+or passwords in the caller partition. Permission and revocation checks still run at
+the router and the owner before using protected results.

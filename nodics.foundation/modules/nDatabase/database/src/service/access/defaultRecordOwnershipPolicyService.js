@@ -28,11 +28,28 @@ module.exports = {
         authData = authData || {};
         return authData.loginId || authData.serviceId || authData.sub || authData.code || authData.userId || authData.uid || authData.email;
     },
+    /** Resolve only active group ancestry. An unhydrated group cannot add a parent.
+     * @param {Object} auth Verified principal context.
+     * @returns {string[]} Active subject and bypass group codes.
+     */
+    groupCodes: function (auth) {
+        const groups = Array.isArray(auth.userGroups) ? auth.userGroups : [];
+        const router = typeof SERVICE !== 'undefined' && SERVICE.DefaultSecuredRequestPipelineService;
+        if (router?.getEffectiveUserGroupCodes) return router.getEffectiveUserGroupCodes(groups);
+        return groups.filter(group => group?.active !== false)
+            .map(group => typeof group === 'string' ? group : group?.code).filter(Boolean);
+    },
     /** Determines whether trusted system or configured groups bypass ownership. */
     shouldBypass: function (request, policy) {
         let authData = request.authData || request.autData || {};
-        if (authData.isSystem === true) return true;
-        let groups = [].concat(authData.userGroups || []);
+        const groups = this.groupCodes(authData);
+        // A subject stays a subject even when a supplemental group is present.
+        if (policy.principalTypes?.includes(authData.principalType) ||
+            policy.subjectGroups?.some(group => groups.includes(group))) return false;
+        if (authData.isSystem === true && !authData.tokenType && !authData.principalType &&
+            !request.httpRequest && !request.router) return true;
+        if (authData.tokenType === 'access' || ['human', 'customer'].includes(authData.principalType))
+            return groups.some(group => group !== 'serviceAccountUserGroup' && policy.bypassGroups?.includes(group));
         return groups.some(group => (policy.bypassGroups || []).includes(group));
     },
     /** Determines whether ownership applies to the current principal and schema. */
@@ -40,7 +57,7 @@ module.exports = {
         if (policy.enabled !== true || this.shouldBypass(request, policy)) return false;
         let authData = request.authData || request.autData || {};
         if (!policy.principalTypes || policy.principalTypes.length === 0) return true;
-        let groups = [].concat(authData.userGroups || []);
+        let groups = this.groupCodes(authData);
         if ((policy.subjectGroups || []).some(group => groups.includes(group))) return true;
         return Boolean(authData.principalType && policy.principalTypes.includes(authData.principalType));
     },
@@ -80,6 +97,9 @@ module.exports = {
             let policy = this.getPolicy(request);
             if (!this.isApplicable(request, policy)) return Promise.resolve(true);
             let authData = request.authData || request.autData || {};
+            if ((authData.tenant && request.tenant && authData.tenant !== request.tenant) ||
+                (authData.entCode && authData.enterpriseCode && authData.entCode !== authData.enterpriseCode))
+                throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Owned record context mismatch');
             let actor = this.getActor(authData);
             if (!actor) return Promise.reject(new CLASSES.NodicsError('ERR_AUTH_00003', 'Authenticated principal is required for owned records'));
             let ownerProperty = policy.ownerProperty || 'ownerId';

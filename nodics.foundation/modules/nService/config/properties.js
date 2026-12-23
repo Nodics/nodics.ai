@@ -15,6 +15,11 @@
  * @layer config
  * @owner nService
  * @override Project modules may provide later property contributions for service behavior and diagnostics.
+ * @property {string} defaultContentType Sets the content type for service calls without an explicit format.
+ * @property {Object} runtimeAuthorityContexts Resolves publication authority by schema or module before using the runtime default.
+ * @property {Object} profile Supplies tenant provisioning settings to callers before a Profile connection is available.
+ * @property {Object} serviceCommunication Bounds remote service calls, connection reuse, retries and circuit breaking.
+ * @property {Object} backofficeRegistration Controls registration of active module capabilities with BackOffice.
  */
 module.exports = {
     defaultContentType: 'application/json',

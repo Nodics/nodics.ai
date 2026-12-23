@@ -112,6 +112,33 @@ try {
     assert.strictEqual(cleanReport.errorCount, 0, 'Compliant fixture must not report structure errors');
     assert.strictEqual(cleanReport.warningCount, 0, 'Compliant fixture must not report structure warnings');
 
+    for (const kind of ['project', 'application']) {
+        const name = kind + 'Root';
+        const root = createModule(projectHome, name, name, kind, ['composition', 'configuration', 'data', 'documentation', 'llm'],
+            kind === 'project' ? { groupName: 'company' } : {});
+        const manifest = path.join(root, 'data/manifest.json');
+        const section = { kind: 'CONTENT_PACK', version: '0.0.0', contentPath: 'docs-v001' };
+        const writeManifest = () => write(manifest, JSON.stringify({
+            contractVersion: 2, module: name, sections: { documentation: section }
+        }));
+        const audit = () => structureComplianceQualityService.collectReport({ rootDir: root, includeRoot: true });
+        write(path.join(root, 'data/.DS_Store'), 'desktop metadata');
+        assert.deepStrictEqual(audit().findings, []);
+        write(path.join(root, 'data/docs-v001/records/documentation/article.js'), 'module.exports = {};');
+        writeManifest();
+        assert.deepStrictEqual(audit().findings, [], 'Project documentation is an allowed root contribution');
+        section.contentPath = 'docs-v002';
+        writeManifest();
+        assert(findingCodes(audit()).includes('project-data-ownership'));
+        section.contentPath = 'docs-v001';
+        section.kind = 'DATA_RELEASE';
+        writeManifest();
+        assert(findingCodes(audit()).includes('project-data-ownership'));
+        write(path.join(root, 'data/sample-v001/records/item.js'), 'module.exports = {};');
+        write(path.join(root, 'src/service/defaultUnexpectedService.js'), 'module.exports = {};');
+        assert.strictEqual(findingCodes(audit()).filter(code => code === 'project-runtime-folder').length, 2);
+    }
+
     const badModule = createModule(projectHome, 'badProject', 'badProject', 'project', ['configuration', 'llm'], {}, [
         'module.exports = {',
         '  activeModules: { groups: [], modules: [] }',
@@ -211,13 +238,39 @@ try {
         'Audit must reject unsupported release descriptor capability fields');
     assert(findingCodes(badDescriptorReport).includes('invalid-release-descriptor-capability-code'),
         'Audit must reject invalid release descriptor capability codes');
+    // Shared schema source must never silently opt into an independent database scope.
+    for (const [name, roles] of [
+        ['sharedRecords', ['schemaContribution']], ['unclassified', []],
+        ['conflicting', ['schema', 'schemaContribution']], ['missingSource', ['schemaContribution']]
+    ]) {
+        const dir = createModule(projectHome, name, name, 'capability', ['configuration', 'llm', ...roles]);
+        if (name !== 'missingSource') write(path.join(dir, 'src/schemas/schemas.js'),
+            'module.exports = { ' + name + ': { record: { model: true } } };');
+    }
+    const missingManifest = createModule(projectHome, 'unsealed', 'unsealed', 'capability', ['configuration', 'llm', 'data']);
+    write(path.join(missingManifest, 'data/backoffice/labels.json'), '{}');
     const generatedOnly = createModule(projectHome, 'generatedOnly', 'generatedOnly', 'server', ['configuration', 'llm']);
     write(path.join(generatedOnly, 'src/controller/gen/defaultItemController.js'), 'module.exports = {};');
     const composition = createModule(projectHome, 'composition', 'composition', 'capability', ['configuration', 'llm'], {},
       'module.exports = { activeModules: { compositions: { example: { modules: ["optional"] } } } };');
+    const dependencyRoot = path.join(projectHome, 'acme');
+    createModule(dependencyRoot, 'modules/child', 'child', 'capability', ['configuration'], { dependencies: {}, devDependencies: { example: '1' } });
+    const dependencyReport = structureComplianceQualityService.collectReport({ rootDir: dependencyRoot, includeRoot: true });
+    assert.strictEqual(dependencyReport.findings.filter(item => item.code === 'child-dependency-manifest').length, 2);
+    fs.rmSync(path.join(dependencyRoot, 'modules/child'), { recursive: true, force: true });
+
+    const runtimeDirectory = require('../../nConfig/config/properties').servers.default.storage.root;
+    write(path.join(generatedOnly, runtimeDirectory, 'import/untrusted/package.json'), '{invalid');
+    write(path.join(generatedOnly, runtimeDirectory, 'import/untrusted/nodics.js'), 'invalid');
     const supported = structureComplianceQualityService.collectReport({ rootDir: projectHome, includeInfo: false });
     assert(!supported.findings.some(item => item.module === 'generatedOnly' && item.code === 'owns-missing-source'));
     assert(!supported.findings.some(item => item.module === 'composition' && item.code === 'active-modules-outside-server'));
+    const reported = (name, code) => supported.findings.some(item => item.module === name && item.code === code);
+    assert(!supported.findings.some(item => item.module === 'sharedRecords'));
+    assert(reported('unclassified', 'owns-missing-source'));
+    assert(reported('conflicting', 'invalid-schema-contribution'));
+    assert(reported('missingSource', 'invalid-schema-contribution'));
+    assert(reported('unsealed', 'missing-data-manifest'));
     assert(structureComplianceQualityService.hasComplianceGaps(gapReport),
         'Audit must expose gaps for fail-on-gap mode');
 } finally {

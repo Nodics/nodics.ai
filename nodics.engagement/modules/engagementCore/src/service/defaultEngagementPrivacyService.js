@@ -51,14 +51,15 @@ module.exports = {
         if (alreadyRedacted) return { record, result: { ...result, record, changed: false } };
 
         const response = await write({ tenant: request.tenant, authData: request.authData,
-            query: { tenant: request.tenant, code: record.code, legalHold: { $ne: true },
+            query: { tenant: request.tenant, code: record.code,
+                ...(record.enterpriseCode !== undefined && { enterpriseCode: record.enterpriseCode }), legalHold: { $ne: true },
                 revision: record.revision === undefined ? { $exists: false } : record.revision },
             model: { $set: patch, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
             options: { upsert: false, returnModified: true } });
         if (!response || [response, response.result].filter(Boolean).some(layer => layer.success === false ||
             layer.acknowledged === false || layer.error || (layer.code && layer.code !== 'SUC_UPD_00000'))) throw conflict();
         const saved = lifecycle.updatedRecord(response, conflictCode);
-        if (saved?.tenant !== request.tenant || saved?.code !== record.code || saved.revision !== patch.revision ||
+        if (saved?.tenant !== request.tenant || saved?.enterpriseCode !== record.enterpriseCode || saved?.code !== record.code || saved.revision !== patch.revision ||
             saved.legalHold === true || saved.ownerId !== patch.ownerId || !saved.anonymizedAt ||
             (policy.clearObjectFields || []).some(field => !this.emptyObject(saved[field])) ||
             Object.keys(unset).some(field => Object.hasOwn(saved, field)) ||

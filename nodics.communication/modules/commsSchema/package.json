@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "Communication Schema",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -21,10 +20,7 @@
       "test"
     ],
     "runtime": {
-      "ownership": "functional",
-      "router": false,
-      "publish": false,
-      "web": false
+      "ownership": "functional"
     }
   }
 }

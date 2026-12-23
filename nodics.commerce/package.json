@@ -22,9 +22,23 @@
   "nodics": {
     "kind": "group",
     "applicationBuilder": {
+      "defaultPreset": "commerce",
+      "frontends": [
+        {
+          "code": "STOREFRONT",
+          "role": "Starter storefront",
+          "stores": ["starterStore"],
+          "backendRuntimes": ["PLATFORM", "COMMERCE"],
+          "market": { "country": "US", "locale": "en-US", "currency": "USD" },
+          "frontends": ["STOREFRONT"]
+        }
+      ],
       "presets": {
         "commerce": {
           "label": "Commerce storefront",
+          "selected": ["commerce"],
+          "storefront": "STOREFRONT",
+          "catalogs": ["starterCatalog"],
           "domains": [],
           "excluded": [
             "agora"
@@ -51,25 +65,17 @@
     },
     "displayName": "Nodics Commerce",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
       "test",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "extends": [
       "foundation"
     ],
     "functionalModule": {
-      "identity": "nodics.commerce",
       "displayName": "Commerce",
-      "type": "STANDARD",
       "protected": false
     }
   }

@@ -31,9 +31,9 @@ module.exports = {
     _refreshFailures: 0,
     _refreshGeneration: 0,
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     init: function (options) {
         if (SERVICE.DefaultRuntimeLifecycleService) {
@@ -47,9 +47,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -74,7 +74,7 @@ module.exports = {
             typeof module !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(module))) {
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime remoteModules requires bounded module codes');
         }
-        const requested = [...new Set([...(NODICS.getActiveModules() || []), ...remote])];
+        const requested = [...new Set([...(NODICS.getActiveModules() || []), ...remote])].sort();
         if (requested.length > 512) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime module request exceeds its bound');
         return {
             'x-nodics-project': NODICS.getEnvironmentName(),
@@ -89,12 +89,9 @@ module.exports = {
     fetchInternalAuthToken: async function (tntCode) {
         const credentials = CONFIG.get('defaultAuthDetail', tntCode) || {};
         const headers = this.buildRuntimeIdentityHeaders(tntCode);
-        if (tntCode !== (CONFIG.get('defaultTenant') || 'default') &&
-            CONFIG.get('profile')?.tenantProvisioning?.enabled === true && CONFIG.get('database', tntCode)?.tenantNamespace) {
-            // A dedicated grant may be narrower than the runtime. The authenticated issuer selects its current approved subset.
-            delete headers['x-nodics-modules'];
-            headers['x-nodics-module-selection'] = 'approved';
-        }
+        // Profile selects the current grant for this exact identity, on first use and every renewal.
+        delete headers['x-nodics-modules'];
+        headers['x-nodics-module-selection'] = 'approved';
         if (!credentials.apiKey || !credentials.entCode) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Runtime identity provider credentials are unavailable');
         // The authority process authenticates the same configured provider proof and
         // invokes the same Profile placement check before opening an HTTP listener.
@@ -103,7 +100,7 @@ module.exports = {
             const principal = proof.person || {};
             const response = await this.getInternalAuthToken({ tenant: tntCode, headers, authData: {
                 person: principal, tenant: proof.tenant, entCode: proof.enterprise && proof.enterprise.code,
-                permissions: [...new Set([...(principal.apiKeyScopes || []), ...(principal.userGroupPermissions || (principal.userGroups?.length ? UTILS.getUserGroupPermissions(principal.userGroups) : []))])]
+                permissions: [...(principal.apiKeyScopes || [])], apiKeyScopes: principal.apiKeyScopes
             } });
             return this.confirmIssuedToken(response);
         }

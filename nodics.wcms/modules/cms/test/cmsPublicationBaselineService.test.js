@@ -197,7 +197,7 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
     const repairRequest = { ...request, baseline: { requestedBy: 'admin', approvalRepairBinding: {
         source: 'PUBLICATION_APPROVAL', publicationCode: lifecycle.code, publicationRevision: 2,
         workflowRef: lifecycle.workflowRef } } };
-    await signedOperator(repairRequest);
+    await signedOperator(repairRequest, 'reconcileApproval');
     let diagnosticStatus = 'TASK_REFERENCE_MISSING';
     SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async value => ({ data: { source: 'PUBLICATION_APPROVAL',
         status: diagnosticStatus, publicationCode: value.code, publicationRevision: value.revision, workflowRef: value.workflowRef } });
@@ -215,7 +215,7 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
         await assert.rejects(service.reconcileApproval('axis', repairRequest), /not eligible/);
     }
     SERVICE.DefaultCmsPublicationWorkflowService.diagnoseApproval = async () => { throw new Error('private endpoint'); };
-    const unavailable = await service.initiate('axis', repairRequest);
+    const unavailable = await service.initiate('axis', await signedOperator({...repairRequest}));
     assert.strictEqual(unavailable.publication.approvalDiagnostic.status, 'PROVIDER_UNAVAILABLE');
     assert(!JSON.stringify(unavailable).includes('private endpoint'));
     await assert.rejects(service.reconcileApproval('axis', repairRequest), /not eligible/);
@@ -236,7 +236,7 @@ const request = { tenant: 'default', authData: { principalId: 'platform-service'
         { ...repairRequest.baseline.approvalRepairBinding, publicationCode: 'foreign' },
         { ...repairRequest.baseline.approvalRepairBinding, workflowRef: 'foreign' }]) {
         const changed = await signedOperator({ ...repairRequest,
-            baseline: { ...repairRequest.baseline, approvalRepairBinding: binding } });
+            baseline: { ...repairRequest.baseline, approvalRepairBinding: binding } }, 'reconcileApproval');
         await assert.rejects(service.reconcileApproval('axis', changed), /identity changed/);
     }
     lifecycle.state = 'ONLINE';

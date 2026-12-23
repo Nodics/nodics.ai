@@ -18,6 +18,7 @@
  * @override Extend the runner through its existing acceptance inputs and preserve the checkoutCore receiver
  *   checks.
  */
+import projectTooling from '../../../../../../../../nodics.foundation/modules/nTooling/src/service/defaultToolingCommandService.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -60,11 +61,11 @@ function localOrigin(value) {
 
 function policyOf(options) {
   const policy = { ...properties.checkoutCore.couponAcceptance, ...(options.policy || {}) };
-  required(exactKeys(policy, ['requestTimeoutMs', 'maximumCases', 'checkpointDirectory']) &&
+  required(exactKeys(policy, ['requestTimeoutMs', 'maximumCases', ...(Object.hasOwn(policy, 'checkpointDirectory') ? ['checkpointDirectory'] : [])]) &&
     Number.isSafeInteger(policy.requestTimeoutMs) && policy.requestTimeoutMs >= 1 && policy.requestTimeoutMs <= 300000 &&
     Number.isSafeInteger(policy.maximumCases) && policy.maximumCases >= 3 && policy.maximumCases <= 50 &&
-    typeof policy.checkpointDirectory === 'string' && policy.checkpointDirectory.length >= 1 &&
-    !path.isAbsolute(policy.checkpointDirectory) && !policy.checkpointDirectory.split(/[\\/]/).includes('..'),
+    (policy.checkpointDirectory === undefined || (typeof policy.checkpointDirectory === 'string' && policy.checkpointDirectory.trim() &&
+    !path.isAbsolute(policy.checkpointDirectory) && !policy.checkpointDirectory.split(/[\\/]/).includes('..'))),
   'COUPON_ACCEPTANCE_POLICY_REQUIRED');
   return policy;
 }
@@ -461,11 +462,25 @@ function selectProfile(profiles, name) {
 }
 
 /** Opens the selected profile's private, project-confined recovery journal. */
-export function couponAcceptanceCheckpoint(projectRoot, policy, mode, name) {
+export function couponAcceptanceCheckpoint(projectRoot, policy, mode, name, environment) {
   required(typeof mode === 'string' && Object.hasOwn(modes, mode) && typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name), 'COUPON_ACCEPTANCE_SELECTION_INVALID');
-  const root = fs.realpathSync(projectRoot), directory = path.resolve(root, policy.checkpointDirectory);
+  const root = fs.realpathSync(projectRoot);
+  const selected = policy.checkpointDirectory ?? projectTooling.environmentOutput(environment, 'acceptance', 'checkout-coupon');
+  required(typeof selected === 'string' && !path.isAbsolute(selected), 'COUPON_ACCEPTANCE_CHECKPOINT_DIRECTORY_INVALID');
+  const current = openJournal(root, selected, mode, name);
+  if (policy.checkpointDirectory !== undefined) return current;
+  // Existing receipts are resumable only under the original selection hash. Never fork a pending journal.
+  const previous = openJournal(root, '.nodics/acceptance/checkout-coupon', mode, name);
+  required(previous.checkpoint === undefined || current.checkpoint === undefined, 'COUPON_ACCEPTANCE_CHECKPOINT_CONFLICT');
+  return previous.checkpoint === undefined ? current : previous;
+}
+
+/** Reads an exact prior journal or creates a private directory only when the first checkpoint is saved. */
+function openJournal(root, selected, mode, name) {
+  const directory = path.resolve(root, selected);
   const relative = path.relative(root, directory);
   required(relative && !relative.startsWith('..') && !path.isAbsolute(relative), 'COUPON_ACCEPTANCE_CHECKPOINT_DIRECTORY_INVALID');
+  const retired = relative.split(path.sep)[0] === '.nodics';
   const file = path.join(directory, mode.toLowerCase() + '-' + name + '.json');
   function directoryAvailable(create) {
     let current = root;
@@ -492,11 +507,16 @@ export function couponAcceptanceCheckpoint(projectRoot, policy, mode, name) {
         required(opened.isFile() && opened.dev === info.dev && opened.ino === info.ino && opened.nlink === 1,
           'COUPON_ACCEPTANCE_CHECKPOINT_INVALID');
         checkpoint = JSON.parse(fs.readFileSync(fd, 'utf8'));
+        required(object(checkpoint), 'COUPON_ACCEPTANCE_CHECKPOINT_INVALID');
       } finally { fs.closeSync(fd); }
     }
   }
   return { checkpoint, saveCheckpoint: async value => {
-    directoryAvailable(true);
+    if (retired) {
+      // An older project can resume its exact journal but cannot recreate a removed root.
+      required(checkpoint !== undefined && directoryAvailable(false) &&
+        fs.lstatSync(file, { throwIfNoEntry: false })?.isFile(), 'COUPON_ACCEPTANCE_CHECKPOINT_MISSING');
+    } else directoryAvailable(true);
     const temporary = file + '.' + randomUUID() + '.tmp';
     const fd = fs.openSync(temporary, 'wx', 0o600);
     try {
@@ -517,7 +537,7 @@ export async function runConfiguredCouponAcceptance(options = {}) {
   const name = options.acceptanceName === undefined ? modes[mode] : options.acceptanceName;
   required(typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(name), 'COUPON_ACCEPTANCE_SELECTION_INVALID');
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [name]);
   const selection = options.selection || selectProfile(
     receiver.acceptance, name);
   const policy = policyOf({ policy: { ...receiver.properties.checkoutCore?.couponAcceptance, ...options.policy } });
@@ -530,7 +550,7 @@ export async function runConfiguredCouponAcceptance(options = {}) {
     staff: { authorization: token('NODICS_COUPON_REDEMPTION_STAFF_TOKEN'), enterpriseCode: selection.staff?.enterpriseCode },
   });
   const journal = options.saveCheckpoint ? { checkpoint: options.checkpoint, saveCheckpoint: options.saveCheckpoint } :
-    couponAcceptanceCheckpoint(context.projectRoot, policy, mode, name);
+    couponAcceptanceCheckpoint(context.projectRoot, policy, mode, name, context.configuration.environment);
   const run = mode === 'ACQUISITION' ? runCouponAcquisitionAcceptance : runStaffCouponRedemptionAcceptance;
   return run({ ...options, execute: options.execute, selection, sessions, policy,
     baseUrl: options.baseUrl || projectEndpointUrl(context.configuration, { role: 'COMMERCE' }, 'backends', 'secure'), ...journal });

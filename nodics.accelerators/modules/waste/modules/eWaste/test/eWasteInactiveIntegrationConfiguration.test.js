@@ -62,13 +62,12 @@ test("explicit eWaste namespace selection supplies integration descriptors and s
   assert.equal(merged.digitalCore.ownershipEvidence.bindingAdmission.apiName, "/internal/digital-listings/plan");
   assert.equal(merged.digitalCore.ownershipEvidence.bindingAdmission.enabled, undefined);
   assert.equal(Object.hasOwn(merged.digitalCore.ownershipEvidence.bindingAdmission, "connectionName"), false);
-  assert.deepEqual(merged.digitalCore.ownershipEvidence.callers, []);
+  assert.equal(merged.digitalCore.ownershipEvidence.callers, undefined);
   assert.deepEqual(merged.activeModules, before.activeModules); assert.deepEqual(merged.runtimeIdentity, before.runtimeIdentity);
   assert.deepEqual(f.configuration, before); assert.deepEqual(NODICS.getActiveModules(), ["product", "digitalCore"]);
-  const override = bindings.merge(merged, { product: { marketplaceAuthoring: { intentSource: { connectionName: "reviewed-source" } } },
-    digitalCore: { ownershipEvidence: { callers: { $config: "replace", value: [] } } } });
+  const override = bindings.merge(merged, { product: { marketplaceAuthoring: { intentSource: { connectionName: "reviewed-source" } } } });
   assert.equal(override.product.marketplaceAuthoring.intentSource.connectionName, "reviewed-source");
-  assert.deepEqual(override.digitalCore.ownershipEvidence.callers, []);
+  assert.equal(override.digitalCore.ownershipEvidence.callers, undefined);
   assert.equal(override.digitalCore.digitalOwnership.enabled, defaults.digitalCore.digitalOwnership.enabled);
   assert.equal(contribution.product.marketplaceAuthoring.intentSource.connectionName, undefined);
 

@@ -25,6 +25,7 @@ const { assertRouteContracts } = require(path.join(repositoryRoot,
 const routerConfig = require('../src/router/routers');
 
 const expectedRoutes = [
+    { key: '/administration/delegations', method: 'POST', controller: 'DefaultPrincipalScopeController', operation: 'deploymentAccess', secured: true, permission: '*' },
     { key: '/internal/enterprise/resolve', method: 'POST', controller: 'DefaultEnterpriseController', operation: 'resolveRuntimeEnterprise', secured: true, permission: 'profile.enterprise.search' },
     { key: '/auth/token/:tntCode', method: 'GET', controller: 'DefaultInternalAuthenticationProviderController', operation: 'getInternalAuthToken', secured: true, permissionConfig: 'authSecurity.internalToken.routePermission' },
     { key: '/enterprise/get', method: 'GET', controller: 'DefaultEnterpriseController', operation: 'getEnterprise', secured: true },
@@ -53,6 +54,17 @@ const expectedRoutes = [
 ];
 
 assertRouteContracts(routerConfig, expectedRoutes);
+const directory = routerConfig.profile.loadDefaults;
+assert.deepEqual(directory.getEnterprise.authTokenTypes, ['service']);
+assert.equal(directory.getEnterprise.permission, 'profile.enterprise.search');
+assert.deepEqual(directory.getTenants.authTokenTypes, ['access']);
+assert.equal(directory.getTenants.permissionConfig, 'profile.tenantProvisioning.inventoryPermission');
+assert.equal(directory.getTenants.cache.enabled, false);
+for (const route of [routerConfig.profile.customerExist.isCustomerExist, routerConfig.profile.customerSignUp.registerCustomer]) {
+    assert.deepEqual(route.authTokenTypes, ['service']);
+    assert.deepEqual(route.accessGroups, ['serviceAccountUserGroup']);
+    assert.equal(route.permission, 'profile.customer.register');
+}
 const browserKeys = ['/employee/browser/authenticate', '/employee/browser/restore', '/employee/browser/logout'];
 const browserRoutes = Object.values(routerConfig.profile).flatMap(Object.values).filter(route => browserKeys.includes(route.key));
 assert.deepEqual(browserRoutes.map(route => route.key).sort(), browserKeys.sort(),

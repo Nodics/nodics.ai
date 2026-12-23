@@ -53,6 +53,7 @@ function fixture(t, kind = "TRANSCRIPT_ACCESS") {
   const request = {
     tenant: "tenant",
     authData: {
+      tenant: 'tenant',
       loginId: "operator",
       entCode: "enterprise",
       permissions: ["copilot.audit.retention.execute"],
@@ -131,6 +132,8 @@ function fixture(t, kind = "TRANSCRIPT_ACCESS") {
           : config,
   };
   global.SERVICE = {
+    DefaultCopilotPolicyService: require('../../copilotPolicy/src/service/defaultCopilotPolicyService'),
+    DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
     DefaultCopilotRetentionExecutionService: retention,
     DefaultCopilotActivityService: {
       scope: (r) => ({

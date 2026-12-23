@@ -9,13 +9,26 @@
 
  */
 const DEFINITIONS = require('../utils/statusDefinitions');
-/** @module engagementApi/src/service/defaultEngagementApiErrorService @description Maps failures to bounded correlated API errors without stack or operational leakage. @layer service @owner engagementApi @override Later modules may map domain codes while retaining safe projections. */
+/**
+ * @module engagementApi/src/service/defaultEngagementApiErrorService
+ * @description Maps failures to bounded correlated API errors without stack or operational leakage.
+ * @layer service
+ * @owner engagementApi
+ * @override Later modules may map domain codes while retaining safe projections.
+ */
 module.exports = {
-    /** Handles project within the module-owned contract. */
+    /**
+     * Project an internal failure into a public error with a correlation identifier.
+     * @param {*} error Failure being handled.
+     * @param {string} correlationId Request trace identifier.
+     * @returns {Object} Safe error fields for the API response.
+     */
     project: function (error, correlationId) {
-        const code = typeof error?.code === 'string' && Object.hasOwn(DEFINITIONS, error.code)
-            ? error.code : 'ERR_ENG_API_00000';
+        const code =
+            typeof error?.code === 'string' && Object.hasOwn(DEFINITIONS, error.code)
+                ? error.code
+                : 'ERR_ENG_API_00000';
         const definition = DEFINITIONS[code];
         return { status: Number(definition.code), code, message: definition.message, correlationId };
-    }
+    },
 };

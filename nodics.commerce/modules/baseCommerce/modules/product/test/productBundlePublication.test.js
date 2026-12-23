@@ -319,7 +319,8 @@ test('Store tenant and independent Digital business scope must match before publ
 test('Product refuses signed alias and deployment selection drift across Store proof', async t => {
   const f = fixture(t), author = SERVICE.DefaultProductListingAuthoringService;
   f.request.authData.entCode = 'deployment';
-  f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope = { enabled: true, enterpriseCodes: ['market'] };
+  SERVICE.DefaultRuntimeReceiverApprovalService = receiverFixture({ entries: ['market'] }, {}, f.productApprovals);
+  f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope = { enabled: true };
   f.request.enterpriseCode = 'market';
   await assert.rejects(automatic.execute(f.request, 'publish'), /Scoped Product/);
   delete f.request.enterpriseCode;
@@ -328,7 +329,7 @@ test('Product refuses signed alias and deployment selection drift across Store p
   await assert.rejects(automatic.execute(f.request, 'publish'), /Scoped Product/);
   delete f.request.authData.enterpriseCode;
   author.storeContext = async r => { const value = await placement(r);
-    f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope.enterpriseCodes.push('other'); return value; };
+    f.publishPolicy.approvalWorkflow.runtimeEnterpriseScope.enabled = false; return value; };
   await assert.rejects(automatic.execute(f.request, 'publish'), /command changed/);
   assert.equal(f.record(), undefined);
 });

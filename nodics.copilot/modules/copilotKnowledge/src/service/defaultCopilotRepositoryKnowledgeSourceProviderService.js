@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const runtimePaths = require('../../../../../nodics.foundation/modules/nConfig/src/utils/utils');
 const settings = require('./defaultCopilotKnowledgeSettingsService');
 
 /** @module copilotKnowledge/src/service/defaultCopilotRepositoryKnowledgeSourceProviderService @description Reads only registered non-public repository files beneath configured repository roots with symlink, path, extension, file-count, and byte bounds. @layer service @owner copilotKnowledge @override Projects may replace repository transport while preserving containment and source classification rules. */
@@ -60,6 +61,7 @@ module.exports = {
         const candidate = String(relativePath).replace(/\\/gu, '/');
         const segments = candidate.split('/');
         // Each child runtime module is selected independently, including inactive children.
+        if (segments.includes('.nodics') || segments.includes('generated') || configuration?.privateDirectories?.has(candidate)) return true;
         if (source.runtimeModule && ['modules', 'envs', 'nodes'].includes(segments[0])) return true;
         if (((configuration || {}).excludedSegments || []).some(value => {
             const excluded = String(value).replace(/\\/gu, '/');
@@ -94,7 +96,24 @@ module.exports = {
         if (source.runtimeModule && !source.runtimeBinding) throw new Error('COPILOT_RUNTIME_BINDING_REQUIRED');
         const root = source.runtimeBinding ? fs.realpathSync(path.resolve(repositoryRoot, source.runtimeBinding.relativeRoot)) : repositoryRoot;
         if (root !== repositoryRoot && !root.startsWith(repositoryRoot + path.sep)) throw new Error('COPILOT_KNOWLEDGE_PATH_ESCAPE');
+        if (root.split(path.sep).some(part => part === '.nodics' || part === 'generated')) throw new Error('COPILOT_PRIVATE_STORAGE_SOURCE');
         if (!fs.statSync(root).isDirectory()) throw new Error('COPILOT_KNOWLEDGE_REPOSITORY_ROOT_INVALID');
+        const server = global.NODICS?.getServerPath?.();
+        if (server && global.CONFIG?.get) {
+            const directories = runtimePaths.privateStoragePaths(server, key => {
+                const [group, ...parts] = key.split('.');
+                return parts.reduce((value, part) => value?.[part], global.CONFIG.get(group));
+            });
+            const excluded = new Set();
+            for (const directory of directories) {
+                const target = fs.existsSync(directory) ? fs.realpathSync(directory) : directory;
+                if (runtimePaths.isProjectDirectoryOrAncestor(target, root)) throw new Error('COPILOT_PRIVATE_STORAGE_SOURCE');
+                if (runtimePaths.isProjectDirectoryOrAncestor(root, target)) {
+                    excluded.add(path.relative(root, target).split(path.sep).join('/'));
+                }
+            }
+            configuration.privateDirectories = excluded;
+        }
         const allowedExtensions = configuration.allowedExtensions || [];
         let totalBytes = 0;
         return this.walk(root, root, source, configuration, []).filter(relative => allowedExtensions.includes(path.extname(relative).toLowerCase())).map(relative => {

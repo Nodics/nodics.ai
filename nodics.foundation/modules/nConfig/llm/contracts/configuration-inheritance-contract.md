@@ -443,11 +443,10 @@ validation for path, identity and ambiguity.
   also explicitly extend capabilities that are both direct children of the group
   and declared in its `requiredModules`. This lets each capability keep its own
   admission contract. Missing or multiple matching packs reject the binding.
-  A project Builder preset that selects the exact pack can supply its existing
-  `packDomains` mapping for the business selection code. Presets must agree on
-  that value. With no mapping the registered group name is the code. Short and
-  qualified group selectors produce the same domain and project-pack identity. Keep explicit domain definitions when the
-  deployment chooses a custom code, a specific pack, or no pack.
+  Use the registered group name as the code. Short and qualified selectors
+  produce the same domain and project-pack identity. Use explicit domain
+  entries for a custom code, a specific pack, or no pack. Builder pack
+  mappings apply only to planned solutions.
 - `selected`: composition `name`, array `field`, `includes`, `value`, optional
   `otherwise`. An omitted alternative omits that property/array contribution.
 - `all`: a bounded nonempty `values` array of boolean values or bindings.
@@ -573,9 +572,16 @@ Exact server names retain precedence. Missing,
 ambiguous, retired and escaping targets reject; no inferred endpoint, provider
 startup or second target registry is introduced. `runtimeIdentity.serverCode`
 projects the canonical selected server, with project/environment/node coordinates
-derived from the physical hierarchy. Instance and remote-module selections still
-come from the existing package metadata; missing instance identity grants nothing.
-Conflicting package/property coordinates reject rather than replacing topology.
+derived from the physical hierarchy. Keep instance identity in deployment metadata.
+Reject conflicting package and property coordinates. Missing identity confers no access.
+
+Resolve remote candidates only after computing the complete ownership graph.
+Use the active caller, the owner's selected operation and a unique peer in the
+required publication. nService projects the ordered names for routing. A legacy
+individual list can narrow them, including to an empty array. Startup references
+read coordinates without traversing the graph recursively. No discovery step
+can authorize a token. See [Profile authorization](../../../nService/llm/contracts/README.md#remote-service-access).
+
 For example, `{ $config: 'runtime', name: 'inventoryPeer', path:
 'runtimeIdentity.serverCode' }` follows that declared peer alias without a
 customer-defined helper property. Node overrides still affect actual configurable
@@ -797,3 +803,64 @@ logical server code. A full identity read keeps its declared shape. An
 explicit caller override still uses the ordinary projection merge.
 The caller’s expected value remains subject to the original signed assignment,
 principal, business scope and permission checks.
+
+## Runtime storage
+
+`servers.default.storage.root` defaults to `runtimeData` beneath the selected server.
+Resolve it once per path using the active runtime configuration. Relative module
+directories start at that root. Absolute directories select their exact destination.
+Configuration resolution never creates folders. Each writer creates its own directory
+on demand. Keep deployment paths out of source control and exclude them from source scans.
+
+| Owner | Setting | Default |
+| --- | --- | --- |
+| Logging | `log.storage.providers.local.basePath` | `logs` |
+| nImport | `data.import.directory` | `import` |
+| Search | `search.storage.directory` | `search` |
+| Media | `media.storage.providers.local.basePath` | `media` |
+
+For example, a server override of `servers.default.storage.root` to `/srv/node1`
+puts logs in `/srv/node1/logs`. A separate override of `data.import.directory` to
+`jobs/incoming` uses `/srv/node1/jobs/incoming`. An absolute override of
+`media.storage.providers.local.basePath` to `/mnt/assets` keeps Media there
+even if the shared root changes. Configure only differing values in the narrowest
+applicable layer. Assign distinct absolute locations to independent servers.
+
+Use only trusted configuration paths. Parent traversal and filesystem roots are
+invalid. Changing a path never migrates files. Plan the transfer of retained
+Media and exports and finish active runs before switching locations.
+
+## Application file logs
+
+Startup selects the server and resolves all layers before opening any file transport.
+Console-only startup creates no log directory. Enabled local file transports default
+to `<server>/runtimeData/logs/`. For shared volumes include
+`{server}` and `{node}` in `log.storage.layout` to separate writers.
+Supervisor output follows the topology tooling configuration.
+
+### Group-owned bootstrap domains
+
+Declare each supported domain under the existing group-owned
+`activeModules.compositions.<group>.domains` with its `code` and
+`frameworkGroup`. nConfig applies deployment selection and later overrides
+before resolving the requested fields. Builder may read a group's supported
+domains. Removing, adding or changing a preset must leave activation and
+reference pack placement unchanged. Check default, disabled, custom and
+empty selections independently of planning.
+
+## Compact module metadata
+
+Keep one runtime participation flag, `nodics.runtimeModule`. Existing false
+loader vetoes still exclude a package. Discovery expands missing surface flags
+to false and supplies package identity and STANDARD type only inside a declared
+functional module. Use the normalized view for registration and routing.
+Physical roots, explicit alias selection, granted remote scope, and a declared
+extension remain independent decisions. Never add remote scope from discovery.
+
+## Service discovery at startup
+
+Project the selected server and node with the existing activation graph,
+property precedence and governed router merge. Resolve each reference at
+its own layer and namespace, including references across namespaces. Skipping
+unrelated layers must preserve explicit false, parent replacements and
+cycle detection. Projecting peer metadata never activates a peer locally.

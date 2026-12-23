@@ -1472,7 +1472,8 @@ module.exports = {
           (request.httpRequest && request.httpRequest.headers))) ||
       {};
     let value = header.Authorization || header.authorization;
-    if (value && /^Bearer\s+/i.test(String(value))) return String(value);
+    if (value !== undefined && !/^Bearer [^\s]+$/i.test(value)) throw new CLASSES.NodicsError("ERR_AUTH_00003");
+    if (value) return value;
     if (request && request.authToken) return "Bearer " + request.authToken;
     return undefined;
   },
@@ -1537,7 +1538,8 @@ module.exports = {
       );
     }
     const binding = owner.applicationTargetBinding(target.targetServer, "import");
-    let authorization = this.authorizationHeader(request);
+    const authorization = this.authorizationHeader(request);
+    if (!authorization) throw new CLASSES.NodicsError("ERR_AUTH_00003", "The original operator credential is required");
     return SERVICE.DefaultModuleService.invokeModule({
       moduleName: "import",
       local: false,
@@ -1548,7 +1550,7 @@ module.exports = {
       apiName: "/" + target.dataType,
       timeoutMs: 30000,
       maxAttempts: 1,
-      header: authorization ? { Authorization: authorization } : {},
+      header: { Authorization: authorization },
       responseSelector: (response) =>
         (response && (response.data || response.result || response)) || [],
     });
@@ -2431,18 +2433,19 @@ module.exports = {
     };
   },
   /** Reads eWaste owner readiness locally or through its configured module connection. */
-  eWasteAcceptanceReadiness: async function (request, context) {
+  eWasteAcceptanceReadiness: async function (request) {
     if (
       !SERVICE.DefaultModuleService ||
       typeof SERVICE.DefaultModuleService.invokeModule !== "function"
     )
       return undefined;
-    let authorization = this.authorizationHeader(request);
+    const authorization = this.authorizationHeader(request);
+    if (!authorization) throw new CLASSES.NodicsError("ERR_AUTH_00003", "The original operator credential is required");
     return SERVICE.DefaultModuleService.invokeModule({
       moduleName: "eWaste",
       serviceName: "DefaultEWasteAcceptanceReadinessService",
       operationName: "readiness",
-      request: context,
+      request: { tenant: request.tenant, authData: request.authData, authorization },
       requestBody: {},
       secureTransport: { required: true },
       followRedirects: false,
@@ -2453,7 +2456,8 @@ module.exports = {
       apiName: "/readiness/acceptance",
       timeoutMs: 10000,
       maxAttempts: 1,
-      header: authorization ? { Authorization: authorization } : {},
+      header: { Authorization: authorization, tenant: request.tenant,
+        "x-enterprise-code": request.authData.entCode || request.authData.enterpriseCode },
       responseSelector: (response) =>
         response && (response.data || response.result || response),
     });
@@ -2465,9 +2469,12 @@ module.exports = {
     const hasEWasteOwner = SERVICE.DefaultModuleService?.isLocalModuleActive?.("eWaste") === true ||
       topology.some(item => item.runtimeRole?.publication === "OPERATIONAL" && item.modules.includes("eWaste") &&
         !item.remoteModules.includes("eWaste"));
+    const receiver = SERVICE.DefaultDeploymentModuleOwnershipService?.functionalModuleReceiver?.("eWaste", "OPERATIONAL");
+    if (!SERVICE.DefaultSecuredRequestPipelineService?.allowsReceiverCommand?.(
+      request, "eWaste", "experience", "acceptanceReadiness", receiver?.server)) return undefined;
     let report;
     try {
-      report = await this.eWasteAcceptanceReadiness(request, context);
+      report = await this.eWasteAcceptanceReadiness(request);
     } catch (error) {
       let blocker = this.readinessBlocker(
         "EWASTE_ACCEPTANCE_PROVIDER_FAILED",

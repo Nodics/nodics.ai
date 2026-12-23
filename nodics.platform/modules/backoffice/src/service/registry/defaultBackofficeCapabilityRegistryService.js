@@ -96,18 +96,50 @@ module.exports = {
         return selected;
     },
 
+    /** Resolve an owner read and its lifecycle actions against the same signed employee and current receivers. */
+    projectReceiverNavigation: function (item, authData, moduleName, instances) {
+        const { receiverOperation, ...view } = item;
+        if (receiverOperation === undefined) return view;
+        const [group, read] = receiverOperation.split('.');
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        const request = { tenant: authData?.tenant, authData };
+        const servers = new Set((instances || []).filter(instance =>
+            instance.server && instance.backoffice?.enabled !== false &&
+            instance.backoffice?.navigation?.some(entry => entry.id === item.id &&
+                entry.receiverOperation === receiverOperation)).map(instance => instance.server));
+        const eligibleServers = [...servers].filter(server =>
+            security.allowsReceiverCommand(request, moduleName, group, read, server)).sort();
+        if (!eligibleServers.length) return undefined;
+        view.eligibleServers = eligibleServers;
+        if (view.lifecycleActions) {
+            view.lifecycleActions = view.lifecycleActions.flatMap(action => {
+                const eligible = eligibleServers.filter(server =>
+                    security.allowsReceiverCommand(request, moduleName, group, action.id, server, action));
+                return eligible.length ? [{ ...action, eligibleServers: eligible }] : [];
+            });
+        }
+        return view;
+    },
+
     /** Permission-filters one navigation tree and removes newly orphaned descendants. */
-    authorizeNavigation: function (navigation, permissions) {
+    authorizeNavigation: function (navigation, permissions, authData, moduleName, instances) {
+        const security = SERVICE.DefaultSecuredRequestPipelineService;
+        const granted = permission => typeof permission === 'string' && permission.trim() &&
+            security.isPermissionGranted(permission, permissions);
         let authorizedItems = (navigation || []).filter(item => {
             let required = [].concat(item.requiredPermissions || []);
-            return item.featureState !== 'HIDDEN' &&
-                (permissions.includes('*') || required.every(permission => permissions.includes(permission)));
-        }).map(item => {
+            if (item.featureState === 'HIDDEN' ||
+                !required.every(granted)) return false;
+            if (item.delegationAudience === undefined) return true;
+            const scope = SERVICE.DefaultRuntimeReceiverApprovalService?.administratorScope?.({ tenant: authData?.tenant, authData });
+            if (item.delegationAudience === 'enterprise') return Boolean(scope && (scope.platform ||
+                security.getEffectiveUserGroupCodes(authData.userGroups).includes('adminGroup')));
+            return ['receiver', 'platform'].includes(item.delegationAudience) && scope?.[item.delegationAudience] === true;
+        }).map(({ delegationAudience, ...item }) => {
             if (!Array.isArray(item.lifecycleActions)) return item;
             return Object.assign({}, item, { lifecycleActions: item.lifecycleActions.filter(action =>
-                action.featureState !== 'HIDDEN' && (permissions.includes('*') ||
-                Boolean(action.permission && permissions.includes(action.permission)))) });
-        });
+                action.featureState !== 'HIDDEN' && granted(action.permission)) });
+        }).map(item => this.projectReceiverNavigation(item, authData, moduleName, instances)).filter(Boolean);
         let ids = new Set(authorizedItems.map(item => item.id));
         let changed = true;
         while (changed) {
@@ -125,16 +157,24 @@ module.exports = {
     /** Aggregates active module-owned capability leases into one authorized deterministic catalogue. */
     buildCatalogue: function (modules, clientContractVersion, authData) {
         let catalogue = {};
-        let permissions = (authData && authData.permissions) || [];
+        const permissions = SERVICE.DefaultSecuredRequestPipelineService.getGrantedPermissions({
+            tenant: authData?.tenant, authData
+        });
+        const granted = permission => typeof permission === 'string' && permission.trim() &&
+            SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted(permission, permissions);
+        const inspect = granted('backoffice.registry.view');
         Object.keys(modules || {}).sort().forEach(moduleName => {
             let instances = modules[moduleName];
             let metadata = this.selectMetadata(moduleName, instances);
             if (!metadata) return;
-            let snapshot = SERVICE.DefaultBackofficeDiscoveryService &&
-                SERVICE.DefaultBackofficeDiscoveryService.getSnapshot(moduleName);
+            const snapshot = inspect ? SERVICE.DefaultBackofficeDiscoveryService?.getSnapshot(moduleName) : undefined;
             let authorizedMetadata = Object.assign({}, metadata);
             if (Array.isArray(metadata.navigation)) {
-                authorizedMetadata.navigation = this.authorizeNavigation(metadata.navigation, permissions);
+                authorizedMetadata.navigation = this.authorizeNavigation(metadata.navigation, permissions, authData, moduleName, instances);
+            }
+            if (Array.isArray(metadata.documentation)) {
+                authorizedMetadata.documentation = metadata.documentation.filter(source =>
+                    [].concat(source.requiredPermissions || []).every(granted));
             }
             catalogue[moduleName] = Object.assign(authorizedMetadata, {
                 moduleName: moduleName,

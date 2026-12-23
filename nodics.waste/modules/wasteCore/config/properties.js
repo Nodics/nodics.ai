@@ -9,23 +9,16 @@
 
  */
 
-/** @module wasteCore/config/properties @description Provides shared Waste defaults. @layer config @owner wasteCore @override Partner modules may refine policy through configuration layering. */
+/** @module wasteCore/config/properties @description Provides shared Waste defaults. @layer config @owner wasteCore @override Partner modules may refine policy through configuration layering.
+ * @property {Object} data Registers wasteCore installation handlers.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} dataResetProvider Lists wasteCore resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named wasteCore policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} waste Defines Waste operator views and the checks applied to operational requests.
+ * @property {Object} backofficeApplicationInitialization Identifies wasteCore releases used by guided preparation before application activation.
+ */
 module.exports = {
   data: { dataReleases: { installers: { WASTE_OPENING_ASSETS: "DefaultWasteOpeningAssetContributionService" },
-    contributionDefaults: {
-      wasteCore: {
-        accessDefinitions: {
-          "$config": "replace",
-          "value": [
-            "permissionCatalogue",
-            "enterpriseRoles",
-            "businessAccessRoles",
-            "accessGroups",
-            "businessAccessGroups"
-          ]
-        },
-      },
-    },
   } },
   tooling: {
         commands: {
@@ -146,14 +139,12 @@ module.exports = {
         "wasteCore:enterpriseRoles": {
           "kind": "Waste management access definitions",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "wasteCore:businessAccessRoles": {
           "kind": "Waste management access definitions",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

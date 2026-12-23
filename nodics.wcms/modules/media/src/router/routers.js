@@ -38,7 +38,7 @@ module.exports = {
                 responses: { '200': { description: 'Authorized Staged image for authoring preview' } }
             },
             reviewPublication: { secured: true, authTokenTypes: ['access'],
-                accessGroups: ['runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup'],
+                accessGroups: ['employeeUserGroup', 'runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup'],
                 permission: 'media.storage.policy.view', apiExposure: 'mediaManagement',
                 key: '/library/publications/:publicationCode/review', method: 'GET',
                 controller: 'DefaultMediaLibraryController', operation: 'reviewPublication',
@@ -46,7 +46,7 @@ module.exports = {
                     { name: 'localeCode', in: 'query', schema: { type: 'string', enum: ['en', 'ar'] } }],
                 responses: { '200': { description: 'Scoped exact retained Media review metadata; no provider paths or current-asset fallback' } } },
             reviewImage: { secured: true, authTokenTypes: ['access'],
-                accessGroups: ['runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup'],
+                accessGroups: ['employeeUserGroup', 'runtimeConfigAdminUserGroup', 'commerceSetupPublisherUserGroup'],
                 permission: 'media.content.read', apiExposure: 'mediaManagement',
                 key: '/library/publications/:publicationCode/review/image', method: 'GET',
                 controller: 'DefaultMediaLibraryController', operation: 'reviewImage', responseHandler: 'mediaContentResponseHandler',
@@ -415,10 +415,11 @@ module.exports = {
                 permissionConfig: 'media.customerUploads.permission', apiExposure: 'mediaManagement', jsonBodyLimit: '8mb',
                 key: '/photos/encoded', method: 'POST', controller: 'DefaultCustomerMediaController', operation: 'uploadEncoded',
             },
-            uploadInternalEncodedPhoto: {
-                secured: true, authTokenTypes: ['service'], accessGroups: ['serviceAccountUserGroup'],
-                permission: 'media.customer.upload', apiExposure: 'moduleInternal', jsonBodyLimit: '8mb',
-                key: '/internal/customer/photos/encoded', method: 'POST', controller: 'DefaultCustomerMediaController', operation: 'uploadInternalEncoded',
+            uploadSubmissionPhoto: {
+                secured: true, authTokenTypes: ['access'], accessGroups: ['customerUserGroup'],
+                permissionConfig: 'media.customerUploads.permission', apiExposure: 'mediaManagement', jsonBodyLimit: '8mb',
+                requestPrivacy: { sensitive: true },
+                key: '/submission/photos/encoded', method: 'POST', controller: 'DefaultCustomerMediaController', operation: 'uploadSubmission',
             },
             readInternalEvidencePhoto:{secured:true,authTokenTypes:['service'],accessGroups:['serviceAccountUserGroup'],permission:'media.evidence.read',apiExposure:'mediaManagement',key:'/internal/evidence/photos/:code',method:'GET',controller:'DefaultCustomerMediaController',operation:'readInternal'},
             readCustomerPhoto: {

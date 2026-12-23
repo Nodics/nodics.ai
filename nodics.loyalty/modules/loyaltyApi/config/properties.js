@@ -15,6 +15,7 @@
  * @layer config
  * @owner loyaltyApi
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The loyaltyApi defaults remain the base.
+ * @property {Object} apiExposure Defines route categories for loyaltyApi. The router checks exposure separately from caller permissions.
  */
 module.exports = {
   apiExposure: {

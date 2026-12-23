@@ -9,7 +9,11 @@
 
  */
 
-/** @module wasteCollection/config/properties @description Provides Waste Collection defaults. @layer config @owner wasteCollection @override Partner modules may tune collection policies. */
+/** @module wasteCollection/config/properties @description Provides Waste Collection defaults. @layer config @owner wasteCollection @override Partner modules may tune collection policies.
+ * @property {Object} dataResetProvider Lists wasteCollection resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named wasteCollection policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies wasteCollection releases used by guided preparation before application activation.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {
@@ -31,24 +35,9 @@ module.exports = {
       "wasteCollection:collection-capabilities": {
         "kind": "Waste collection capabilities",
         "required": true,
-        "trigger": "USER",
-        "dataType": "core"
+        "trigger": "USER"
       }
     },
   },
 },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        wasteCollection: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue"
-            ]
-          },
-        },
-      },
-    },
-  },
 };

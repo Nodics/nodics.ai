@@ -11,6 +11,7 @@
 
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const { isDirectServiceAccount } = require('../../../../../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
 
 /**
  * @module loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService
@@ -81,7 +82,7 @@ module.exports = {
                 this.fail('Retained original authorization intent is required');
             Object.assign(payload, { reservationDecisionContract: 'LOYALTY_RESERVATION_DECISION_V1' }, structuredClone(intent));
         }
-        const response = await SERVICE.DefaultModuleService.invokeModule({ local: false, tenant: request.tenant,
+        const response = await SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, local: false, tenant: request.tenant,
             moduleName: target.moduleName, connectionName: target.connectionName, connectionType: target.connectionType,
             targetAuthority: target.targetAuthority, apiVersion: target.apiVersion,
             apiName: path, methodName: 'POST',
@@ -342,6 +343,7 @@ module.exports = {
         let config = this.providerConfig();
         let target = config.loyaltyTarget || {};
         return SERVICE.DefaultModuleService.invokeModule({
+            requireInternalAuth: true,
             local: false,
             tenant: payload.tenant,
             moduleName: target.moduleName,
@@ -405,7 +407,7 @@ module.exports = {
      * Checks participant wallet ownership before generic authorization.
      * @param {Object} request Original authData, tenant/Enterprise aliases and bearer authorization.
      * @param {string} walletCode Exact requested wallet identity.
-     * @returns {Promise<void>} Resolves for a matching OPEN customer/Enterprise wallet not explicitly inactive, or returns early for an existing service principal with serviceAccountUserGroup.
+     * @returns {Promise<void>} Resolves for a matching OPEN customer/Enterprise wallet not explicitly inactive, or returns early for a direct, active service account in the same tenant.
      * @throws {Error} Rejects invalid participant bearer, Profile evidence, permission/scope denial, identity drift or foreign/inactive wallet; read failures propagate.
      * @sideEffects For customer/human callers, reads Profile then Loyalty and rechecks original pins; no funds or assignments are changed. The service-account branch skips those reads.
      * @override Preserve current service-account admission semantics and original-context checks; do not describe the shortcut as fresh wallet-owner proof.
@@ -413,11 +415,8 @@ module.exports = {
     assertWalletOwner: async function (request, walletCode) {
         const auth = structuredClone(request.authData || {}), tenant = request.tenant, authorization = request.authorization;
         if (auth.principalType === 'service') {
-            const groups = auth.userGroups || auth.groups;
-            if (tenant !== undefined && auth.tenant !== undefined && auth.tenant !== tenant)
-                this.fail('Reward payment identity changed');
-            if (Array.isArray(groups) && groups.some(group => group?.active !== false &&
-                SERVICE.DefaultSecuredRequestPipelineService?.resolveUserGroupCode(group) === 'serviceAccountUserGroup')) return;
+            if (!tenant || auth.tenant !== tenant) this.fail('Reward payment identity changed');
+            if (isDirectServiceAccount(auth)) return;
         }
         const enterprise = auth.entCode || auth.enterpriseCode;
         const original = { auth, tenant, enterprise, authorization };
@@ -444,6 +443,7 @@ module.exports = {
         }
         const target = config.loyaltyTarget;
         const projection = this.normalizeLoyaltyResponse(await SERVICE.DefaultModuleService.invokeModule({
+            requireInternalAuth: true,
             ...target, local: false, tenant, request: { tenant }, apiName: '/wallets/' + encodeURIComponent(walletCode),
             methodName: 'GET', requestBody: {}, secureTransport: { required: true }, followRedirects: false,
         }), tenant);

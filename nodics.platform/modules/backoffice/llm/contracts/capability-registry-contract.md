@@ -43,9 +43,23 @@ used after that composition, or replaced with caller-supplied status. Each new
 request rechecks the owners. A failed read stays unavailable; reuse does not grant
 permission, retry a command or certify Online readiness.
 
+### Access to individual workspaces
+
+Evaluate the current employee's effective rights at both the capability and
+workspace level. Each required workspace right is cumulative. Recheck each
+lifecycle action independently. Remove hidden items and orphaned children.
+BackOffice and nPublish use bootstrap admission for discovery. Setup, Imports,
+CMS and publication requests each use the existing owner right. Keep registry
+inspection private. Documentation Designer requires all of its editing rights
+because its tabs share the same editor.
+
+The Axis dashboard links to `workflow:process-tasks`. Workflow owns that queue.
+Store rollout and Enterprise participation use their respective administration
+subjects. Showing a workspace never grants command or schema access.
+
 ### Diagnostic projection and admission
 
-The optional `projection=axis-client-v1` is a transport-only view, independent of diagnostic selection. Omission preserves the full legacy response; every other explicit value rejects before reads. After all fresh actor and tenant admission gates, this view retains the effective permission-filtered navigation, policy, startup and baseline admission, profiles, documentation, availability and runtime coordinates. It omits the duplicated raw catalogue and limits module leases to the client connection and identity fields. It requires effective navigation, never mutates registry data, caches authorization or grants access. Axis explicitly selects this view; direct owner operations still authorize every command.
+The optional `projection=axis-client-v1` is a transport-only view, independent of diagnostic selection. Omission returns the authorized catalogue. Only a registry reader also receives full leases and discovery snapshots. Every other explicit projection rejects before reads. After all fresh actor and tenant admission gates, this view retains the effective permission-filtered navigation, policy, startup and baseline admission, profiles, documentation, availability and runtime coordinates. It omits the duplicated raw catalogue and limits module leases to the client connection and identity fields. It requires effective navigation, never mutates registry data, caches authorization or grants access. Axis explicitly selects this view; direct owner operations still authorize every command.
 
 The existing secured `GET /bootstrap` accepts a boolean
 `includeOperationalReadiness` (HTTP query strings `true`/`false`); omitted means
@@ -291,6 +305,16 @@ Capability registration never activates or deploys a module. Lease expiry or
 deregistration withdraws the effective projection without changing runtime
 configuration or deleting business data.
 
+## Service access navigation
+
+Only the registered native administration workspace for a specific delegation
+owner and receiver may carry `delegationAudience`. The owner derives it from
+the applicable actions before signing. Apply normal permission checks first.
+For `receiver` require nAuth receiver inspection, for `platform` require
+verified Platform access. Filter per signed actor and omit the internal field
+from the Axis navigation catalogue. Never change the stored registration, infer authority from
+a role label, or hide unrelated Enterprise actions on another receiver.
+
 ## Feature-Scoped Availability
 
 Use the existing `workbenchTarget.moduleName` and lifecycle-action `ownerModule`
@@ -489,3 +513,20 @@ headline counts must resolve one live authorized match. Missing or multiple
 matches remain unavailable and never fall back to Staged/Online or another server.
 `test/workbenchOwnerDiscoveryContract.test.js` checks the shared strict schema and
 the actual Order capability; Axis tests cover discovery, counts and refusal paths.
+
+## Publication navigation for a signed employee
+
+The publication owner binds its inspection entry to the existing read operation
+with `receiverOperation` in `group.operation` form. The owner derives lifecycle
+actions from its router definitions. For each registered server, BackOffice
+checks the employee's effective grants and nRouter admission on every node.
+Only servers admitting inspection appear in the entry's `eligibleServers`.
+Each action narrows that list to servers admitting its exact method, path,
+owner and permission. Omit empty actions and omit the entry when no read is
+available. These derived lists and the operation binding are protected from
+navigation overrides. Send the lists to Axis and keep the binding internal.
+
+Axis opens a publication link only on the selected eligible source in the
+requested environment. It offers commands only for that source. Missing or
+ambiguous evidence cannot select a different receiver. The destination still
+checks the current actor, Enterprise, publication and command at execution.

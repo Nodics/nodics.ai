@@ -15,6 +15,45 @@
  * @layer config
  * @owner profile
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} bootstrapIdentity Binds private launch credentials for initial administrator and service identities.
+ * @property {Object} profileNotificationRecipients Limits how many recipient groups Profile examines for notification delivery.
+ * @property {Object} profileGiftNotifications Restricts gift recipient lookup to the permitted source and audience.
+ * @property {Object} profileAuctionNotifications Bounds recipient selection and source lookups for auction messages.
+ * @property {Object} commandReceipts Controls persistence and replay of commands identified by their original request keys.
+ * @property {Object} profileCouponNotifications Defines how to obtain eligible recipients for coupon notifications.
+ * @property {Object} profileTransferNotifications Controls recipient selection and lookup limits for reward transfers.
+ * @property {Object} profilePlatformAdministratorEvidence Restricts which permissions can be checked as evidence of platform administration.
+ * @property {Object} profileParticipantDirectory Bounds participant searches and shapes directory results for the customer workspace.
+ * @property {Object} runtimeConfigurationSchemas Describes settings available for governed runtime edits and validation.
+ * @property {Object} profileRuntimeEnterpriseResolution Controls Enterprise resolution requests from authorized runtimes.
+ * @property {Object} authSecurity Sets credential, session and authorization checks for authenticated requests.
+ * @property {Object} tooling Registers commands supplied by this module for the Nodics CLI.
+ * @property {Object} identityGovernance Defines principal, administrative group and service scope rules used in identity checks.
+ * @property {Object} data Contributes release definitions and selection rules to the import catalogue.
+ * @property {Object} profileCustomerParticipation Controls customer participation checks and retention of consent history.
+ * @property {Object} profileCustomerEligibility Specifies qualification requirements for eligibility evidence and enforcement.
+ * @property {Object} profileCommerceNotifications Restricts commerce notifications to qualified sources and verified contact handling.
+ * @property {Object} profileVerifiedContacts Governs contact verification, protected updates and private reads.
+ * @property {Object} profileCustomerEvidence Controls whether Profile can provide evidence for approved customer lookups.
+ * @property {Object} profileReferenceRead Restricts reference lookup by record type and maximum code count.
+ * @property {Object} cache Registers cache channels used for Profile records.
+ * @property {Object} profileInitialization Lists employee identities required for initial Profile readiness.
+ * @property {Object} dataResetProvider Lists profile resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named profile policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} mandatoryBootstrapServices Declares Profile services that must be available during bootstrap.
+ * @property {number} attemptsToLockAccount Sets the failed sign-in threshold for account lockout.
+ * @property {number} passwordLengthLimit Caps password length for credential processing.
+ * @property {Object} profileCustomerRegistrationForm Sets browser registration controls and input length limits.
+ * @property {Object} profileExternalIdentity Bounds external identity assertions, clock skew and browser handoff lifetime.
+ * @property {Object} profileCustomerBrowserSession Sets customer refresh and CSRF cookie names, paths and transport restrictions.
+ * @property {Object} profileBrowserSession Sets employee refresh and CSRF cookie names, paths and transport restrictions.
+ * @property {Object} profileEmployeeRecovery Defines verification, credential update and rate limit requirements for employee recovery.
+ * @property {Object} enterpriseManagement Controls Enterprise creation, setup continuation and access assignment.
+ * @property {Object} principalAuthorizationScopes Restricts the scope types, effects and inheritance available when assigning access.
+ * @property {Object} profile Defines login identifier validation and Enterprise tenant provisioning.
+ * @property {Object} apiExposure Defines route categories for profile. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies profile releases used by guided preparation before application activation.
+ * @property {Object} process Registers owner actions available to workflow definitions.
  */
 module.exports = {
   bootstrapIdentity: {
@@ -235,7 +274,6 @@ module.exports = {
   },
   data: {
     dataReleases: {
-      contributionDefaults: { profile: { processDefinitions: { $config: "replace", value: ["employeeApplicationReview"] } } },
       targetValidators: { profile: "DefaultCustomerRegistrationService" },
       installers: {
         PROFILE_REFERENCE_ROLE_ASSIGNMENTS: "DefaultProfileReferenceRoleAssignmentService",
@@ -1559,8 +1597,7 @@ module.exports = {
         "profile:enterpriseRoles": {
           "kind": "Enterprise team roles",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },
@@ -1569,11 +1606,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "profile.applyEmployeeApplicationDecision": {
-          moduleName: "profile",
-          operation: "applyEmployeeApplicationDecision",
           remote: {
             target: "profile",
-            moduleName: "profile",
             targetAuthority: { publication: "OPERATIONAL" },
             apiName: "/enterprise-access/applications/process-decision",
             reviewedOwnerRecord: true,

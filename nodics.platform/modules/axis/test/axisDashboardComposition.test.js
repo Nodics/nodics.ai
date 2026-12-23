@@ -49,6 +49,8 @@ test('current dashboard composition belongs to the Axis baseline during pre-prod
     for (const [file, hash] of Object.entries(release.files)) {
         assert.equal(createHash('sha256').update(readFileSync(path.join(root, file))).digest('hex'), hash, file);
     }
+    const overview = components.find(component => component.code === 'axisFrameworkOverviewContext');
+    assert.equal(overview.properties.taskNavigationRef, 'workflow:process-tasks');
     const route = routes.find(route => route.path === '/dashboard');
     const page = pages.find(page => page.code === route.page);
     assert.equal(route.accessMode, 'AUTHENTICATED');

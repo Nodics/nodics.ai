@@ -154,3 +154,30 @@ test('lost mutation acknowledgement stops once and next invocation reconciles th
     assert.equal((await runner.run({ execute: true, selection, authorization, fetch })).state, 'PASSED');
     assert.equal(f.get('wasteCarbonLot', selection.lotCode).operations.length, 1);
 });
+
+test('participant preflight matches exact current non-synthetic holdings and never requests a reservation', async () => {
+    const lot = { lotCode: 'reviewed', revision: 6, quantity: '1.250', unitOfMeasure: 'tCO2e' };
+    const row = { ...lot, scale: 3, available: '1.250', state: 'REALIZED', synthetic: false };
+    const requests = [];
+    const options = { execute: true, selection: { ...base, baseUrl: 'https://127.0.0.1:4370', ownerRef: original, lots: [lot] },
+        authorization, fetch: async (url, request) => {
+            requests.push([String(url), request.headers.Authorization, JSON.parse(request.body)]);
+            const { page } = JSON.parse(request.body);
+            return Response.json({ data: { ownerRef: original, page, total: 2,
+                items: [page === 1 ? { ...row, lotCode: 'other' } : row] } });
+        } };
+    await assert.rejects(runner.inspectRealizedHoldings({ ...options, execute: false }), /Explicit/);
+    await assert.rejects(runner.inspectRealizedHoldings({ ...options, authorization: undefined }), /bearer/);
+    await assert.rejects(runner.inspectRealizedHoldings({ ...options, selection: { ...options.selection, baseUrl: base.baseUrl } }), /Secure/);
+    assert.equal(requests.length, 0);
+    assert.deepEqual(await runner.inspectRealizedHoldings(options), { realizedCarbonRecordCount: 1, registryQualified: false });
+    assert.deepEqual(requests, [1, 2].map(page => ['https://127.0.0.1:4370/nodics/wasteCarbon/v0/carbon/holdings', authorization, { page }]));
+    const projection = { ownerRef: original, page: 1, total: 1, items: [row] };
+    for (const invalid of [{ ownerRef: selection.recipientRef }, { total: 2, items: [row, row] }, { page: 2 },
+        ...[{ state: 'PROSPECTIVE' }, { synthetic: true }, { synthetic: undefined }, { revision: 7 },
+            { unitOfMeasure: 'kg' }, { available: '1.249' }, { scale: 2 }, { lotCode: 'other' }]
+            .map(override => ({ items: [{ ...row, ...override }] }))]) {
+        await assert.rejects(runner.inspectRealizedHoldings({ ...options, fetch: async () => Response.json({ ...projection, ...invalid }) }),
+            { code: 'ACCEPTANCE_REFUSED' });
+    }
+});

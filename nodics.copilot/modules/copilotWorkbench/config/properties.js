@@ -15,6 +15,7 @@
  * @layer config
  * @owner copilotWorkbench
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} copilot Identifies the workbench destination and recovery options for existing receipts.
  */
 module.exports = {
   copilot: {

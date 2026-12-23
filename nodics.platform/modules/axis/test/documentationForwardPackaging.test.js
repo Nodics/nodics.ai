@@ -75,6 +75,18 @@ test('selected articles preserve reviewed blocks and derive exact owner source m
             assert.equal(affected.length, 1);
             affected[0].text = affected[0].text.replace(previousReporting, currentReporting);
         }
+        if (original.id === 'axis.page-designer') {
+            const instructions = expectedBlocks.filter(block => block.items?.[0]?.startsWith('Is the user authorized for '));
+            assert.equal(instructions.length, 1);
+            instructions[0].items[0] = 'Does the employee have `cms.backoffice.view` for inspection, `cms.authoring.write` for editing or submission, and `cms.authoring.delete` for removal or detaching Media, as the action requires?';
+        }
+        if (original.id === 'axis.overview') {
+            const start = expectedBlocks.findIndex(block => block.text === 'Start the Nodics Kickoff backend servers in separate terminals:');
+            assert.ok(start > 0);
+            expectedBlocks[start].text = 'In a terminal at the workspace root, check and start the Kickoff backends with the topology supervisor.';
+            expectedBlocks[start + 1].text = 'cd nodics.kickoff\nnpm run topology:preflight\nnpm run topology:start';
+            expectedBlocks[start + 2].text = 'In another terminal, install and start Axis from its own repository.';
+        }
         assert.deepEqual(p.blocks, expectedBlocks);
         const migration = original.sourceEvidenceMigration;
         assert.ok(migration, original.id);
@@ -92,7 +104,7 @@ test('selected articles preserve reviewed blocks and derive exact owner source m
         const text = original.digestMode === 'titledText' ? '# ' + p.title + '\n\n' + body : body;
         const checksum = contract.sha256(original.digestMode === 'blocksJSON' ? JSON.stringify(p.blocks) : text);
         const words = contract.countWords(text);
-        assert.equal(p.version, original.id === changedArticle ? selected.version : predecessor.version);
+        assert.equal(p.version, [changedArticle, 'axis.overview', 'axis.page-designer'].includes(original.id) ? selected.version : predecessor.version);
         assert.equal(p.lifecycleState, original.lifecycleState);
         assert.equal(p.source.path, selected.sourceAuthority + '/axisDocumentationComponentData.js');
         assert.equal(p.source.sourcePath, p.source.path);

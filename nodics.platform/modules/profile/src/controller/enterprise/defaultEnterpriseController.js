@@ -26,44 +26,13 @@ module.exports = {
     },
 
     /**
-
-     * Retrieves enterprise information.
-
-     *
-
-     * @param {*} request Method input.
-
-     * @param {*} callback Method input.
-
-     * @returns {*} Method result.
-
+     * Loads the signed runtime's own Enterprise through Profile's scoped lookup.
+     * @param {Object} request Authenticated runtime request.
+     * @param {Function} [callback] Receives the scoped result or rejection.
+     * @returns {Promise} Profile response or callback completion.
      */
-
     getEnterprise: function (request, callback) {
-        if (request.authData && request.authData.runtimeScope) {
-            const result = FACADE.DefaultEnterpriseFacade.getRuntimeEnterprise(request);
-            if (callback) { return result.then(value => callback(null, value), callback); }
-            return result;
-        }
-        if (UTILS.isBlank(request.entCode)) {
-            let error = new CLASSES.NodicsError('ERR_PRFL_00003', 'Enterprise code can not be null or empty');
-            if (callback) {
-                return callback(error);
-            } else {
-                return Promise.reject(error);
-            }
-        } else {
-            if (!request.tenant) request.tenant = CONFIG.get('defaultTenant') || 'default';
-            if (!request.options) request.options = {};
-            request.options.recursive ??= true;
-            request.query = {
-                code: request.entCode
-            };
-            if (callback) {
-                return FACADE.DefaultEnterpriseFacade.get(request).then(success => callback(null, success), callback);
-            } else {
-                return FACADE.DefaultEnterpriseFacade.get(request);
-            }
-        }
+        const result = FACADE.DefaultEnterpriseFacade.getRuntimeEnterprise(request);
+        return callback ? result.then(value => callback(null, value), callback) : result;
     }
 };

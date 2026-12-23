@@ -18,6 +18,9 @@ const { isAcknowledgedModuleResponse } = require('../../../../../../../nodics.fo
  * @owner promotion @layer service
  * @override Override defined refresh policy in owner properties; select channel and cadence in governed Cron records. Preserve original runtime authority and complete-source watermarks.
  */
+const refreshRoute = require('../router/routers').promotion.acquisitionRefresh.refresh;
+const { serviceRoutePermission } = require('../../../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
+
 module.exports = {
     /** Refuses invalid configuration, changed admission or uncertain transport without fabricating coverage. */
     fail: function () { throw new CLASSES.NodicsError('ERR_PROMOTION_COUPON_REPORT_UNCONFIRMED'); },
@@ -35,7 +38,7 @@ module.exports = {
                 .every(key => this.integer(policy[key], p.validation?.[key])) || policy.minimumDistinctOwners < 2 ||
             !this.integer(p.maximumCallers, p.validation.maximumCallers) ||
             p.startNode !== 'DefaultCouponAcquisitionRefreshService.run' ||
-            p.target?.moduleName !== 'promotion' || p.target.apiName !== '/internal/acquisition-report/refresh' ||
+            p.target?.moduleName !== 'promotion' || p.target.apiName !== refreshRoute.key || refreshRoute.method !== 'POST' ||
             (connectionName != null && (typeof connectionName !== 'string' || !connectionName.trim() ||
                 ['default', 'options'].includes(connectionName))) || p.target.apiVersion !== 'v0' ||
             (p.target.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.target.targetAuthority).some(([key, value]) => !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
@@ -49,7 +52,7 @@ module.exports = {
         if (p.enabled === false || p.refresh.enabled === false ||
             (p.enabled === null && CONFIG.get('runtimeRole')?.publication !== p.refresh.target.targetAuthority.publication) ||
             auth.principalType !== 'service' ||
-            !auth.modules.includes('digitalCore') || !Array.isArray(auth.permissions) || !auth.permissions.includes('commerce.promotion.analytics') ||
+            !auth.modules.includes('digitalCore') || !Array.isArray(auth.permissions) || !auth.permissions.includes(serviceRoutePermission(refreshRoute)) ||
             [request.enterpriseCode, request.entCode, auth.enterpriseCode].some(value => value !== undefined && value !== auth.entCode)) this.fail();
         return structuredClone(auth);
     },
@@ -76,7 +79,7 @@ module.exports = {
         const r = { tenant: request.tenant, authData: auth, channelCode: body.channelCode };
         const approvals = SERVICE.DefaultRuntimeReceiverApprovalService;
         const proof = await approvals.open(request, 'promotion', 'acquisitionRefresh', {
-            requireAdopted: p.enabled !== true || p.refresh.enabled !== true,
+            requireAdopted: true,
         });
         const check = () => {
             if (!same(p, this.settings(auth.tenant)) || !same(auth, this.principal(request)) || !same(selection, body) || request.tenant !== r.tenant) this.fail();

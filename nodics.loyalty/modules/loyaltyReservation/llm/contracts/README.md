@@ -25,12 +25,7 @@ terminal fence. See
 
 ## Receiver contribution defaults
 
-loyaltyReservation owns the complete reusable section lists at `data.dataReleases.contributionDefaults.loyaltyReservation.accessDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers.
+nImport derives this module's Init access selection from exact prerequisites of eligible access profiles.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.

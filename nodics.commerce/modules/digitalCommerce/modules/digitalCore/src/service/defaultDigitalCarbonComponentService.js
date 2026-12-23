@@ -10,6 +10,7 @@
  */
 
 "use strict";
+const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const { isDeepStrictEqual } = require("node:util");
 /**
  * @module digitalCore/service/defaultDigitalCarbonComponentService
@@ -27,10 +28,20 @@ const { isDeepStrictEqual } = require("node:util");
  * semantics in overrides.
  * @see ../../llm/contracts/bundle-holdings-and-gifts.md
  */
-const { confirmedModuleResponsePayload } = require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils");
 const configuration = require("../utils/configuration");
+const carbonRequests = require("../utils/utils").carbonComponentRequests();
+const categories = new Map(Object.values(carbonRequests).map(request => [request.apiName, request.category]));
+
 module.exports = {
   retainsTransferLock: true,
+  /** Apply the same qualification, authority and transport limits before discovery and dispatch. */
+  transportSelected: function (p) {
+    return (p?.qualified === true || p?.qualified === null) && configuration.optionalPeer(p) &&
+      p.targetAuthority?.publication === "OPERATIONAL" && Object.entries(p.targetAuthority).every(([key, value]) =>
+        ["publication", "server", "environment"].includes(key) && typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value)) &&
+      Number.isSafeInteger(p.timeoutMilliseconds) && p.timeoutMilliseconds > 0 &&
+      Number.isSafeInteger(p.maximumHoldingPages) && p.maximumHoldingPages >= 1;
+  },
   /**
    * Qualifies one admitted Carbon transport from the declared peer graph.
    * @param {Object} policy Effective component transport.
@@ -42,11 +53,7 @@ module.exports = {
     if (CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL" ||
         !Array.isArray(identity?.remoteModules) || !identity.remoteModules.includes("wasteCarbon") ||
         SERVICE.DefaultModuleService?.isLocalModuleActive?.("digitalCore") !== true) return undefined;
-    const category = {
-      "/carbon/holdings": "carbonRead", "/carbon/operations/lookup": "carbonRead",
-      "/carbon/reservations": "carbonInternal", "/carbon/transfers": "carbonInternal",
-      "/carbon/transfers/finalize": "carbonInternal", "/carbon/releases": "carbonInternal",
-    }[path];
+    const category = categories.get(path);
     if (category !== "carbonRead" && category !== "carbonInternal") return undefined;
     const peer = SERVICE.DefaultDeploymentModuleOwnershipService?.staticModuleReceiver?.(
       "wasteCarbon", policy.targetAuthority, {
@@ -72,18 +79,14 @@ module.exports = {
    */
   remote: async function (r, path, body) {
     const p = CONFIG.get("digitalCore")?.bundles?.carbon;
-    if ((p?.qualified !== true && p?.qualified !== null) || !configuration.optionalPeer(p) ||
-        (p.targetAuthority?.publication !== "OPERATIONAL" || Object.entries(p.targetAuthority).some(([key, value]) =>
-          !["publication", "server", "environment"].includes(key) || typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value))) ||
-        !Number.isSafeInteger(p.timeoutMilliseconds) || p.timeoutMilliseconds <= 0 ||
-        !Number.isSafeInteger(p.maximumHoldingPages) || p.maximumHoldingPages < 1) throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE");
+    if (!this.transportSelected(p)) throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE");
     const peer = p.qualified === null ? this.receiver(p, path) : undefined;
     if (p.qualified === null && !peer) throw new CLASSES.NodicsError("ERR_DIGITAL_BUNDLE_OWNER_UNAVAILABLE");
     const targetAuthority = peer
       ? { ...p.targetAuthority, server: peer.server, environment: peer.environment } : p.targetAuthority;
     let result;
     try {
-      result = await SERVICE.DefaultModuleService.invokeModule({ local: false, moduleName: "wasteCarbon",
+      result = await SERVICE.DefaultModuleService.invokeModule({ requireInternalAuth: true, local: false, moduleName: "wasteCarbon",
         connectionName: peer?.connectionName || p.connectionName, targetAuthority, apiName: path, methodName: "POST",
         tenant: r.tenant, request: { tenant: r.tenant }, requestBody: body,
         header: { "Idempotency-Key": body.operationKey, "X-Correlation-Id": r.correlationId || body.operationKey },
@@ -129,7 +132,7 @@ module.exports = {
     const seen = new Set();
     for (let page = 1; ; page++) {
       if (page > CONFIG.get("digitalCore").bundles.carbon.maximumHoldingPages) throw new CLASSES.NodicsError("ERR_DIGITAL_CARBON_HOLDINGS");
-      const result = await this.remote(r, "/carbon/holdings", { ownerRef: structuredClone(ownerRef), page });
+      const result = await this.remote(r, carbonRequests.holdings.apiName, { ownerRef: structuredClone(ownerRef), page });
       if (!isDeepStrictEqual(result?.ownerRef, ownerRef) || !isDeepStrictEqual(input.ownerRef, ownerRef) ||
           !Array.isArray(result?.items) || !Number.isSafeInteger(result.total) || result.total < 0 || result.page !== page ||
           !Number.isSafeInteger(result.limit) || result.limit < 1 || result.items.length > result.limit ||
@@ -203,7 +206,7 @@ module.exports = {
    * @override Owner must recheck current issuance eligibility. Preserve command and receipt validation.
    */
   reserve: async function (r, input) {
-    return this.receipt(input, await this.remote(r, "/carbon/reservations", this.command(input)), "RESERVED");
+    return this.receipt(input, await this.remote(r, carbonRequests.reserve.apiName, this.command(input)), "RESERVED");
   },
   /**
    * Transfers exact quantity into a recipient hold; unknown outcomes reconcile the same operation.
@@ -218,7 +221,7 @@ module.exports = {
    * Preserve command and receipt validation.
    */
   transfer: async function (r, input) {
-    return this.receipt(input, await this.remote(r, "/carbon/transfers", this.command(input)), "TRANSFERRED");
+    return this.receipt(input, await this.remote(r, carbonRequests.transfer.apiName, this.command(input)), "TRANSFERRED");
   },
   /**
    * Unlocks the original recipient hold only when Digital reaches its all-transferred finalization phase.
@@ -233,7 +236,7 @@ module.exports = {
    * validation.
    */
   finalize: async function (r, input) {
-    return this.receipt(input, await this.remote(r, "/carbon/transfers/finalize", this.command(input)), "COMPLETED");
+    return this.receipt(input, await this.remote(r, carbonRequests.finalize.apiName, this.command(input)), "COMPLETED");
   },
   /**
    * Releases the exact original reserved quantity without reversing transfers.
@@ -247,6 +250,6 @@ module.exports = {
    * @override Never reverse a transferred or finalized holding. Preserve command and receipt validation.
    */
   release: async function (r, input) {
-    return this.receipt(input, await this.remote(r, "/carbon/releases", this.command(input)), "RELEASED");
+    return this.receipt(input, await this.remote(r, carbonRequests.release.apiName, this.command(input)), "RELEASED");
   },
 };

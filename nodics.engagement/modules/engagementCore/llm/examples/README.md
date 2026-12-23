@@ -13,3 +13,7 @@ Process and publication calls are adapter-driven. With no Process adapter, work 
 ## Rejected shortcut
 
 Do not call archived/generated residue as a service authority, expose schema CRUD directly, duplicate Process/nPublish/provider lifecycle state, or hardcode project, tenant, provider, permission, or retention policy.
+
+## Two Enterprises on one tenant
+
+Pause public Feedback in one Enterprise while shared Feedback is enabled. The other Enterprise can still receive public submissions. A shared withdrawal blocks both. After shared access resumes, the original local pause still applies.

@@ -32,6 +32,9 @@ const storeSelection = require('../../../baseCommerce/modules/store/src/utils/re
 const selections = storeSelection.repository('DefaultBiddingStoreSelectionService');
 const review = require('../../../../../nodics.foundation/modules/nAuth/src/utils/reviewedCommand');
 
+const { serviceRoutePermission } = require('../../../../../nodics.foundation/modules/nAuth/src/utils/utils');
+const publicRoute = require('../router/routers').bidding.auctions.publicStoreTerms;
+
 module.exports = {
   /** Allow only the exact private generated request during an owner operation. */
   selectionRead: function (request) { return selections.guard(request, 'get'); },
@@ -211,13 +214,15 @@ module.exports = {
 
   /** Recheck Store placement, tax qualification and independent negotiation terms for a single Store. */
   reviewStore: async function (request) {
-    const scope = this.scope(request);
+    const scope = this.reviewScope(request);
     const staged = !!scope.placement;
     const input = review.input(request, ['storeCode', 'currency', ...(staged ? [] :
       ['taxRootCode', 'allowOwnerReference', 'policyVersion', 'maximumAmount', 'amountScale'])]);
     const { storeCode, currency, taxRootCode, policyVersion, maximumAmount, amountScale } = input;
     if (!this.identifier(storeCode)) this.fail();
-    const check = () => { if (!equal(scope, this.scope(request))) this.fail(); };
+    const check = () => {
+      if (!equal(scope, this.reviewScope(request)) || !equal(input, request.httpRequest?.body)) this.fail();
+    };
     const original = await this.originalStores(request);
     const current = await selections.load(scope.tenant, 'bids', original);
     const entries = current.revision ? current.entries : Object.values(original);
@@ -276,7 +281,9 @@ module.exports = {
     const auth = SERVICE.DefaultServiceTokenService.requireRuntimePrincipal(request, "bidding");
     const payload = request.httpRequest?.body ?? request.payload;
     if (auth.principalType !== "service" || auth.tenant !== request.tenant ||
-        !auth.permissions?.includes("commerce.bid.participate") ||
+        !Array.isArray(auth.permissions) ||
+        !auth.permissions.includes(serviceRoutePermission(publicRoute, CONFIG.get('authSecurity')?.internalToken?.routePermission)) || auth.isSystem ||
+        (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
         !payload || Object.keys(payload).join(",") !== "storeCode") this.fail();
     return this.customerTerms(request.tenant, payload.storeCode);
   },
@@ -352,6 +359,13 @@ module.exports = {
 
   /** Requires the original signed operator and both existing permissions. @param {Object} request Installer context. @returns {Object} Active receiver and auth snapshot. */
   scope: function (request) {
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    if (!security.isPermissionGranted("import.sample.run", security.getGrantedPermissions(request), {})) this.fail();
+    return this.reviewScope(request);
+  },
+
+  /** Store terms use the signed Platform administrator and Bidding permission on the current receiver. */
+  reviewScope: function (request) {
     const auth = request.authData, role = CONFIG.get("runtimeRole");
     const security = SERVICE.DefaultSecuredRequestPipelineService;
     if (auth?.principalType !== "human" || auth.tokenType !== "access" || auth.isSystem || auth.runtimeScope ||
@@ -362,9 +376,9 @@ module.exports = {
           value !== undefined && value !== (auth.enterpriseCode || auth.entCode)) ||
         !["OPERATIONAL", "STAGED"].includes(role?.publication) || !this.identifier(role.code) ||
         SERVICE.DefaultModuleService?.isLocalModuleActive?.("bidding") !== true ||
-        security?.hasPlatformFullAccess?.(request) !== true ||
-        !["import.sample.run", "commerce.bid.manage"].every(permission =>
-          security.isPermissionGranted(permission, security.getGrantedPermissions(request), {}))) this.fail();
+        auth.accessRestriction !== undefined || auth.apiKeyScopes !== undefined) this.fail();
+    const access = security?.getAuthorizationView?.(request);
+    if (!access?.platform || !security.isPermissionGranted("commerce.bid.manage", access.permissions, {})) this.fail();
     return { tenant: request.tenant, role: role.code, auth: structuredClone(auth),
       ...(role.publication === "STAGED" ? { placement: this.publicationPlacement() } : {}) };
   },

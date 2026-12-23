@@ -30,9 +30,12 @@ test("application inspection uses fresh administrator admission and exposes only
     active: true,
     application: { privateProof: "secret" },
   };
+  global.CONFIG = { get: () => ({ applications: { reviewPermission: "profile.enterpriseAccess.search" } }) };
   global.SERVICE = {
     DefaultEnterpriseMembershipService: {
-      administrator: async (_, target) => {
+      verifyEnterpriseOperator: async (_, target, right) => {
+        assert.equal(right, "profile.enterpriseAccess.search");
+        if (!SERVICE.DefaultSecuredRequestPipelineService.isPermissionGranted(right)) throw Error("denied");
         calls.push(target);
       },
     },

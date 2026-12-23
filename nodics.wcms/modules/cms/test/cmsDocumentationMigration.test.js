@@ -63,7 +63,7 @@ test('source and actor drift, interrupted resume, evidence and rollback remain o
     const grants = new Set(['cms.migration.preview', 'cms.migration.apply', 'cms.migration.rollback', 'cms.backoffice.view']);
     global.SERVICE = {
         DefaultCmsDesignerAccessService: require('../src/service/designer/defaultCmsDesignerAccessService'),
-        DefaultSecuredRequestPipelineService: { getGrantedPermissions: () => grants, getEffectiveUserGroupCodes: groups => groups,
+        DefaultSecuredRequestPipelineService: { getAuthorizationView: () => ({ permissions: grants, platform: false }), getEffectiveUserGroupCodes: groups => groups,
             isPermissionGranted: permission => grants.has(permission) },
         DefaultCmsSiteService: { get: async read => {
             read.schemaModel = { tenant: read.tenant };

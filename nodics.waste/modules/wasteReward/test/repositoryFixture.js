@@ -46,6 +46,9 @@ module.exports = {
             DefaultWastePersistenceService: persistence,
             DefaultIdentityGovernanceService: { getSystemAuthData: () => ({ principalType: 'service', loginId: 'system-owner' }) },
             DefaultSecuredRequestPipelineService: {
+                getAuthorizationView(request) {
+                    return { permissions: this.getGrantedPermissions(request), platform: false };
+                },
                 getGrantedPermissions: request => request.authData.permissions || [],
                 isPermissionGranted: (permission, permissions) => permissions.includes(permission)
             }

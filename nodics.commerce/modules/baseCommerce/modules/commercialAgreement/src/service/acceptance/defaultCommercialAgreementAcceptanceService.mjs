@@ -144,7 +144,7 @@ export async function runCommercialAgreementAcceptance(options = {}) {
 /** Resolves the project selection and original signed session for the framework-owned command. */
 export async function runConfiguredCommercialAgreementAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectCommercialAgreementAcceptance(
     receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName,

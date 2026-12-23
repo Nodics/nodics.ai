@@ -44,10 +44,26 @@ assert.strictEqual(
   "OPTIONAL_AXIS_INITIATED",
 );
 assert.strictEqual(sections.documentation.contentPath, "docs-v001");
-const selectedBaseline = require("../../nodics.docs/config/properties").cms.publication.baselines["docs-commscore"];
-assert.strictEqual(selectedBaseline.contentPackCode, "commsCoreDocumentation");
-assert.strictEqual(sections.documentation.version, selectedBaseline.releaseVersion);
 const predecessor = require("../modules/commsCore/test/fixtures/commsCoreDocumentationFrozen003/manifest.json");
+const documentation = require("../../nodics.docs/config/properties");
+const contract = require("../../nodics.foundation/modules/nTooling/src/service/defaultApplicationDocumentationContractService");
+const baseline = require("../../nodics.wcms/modules/cms/src/service/publication/defaultCmsPublicationBaselineService");
+const source = contract.documentationSourceService(path.dirname(releaseRoot));
+const savedConfig = global.CONFIG, savedServices = global.SERVICE;
+try {
+  const contentPacks = { ...documentation.data.contentPacks, enabled: true, allowedContractVersions: [0, 1, 2] };
+  global.CONFIG = { get: key => key === "data" ? { contentPacks } : documentation[key] };
+  global.SERVICE = { DefaultContentPackService: source };
+  const selected = baseline.descriptor("docs-commscore");
+  assert.strictEqual(selected.contentPackCode, "commsCoreDocumentation");
+  assert.strictEqual(selected.releaseVersion, sections.documentation.version);
+  assert.strictEqual(selected.sourceVersion, "0");
+  assert.strictEqual(source.contentPackBaselineSite({ ...selected, releaseVersion: predecessor.sections.documentation.version },
+    sections.documentation, selected.releaseVersion), undefined);
+} finally {
+  global.CONFIG = savedConfig;
+  global.SERVICE = savedServices;
+}
 assert.strictEqual(predecessor.sections.documentation.version, "0.0.3");
 assert(Object.keys(sections.documentation.generatedHashes).every(file => file.startsWith(sections.documentation.contentPath + "/")));
 assert.strictEqual(sections["runtime-defaults"].sourceRoot, "core-v001");

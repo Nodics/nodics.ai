@@ -20,6 +20,7 @@ const classesLoader = require("./defaultClassesHandlerService");
 const utils = require("../utils/utils");
 const infra = require("./defaultInfraService");
 const configurationBindings = require("./defaultConfigurationBindingService");
+const replacedCollections = new WeakMap();
 
 /**
  * @module config/service/DefaultFrameworkInitializerService
@@ -120,7 +121,6 @@ module.exports = {
     if (NODICS.getNodePath()) {
       this.LOG.info("NODE     : " + NODICS.getNodePath());
     }
-    this.LOG.info("LOG_PATH      : " + NODICS.getServerPath() + "/temp/logs");
     this.LOG.info(
       "---------------------------------------------------------------------------\n",
     );
@@ -156,6 +156,7 @@ module.exports = {
   prepareOptions: function (discoveryLogger) {
     NODICS.setActiveModules(this.getActiveModules(discoveryLogger));
     this.validateModuleActivationConfiguration();
+    replacedCollections.delete(CONFIG);
     CONFIG.setProperties({});
     global.CLASSES = {};
     global.ENUMS = {};
@@ -492,12 +493,16 @@ module.exports = {
    * Resolves active modules from nodics.foundation, configured groups/modules, selected node, parents, and dependencies.
    *
    * @returns {string[]} Active module names that should participate in startup.
-   * @sideEffects Creates an early logger using merged base/server log configuration.
+   * @sideEffects Defers file logging until all configuration layers have been validated.
    */
   getActiveModules: function (discoveryLogger) {
     const serverProperties = this.deriveRuntimePublicationFlag(this.loadServerProperties());
     const prop = this.deriveRuntimePublicationFlag(_.merge({}, props, serverProperties));
-    this.LOG = discoveryLogger || logger.createLogger("DefaultModuleInitializerService", prop.log);
+    // The server layer alone cannot select a file destination for a node.
+    this.LOG = discoveryLogger || logger.createLogger("DefaultModuleInitializerService", {
+      ...prop.log,
+      transports: _.omit(prop.log.transports, "file"),
+    });
     // Discover missing explicit dependencies only inside canonical trusted installation
     // roots. Stage descriptors until the complete graph passes cycle/admission checks.
     let installedIndex, installed;
@@ -1580,13 +1585,18 @@ module.exports = {
     return context;
   },
 
+  /** Returns the owner's declared properties. Planning metadata never supplies activation. */
+  modulePropertySource: function (file) {
+    return require(file);
+  },
+
   /** Collects each physical composition once, preserving dotted package order across sibling trees. */
   collectBootstrapCompositions: function (directory, contributions, recursive = true) {
     const path = require("node:path");
     if (!directory || !fs.existsSync(directory)) return;
     const file = path.join(directory, "config", "properties.js");
     if (fs.existsSync(file) && !contributions.has(file)) {
-      const definitions = require(file)?.activeModules?.compositions;
+      const definitions = this.modulePropertySource(file)?.activeModules?.compositions;
       if (definitions) {
         const manifest = path.join(directory, "package.json");
         const index = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, "utf8")).index : undefined;
@@ -1648,7 +1658,7 @@ module.exports = {
   /** Resolves explicit property bindings at the existing contribution boundary, before its normal layered merge. @param {string} filePath Existing source file. @param {Object} inherited Earlier properties. @returns {Object} Effective contribution. */
   readPropertyContribution: function (filePath, inherited, context) {
     return configurationBindings.resolve(
-      require(filePath),
+      this.modulePropertySource(filePath),
       inherited,
       context ? { ...context, roots: { ...context.roots, file: require("path").dirname(filePath) } } : this.getPropertyBindingContext(filePath),
     );
@@ -1717,7 +1727,13 @@ module.exports = {
         throw new Error("Runtime identity properties contradict selected topology");
       }
     }
-    return configurationBindings.merge({ runtimeIdentity: { ..._.cloneDeep(identity), ...coordinates } }, properties);
+    const result = configurationBindings.merge({ runtimeIdentity: { ...identity, ...coordinates } }, properties);
+    if (properties.runtimeIdentity?.remoteModules !== undefined) {
+      if (identity.remoteModules !== undefined && (!Array.isArray(identity.remoteModules) || !Array.isArray(properties.runtimeIdentity.remoteModules) ||
+          properties.runtimeIdentity.remoteModules.some(name => !identity.remoteModules.includes(name)))) throw new Error("Remote module override exceeds the server boundary");
+      result.runtimeIdentity.remoteModules = _.cloneDeep(properties.runtimeIdentity.remoteModules);
+    }
+    return result;
   },
 
   /** Derives the legacy publish activation flag from the semantic publication runtime role. @param {Object} properties Resolved deployment configuration. @returns {Object} Configuration with effective publish activation. */
@@ -1863,7 +1879,7 @@ module.exports = {
       const packageFile = path.join(context.roots.environment, entry.name, "package.json");
       if (!fs.existsSync(packageFile)) return [];
       const metadata = JSON.parse(fs.readFileSync(packageFile, "utf8"));
-      return metadata.nodics?.kind === "server" && metadata.nodics.runtimeModule === true && metadata.nodics.retired !== true
+      return metadata.nodics?.kind === "server" && metadata.nodics.runtimeModule === true && metadata.nodics.loadableByNodicsModuleLoader !== false && metadata.nodics.retired !== true
         ? [{ code: entry.name, metadata }] : [];
     });
   },
@@ -1957,7 +1973,7 @@ module.exports = {
       const relative = path.relative(fs.realpathSync(project), fs.realpathSync(root));
       if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Runtime configuration escapes project boundary");
       const metadata = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      if (metadata.nodics?.kind !== kind || metadata.nodics.runtimeModule !== true || metadata.nodics.retired === true)
+      if (metadata.nodics?.kind !== kind || metadata.nodics.runtimeModule !== true || metadata.nodics.loadableByNodicsModuleLoader === false || metadata.nodics.retired === true)
         throw new Error("Configuration target is not a declared runtime " + kind);
     }
     const metadata = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf8"));
@@ -2010,7 +2026,7 @@ module.exports = {
         if (!fs.existsSync(file) || fs.realpathSync(file) !== file || !fs.statSync(file).isFile()) {
           throw new Error("Module configuration requires a local owner properties file: " + name);
         }
-        const properties = require(file);
+        const properties = this.modulePropertySource(file);
         if (!_.has(properties, parts)) {
           if (optionalProperty) return undefined;
           throw new Error("Module configuration property is unavailable: " + name);
@@ -2052,11 +2068,9 @@ module.exports = {
   createDomainPackReader: function (roots) {
     const path = require("node:path");
     let index;
-    return (groups, groupsOnly = false) => {
+    return groups => {
       index ||= utils.readInstalledSourceIndex(roots);
       const installed = Object.values(index.modules);
-      const project = installed.find(module => module.path === index.project);
-      const presets = Object.values(project?.metaData.nodics?.applicationBuilder?.presets || {});
       const packs = installed.filter(module =>
         module.path.startsWith(index.project + path.sep) &&
         utils.getModuleKind(module.metaData) === "content-pack" &&
@@ -2080,8 +2094,7 @@ module.exports = {
             utils.getModuleKind(group.metaData) !== "group" || matches.length !== 1)
           throw new Error("Domain composition requires one project reference pack for " + code);
         const projectPack = matches[0].name;
-        const domain = groupsOnly ? group.name : utils.referencePackDomain(projectPack, presets) ?? group.name;
-        return { code: domain, frameworkGroup: group.name, projectPack };
+        return { code: group.name, frameworkGroup: group.name, projectPack };
       });
     };
   },
@@ -2212,7 +2225,7 @@ module.exports = {
           throw new Error("Peer configuration requires a local owner properties file");
         }
         return configurationBindings.resolveLayeredProperty(
-          [{ properties: require(file), directory }, ...layers], parts, context, { allowMissing: true });
+          [{ properties: this.modulePropertySource(file), directory }, ...layers], parts, context, { allowMissing: true });
       }
       if (parts[0] === "runtimeIdentity") {
         const baseline = this.deriveDeploymentRuntimeIdentity({}, context);
@@ -2239,7 +2252,7 @@ module.exports = {
       const packageFile = path.join(root, entry.name, "package.json");
       if (!fs.existsSync(packageFile)) return [];
       const metadata = JSON.parse(fs.readFileSync(packageFile, "utf8"));
-      return metadata.nodics?.kind === "group" && metadata.nodics.runtimeModule === true
+      return metadata.nodics?.kind === "group" && metadata.nodics.runtimeModule === true && metadata.nodics.loadableByNodicsModuleLoader !== false
         ? [{ code: entry.name, metadata }] : [];
     });
   },
@@ -2260,7 +2273,28 @@ module.exports = {
       );
       var propertyFile = this.readPropertyContribution(filePath, config);
       CONFIG.setProperties(configurationBindings.merge(config, propertyFile));
+      this.recordCollectionReplacements(propertyFile);
     }
+  },
+
+  /** Keeps only replacement paths for this configuration, so owner discovery respects explicit empty selections. */
+  recordCollectionReplacements: function (contribution) {
+    const paths = replacedCollections.get(CONFIG) || new Set();
+    const visit = (value, keys) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return;
+      if (value.$config === "replace") paths.add(JSON.stringify(keys));
+      else if (!value.$config) {
+        for (const [key, child] of Object.entries(value)) visit(child, [...keys, key]);
+      }
+    };
+    visit(contribution, []);
+    replacedCollections.set(CONFIG, paths);
+  },
+
+  /** Reports whether a layer explicitly replaced this collection or an ancestor. */
+  collectionReplaced: function (keys) {
+    const paths = replacedCollections.get(CONFIG);
+    return keys.some((_, index) => paths?.has(JSON.stringify(keys.slice(0, index + 1))));
   },
 
   /**
@@ -2287,13 +2321,9 @@ module.exports = {
           let props = tntCode
             ? CONFIG.getProperties(tntCode) || {}
             : CONFIG.getProperties() || {};
-          CONFIG.setProperties(
-            configurationBindings.merge(
-              props,
-              _self.readPropertyContribution(filePath, props),
-            ),
-            tntCode,
-          );
+          const contribution = _self.readPropertyContribution(filePath, props);
+          CONFIG.setProperties(configurationBindings.merge(props, contribution), tntCode);
+          if (!tntCode) _self.recordCollectionReplacements(contribution);
         } else {
           _self.LOG.warn(
             "System cannot find configuration at : " +

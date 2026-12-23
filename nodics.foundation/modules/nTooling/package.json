@@ -9,7 +9,6 @@
   "nodics": {
     "kind": "tooling",
     "runtimeModule": false,
-    "loadableByNodicsModuleLoader": false,
     "entrypoints": {
       "cli": "bin/nodics-tool.js",
       "properties": "config/properties.js"
@@ -23,13 +22,6 @@
       "llm",
       "data"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Developer Tooling"
-  },
-  "scripts": {},
-  "dependencies": {}
+  }
 }

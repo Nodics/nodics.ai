@@ -50,6 +50,7 @@ global.CONFIG = {
       ? {
           target: require("../config/properties").backofficeApplicationInitialization.target,
           projectCode: "example.project",
+          projectRoot: require("node:path").resolve(__dirname, "../../../.."),
           operatorOrigin: "https://operator.example.test",
           profiles: {
             nexus: {
@@ -870,7 +871,7 @@ global.fetch = async (url, options) => {
   });
   assert.strictEqual(contentPackRequest.methodName, "POST");
   assert.strictEqual(contentPackRequest.moduleName, "cms");
-  assert.deepStrictEqual(contentPackRequest.requestBody, { requestedBy: "admin", correlationId: "request-1" });
+  assert.deepStrictEqual(contentPackRequest.requestBody, { requestedBy: "admin", authToken: "operator-token", correlationId: "request-1" });
   assert.strictEqual(
     contentPackRequest.apiName,
     "/publication/baselines/frameworkdocs/content-pack/imports",

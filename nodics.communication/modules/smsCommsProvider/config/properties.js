@@ -15,6 +15,8 @@
  * @layer config
  * @owner smsCommsProvider
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The smsCommsProvider defaults remain the base.
+ * @property {Object} communication Contributes dispatch eligibility, message resources or provider settings for communications.
+ * @property {Object} smsCommsProvider Controls SMS transport selection, credential references and sandbox or live admission.
  */
 module.exports = {
   communication: {

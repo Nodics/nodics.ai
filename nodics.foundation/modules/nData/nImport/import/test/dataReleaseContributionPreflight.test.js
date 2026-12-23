@@ -122,7 +122,7 @@ test('controller callback carries plan and the existing route retains authorizat
     assert.equal(route.secured, true);
     assert.equal(route.permission, 'import.release.validate');
     assert.deepEqual(route.permissions, ['import.core.run']);
-    assert.equal(route.apiExposure, 'dataImport');
+    assert.equal(route.apiExposure.category, 'dataImport');
     const result = await new Promise((resolve, reject) => controller.preflightInit(f.request(),
         (error, response) => error ? reject(error) : resolve(response)));
     assert.equal(result.data.validation.ready, false);

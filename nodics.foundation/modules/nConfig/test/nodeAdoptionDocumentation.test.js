@@ -28,10 +28,32 @@ test('node adoption guide advances without altering immutable predecessor or unr
  assert.equal(contract.releaseChecksum(current.generatedHashes),current.releaseChecksum);
  const records=(section,suffix,resolve)=>Object.keys(section.generatedHashes).filter(p=>p.endsWith(suffix+'Data.js')).flatMap(p=>Object.values(require(resolve(p))));
  const old=records(previous,'Component',oldFile),components=records(current,'Component',currentFile),pages=records(current,'PageMetadata',currentFile),search=records(current,'SearchMetadata',currentFile);
+ assert.deepEqual(components.map(row => row.code).sort(), old.map(row => row.code).sort());
  for(const component of components){const prior=old.find(r=>r.code===component.code);assert(prior);const article=component.properties;if(!article?.blocks){assert.deepEqual(component,prior);continue;}
-  const changed=article.code==='configuration.runtime-behavior-management';
-  assert.deepEqual(changed?article.blocks.slice(0,-2):article.blocks,prior.properties.blocks);
-  if(changed){const text=article.blocks.at(-1).text;for(const term of ['propertyAcknowledgement','expectedRevision','appliedRevision','STALE','Profile','Rollback'])assert(text.includes(term));}
+  const blocks = [...article.blocks];
+  // Compare all unchanged content while checking revised sections by their stable headings.
+  if (article.code === 'configuration.runtime-behavior-management') {
+   const index = blocks.findIndex(block => block.anchor === 'configurationRuntimeBehaviorManagement-26-node-adoption');
+   assert.notEqual(index, -1);
+   const [heading, paragraph] = blocks.splice(index, 2);
+   assert.equal(heading.kind, 'heading');
+   assert.equal(paragraph.kind, 'paragraph');
+   for (const term of ['propertyAcknowledgement', 'expectedRevision', 'appliedRevision', 'STALE', 'Profile', 'Rollback'])
+    assert.ok(paragraph.text.includes(term), term);
+  }
+  if (article.code === 'framework.runtime-server-composition') {
+   for (const [anchor, terms] of [
+    ['frameworkRuntimeServerComposition-3-customization-and-extension', ['Source availability alone never activates', 'servers.default.storage.root', 'data.import.directory']],
+    ['frameworkRuntimeServerComposition-4-operator-view', ['runtimeData', 'Relative owner paths', 'Absolute owner paths', 'outside Git']],
+   ]) {
+    const index = blocks.findIndex(block => block.anchor === anchor);
+    assert.notEqual(index, -1);
+    assert.equal(blocks[index + 1].kind, 'paragraph');
+    for (const term of terms) assert.ok(blocks[index + 1].text.includes(term), term);
+    blocks[index + 1] = prior.properties.blocks[index + 1];
+   }
+  }
+  assert.deepEqual(blocks, prior.properties.blocks);
   const body=contract.documentationText(article.blocks);assert.equal(article.source.checksum,contract.sha256(body));assert.equal(article.source.wordCount,contract.countWords(body));
   const page=pages.find(p=>p.articleComponent===component.code);assert.equal(page.sourceChecksum,article.source.checksum);assert.equal(page.sourcePath,article.source.path);assert.deepEqual(page.headings,article.headings);assert.equal(page.lifecycleState,'STAGED');
   const result=search.find(r=>r.targetType==='PAGE'&&r.targetCode===page.code);assert(result.searchText.includes(article.searchText));assert.equal(result.lifecycleState,page.lifecycleState);

@@ -48,6 +48,8 @@ function fixture(t) {
       "copilot.mutation.prepare",
       "copilot.mutation.execute",
       "copilot.mutation.reconcile",
+      "profile.enterprise.create",
+      "profile.enterpriseAccess.search",
     ],
   };
   const target = {
@@ -370,7 +372,7 @@ test("a replacement review or inspection body cannot accept the original command
     const f = fixture(t);
     f.state.tamper = () => {
       if (change === "revision") f.request.expectedRevision++;
-      else f.calls[0].request.code = "other";
+      else f.calls[0].requestBody.model.code = "other";
     };
     await assert.rejects(recovery.reconcile(f.action(), f.request));
     assert.equal(f.action().audit.revision, 3);

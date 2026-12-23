@@ -116,14 +116,16 @@ module.exports = {
       revision: intent.revision,
     };
   },
-  /** Prepares a retry from the latest tenant-scoped delivery evidence. */ retry:
+  /** Prepares a retry from the latest tenant-scoped delivery evidence. */
+  retry:
     async function (request) {
       return SERVICE.DefaultCommunicationRuntimeService.retry(
         request,
         request.intentCode,
       );
     },
-  /** Accepts one service-authenticated, provider-referenced callback without trusting domain identifiers from the body. */ callback:
+  /** Accepts one service-authenticated, provider-referenced callback without trusting domain identifiers from the body. */
+  callback:
     async function (request) {
       let payload = request.payload || {};
       if (!payload.providerReference || !payload.status || !payload.occurredAt)

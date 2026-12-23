@@ -10,16 +10,10 @@
     "kind": "capability",
     "displayName": "Agora Web",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "llm"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "storefrontCors": {
       "frontend": {
         "packageName": "nodics.agora.apparel",
@@ -29,6 +23,5 @@
       },
       "receiverOwner": "domainCommerceCore"
     }
-  },
-  "scripts": {}
+  }
 }

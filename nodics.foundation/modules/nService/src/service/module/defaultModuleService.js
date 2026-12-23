@@ -539,25 +539,21 @@ module.exports = {
    * @throws {CLASSES.NodicsError} When internal auth is required but missing.
    */
   buildInternalAuthorizationHeader: function (options) {
-    let header = options.header || {};
-    if (header.Authorization || header.authorization || header.authToken) {
-      return {};
+    // A missing personal credential must never select the runtime principal.
+    const credentials = Object.entries(options.header || {}).filter(([key]) =>
+      /^(authorization|authtoken)$/i.test(key));
+    const explicit = Object.hasOwn(options, "authToken");
+    if (credentials.length === 1 && !explicit) {
+      const [name, value] = credentials[0];
+      if (typeof value === "string" &&
+          (/^authorization$/i.test(name) ? /^Bearer [^\s]+$/i : /^\S+$/).test(value)) return {};
     }
-    let request = options.request || options.requestBody || {};
-    let tenant =
-      options.tenant ||
-      request.tenant ||
-      CONFIG.get("defaultTenant") ||
-      "default";
-    let token = options.authToken;
-    if (!token && typeof NODICS.getInternalAuthToken === "function") {
-      token = NODICS.getInternalAuthToken(tenant);
-    }
-    if (token) {
-      return { Authorization: "Bearer " + token };
-    }
-    if (options.requireInternalAuth === false) {
-      return {};
+    if (!credentials.length) {
+      if (!explicit && options.requireInternalAuth === false) return {};
+      const tenant = options.tenant || options.request?.tenant || CONFIG.get("defaultTenant") || "default";
+      const token = explicit ? options.authToken :
+        options.requireInternalAuth === true && NODICS.getInternalAuthToken?.(tenant);
+      if (typeof token === "string" && /^\S+$/.test(token)) return { Authorization: "Bearer " + token };
     }
     throw this.invocationError(
       "ERR_TNT_00002",
@@ -696,14 +692,17 @@ module.exports = {
       this.buildInternalAuthorizationHeader(options),
       options.header || {},
     );
-    let requestOptions = _.merge({}, options, {
+    // Only the wire model crosses the boundary. Local requests include private owner state.
+    const { request, authToken, ...transport } = options;
+    const requestOptions = {
+      ...transport,
+      tenant: options.tenant || request?.tenant,
       methodName: options.methodName || "POST",
-      requestBody:
-        options.requestBody !== undefined
-          ? options.requestBody
-          : options.request || {},
-      header: header,
-    });
+      requestBody: options.requestBody ?? {},
+      secureTransport: { required: true },
+      followRedirects: false,
+      header,
+    };
     return this.resolveRuntimeOwner(options)
       .then((owner) => {
         if (owner && owner.endpoint) {

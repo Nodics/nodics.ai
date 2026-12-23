@@ -46,7 +46,8 @@ module.exports = {
   },
   /** Builds service auth for generated digital records. @param {Object} request Request. @returns {Object} Service auth. */
   serviceAuthData: function (request) {
-    return Object.assign({}, request.authData || {}, {
+    return {
+      tenant: request.tenant ?? request.authData?.tenant,
       enterpriseCode: request.enterpriseCode,
       principalId: "digitalCommerceEntitlementService",
       code: "digitalCommerceEntitlementService",
@@ -54,7 +55,7 @@ module.exports = {
       principalType: "service",
       userGroups: ["serviceAccountUserGroup"],
       groups: ["serviceAccountUserGroup"],
-    });
+    };
   },
   /** Applies generated-schema persistence fields. @param {Object} model Model. @returns {Object} Persistable model. */
   persistenceModel: function (model) {

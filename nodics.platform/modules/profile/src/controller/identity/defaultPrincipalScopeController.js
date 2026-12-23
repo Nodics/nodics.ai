@@ -12,6 +12,11 @@
 "use strict";
 /** @module profile/controller/defaultPrincipalScopeController @description Projects the authenticated principal's effective Profile scopes without accepting caller-selected identities. @layer controller @owner profile @override Preserve authenticated identity and Profile-owned resolution. */
 module.exports = {
+  /** Review and change a single deployment through the authenticated Profile operator. */
+  deploymentAccess: function (request, callback) {
+    const promise = SERVICE.DefaultDeploymentAccessService.review(request).then(data => ({ code: "SUC_PRFL_00000", data }));
+    return callback ? promise.then(result => callback(null, result), callback) : promise;
+  },
   /** Resolves only the authenticated human's current scope assignments. */
   mine: function(request, callback) {
     const auth = request.authData || {};

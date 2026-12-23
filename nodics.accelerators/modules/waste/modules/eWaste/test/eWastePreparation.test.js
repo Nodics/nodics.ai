@@ -20,7 +20,7 @@ const analyzer = require("../../../../../../nodics.waste/modules/wasteSubmission
 const persistence = require("../../../../../../nodics.waste/modules/wasteCore/src/service/defaultWastePersistenceService");
 const descriptor = require("../../../../../../nodics.waste/modules/wasteMaterial/src/service/defaultWasteItemDescriptorService");
 let records, writes, mediaCalls, inspect, cancelled;
-const request = (extra = {}) => ({ tenant: "runtime", authData: { principalType: "customer", loginId: "owner@example.test", code: "owner" },
+const request = (extra = {}) => ({ tenant: "runtime", authorization: "Bearer shopper", authData: { tenant: "runtime", entCode: "shop", tokenType: "access", principalType: "customer", loginId: "owner@example.test", code: "owner" },
   idempotencyKey: "preparation-one", payload: { photo: { mimeType: "image/png", contentBase64: Buffer.from("test-photo").toString("base64") }, collectionPointCode: "CENTRE" },
   isCancelled: () => cancelled, ...extra });
 const analysis = () => ({ proposal: { name: "My phone", itemTypeCode: "PHONE", categoryCode: "ELECTRONICS", quantity: 1, materials: [] },
@@ -53,7 +53,10 @@ beforeEach(() => {
       assert.deepEqual(options.targetAuthority, { publication: "STAGED" });
       assert.deepEqual(options.secureTransport, { required: true });
       assert.equal(options.tenant, "runtime");
-      assert.equal(options.requestBody.owner.tenant, "runtime");
+      assert.equal(options.requestBody.owner, undefined);
+      assert.equal(options.apiName, "/submission/photos/encoded");
+      assert.equal(options.header.Authorization, "Bearer shopper");
+      assert.ok(["shop", "first"].includes(options.header["X-Enterprise-Code"]));
       mediaCalls++; return { code: "PHOTO", ownerReference: "owner", mimeType: "image/png",
         checksum: require("node:crypto").createHash("sha256").update(Buffer.from(options.requestBody.contentBase64, "base64")).digest("hex") }; } },
   };
@@ -255,4 +258,9 @@ test("interrupted preparation checks both saved children before attaching either
   suggestion.metadata.photoCode = "PHOTO";
   await preparation.prepare(request());
   assert.deepEqual(writes, ["wasteEvidence", "wasteMetadataSuggestion", "wasteSubmission"]);
+});
+
+test("missing shopper credential cannot become a runtime upload", async () => {
+  await assert.rejects(preparation.prepare(request({ authorization: undefined })));
+  assert.equal(mediaCalls, 0);
 });

@@ -134,3 +134,7 @@ Read the account then post only firstName, lastName and expectedVersion. On unce
 ## Shopper destinations and onboarding review
 
 A signed customer loads their addresses then submits ADD, REPLACE or REMOVE with expectedVersion. Read the book again after a conflict. A changed published policy requires current eligibility review. Verify customerCurrentIdentity and customerEligibilityDecisionGovernanceContract.
+
+## Check your own application
+
+Use the existing external application inspection command with the application code and your current Enterprise. A reader with `profile.enterpriseAccess.search` receives `readOnly` and `active` alongside those codes. Treat an unavailable result as unavailable. Never infer that the credential works or offer a configuration action from this response.

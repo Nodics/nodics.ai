@@ -27,7 +27,7 @@ export async function runCommerceJourneyAcceptance(options = {}) {
   if (options.execute !== true) throw new Error('Explicit --execute is required for the mutating Commerce journey');
   const context = await createAcceptanceContext(options);
   const environment = context.environment;
-  const config = options.acceptance || projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment).commerceJourney || {};
+  const config = options.acceptance || projectRuntimeAcceptance(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, ['commerceJourney']).commerceJourney || {};
   for (const field of ["productCode","categoryCode","storeCode","variantCode","secondaryProductCode","secondaryVariantCode","locale","channelCode","jurisdiction","currency","shippingMethod","paymentMethod"]) {
     if (typeof config[field] !== 'string' || !config[field].trim()) throw new Error('Commerce journey requires fixture ' + field);
   }

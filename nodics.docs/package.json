@@ -9,7 +9,6 @@
   "nodics": {
     "kind": "group",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "composition",
       "configuration",
@@ -18,11 +17,6 @@
       "llm",
       "test"
     ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    },
     "displayName": "Nodics Documentation"
   },
   "scripts": {

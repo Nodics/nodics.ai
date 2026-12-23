@@ -50,7 +50,7 @@ test("disposable runtime scopes are exact and optional workflows add only their 
   const config = fixture(t);
   assert.deepEqual(bootstrap.runtimePermissions(), ["auth.internal.token.read", "profile.enterprise.search"]);
   config.withAxis = true;
-  const base = ["auth.internal.token.read", "auth.internal.token.read.anyTenant", "profile.enterprise.search",
+  const base = ["auth.internal.token.read", "profile.enterprise.search",
     "profile.customer.register", "profile.address.reference.read", "profile.enterprise.reference.read",
     "location.location.read", "loyalty.wallet.open", "loyalty.wallet.read", "media.evidence.read",
     "media.customer.upload", "media.customer.read", "import.release.validate", "import.core.run",
@@ -98,7 +98,8 @@ test("runtime assignment creation uses Profile and restart retains revoked and n
   const request = { tenant: "default", authData };
   await bootstrap.ensureRuntimeAssignments(request);
   assert.equal(writes.length, 1);
-  assert.deepEqual(rows[0].runtimeScope, { ...config.runtimeDeployments[0], permissions: bootstrap.runtimePermissions() });
+  assert.deepEqual(rows[0].runtimeScope, { ...config.runtimeDeployments[0],
+    modules: [...config.runtimeDeployments[0].modules].sort(), permissions: [...bootstrap.runtimePermissions()].sort() });
   Object.assign(rows[0], { active: false, status: "REVOKED", effect: "DENY" });
   rows[0].runtimeScope.permissions = ["auth.internal.token.read"];
   rows[0].runtimeScope.modules = ["profile"];
@@ -242,7 +243,9 @@ test("operator fixture groups retain negative role scopes and existing mappings 
     assert.equal(role("reader").permissions.includes(permission), false);
   assert.equal(role("noerase").permissions.includes("copilot.knowledge.migration.erase"), false);
   assert.equal(role("nosource").permissions.includes("copilot.knowledge.internal.read"), false);
+  const currentRights = new Set(identity.records("Permission").map((row) => row.code));
   for (const row of rows) {
+    for (const code of row.permissions) assert(currentRights.has(code), code);
     assert.equal(row.permissions.some((code) => code.includes("*")), false);
     if (row.code !== "copilot_acceptance_operator")
       assert.equal(row.permissions.includes("backoffice.functionalModule.activate"), false);

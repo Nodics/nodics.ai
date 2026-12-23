@@ -404,8 +404,13 @@ module.exports = {
       rejectScenarioReady: dependenciesReady && rejectEnabled,
     };
   },
-  /** Builds the public eWaste acceptance readiness contract consumed by BackOffice. */
+  /** Require the same signed operator and scope when BackOffice calls the owner in-process. */
   readiness: async function (request) {
+    const definition = require("../router/routers").eWaste.experience.acceptanceReadiness;
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    if (!security?.allowsHumanRoute?.(request, definition) ||
+        (request.router && !security.allowsHumanRoute(request, request.router)))
+      throw new CLASSES.NodicsError("ERR_AUTH_00003", "An authorized readiness operator is required");
     const channel = await this.channelReadiness(request);
     const image = await this.imageAnalysisReadiness(request);
     const assessment = await this.environmentalAssessmentReadiness(request);

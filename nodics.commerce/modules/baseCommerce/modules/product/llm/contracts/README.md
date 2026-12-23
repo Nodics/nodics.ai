@@ -1,5 +1,12 @@
 # Product contracts
 
+## Enterprise participation
+
+An active Store administrator with `commerce.product.publish` can pause or
+resume only the approved inspection for that Store. Verify the exact caller,
+Store owner, current Staged catalogue and handoff revision. A changed handoff
+requires a new review. Creation, publication and service grants remain separate.
+
 For selective delivery use the [nPublish Store rollout](../../../../../../../nodics.foundation/modules/nPublish/llm/contracts/publication-authority-contract.md#store-delivery-policy).
 Product resolves the exact active version only for an admitted Store. An image placement alone cannot authorize publication of the asset.
 Apply the [Media use checks](../../../../../../../nodics.wcms/modules/media/llm/contracts/media-library-publication.md#staged-publication-use-inspection).
@@ -111,13 +118,8 @@ Publishable sample releases declare `selectionPolicy: EXPLICIT`. Operators selec
 
 ## Receiver contribution defaults
 
-product owns the complete reusable section lists at `data.dataReleases.contributionDefaults.product.accessDefinitions` and `data.dataReleases.contributionDefaults.product.processDefinitions`.
-Names are scoped by the existing source module identity and purpose; they are not
-runtime-role or environment names. Keep the list bounded to the intentional
-feature/definition set rather than deriving all installed manifest sections.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An operational
-Workflow receiver can also discover Process definitions for admitted peer actions.
+Workflow matches this owner's publication reviews to verified Init definitions by code, owner and callback.
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
 Peer discovery uses enabled placements in the same project and environment.
 An explicit keyed receiver contribution takes precedence for its source. To omit a
 derived recipe, replace its section list with an empty array on that receiver.
@@ -154,3 +156,11 @@ proof holds publication. A Media operator must complete any outstanding rights
 and publication steps. Product cannot submit or approve them implicitly.
 Image-free Products retain their original path. Existing Online receipts are
 left intact. An older unpinned image selection cannot authorize a new activation.
+
+## Publication callback and listing evidence
+
+Process delivers the original reviewed decision through nPublish's exact
+action claim. The internal token alone cannot approve a publication.
+Deployment, rollback and withdrawal keep their authoring requirements.
+A listing preview uses Digital's bounded Online evidence for its exact
+Store and Product. This gives no Staged read or publication authority.

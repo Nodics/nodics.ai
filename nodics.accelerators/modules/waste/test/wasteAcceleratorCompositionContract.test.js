@@ -31,8 +31,8 @@ assert.strictEqual(acceleratorPackage.index, '92.79');
 assert.strictEqual(acceleratorPackage.nodics.kind, 'group');
 assert.deepStrictEqual(acceleratorPackage.requiredModules, ['eWaste', 'wasteRecycling']);
 assert.deepStrictEqual(acceleratorPackage.nodics.extends, [{ functionalModule: 'waste' }]);
-assert.strictEqual(acceleratorPackage.nodics.runtime.router, false);
-assert.strictEqual(acceleratorPackage.nodics.runtime.publish, false);
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(acceleratorPackage).runtime.router, false);
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(acceleratorPackage).runtime.publish, false);
 assert(!fs.existsSync(path.join(acceleratorRoot, 'src')), 'Waste accelerator umbrella must not own common runtime source');
 assert(!fs.existsSync(path.join(acceleratorRoot, 'data')), 'Waste accelerator umbrella must not own scenario data directly');
 
@@ -74,7 +74,7 @@ assert.strictEqual(recyclingPackage.name, 'wasteRecycling');
 assert.strictEqual(recyclingPackage.index, '92.72');
 assert.strictEqual(recyclingPackage.nodics.kind, 'capability');
 assert.deepStrictEqual(recyclingPackage.nodics.extends, [{ functionalModule: 'waste' }]);
-assert.strictEqual(recyclingPackage.nodics.runtime.router, false);
+assert.strictEqual(require('../../../../nodics.foundation/modules/nConfig/src/utils/utils').getNodicsMetadata(recyclingPackage).runtime.router, false);
 assert(fs.existsSync(path.join(recyclingRoot, 'src/service/defaultWasteRecyclingHandoffContractService.js')), 'Waste Recycling must own the reusable provider-neutral handoff contract');
 
 const discovered = toolingCommandService.collectModules(path.resolve(acceleratorRoot, '../../..'), [])

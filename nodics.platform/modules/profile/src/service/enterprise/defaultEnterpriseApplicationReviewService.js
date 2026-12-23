@@ -11,6 +11,9 @@
 "use strict";
 const { intentCode: communicationIntentCode } = require("../../../../../../nodics.communication/modules/commsCore/src/service/defaultCommunicationCoreService");
 const { confirmedModuleResponsePayload, getModuleClientTarget } = require("../../../../../../nodics.foundation/modules/nService/src/utils/utils");
+/** Named owner operations shared by dispatch and service discovery. */
+const { retireEnterpriseReview, startEnterpriseReview, claimEnterpriseReview } = require('../../utils/utils');
+
 /**
  * @module profile/service/enterprise/DefaultEnterpriseApplicationReviewService
  * @description Correlates existing employee applications with Process-owned review
@@ -141,13 +144,11 @@ module.exports = {
       const response = this.result(
         await SERVICE.DefaultModuleService.invokeModule({
           local: false,
-          moduleName: "workflow",
           connectionName: p.connectionName,
           targetAuthority: { publication: "OPERATIONAL" },
           tenant: current.tenantCode,
           header: { "X-Enterprise-Code": current.enterpriseCode },
-          apiName: "/internal/instances/retire-review",
-          methodName: "POST",
+          ...retireEnterpriseReview(),
           requestBody: {
             sourceModule: "profile",
             instanceCode: expected.instanceCode,
@@ -191,13 +192,9 @@ module.exports = {
       return { status: "UNCONFIRMED" };
     }
   },
-  /**
-   * Validates the opt-in Process connection and pinned definition selection.
-   * @returns {Object} Validated opt-in Process connection, version and permission policy.
-   */
-  settings: function () {
-    const p = (CONFIG.get("enterpriseManagement") || {}).applications?.review;
-    if (
+  /** Validate only the static review prerequisites, independent of the signed employee decision. */
+  reviewAvailable: function (p) {
+    return !(
       !p ||
       p.enabled !== true ||
       !/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(p.connectionName || "") ||
@@ -212,7 +209,15 @@ module.exports = {
       !Number.isSafeInteger(p.timeoutMilliseconds) ||
       p.timeoutMilliseconds < 1 ||
       p.timeoutMilliseconds > 60000
-    )
+    );
+  },
+  /**
+   * Validates the opt-in Process connection and pinned definition selection.
+   * @returns {Object} Validated opt-in Process connection, version and permission policy.
+   */
+  settings: function () {
+    const p = (CONFIG.get("enterpriseManagement") || {}).applications?.review;
+    if (!this.reviewAvailable(p))
       this.fail();
     return p;
   },
@@ -420,13 +425,11 @@ module.exports = {
     const response = this.result(
       await SERVICE.DefaultModuleService.invokeModule({
         local: false,
-        moduleName: "workflow",
         connectionName: p.connectionName,
         targetAuthority: { publication: "OPERATIONAL" },
         tenant: current.tenantCode,
         header: { "X-Enterprise-Code": current.enterpriseCode },
-        apiName: "/internal/instances",
-        methodName: "POST",
+        ...startEnterpriseReview(),
         requestBody: {
           sourceModule: "profile",
           definitionCode: expected.definitionCode,
@@ -548,15 +551,12 @@ module.exports = {
     const execution = this.result(
       await SERVICE.DefaultModuleService.invokeModule({
         local: false,
-        moduleName: "workflow",
+        moduleName: 'workflow',
         connectionName: p.connectionName,
         targetAuthority: { publication: "OPERATIONAL" },
         tenant: request.tenant,
         header: { "X-Enterprise-Code": auth.entCode },
-        apiName:
-          "/instances/" +
-          encodeURIComponent(input.instanceCode) +
-          "/actions/claim",
+        apiName: claimEnterpriseReview().apiName.replace(":instanceCode", encodeURIComponent(input.instanceCode)),
         methodName: "POST",
         requestBody: {
           executionCode: input.executionCode,
@@ -629,7 +629,6 @@ module.exports = {
       !router.isPermissionGranted(
         p.decisionPermission,
         router.getGrantedPermissions({ authData: view }),
-        router.getRouteActionAuthorizationConfig(),
       )
     )
       this.fail();
@@ -661,7 +660,6 @@ module.exports = {
             router.isPermissionGranted(
               p.decisionPermission,
               [scope.permissionCode],
-              router.getRouteActionAuthorizationConfig(),
             )),
       )
     )
@@ -684,7 +682,6 @@ module.exports = {
             router.isPermissionGranted(
               p.decisionPermission,
               [scope.permissionCode],
-              router.getRouteActionAuthorizationConfig(),
             )),
       )
     )
@@ -1050,7 +1047,7 @@ module.exports = {
           header: {
             "X-Enterprise-Code": CONFIG.get("defaultEnterprise"),
           },
-          apiName: "/internal/communications",
+          apiName: require("../../utils/utils").employeeCommunication().apiName,
           methodName: "POST",
           requestBody: {
             sourceModule: "profile",
@@ -1111,23 +1108,12 @@ module.exports = {
       record.active !== true
     )
       this.fail();
-    await SERVICE.DefaultEnterpriseMembershipService.administrator(
-      request,
-      record.enterpriseCode,
-    );
-    const router = SERVICE.DefaultSecuredRequestPipelineService;
-    if (
-      !router.isPermissionGranted(
-        p.decisionPermission,
-        router.getGrantedPermissions(request),
-        router.getRouteActionAuthorizationConfig(),
-      )
-    )
-      this.fail();
+    await SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator(
+      request, record.enterpriseCode, CONFIG.get("enterpriseManagement").applications.reviewPermission);
     return {
       contractVersion: 1,
       owner: "profile",
-      application: this.operatorProjection(record),
+      application: this.operatorProjection(record, request),
       presentation: p.recoveryPresentation,
     };
   },
@@ -1158,16 +1144,7 @@ module.exports = {
     )
       this.fail();
     const permittedEnterprise = intake.reviewEnterprise(request);
-    const router = SERVICE.DefaultSecuredRequestPipelineService,
-      p = this.settings();
-    if (
-      !router.isPermissionGranted(
-        p.decisionPermission,
-        router.getGrantedPermissions(request),
-        router.getRouteActionAuthorizationConfig(),
-      )
-    )
-      this.fail();
+    const p = this.settings();
     let record = await this.read(code);
     const auth = request.authData || {};
     if (
@@ -1186,6 +1163,9 @@ module.exports = {
       record.origin !== "SELF_APPLICATION"
     )
       this.fail();
+    await SERVICE.DefaultEnterpriseMembershipService.verifyEnterpriseOperator(
+      request, record.enterpriseCode, input.operation === ENUMS.ProfileApplicationReviewOperation.RETRY_NOTIFICATION.key
+        ? "communication.delivery.retry" : "process.instance.retry");
     let retirement;
     if (
       input.operation ===
@@ -1212,7 +1192,7 @@ module.exports = {
     )
       this.fail();
     return {
-      ...this.operatorProjection(record),
+      ...this.operatorProjection(record, request),
       ...(retirement
         ? {
             retirementStatus: retirement.status,
@@ -1226,12 +1206,16 @@ module.exports = {
    * @param {Object} record A scoped authoritative application.
    * @returns {Object} Revision, safe status and the Process instance reference.
    */
-  operatorProjection: function (record) {
+  operatorProjection: function (record, request) {
+    const security = SERVICE.DefaultSecuredRequestPipelineService;
+    const granted = security.getGrantedPermissions(request);
     const view =
       SERVICE.DefaultEnterpriseApplicationService.projectRecord(record);
     const review = record.application.review;
     return {
       ...view,
+      mayRetryReview: security.isPermissionGranted("process.instance.retry", granted),
+      mayRetryNotification: security.isPermissionGranted("communication.delivery.retry", granted),
       revision: record.revision,
       reviewInstanceCode: review && review.instanceCode,
       canRetireReview:

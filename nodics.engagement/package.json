@@ -27,22 +27,14 @@
             "foundation"
         ],
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "composition",
             "configuration",
             "test",
             "llm"
         ],
-        "runtime": {
-            "router": false,
-            "publish": false,
-            "web": false
-        },
         "functionalModule": {
-            "identity": "nodics.engagement",
             "displayName": "Customer Engagement",
-            "type": "STANDARD",
             "protected": false
         }
     },

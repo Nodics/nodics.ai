@@ -10,7 +10,6 @@
     "kind": "capability",
     "displayName": "E-Waste",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "salesChannelSources": [
       { "code": "browser", "displayName": "eWaste Web", "channelCode": "WEB", "channelType": "WEB" },
       { "code": "telegram", "displayName": "eWaste Telegram", "channelCode": "TELEGRAM", "channelType": "MOBILE",
@@ -51,15 +50,14 @@
       "llm",
       "composition",
       "service",
+      "schemaContribution",
       "interceptor",
       "router",
       "controller",
       "utility"
     ],
     "runtime": {
-      "router": true,
-      "publish": false,
-      "web": false
+      "router": true
     },
     "extends": [
       { "functionalModule": "waste" },

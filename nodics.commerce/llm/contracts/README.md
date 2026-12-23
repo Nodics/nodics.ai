@@ -25,7 +25,7 @@ The active `agoraCatalog` module contributes Agora Apparel colour and size facet
 
 ## Explicit release contribution composition
 
-Commerce contributes 33 selected sections from 10 source owners: Profile access definitions and five Process publication workflow definitions.
+Commerce selects bounded Profile access sections. Process discovers the deployed publication reviews through the owner action bindings and verified Init manifests. A Platform access selection does not select Process reviews.
 The group owns ordinary `data.dataReleases.contributions` source selectors,
 expressed with `$config: "keyed"`, `key: "moduleName"`, and explicit replacement
 of each owner's `sections`. Duplicate source entries from retired role buckets
@@ -47,8 +47,12 @@ Online denial, collection projection and no-autoimport checks.
 
 ## Receiver contribution default reuse
 
-Reference an identical implementing source default through nConfig rather than
-restating its list. A genuinely narrower group composition remains explicit.
+Use eligible access prerequisites and verified Workflow definitions first.
+Reference an owner default through nConfig only when a separate selection is
+necessary. Cart and Bidding use their own access arrays through module references.
+Keep a narrower group composition explicit. Group activation packages supply
+the required Product and Promotion roots for Platform independently of those
+narrower contributions.
 Preserve atomic replacement and all selected-owner/section and EXPLICIT gates;
 available source defaults do not enroll or activate any receiver. See nImport’s
 receiver contribution default contract.

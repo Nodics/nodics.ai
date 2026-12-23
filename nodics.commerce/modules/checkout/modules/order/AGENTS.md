@@ -156,6 +156,7 @@ EXPLICIT selection, tenant and destination checks with nImport. See
 Use order:reviewAdministration only for an explicit Local selection on Platform.
 Its parent-free group and Enterprise role contain no assignments. Profile decides
 membership and delegation under identity.migration.apply. The signed operator
-still needs administrative standing, the appropriate Order permissions and the
-original sample permission. Never enumerate employees or partitions. Preserve
-installed roles, narrower assignments, scope denials and withdrawn access.
+still needs administrative standing and the appropriate Order permissions.
+Only the separate Sample installer requires `import.sample.run`. Direct Store
+review also checks Enterprise placement for dedicated administrators. Never
+enumerate employees or partitions. Preserve installed roles, narrower assignments, scope denials and withdrawn access.

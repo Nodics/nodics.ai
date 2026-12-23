@@ -163,7 +163,7 @@ module.exports = {
             const payload = { ...entry.payload, indexVersion: token, release: token,
                 publicationOwner: scope.ownerCode, publicationGeneration: token };
             const code = 'experience-preview-' + crypto.createHash('sha256').update(JSON.stringify([token, payload.code])).digest('hex');
-            const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({ tenant: request.tenant,
+            const result = await SERVICE.DefaultDiscoveryDocumentProjectionService.doSave({ assertCurrent, tenant: request.tenant,
                 authData: request.authData, targetAuthority: { publication: 'STAGED' }, indexName: scope.indexName,
                 model: { code, tenant: request.tenant, active: true, ownerType: scope.ownerType,
                     ownerCode: payload.code, indexConfigurationCode: scope.indexConfigurationCode,
@@ -172,7 +172,7 @@ module.exports = {
             claimed = await owner.completeWrite(scope, started);
         }
         claimed = await owner.sealWriter(scope, claimed);
-        const visible = await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({ tenant: request.tenant,
+        const visible = await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({ assertCurrent, tenant: request.tenant,
             authData: request.authData, targetAuthority: { publication: 'STAGED' }, indexName: scope.indexName });
         const shards = (visible?.result?.body || visible?.result)?._shards;
         if (!owner.acknowledged(visible) || !shards || shards.failed !== 0 || !Number.isSafeInteger(shards.successful) ||

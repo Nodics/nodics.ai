@@ -313,6 +313,11 @@ test('governed source routes require receiver admission and providers follow exp
         const human = ['createGoverned', 'createHumanListing'].includes(key);
         assert.deepEqual(route.authTokenTypes, [human ? 'access' : 'service']);
         assert.deepEqual(route.accessGroups, [human ? 'employeeUserGroup' : 'serviceAccountUserGroup']);
+        if (key === 'applyPublicationDecision') {
+            assert.equal(route.permissionConfig, 'authSecurity.internalToken.routePermission');
+            assert.equal(route.permission, undefined);
+            continue;
+        }
         assert.equal(route.permission, ['listingStoreContext', 'listingSourceEvidence', 'bundleListinginspect'].includes(key)
             ? 'commerce.product.read' : 'commerce.product.publish');
     }

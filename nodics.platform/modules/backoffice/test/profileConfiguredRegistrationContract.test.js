@@ -184,7 +184,14 @@ test("setup continuation transport admits exact owner metadata and refuses extra
     assert.equal(descriptor.available, true);
     assert.equal(descriptor.actions.resume.qualified, true);
     assert.equal(contract.validateEnterpriseSetupContinuation(descriptor), true);
+    assert.ok(descriptor.presentation.reasons.SETUP_PROGRESS.includes("{count}"));
+    const withoutProgress = clone(descriptor);
+    delete withoutProgress.presentation.reasons.SETUP_PROGRESS;
+    assert.equal(contract.validateEnterpriseSetupContinuation(withoutProgress), true);
     for (const mutate of [
+      (d) => {
+        d.presentation.reasons.SETUP_PROGRESS = {};
+      },
       (d) => {
         d.version = 2;
       },

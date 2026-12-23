@@ -84,9 +84,10 @@ test.beforeEach(() => {
     },
   };
   global.CONFIG = {
-    get: () => ({ trustedSourceModules: ["digitalCore", "profile"] }),
+    get: () => ({}),
   };
   global.SERVICE = {
+    DefaultRuntimeReceiverApprovalService: require("../../commsCore/test/helpers/communicationReceiverFixture").receiver({ intentSources: ["digitalCore", "profile"] }),
     DefaultLoggerService: {
       hasPrivateCaptureProtection: () => true,
       assertSensitiveRequest: () => {},

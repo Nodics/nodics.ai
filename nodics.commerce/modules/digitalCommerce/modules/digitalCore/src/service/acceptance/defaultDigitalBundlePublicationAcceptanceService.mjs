@@ -249,7 +249,7 @@ export async function runDigitalBundlePublicationAcceptance(options = {}) {
 /** Loads only project-selected fixture identities and externally supplied original sessions. */
 export async function runConfiguredDigitalBundlePublicationAcceptance(options = {}) {
   const context = await createAcceptanceContext(options);
-  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment);
+  const receiver = projectRuntimeAcceptanceContext(context.projectRoot, context.configuration, { role: 'COMMERCE' }, context.environment, [options.acceptanceName || defaultAcceptanceName]);
   const selection = options.selection || selectDigitalBundlePublicationAcceptance(receiver.acceptance,
     options.acceptanceName || defaultAcceptanceName);
   const token = value => value ? (value.startsWith('Bearer ') ? value : 'Bearer ' + value) : '';

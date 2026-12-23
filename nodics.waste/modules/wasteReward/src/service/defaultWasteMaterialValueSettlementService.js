@@ -11,6 +11,9 @@
 
 'use strict';
 
+/** Named Loyalty commands shared by dispatch and service discovery. */
+const { open: openWalletRequest, earn: earningRequest } = require('../utils/utils').rewardSettlementCommands();
+
 /**
  * @module wasteReward/service/defaultWasteMaterialValueSettlementService
  * @description Persists payment-covered release intent, invokes existing Loyalty earning,
@@ -47,19 +50,19 @@ module.exports = {
     /**
      * Uses the existing module transport with configured remote authority and canonical internal authentication.
      * @param {Object} request Original trusted request, including tenant, signed principal and operation payload.
-     * @param {string} apiName Canonical Loyalty capability API name.
+     * @param {Object} operation Named Loyalty settlement command.
      * @param {Object} body Owner-built remote payload; does not replace trusted request scope.
      * @returns {Promise<*>} Uses the existing module transport with configured remote authority and canonical internal authentication.
      * @throws {Error} Owner validation or dependency failures propagate; callers must retain the original intent for recovery.
      * @override Dispatch through the effective owner; preserve the stated scope, evidence and side-effect contract.
      */
-    loyalty: async function (request, apiName, body) {
+    loyalty: async function (request, operation, body) {
         const settings = this.assessment().settings(request).loyalty;
         const response = await SERVICE.DefaultModuleService.invokeModule({
             secureTransport: { required: true },
             followRedirects: false,
             local: false, moduleName: settings.moduleName, connectionName: settings.connectionName, targetAuthority: settings.targetAuthority,
-            apiName, methodName: 'POST', tenant: request.tenant, request: { tenant: request.tenant },
+            apiName: operation.apiName, methodName: operation.methodName, tenant: request.tenant, request: { tenant: request.tenant },
             requireInternalAuth: true,
             requestBody: body, header: {
                 'Idempotency-Key': body.idempotencyKey, 'X-Correlation-Id': body.correlationId || request.correlationId || body.idempotencyKey },
@@ -132,7 +135,7 @@ module.exports = {
         const allocation = batch.allocations.find(item => item.code === release.allocationCode), policy = batch.policy;
         if (!release.walletCode) {
             await synthetic?.assertCurrent();
-            const wallet = await this.loyalty(request, '/wallets', {
+            const wallet = await this.loyalty(request, openWalletRequest, {
                 ownerType: allocation.ownerRef.schema === 'enterprise' ? 'ENTERPRISE' : 'CUSTOMER', ownerCode: allocation.ownerRef.code
             });
             if (!wallet?.code) owner.fail('LOYALTY', 'Canonical wallet identity is required');
@@ -150,7 +153,7 @@ module.exports = {
             }
         }
         await synthetic?.assertCurrent();
-        const result = await this.loyalty(request, '/reward-earnings', {
+        const result = await this.loyalty(request, earningRequest, {
             walletCode: release.walletCode, programCode: policy.programCode, rewardTypeCode: policy.rewardTypeCode,
             amount: allocation.rewardAmount, scale: policy.rewardScale,
             sourceType: 'WASTE_MATERIAL_VALUE', sourceCode: allocation.code, targetType: 'WASTE_CONTRIBUTION',

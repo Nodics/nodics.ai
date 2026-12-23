@@ -30,6 +30,7 @@ function fixture(value) {
     global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
     global.CONFIG = { get: () => undefined };
     global.SERVICE = {
+        DefaultSecuredRequestPipelineService: require('../../../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService'),
         DefaultFunctionalModuleCatalogueService: { getPresentationEligibility: async context => { assert.equal(context, request); calls.push('eligibility'); return 'fresh'; } },
         DefaultBackofficeCapabilityRegistryService: { applyFunctionalModuleEligibility: (modules, eligibility) => { assert.equal(eligibility, 'fresh'); return modules; } },
         DefaultBackofficeApplicationInitializationService: { profiles: () => [{ code: 'optional-app' }] },
@@ -106,4 +107,17 @@ test('unsupported transport projections reject before owner reads and missing na
   await assert.rejects(owner.bootstrap(request),/Unsupported bootstrap projection/); assert.deepEqual(calls,[]);
  }
  assert.throws(()=>registry.projectAxisBootstrap({modules:{}}),/navigation projection/);
+});
+
+test('workspace readers receive connections without raw registration or hidden siblings', async () => {
+    const { owner, gates, request } = fixture('false');
+    const lease = { instanceId: 'platform', backoffice: { navigation: [{ id: 'private' }] } };
+    owner.list = async () => ({ data: { modules: { backoffice: [lease] } } });
+    Object.values(gates).forEach(gate => gate.resolve({ readiness: 'READY' }));
+    request.authData.permissions = ['backoffice.bootstrap.view', 'import.release.view'];
+    const reader = await owner.bootstrap(request);
+    assert.deepEqual(reader.data.modules.backoffice, [{ instanceId: 'platform' }]);
+    request.authData.permissions.push('backoffice.registry.view');
+    const inspector = await owner.bootstrap(request);
+    assert.deepEqual(inspector.data.modules.backoffice[0].backoffice.navigation, [{ id: 'private' }]);
 });

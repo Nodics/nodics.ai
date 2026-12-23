@@ -2,11 +2,11 @@
 
 ## Application Metadata Ownership
 
-`eWaste.application.frameworkModuleName` and `backendModuleName` default to
-`nodics.waste` and `eWaste` in this owner. Reference projects inherit these
-neutral implementing identities instead of repeating them. Customer application
-code, name, frontend/project identity, visuals and optional scenario-module
-selection remain customer composition. Defaults alone neither select
+The application inherits its backend name from this package. Resolve overrides
+before defaulting an absent scenario list to that backend. Keep explicit empty
+lists. For the selected project pack, use the bound backend's storefront
+metadata for the frontend identity. Preserve explicit customer identities and
+reject conflicting outcome-link destinations. Defaults alone neither select
 `wasteRecycling` nor grant identity, simulation, delivery or publication access.
 Later customization remains supported through nConfig and the existing journey
 contract; `test/eWasteApplicationConfigurationOwnership.test.js` verifies the
@@ -1142,3 +1142,12 @@ Inherit the photo preparation limit from Media's customer upload default through
 Read purchase history under the Profile customer code. Order supplies the retained Store, merchant and buyer. Digital supplies the same buyer and merchant for each joined entitlement. Keep purchase history across merchants. Recheck the original actor and Store across detail reads.
 
 Queue access permits inspection. Notification retry requires the same approver scope as resolution, explicit confirmation and Waste's recorded retry decision. Compare the original review, recipient and public feedback before attaching Communication's acknowledgement. Resolve uncertain delivery only for the recorded final decision. Recheck the same source and recipient after Communication responds, even when the revision is unchanged.
+
+## Technical readiness
+
+BackOffice includes acceptance diagnostics only when the current human operator
+can read the eWaste readiness route on the selected operational receiver.
+Carry the same verified user, Enterprise and tenant locally and over HTTPS.
+The remote request uses the original bearer. Queue access alone gives no
+diagnostic access. An employee without that access sees no diagnostics section.
+An authorized read that fails still reports the provider problem.

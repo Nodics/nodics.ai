@@ -39,5 +39,23 @@ module.exports = {
     "name": "commerce.digital.notification.read",
     "active": true,
     "ownerModule": "digitalCore"
+  },
+  "commerceDigitalBundleExpire": {
+    "code": "commerce.digital.bundle.expire",
+    "name": "commerce.digital.bundle.expire",
+    "active": true,
+    "ownerModule": "digitalCore"
+  },
+  "commerceDigitalNotificationRetry": {
+    "code": "commerce.digital.notification.retry",
+    "name": "commerce.digital.notification.retry",
+    "active": true,
+    "ownerModule": "digitalCore"
+  },
+  "commerceDigitalNotificationSourceRead": {
+    "code": "commerce.digital.notification.source.read",
+    "name": "commerce.digital.notification.source.read",
+    "active": true,
+    "ownerModule": "digitalCore"
   }
 };

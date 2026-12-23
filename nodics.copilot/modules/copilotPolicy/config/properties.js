@@ -15,6 +15,7 @@
  * @layer config
  * @owner copilotPolicy
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} copilot Defines which assistant operations may run in the current context.
  */
 module.exports = {
     copilot: { policy: {

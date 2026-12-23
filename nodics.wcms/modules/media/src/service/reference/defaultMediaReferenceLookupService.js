@@ -78,15 +78,24 @@ module.exports = {
     },
     /** Returns a minimal projection safe for caller-module reference validation. */
     project: function (type, item) {
-        if (type === 'MEDIA_SET') return { referenceType: type, code: item.code, mediaType: item.mediaType, businessPurpose: item.businessPurpose, status: item.status };
-        return { referenceType: type, code: item.code, folderCode: item.folderCode, formatCode: item.formatCode, providerCode: item.providerCode, access: item.access, mimeType: item.mimeType, extension: item.extension, sizeBytes: item.sizeBytes, businessPurpose: item.businessPurpose, enterpriseCode: item.enterpriseCode, ownerType: item.ownerType, ownerReference: item.ownerReference, checksum: item.checksum, originalFileName: item.originalFileName, reusable: item.reusable === true, retentionUntil: item.retentionUntil, legalHold: item.legalHold === true, status: item.status };
+        if (type === 'MEDIA_SET') return { referenceType: type, code: item.code, enterpriseCode: item.enterpriseCode, mediaType: item.mediaType, businessPurpose: item.businessPurpose, status: item.status };
+        return { referenceType: type, code: item.code, folderCode: item.folderCode, formatCode: item.formatCode, providerCode: item.providerCode, access: item.access, mimeType: item.mimeType, extension: item.extension, sizeBytes: item.sizeBytes, businessPurpose: item.businessPurpose, enterpriseCode: item.enterpriseCode, ownerType: item.ownerType, ownerReference: item.ownerReference, checksum: item.checksum, originalFileName: item.originalFileName, reusable: item.reusable === true, retentionUntil: item.retentionUntil, status: item.status };
     },
     /** Performs local reference validation for co-hosted modules. */
     validateInternal: async function (request) {
         request = request || {};
         let input = request.body || request, type = this.referenceType(input), code = input.referenceCode || input.code;
         if (!code) throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reference code is required');
-        return this.project(type, await this.loadReference(request, type, code));
+        const auth = request.authData || {};
+        if ((auth.tenant !== undefined && auth.tenant !== request.tenant) ||
+            (auth.enterpriseCode !== undefined && auth.entCode && auth.entCode !== auth.enterpriseCode))
+            throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reference context mismatch');
+        const item = await this.loadReference(request, type, code);
+        const enterprise = auth.entCode || auth.enterpriseCode;
+        if ((item.enterpriseCode && item.enterpriseCode !== enterprise) ||
+            (input.ownerReference && item.ownerReference !== input.ownerReference))
+            throw new CLASSES.NodicsError('ERR_MED_00007', 'Media reference outside authorized scope');
+        return this.project(type, item);
     },
     /** Validates a purpose-bound media reference without exposing storage paths or delivery URLs. */
     validatePurposeBound: async function (request) {

@@ -24,9 +24,9 @@ module.exports = {
     engines: {},
 
     /**
-     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading. 
+     * This function is used to initiate entity loader process. If there is any functionalities, required to be executed on entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     init: function (options) {
         return new Promise((resolve, reject) => {
@@ -35,9 +35,9 @@ module.exports = {
     },
 
     /**
-     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading. 
+     * This function is used to finalize entity loader process. If there is any functionalities, required to be executed after entity loading.
      * defined it that with Promise way
-     * @param {*} options 
+     * @param {*} options
      */
     postInit: function (options) {
         return new Promise((resolve, reject) => {
@@ -174,12 +174,7 @@ module.exports = {
         const authData = request.authData || {};
         const method = String(httpRequest.method || request.method || 'GET').toUpperCase();
         const scope = this.readScope(request);
-        const principal = {
-            id: scope.principal.id || authData.email || null,
-            isSystem: scope.principal.isSystem,
-            userGroups: scope.principal.groups,
-            permissions: scope.principal.permissions
-        };
+        const principal = { ...scope.principal, id: scope.principal.id || authData.email || null };
         return this.stableStringify({
             method: method,
             url: httpRequest.originalUrl || request.originalUrl,
@@ -213,13 +208,37 @@ module.exports = {
     /** Original enterprise, identity, groups and permissions used by generated item and Search reads. */
     readScope: function (request) {
         const auth = request.authData || {};
+        const enterprise = request.enterpriseCode || request.entCode || auth.enterpriseCode || auth.entCode || null;
+        // Keep the actor's placement even when two employees can select the same target.
+        const explicit = Object.hasOwn(auth, 'permissions');
+        const rights = explicit ? auth.permissions : auth.userGroupPermissions;
         return {
-            enterprise: request.enterpriseCode || request.entCode || auth.enterpriseCode || auth.entCode || null,
+            enterprise,
             principal: {
-                id: auth.serviceId || auth.loginId || auth.userId || auth.uid || auth.code || null,
+                id: auth.serviceId || auth.principalId || auth.loginId || auth.userId || auth.uid || auth.code || null,
                 isSystem: auth.isSystem === true,
-                groups: [].concat(auth.userGroups || auth.groups || []).sort(),
-                permissions: [].concat(auth.permissions || []).sort()
+                enterprise: auth.entCode || auth.enterpriseCode || enterprise,
+                type: auth.principalType || null,
+                tokenType: auth.tokenType || null,
+                version: auth.authVersion ?? null,
+                method: auth.authenticationMethod ?? null,
+                external: Boolean(auth.externalIdentityLinkCode),
+                retainedGroups: [].concat(auth.allUserGroupCodes || []).sort(),
+                membership: auth.sessionContext?.code ?? null,
+                revision: auth.sessionContext?.version ?? null,
+                groups: [].concat(auth.userGroups || []).sort(),
+                explicit,
+                inherited: !explicit && auth.userGroupPermissions != null,
+                runtime: auth.runtimeScope ? {
+                    assignment: auth.runtimeScope.assignmentCode ?? null,
+                    instance: auth.runtimeScope.instanceCode ?? null,
+                    targets: [].concat(auth.modules || []).sort()
+                } : null,
+                permissions: [].concat(rights || []).sort(),
+                keyScopes: auth.apiKeyScopes === undefined ? null : [].concat(auth.apiKeyScopes || []).sort(),
+                restricted: auth.accessRestriction !== undefined,
+                restriction: auth.accessRestriction?.scope ?? null,
+                purpose: auth.accessRestriction?.purpose ?? null
             }
         };
     },

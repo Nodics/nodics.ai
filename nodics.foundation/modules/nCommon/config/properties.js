@@ -17,6 +17,7 @@
  * @override Later modules may override these values through layered configuration; production deployments should control stack exposure at the environment boundary.
  * @property {boolean} returnErrorStack Controls stack inclusion in serialized errors.
  * @property {Object<string,string>} defaultErrorCodes Fallback status codes by error type.
+ * @property {number} encryptSaltLength Sets the salt cost passed to the credential hashing routine.
  */
 module.exports = {
     returnErrorStack: false,

@@ -192,6 +192,8 @@ Cronjob owns the draft and activation launch inputs with separate false defaults
 See [schedule admission](llm/contracts/inactive-schedule-drafts.md#admission-and-configuration).
 Deployments select actual reviewed targets through the existing policy.
 
-Cronjob contributes `data.dataReleases.contributionDefaults.cronjob.accessDefinitions` to eligible Init profiles. Explicit receiver contributions take precedence. nImport checks selection, tenant and destination before installation. [Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
+nImport derives Init access from profile prerequisites unless receivers override selection.
+Installation checks release, tenant, destination and actor.
+[Receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults)
 
 Project acceptance fixtures belong in testing. `projectRuntimeAcceptance` supplies them to the owner command with its environment bindings. The owner enforces approval, tenant and preflight checks. [Acceptance inputs](../../../nodics.foundation/modules/nTooling/llm/contracts/tooling-governance-contracts.md#acceptance-only-project-inputs)

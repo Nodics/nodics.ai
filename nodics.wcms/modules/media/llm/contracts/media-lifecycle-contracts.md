@@ -1,6 +1,28 @@
 # media Contracts
 
-Keep deletion, holds and replacement checks independent of placement counts.
+## Object retirement and storage cleanup
+
+A user removing a reference changes that association only. Media controls retirement.
+Use the existing cleanup preview and scan to identify eligible objects. On the
+mark-passive route, verify the current employee's `media.cleanup.manage` grant,
+Enterprise, tenant, candidate and object again before retiring it. Generic delete
+is unavailable. `RETIRED` removes the object from ordinary delivery. Keep its
+metadata, publication history and bytes until the independent storage decision.
+
+Only a service with the configured internal route grant can run the retention job.
+Keep its existing approval and timing rules. Recheck the actual provider key
+against Media and placements, check active references and sets, and consult CMS
+for live and rollback references on Online. Unknown or shared ownership blocks
+physical removal. Retained publication and versioned history stay protected.
+CMS expiry requests a review and cannot remove files directly. A completed purge
+records `DELETED` after confirming each location. A retry must use the same scope.
+The Media set import preserves its historical fingerprint format for replay only.
+A legacy `legalHold` value cannot grant or veto deletion. Do not restore it as a
+schema field, UI switch, Sample decision or cleanup condition. Check Staged
+uses independently of Online and rollback references. Cover permission denial,
+shared storage and interrupted cleanup in
+[cleanup tests](../../test/mediaCleanupLifecycleContract.test.js) and keep
+[generic deletion disabled](../../test/mediaSchemaWorkbenchContract.test.js).
 Apply the [Media use checks](media-library-publication.md#staged-publication-use-inspection).
 
 ## Setup Metadata Observation
@@ -36,9 +58,12 @@ This folder keeps AI/developer contract reminders for the Media module. Public, 
 
 ## Contract Boundary
 
-`POST /photos/encoded` supports bounded customer-authenticated JSON intake for
+`POST /submission/photos/encoded` supports bounded customer-authenticated JSON intake for
 domain orchestration that validates an image before persistence. It accepts
-only image bytes, MIME type, original filename and an idempotency key. Media
+only image bytes, MIME type, original filename and an idempotency key.
+Profile confirms the signed customer. The submission route selects the separate
+submission intake control. Direct uploads at POST /photos/encoded remain subject
+to the direct control. Neither route accepts a supplied owner or runtime token. Media
 selects the owner, folder, storage key and generated identity. Replay is scoped
 to the resolved customer and checks the original content checksum. The route
 uses an explicit bounded JSON limit; storage still goes through the existing
@@ -446,18 +471,16 @@ Writer adaptations implemented and isolated-replica-set tested (all paths relati
 - `src/service/storage/defaultMediaUploadService.js`, `upload`: versioned uploads
   use the existing provider's exclusive retained storage, preserving historical
   bytes. New identities save explicit version zero. Re-upload requires the current
-  numeric `versionId`, rejects current legal hold, and appends through generated
+  numeric `versionId` and appends through generated
   update with exact successor readback. Conflicts can leave protected inaccessible
   files; unsafe orphan deletion is not attempted.
-- `src/service/storage/defaultMediaLifecycleCoordinationService.js`, `bind`,
-  `setLegalHold`: installed CURRENT mode selects exact `versionId` updates with
+- `src/service/storage/defaultMediaLifecycleCoordinationService.js`, `bind`: installed CURRENT mode selects exact `versionId` updates with
   plain fields (not MongoDB `$set`, which the versioned adapter does not apply).
   Existing generated persistence rejects stale predecessors; exact successor
   readback checks every supplied field. Unversioned behavior remains unchanged.
-  `deleteExpired` rejects before any physical or metadata mutation for versioned
-  metadata or retained publication runtimes.
+  Metadata commands never delete provider files.
 - `src/service/storage/defaultMediaCleanupLifecycleService.js`,
-  `markPassive`: rereads current legal hold and appends a checked RETIRED
+  `markPassive`: rechecks the signed operator and usage and appends a checked RETIRED
   successor before marking the candidate passive. Retries of an already-retired
   record do not append duplicate revisions. `runRetentionCleanup` and publication
   `collectGarbage` reject before any work when versioned metadata or retained
@@ -476,7 +499,7 @@ Writer adaptations implemented and isolated-replica-set tested (all paths relati
   responses were cacheable.
 
 The real MongoDB fixture covers current reads, immutable successors, a competing
-write winner, stale rejection, legal-hold retirement denial, idempotent retirement,
+write winner, stale rejection, unauthorized retirement denial, idempotent retirement,
 preserved metadata/history bytes, re-upload conflict and physical-cleanup denial.
 It adapts generated service envelopes, so installed API authorization and full
 cache/event pipeline acceptance remain runtime qualification, not fixture claims.
@@ -590,7 +613,7 @@ and a second scoped read confirming the same current revision. Legacy
 nonversioned records are never declared verified reusable by this contract.
 Provider read failures stop inspection; they do not imply missing Media or
 authorize an upload. Changed assets return the inspected current revision for
-one subsequent multipart upload. Media's existing CAS and legal-hold guards
+one subsequent multipart upload. Media's existing version and scope guards
 remain mandatory. Concurrent changes may still reject the upload; callers must
 not refresh and silently retry. Inspection is not a lock or a durable receipt.
 
@@ -655,7 +678,7 @@ the employee's Media scope. The image response reuses the Media review MIME
 and size limits and disables caching. Axis saves attachment changes through
 CMS draft validation and save. Online publication remains a separate workflow.
 
-### Current placement, holds and cleanup
+### Current placement and cleanup
 
 A public read requires one active Online placement. Recheck the placement after
 reading the retained bytes, including revision, checksum, manifest, publication
@@ -663,13 +686,12 @@ and operation. A previous receipt cannot activate a different or inactive pointe
 
 A proposed reference supplies target identity only. Approval and activation
 remain separate owner operations. Require confirmed conditional updates and
-current readback. Rebinding preserves an existing hold. Clearing it requires
-an explicit decision through the hold operation.
+current readback.
 
-Treat incomplete reference or active set-entry evidence as a hold on cleanup.
+Treat incomplete reference or active set-entry evidence as a reason to stop cleanup.
 An existing cleanup decision survives a rescan. Claim one eligible candidate
 with its original approval, checksum and expiry before provider removal.
-Reject unrelated placements, unresolved holds and uncertain write receipts.
+Reject unrelated placements, shared storage keys and uncertain write receipts.
 A confirmed missing object is distinct from a successful removal. Keep
 versioned and retained physical cleanup closed. A provider and the database
 do not share a transaction. Reconcile a partial operation through the owner
@@ -679,15 +701,15 @@ before retrying it.
 
 An authorized reference approval may include `licenseExpiresAt` in UTC, for example `2030-01-01T00:00:00Z`. An optional three-digit millisecond part is supported. The server clock decides eligibility. Undated evidence remains compatible. Omitting a previously recorded end preserves it. Nulls, invalid dates and past instants cannot renew rights. A new approval must explicitly supply the renewed end and returns the reference to inactive until separate activation.
 
-Activation and cross-owner publication use require current rights and the reviewed checksum. Readiness lists affected active references in the scanned page. Expiry alone never removes a hold, deletes an asset, changes an Online snapshot or selects replacement bytes. Direct ownership and independently reusable assets keep their existing rules.
+Activation and cross-owner publication use require current rights and the reviewed checksum. Readiness lists affected active references in the scanned page. Expiry alone never deletes an asset, changes an Online snapshot or selects replacement bytes. Direct ownership and independently reusable assets keep their existing rules.
 
 ## Reference rights and the reviewing employee
 
-Require media.reference.lifecycle.manage through the existing operator check. Only the signed login and server time identify the reviewer. The stored reference supplies the target. Use Media library scope for original and replacement assets at review and activation. A foreign private asset cannot be adopted through a local reference. Approval keeps the use inactive. Activation must verify the same target, current rights, licence and checksum. A rights withdrawal remains possible when the asset is unavailable. A disabled or retired reference cannot be revived. Compare the original owner, position, version, revision, scope and evidence during the write and confirm the saved decision. No reference decision releases a hold.
+Require media.reference.lifecycle.manage through the existing operator check. Only the signed login and server time identify the reviewer. The stored reference supplies the target. Use Media library scope for original and replacement assets at review and activation. A foreign private asset cannot be adopted through a local reference. Approval keeps the use inactive. Activation must verify the same target, current rights, licence and checksum. A rights withdrawal remains possible when the asset is unavailable. A disabled or retired reference cannot be revived. Compare the original owner, position, version, revision, scope and evidence during the write and confirm the saved decision. Reference decisions grant no deletion rights.
 
 ## Retention cutoff and confirmation
 
-Use mediaRetentionClock for destructive retention checks. The server clock sets the latest possible cutoff. An earlier supplied date may narrow a sweep. A later one cannot shorten retention. Preserve the current held, versioned and retained exclusions and reference checks. Compare the original independent object snapshot with the owner reread before removal. Condition metadata completion on the original provider, key, version, checksum, retention date and hold protection. A published asset counts as removed only after the owner confirms deletion for that exact code. In case of uncertainty reconcile provider evidence and metadata before retrying. Never use a licence deadline as a disposal instruction.
+Use mediaRetentionClock for destructive retention checks. The server clock sets the latest possible cutoff. An earlier supplied date may narrow a sweep. A later one cannot shorten retention. Preserve the current versioned and retained exclusions and reference checks. Compare the original independent object snapshot with the owner reread before removal. Condition metadata completion on the original provider, key, version, checksum, and retention date. A published asset counts as removed only after the owner confirms deletion for that exact code. In case of uncertainty reconcile provider evidence and metadata before retrying. Never use a licence deadline as a disposal instruction.
 
 ## Reference notices and replacement
 
@@ -699,11 +721,11 @@ POST /references/:referenceCode/notice checks the current recipient, asset check
 
 Use the BackOffice repair dispatcher for a remote Staged owner. The same human needs the repair permission and the operation-specific Media permission. Only Media can validate and act on its preview. Repair activation requires the existing rights approval by a different employee with matching checksum and current licence. Suspension and restoration are separate commands. A late callback can acknowledge its own accepted claim only.
 
-For eligible physical cleanup, checkpoint each verified provider outcome under the active claim. An exact failed candidate can close through reconciliation only when the deleted owner record, all original location digests and counts, holds and active references still agree. An unknown storage outcome always requires storage investigation. Recovery never issues another removal. Versioned or retained assets stay excluded.
+For eligible physical cleanup, checkpoint each verified provider outcome under the active claim. An exact failed candidate can close through reconciliation only when the deleted owner record, all original location digests and counts, and active references still agree. An unknown storage outcome always requires storage investigation. Recovery never issues another removal. Versioned or retained assets stay excluded.
 
 ## Customer photo protection review
 
-POST /cleanup/customer/review requires the signed employee and media.cleanup.manage. Check the exact customer upload, checksum, owner, holds, usage and retained publication state. Report versionId for a versioned asset and version for a plain record. Keep CURRENT bytes protected. A review returns deletionAuthorized false even when the upload qualifies for a Waste review fence. No deletion or storage claim follows from this read.
+POST /cleanup/customer/review requires the signed employee and media.cleanup.manage. Check the exact customer upload, checksum, owner, usage and retained publication state. Report versionId for a versioned asset and version for a plain record. Keep CURRENT bytes protected. A review returns deletionAuthorized false even when the upload qualifies for a Waste review fence. No deletion or storage claim follows from this read.
 
 ## Application preparation retries
 
@@ -715,8 +737,23 @@ verification; changed versioned uploads must carry the inspected current
 silently refresh/retry a conflict, or treat duplicate-error text as completion.
 Human preparation retains the initiating signed identity across inspection and
 upload. An explicit retry may inspect an uncertain prior result, but cannot
-invent a receipt or weaken owner version/hold/publication guards.
+invent a receipt or weaken owner version/permission/publication guards.
 
 ## Existing upload inspection
 
-Confirm a single fresh, scoped record before reading storage and recheck the same owner, rights, hold, status and stored content afterwards. A contradictory result cannot establish a match. A Sample placement expresses its target. Original ownership, authorized reuse and current exact-reference approval remain separate Media decisions.
+Confirm a single fresh, scoped record before reading storage and recheck the same owner, rights, status and stored content afterwards. A contradictory result cannot establish a match. A Sample placement expresses its target. Original ownership, authorized reuse and current exact-reference approval remain separate Media decisions.
+
+## Local Media storage
+
+The default root is `<server>/runtimeData/media`. Media retains import sources
+under `import/` and generated downloads under `export/` within that root.
+These objects have independent access and retention rules. nImport stages work
+in a separate `<server>/runtimeData/import/` directory.
+
+The default provider checks original storage keys in the same server's
+`temp/media` location. A duplicate key in both locations or an attempt to
+overwrite an old key fails. Preserve the old tree until all retained objects
+have been reconciled. Custom roots are isolated. Plan file migration before
+changing `servers.default.storage.root` or `media.storage.providers.local.basePath`.
+The provider defaults to `media` below the runtime storage root. Absolute
+provider paths bypass the root. Logical import and export prefixes stay relative.

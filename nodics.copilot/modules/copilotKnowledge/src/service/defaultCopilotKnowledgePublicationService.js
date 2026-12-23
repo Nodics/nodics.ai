@@ -132,6 +132,7 @@ module.exports = {
     claimed = await owner.sealWriter(scope, claimed);
     const response =
       await SERVICE.DefaultDiscoveryDocumentProjectionService.doRefresh({
+        assertCurrent: request.assertCurrent,
         tenant: scope.tenant,
         authData: scope.authData,
         indexName: scope.indexName,

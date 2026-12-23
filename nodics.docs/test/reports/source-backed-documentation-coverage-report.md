@@ -48,8 +48,8 @@ This generated report maps source boundaries to the authoring catalogue, includi
 
 | Classification | Score | Source boundary | Current matches | Key signals |
 | --- | ---: | --- | --- | --- |
-| needs-deeper-section | 143 | `nodics.ai/nodics.foundation/modules/nNms` | reference.documentation-gap-backlog, foundation.nms-runtime-monitoring | schemas:1, services:6, controllers:1, routers:2, dataHeaders:1, dataRecords:7, tests:41 |
-| needs-deeper-section | 95 | `nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement` | commerce.search-guide | schemas:1, services:2, controllers:1, routers:2, dataHeaders:3, dataRecords:13, tests:11 |
+| needs-deeper-section | 79 | `nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement` | commerce.search-guide | schemas:1, services:2, controllers:1, routers:2, dataHeaders:3, dataRecords:13, tests:3 |
+| needs-deeper-section | 79 | `nodics.ai/nodics.foundation/modules/nNms` | reference.documentation-gap-backlog, foundation.nms-runtime-monitoring | schemas:1, services:6, controllers:1, routers:2, dataHeaders:1, dataRecords:7, tests:9 |
 | needs-deeper-section | 59 | `nodics.ai/nodics.discovery/modules/discoveryPublication` | solutions.data-engineering-analytics-platform, copilot.knowledge-generation-recovery | schemas:1, services:6, controllers:2, routers:2, dataHeaders:1, dataRecords:1, tests:6 |
 | needs-deeper-section | 49 | `nodics.ai/nodics.rulesEngine/modules/rulesApi` | copilot.rules-inspection, rules.deterministic-evaluation | services:4, controllers:2, routers:2, dataHeaders:1, dataRecords:2, tests:6 |
 | internal-only-candidate | 0 | `nodics.ai/nodics.accelerators/modules/agora/modules/agoraCore` | None | package only |

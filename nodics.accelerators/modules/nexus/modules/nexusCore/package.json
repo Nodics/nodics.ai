@@ -10,17 +10,10 @@
     "kind": "capability",
     "displayName": "Nexus Core",
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "llm",
       "test"
-    ],
-    "runtime": {
-      "router": false,
-      "publish": false,
-      "web": false
-    }
-  },
-  "scripts": {}
+    ]
+  }
 }

@@ -15,11 +15,5 @@ module.exports = {
     "name": "discovery.config.read",
     "active": true,
     "ownerModule": "discoveryConfig"
-  },
-  "record1": {
-    "code": "discovery.config.manage",
-    "name": "discovery.config.manage",
-    "active": true,
-    "ownerModule": "discoveryConfig"
   }
 };

@@ -35,9 +35,10 @@ Run the module boundary and behavior tests, generated-artifact checks, structure
 This capability declares an inert model-service inventory for [governed Local reset](../../../nodics.foundation/modules/nSystem/llm/contracts/local-reset.md).
 A server must explicitly select it; contributions never enable reset or bypass tenant, environment, confirmation or required-service checks.
 
-This module owns its bounded receiver section defaults at `data.dataReleases.contributionDefaults.engagementCore.accessDefinitions`.
-nImport can discover this module’s access definitions when the receiver selects
-an Init profile that includes access definitions from eligible peers. An explicit
-receiver contribution takes precedence. Discovery leaves release installation,
-EXPLICIT selection, tenant and destination checks with nImport. See
+nImport derives this owner's Profile access sections from the required functional-group activation packages and their verified same-owner prerequisites.
+Explicit receiver selections and exclusions take precedence. Keep normal release admission, destination and operator checks. See
 [receiver contribution defaults](llm/contracts/README.md#receiver-contribution-defaults).
+
+## Audience access
+
+[Enterprise participation](llm/contracts/README.md#enterprise-participation-in-reviews-and-feedback) lets a permitted administrator pause an audience for one Enterprise. Reviews and Feedback each own their business records. The shared receiver remains the upper limit.

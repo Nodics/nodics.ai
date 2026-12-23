@@ -181,8 +181,7 @@ test('Checkout registers canonical acquisition and redemption commands with owne
     assert.equal(commands[code].projectHome, true);
     assert.equal(commands[code].script, 'src/service/acceptance/defaultCouponJourneyHttpAcceptanceService.mjs');
   }
-  assert.deepEqual(properties.checkoutCore.couponAcceptance, { requestTimeoutMs: 30000, maximumCases: 12,
-    checkpointDirectory: '.nodics/acceptance/checkout-coupon' });
+  assert.deepEqual(properties.checkoutCore.couponAcceptance, { requestTimeoutMs: 30000, maximumCases: 12 });
   assert.equal('runCouponJourneyHttpAcceptance' in acceptance, false);
 });
 
@@ -254,7 +253,7 @@ test('the selected project journal writes private complete snapshots and reopens
   const fs = await import('node:fs/promises'), path = await import('node:path'), os = await import('node:os');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nodics-coupon-checkpoint-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const policy = { checkpointDirectory: '.nodics/coupon-qualification' };
+  const policy = { checkpointDirectory: 'evidence/coupon-qualification' };
   const open = name => couponAcceptanceCheckpoint(root, policy, 'ACQUISITION', name);
   const first = open('reviewed');
   assert.equal(first.checkpoint, undefined);
@@ -271,4 +270,37 @@ test('the selected project journal writes private complete snapshots and reopens
     /SELECTION_INVALID/);
   assert.throws(() => couponAcceptanceCheckpoint(root, policy, ['ACQUISITION'], 'reviewed'), /SELECTION_INVALID/);
   await assert.rejects(runConfiguredCouponAcceptance({ mode: 'ACQUISITION', projectRoot: root }), /EXPLICIT_EXECUTION/);
+});
+
+test('coupon journals follow the selected environment and resume only an unambiguous original', async t => {
+  const { couponAcceptanceCheckpoint: open } = await import('../src/service/acceptance/defaultCouponJourneyHttpAcceptanceService.mjs');
+  const fs = await import('node:fs/promises'), path = await import('node:path'), os = await import('node:os');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'coupon-environments-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const journal = (environment, name = 'one') => open(root, {}, 'ACQUISITION', name, environment);
+  assert.throws(() => journal('../escape'));
+  assert.throws(() => journal(undefined));
+  assert.throws(() => open(root, { checkpointDirectory: '../sibling' }, 'ACQUISITION', 'one', 'alpha'), /DIRECTORY_INVALID/);
+  await journal('alpha').saveCheckpoint({ state: 'A' });
+  assert.deepEqual(await fs.readdir(root), ['envs']);
+  assert.equal(journal('beta').checkpoint, undefined);
+  assert.equal(journal('alpha').checkpoint.state, 'A');
+  const legacy = name => open(root, { checkpointDirectory: '.nodics/acceptance/checkout-coupon' }, 'ACQUISITION', name);
+  await assert.rejects(legacy('two').saveCheckpoint({ state: 'old' }), /CHECKPOINT_MISSING/);
+  assert.deepEqual(await fs.readdir(root), ['envs']);
+  const oldDirectory = path.join(root, '.nodics/acceptance/checkout-coupon');
+  await fs.mkdir(oldDirectory, { recursive: true, mode: 0o700 });
+  const original = name => fs.writeFile(path.join(oldDirectory, 'acquisition-' + name + '.json'),
+    JSON.stringify({ state: 'old' }), { mode: 0o600 });
+  await original('two');
+  await journal('alpha', 'two').saveCheckpoint({ state: 'resumed' });
+  assert.equal(legacy('two').checkpoint.state, 'resumed');
+  await original('one');
+  assert.throws(() => journal('alpha'), /CHECKPOINT_CONFLICT/);
+  const pending = journal('alpha', 'two');
+  await fs.rename(path.join(root, '.nodics'), path.join(root, 'archived'));
+  await assert.rejects(pending.saveCheckpoint({ state: 'moved' }), /CHECKPOINT_MISSING/);
+  assert.deepEqual((await fs.readdir(root)).sort(), ['archived', 'envs']);
+  await fs.symlink(path.join(root, 'envs/alpha'), path.join(root, 'envs/linked'), 'junction');
+  assert.throws(() => journal('linked'), /DIRECTORY_INVALID/);
 });

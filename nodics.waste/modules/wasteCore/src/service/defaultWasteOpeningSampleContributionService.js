@@ -141,10 +141,17 @@ module.exports = {
   /** Allows an administrator to inspect or suspend only this Enterprise's selected Local opening release. */
   openingControl: async function (request, change = false) {
     const owner = SERVICE.DefaultRuntimeReceiverApprovalService;
-    const { releaseCode, checksum } = request.payload;
+    const command = structuredClone(request.payload);
+    const fields = change ? ["checksum", "enabled", "expectedRevision", "reason", "releaseCode"] : ["checksum", "releaseCode"];
+    if (!command || !isDeepStrictEqual(Object.keys(command).sort(), fields))
+      this.rejectSample("Select an exact opening release");
+    const { releaseCode, checksum } = command;
+    const authorize = () => owner.administration(request, "wasteInternal", "waste.review.approve", change,
+      { moduleName: "wasteCore", scopeCode: "openingSamples", enterpriseCode: this.openingDestination(request) });
+    const access = authorize();
     const validate = () => {
-      this.authorizeOpening(request);
-      owner.operator(request);
+      if (owner !== SERVICE.DefaultRuntimeReceiverApprovalService || !isDeepStrictEqual(access, authorize()) ||
+          !isDeepStrictEqual(command, request.payload)) this.rejectSample("Opening authorization changed");
       const matches = SERVICE.DefaultDataReleaseService.discoverReleases("sample").filter(item => item.releaseCode === releaseCode);
       const [item] = matches;
       if (matches.length !== 1 || item.invalidManifest || item.checksum !== checksum ||
@@ -157,10 +164,12 @@ module.exports = {
     };
     const target = { enterprise: validate(), releaseCode };
     const args = [request, "wasteCore", "openingSamples", target];
-    const state = change ? await owner.changeOperationControl(...args, request.payload, () => {
+    const verify = () => {
       if (validate() !== target.enterprise) this.rejectSample("Opening destination changed");
-    }) : await owner.operationControl(...args);
-    return { ...target, checksum, suspended: state.enabled === false, revision: state.revision };
+    };
+    const state = change ? await owner.changeOperationControl(...args, command, verify, access) : await owner.operationControl(...args);
+    verify();
+    return { ...target, checksum, canChange: access.canChange, suspended: state.enabled === false, revision: state.revision };
   },
 
   /** Existing receiver decisions stay decisive. Fresh reference imports use the verified employee selection. */

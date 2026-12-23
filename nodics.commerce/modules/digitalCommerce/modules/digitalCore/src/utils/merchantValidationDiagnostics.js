@@ -41,4 +41,4 @@ const codes = Object.freeze(Object.fromEntries(stages.map((stage, index) =>
   [stage, "ERR_DIGITAL_MERCHANT_DIAGNOSTIC_" + String(index + 1).padStart(3, "0")])));
 const statuses = Object.freeze(Object.fromEntries(Object.entries(codes).map(([stage, code]) =>
   [code, Object.freeze({ code: "400", message: (stage.startsWith("CONFIRM:") ? "Merchant confirmation" : "Merchant validation") + " failed at owner stage " + stage })])));
-module.exports = Object.freeze({ codes, statuses });
+module.exports = { codes, statuses };

@@ -13,7 +13,7 @@
  * @owner media
  * @layer test
  * @description Check signed, single-record Media proposals and scoped interventions with in-memory owners.
- * @override Preserve stale proposal, evidence, suspension, hold and actor checks.
+ * @override Preserve stale proposal, evidence, suspension, activity and actor checks.
  */
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -48,9 +48,9 @@ test('only exact owner, actor and current source can acknowledge one notice with
     const repair = await apply(request(3));
     await assert.rejects(provider.executeRepair(repair, { ...subject, authData:{ ...subject.authData, loginId:'other' } }));
     await assert.rejects(provider.executeRepair({ ...repair, batch:true }, subject));
-    row.legalHold = true;
+    row.active = false;
     await assert.rejects(provider.checkProposal(repair, subject));
-    delete row.legalHold;
+    row.active = true;
     await provider.checkProposal(repair, subject);
     await provider.executeRepair(repair, subject);
     assert.equal(row.status, 'CLEANUP_CANDIDATE');

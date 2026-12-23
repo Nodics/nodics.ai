@@ -10,6 +10,7 @@
  */
 
 const crypto = require("crypto");
+const { requiresGroupAncestry } = require("../../utils/utils");
 
 /**
  * @module nodics.platform/modules/profile/src/service/authentication/defaultAuthenticationProviderService
@@ -233,15 +234,32 @@ module.exports = {
     await registration.assertSessionEligible({ person, enterprise });
   },
 
-  /** Resolves only persisted group ancestry; configuration cannot restore revoked session membership. */
+  /**
+   * Keeps an inherited administrator duty distinct from a direct appointment.
+   * Use the existing group shape only when flattening would change this decision.
+   * Sign codes and active parent codes, never the underlying Profile records.
+   * @param {Object} person Current employee or registered membership projection.
+   * @returns {Array<string|Object>} Active group references for this session.
+   */
   resolveSessionUserGroups: function (person) {
-    if (person && Array.isArray(person.userGroups)) {
-      return UTILS.getUserGroupCodes(person.userGroups);
+    const groups = person?.userGroups;
+    if (!Array.isArray(groups)) {
+      const codes = Array.from(new Set(
+        (Array.isArray(person?.userGroupCodes) ? person.userGroupCodes : [])
+          .filter(code => typeof code === "string" && code.length > 0),
+      ));
+      // Expanded codes alone cannot establish an administrator appointment.
+      if (requiresGroupAncestry([], codes))
+        throw new CLASSES.NodicsError("ERR_AUTH_00003");
+      return codes;
     }
-    return Array.from(new Set(
-      (Array.isArray(person?.userGroupCodes) ? person.userGroupCodes : [])
-        .filter(code => typeof code === "string" && code.length > 0),
-    ));
+    const codes = UTILS.getUserGroupCodes(groups);
+    if (!requiresGroupAncestry(groups, codes)) return codes;
+    return groups.filter(group => group && group.active !== false).map(group => {
+      if (typeof group === "string") return group;
+      const parentGroups = UTILS.getUserGroupCodes(group.parentGroups || []);
+      return parentGroups.length ? { code: group.code, parentGroups } : group.code;
+    });
   },
 
   /**
@@ -533,7 +551,7 @@ module.exports = {
       throw new CLASSES.NodicsError("ERR_AUTH_00001");
     const groups = await SERVICE.DefaultEnterpriseMembershipService.groups(
       context.anchor.identity.tenantCode,
-      this.resolveSessionUserGroups(context.person),
+      this.resolveSessionUserGroups(context.person).map(group => group?.code ?? group),
     );
     context.person = {
       ...context.person,
@@ -802,7 +820,7 @@ module.exports = {
     return new Promise((resolve, reject) => {
       try {
         if ((options.permissions || []).includes('*') ||
-            (options.userGroups || []).includes('platformAdministratorUserGroup')) {
+            (options.userGroups || []).some(group => (group?.code ?? group) === 'platformAdministratorUserGroup')) {
           if (!SERVICE.DefaultSecuredRequestPipelineService.hasPlatformFullAccessContext({ ...options, tokenType: 'access' }))
             throw new CLASSES.NodicsError('ERR_AUTH_00003', 'Platform full access requires a native human Platform session');
         }

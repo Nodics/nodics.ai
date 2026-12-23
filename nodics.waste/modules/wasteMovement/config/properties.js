@@ -9,7 +9,10 @@
 
  */
 
-/** @module wasteMovement/config/properties @description Provides Waste Movement schema policy defaults. @layer config @owner wasteMovement @override Partner modules may tune movement policy or provider bridges. */
+/** @module wasteMovement/config/properties @description Provides Waste Movement schema policy defaults. @layer config @owner wasteMovement @override Partner modules may tune movement policy or provider bridges.
+ * @property {Object} dataResetProvider Lists wasteMovement resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} schemaPolicies Supplies named wasteMovement policy fragments that nDatabase merges before schema inheritance.
+ */
 module.exports = {
     // Inert inventory; an allowed local server must explicitly select this capability.
     dataResetProvider: {

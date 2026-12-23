@@ -68,6 +68,7 @@ module.exports = {
     hasAdministrativeAccess: function (authData) {
         let groups = authData && Array.isArray(authData.userGroups) ? authData.userGroups : [];
         const administrativeGroups = this.configuredGroups(this.getConfiguration().administrativeGroups);
+        if (groups.some(group => typeof group === 'object')) groups = UTILS.getUserGroupCodes(groups);
         return groups.some(group => administrativeGroups.includes(group));
     }
 };

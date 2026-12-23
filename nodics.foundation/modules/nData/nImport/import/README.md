@@ -196,7 +196,7 @@ Operators can continue an exact Init, Core or Sample install one release at a ti
 
 Readiness repair uses the same checkpointed release execution. Its provider rechecks native import permission before preview, mutation and replay; only verified owner completion closes the BackOffice receipt. Reconciliation reads the original plan and installation evidence without dispatching another import.
 
-Implementing modules own their receiver sections. Manifest-selected Init profiles can discover bounded peer recipes. Explicit receiver selections take precedence. [Receiver contribution defaults](llm/contracts/import-release-contracts.md#receiver-contribution-defaults)
+Implementing modules own their receiver sections. Manifest-selected Init profiles can discover bounded peer recipes. Verified activation routes supply additional Profile access roots and optional Workflow packages without granting execution. Explicit receiver selections take precedence. [Receiver contribution defaults](llm/contracts/import-release-contracts.md#receiver-contribution-defaults)
 
 ## Record estimates during validation
 
@@ -213,3 +213,8 @@ Elapsed time never authorizes retries.
 See [release execution](llm/contracts/release-execution-continuation.md) for checkpoint and owner repair rules.
 
 - [Keyed record preview](llm/contracts/README.md#keyed-record-preview). Count keyed saves only through the target schema preview declaration and authorized signed manifest selection.
+
+## Import working files
+
+[nImport workspaces](llm/contracts/import-release-contracts.md#import-working-files) default to `runtimeData/import/`.
+Media owns retained files separately.

@@ -10,7 +10,6 @@
         "kind": "capability",
         "displayName": "Loyalty API",
         "runtimeModule": true,
-        "loadableByNodicsModuleLoader": true,
         "owns": [
             "configuration",
             "router",
@@ -20,10 +19,7 @@
             "llm"
         ],
         "runtime": {
-            "router": true,
-            "publish": false,
-            "web": false
+            "router": true
         }
-    },
-    "scripts": {}
+    }
 }

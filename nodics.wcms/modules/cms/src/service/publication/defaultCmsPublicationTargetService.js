@@ -429,7 +429,15 @@ module.exports = {
         if (!SERVICE.DefaultMediaPublicationTransferService || !SERVICE.DefaultMediaPublicationTransferService.collectGarbage) {
             throw new CLASSES.NodicsError('CMS_PUBLICATION_MEDIA_UNAVAILABLE', 'CMS Online media garbage collection service is unavailable');
         }
-        let input = request.cmsPublicationTarget || request;
+        const input = request.cmsPublicationTarget || request;
+        const protectedCodes = await this.protectedMediaCodes(request);
+        return SERVICE.DefaultMediaPublicationTransferService.collectGarbage({ tenant: request.tenant,
+            authData: request.authData, protectedMediaCodes: Array.from(protectedCodes),
+            dryRun: input.dryRun !== false, now: input.now });
+    },
+    /** Rebuild the live and rollback protection set for each Media decision, including delayed cleanup. */
+    protectedMediaCodes: async function (request) {
+        this.assertOnlineRuntime();
         const retention = CONFIG.get('cms')?.publication?.mediaGarbageCollection;
         const maximum = runtimeSettings.integer(retention, runtimeSettings.defaults.publication.mediaGarbageCollection, 'maximumProtectedManifests');
         const owner = this.manifests();
@@ -471,9 +479,7 @@ module.exports = {
         }
         const confirmed = await protectedManifests();
         if (confirmed.size !== manifestCodes.size || [...confirmed].some(code => !manifestCodes.has(code))) incomplete();
-        return SERVICE.DefaultMediaPublicationTransferService.collectGarbage({ tenant: request.tenant,
-            authData: request.authData, protectedMediaCodes: Array.from(protectedCodes),
-            dryRun: input.dryRun !== false, now: input.now });
+        return protectedCodes;
     },
     /** Replays failed media replication for one immutable manifest/package. */
     reconcileMediaReplication: async function (request) {

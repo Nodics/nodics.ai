@@ -54,8 +54,7 @@ order, runtime reporting, and BackOffice registration.
 {
   "nodics": {
     "kind": "group",
-    "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true
+    "runtimeModule": true
   }
 }
 ```
@@ -90,8 +89,7 @@ are structural groups.
 {
   "nodics": {
     "kind": "group",
-    "runtimeModule": false,
-    "loadableByNodicsModuleLoader": false
+    "runtimeModule": false
   }
 }
 ```

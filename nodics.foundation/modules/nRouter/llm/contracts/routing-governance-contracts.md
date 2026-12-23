@@ -51,8 +51,16 @@ system contexts retain their explicit grants; a system marker alone grants none.
 See `test/routeActionAuthorization.test.js` for persisted-parent removal,
 inactive-parent, configuration-fallback denial and system-claim regressions.
 
-OpenAPI is a projection of the effective route declarations, not an independent
-authorization registry. Preserve both string and object `apiExposure` values in
+A human command hint needs the original human access token context, matching
+tenant and Enterprise, and admission under both the owner declaration and
+the active receiver route. Respect route alternatives, group membership,
+token type and exposure. For a remote hint every selected node must agree.
+Withhold the hint if a node or its permission binding cannot be resolved.
+The command owner still authorizes the actual request and checks revocation.
+
+OpenAPI projects the effective route declarations. Public operations explicitly
+set `security: []` so they do not inherit document-wide authentication. Their
+permission labels describe the catalogue and grant no access. Preserve both string and object `apiExposure` values in
 operation `x-nodics` metadata. Keep absence distinct from an explicit category;
 never infer a Workbench, public or internal category from a schema or URL.
 Duplicate method/path declarations with different exposure metadata must fail
@@ -141,16 +149,45 @@ unchanged source declarations. See `test/httpHardeningContract.test.js`.
 - Internal module routes require service-token metadata even when browser CORS
   would already block a caller; origin policy is not authentication.
 
+## Principal and owner admission
+
+Apply [principal authority](../../../nSetup/llm/contracts/nodics-principles.md#principal-authority-across-local-and-remote-calls) independently of route visibility. Validate one accepted
+credential, its current scope and the required operation permission before
+dispatch. Preserve the owner check for target records, Enterprise, resolved
+tenant, publication, state and any required review. Full access does not turn a
+customer-only self-service operation into an administrator command. A trusted
+service caller still needs authority for the specific effect. A module claim
+may constrain delivery but cannot replace an action permission. Local entry
+points must reach equivalent owner authorization without fabricating an HTTP
+request or trusting client-supplied claims.
+
+### One decision per admission
+
+Use a single synchronous grant read for the group and action checks on the
+same request. An owner needing both current grants and full Platform access
+can use `getAuthorizationView(request)`. Still check the operation's own duty,
+Enterprise, target and state. An explicit empty grant list stays empty.
+
+Never accept a precomputed view from the request or attach one to a token,
+session or request. Recheck after asynchronous work, a change of subject,
+staff resolution or a new command. Keep the independent group, permission
+and Platform predicates available for callers checking one condition.
+
 ## Deployment-bound service access
 
-A runtime-bound service credential must name the requested module. Its route
-eligibility uses the configured `authSecurity.internalToken.runtimeAccessGroups`
-(default `userGroup`), while restricted groups and `authTokenTypes` continue to
+Runtime-bound credentials require receiver admission. The normal check names
+the requested module. The existing owner-verified caller exception applies only
+to its exact protected internal operation and still requires independent actor
+and permission checks. Route eligibility uses the configured
+`authSecurity.internalToken.runtimeAccessGroups` while restricted groups and `authTokenTypes` continue to
 limit eligible routes. Issued runtime JWTs contain no identity groups; nRouter
-must not hydrate group permissions for them. Explicit route permissions are
-checked against the approved JWT permission list even when legacy action policy
-is disabled or permissive. Legacy routes without action permissions still require
-an approved module and permitted base access group. Do not use this mechanism to
+must not hydrate group permissions for them. Every declared action is mandatory. A missing or empty resolved permission list
+denies the request. Token class, permitted group, action and owner scope are
+independent checks. API key scopes belong to key authentication. A runtime
+principal cannot inherit an employee grant or claim platform full access.
+Generated record and Search operations distinguish schema reads, writes and
+index maintenance. The record owner still enforces tenant and Enterprise scope.
+Liveness and token verification confer no business permission. Do not use this mechanism to
 bypass a domain's principal-type, tenant, ownership or mutation checks.
 
 OpenAPI generation resolves the selected project environment and server through the
@@ -161,7 +198,7 @@ credential checks. Persisted-schema reads remain an explicit generation option.
 
 ## Capability-owned exposure defaults
 
-Each route-owning capability declares `apiExposure.categories.<category>` in its own properties. An omitted `enabled` inherits nRouter's common `apiExposure.default.enabled`; an explicit boolean overrides that default. Loading another functional group must not be needed to declare the category. nRouter owns enforcement and the common `schemaApi` policy; category enablement never replaces authentication, token type, permission, tenant, runtime-role or record authorization.
+An owner with a category policy declares it under `apiExposure.categories.<category>`. A secured route that only inherits the common default can instead declare `apiExposure: { category, requireAdmission: false }` on its own definition. HTTP and co-located dispatch pass the effective route to nRouter. This replaces an empty registration only on that matching route. Explicit policies win. An unknown category, a detached string lookup or an admission-required operation cannot use this exception. An omitted `enabled` inherits nRouter's common `apiExposure.default.enabled`; an explicit boolean overrides that default. Loading another functional group must not be needed to declare the category. nRouter owns enforcement and the common `schemaApi` policy; category enablement never replaces authentication, token type, permission, tenant, runtime-role or record authorization.
 
 The framework common default is enabled. Unknown categories inherit that default unless `apiExposure.unknown.enabled` explicitly overrides it. Missing or nonboolean effective enablement is denied; an explicit category denial cannot be undone by the common default. Deployment/node/tenant overrides remain authoritative. Declare customer categories in their actual customer capability even when inheriting the default. Do not copy every category into each project, infer categories from URLs, or change exposure when merely selecting internal provider/knowledge modules. Exposure is route availability, not permission to import, initialize or publish data.
 
@@ -333,3 +370,19 @@ the actual browser-facing listener.
 The existing JSON response handler negotiates gzip for admitted, public GET success responses between 1 KiB and 8 MiB. Standard enablement, size bounds and compression level belong to `responseHandler.publicJsonCompression` in nRouter; projects supply only intentional overrides. Authenticated, cookie-bearing, sensitive, error, non-JSON and no-transform responses are excluded. Compression failure returns identical ordinary JSON; it never retries a domain operation or changes publication, access or cache authority. See `test/publicJsonCompressionContract.test.js` for successful, excluded and recovery cases.
 
 The request handler passes its trusted registered route as the fourth success-handler argument. Omitted metadata fails closed for compression. Size/level policy is validated before allocation; invalid policy preserves ordinary JSON. Accept-Encoding negotiation honors gzip exclusions and identity preference, and Vary preserves prior headers. Existing content encodings, Set-Cookie, range responses and private request capture contexts are never compressed by this path. Framework tests use a real HTTP listener and verify decompressed JSON byte semantics and transport-failure fallback; Native acceptance separately records the installed response.
+
+## Publication lifecycle hints
+
+For an employee hint bound to an owner operation, use `allowsReceiverCommand`
+with the selected server. Match the lifecycle action against the owner route
+and check exposure and admission for every node with the same employee.
+Deny the hint on missing or inconsistent evidence. Discovery grants no rights.
+The receiving route must authenticate and authorize each request again.
+
+## Signed identity across routes and local calls
+
+When both spellings of the signed tenant or Enterprise are present, they must agree.
+Reject a conflict before returning permissions, including wildcard access. Keep a
+separately authorized operation target distinct from the employee's own Enterprise.
+Use nAuth's existing service-group exclusion for both current and retained groups,
+including after a configured rename. An explicit empty permission set ends inheritance.

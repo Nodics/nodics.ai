@@ -15,6 +15,7 @@
  * @layer config
  * @owner elastic
  * @override Project, environment, server, node, tenant, or customer layers may override these defaults through Nodics configuration layering.
+ * @property {Object} search Maps schema data types to search fields and supplies Elasticsearch defaults.
  */
 module.exports = {
     search: {

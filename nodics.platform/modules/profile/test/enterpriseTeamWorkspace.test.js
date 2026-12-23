@@ -44,7 +44,9 @@ function fixture(rows) {
     memberships: () => ({
       enabled: () => true,
       base: () => ({ input: (value) => assert.deepEqual(value, {}) }),
-      administrator: async (request, code) => {
+      mayAssignAccess: () => true,
+      verifyEnterpriseOperator: async (request, code, permission) => {
+        assert.equal(permission, "profile.enterpriseAccess.search");
         assert.equal(request.authData.entCode, code);
         admitted = code;
       },

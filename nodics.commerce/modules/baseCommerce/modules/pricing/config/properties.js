@@ -15,6 +15,14 @@
  * @layer config
  * @owner pricing
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The pricing defaults remain the base.
+ * @property {Object} publish Supplies publication workflow, delivery and reconciliation settings to the publication service.
+ * @property {Object} process Registers owner actions available to workflow definitions.
+ * @property {Object} dataResetProvider Lists pricing resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} pricing Controls price authoring, bundle inspection, published prices and customer summaries.
+ * @property {Object} schemaPolicies Supplies named pricing policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} apiExposure Defines route categories for pricing. The router checks exposure separately from caller permissions.
+ * @property {Object} backofficeApplicationInitialization Identifies pricing releases used by guided preparation before application activation.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
  */
 module.exports = {
   publish: {
@@ -29,8 +37,8 @@ module.exports = {
             "name": "publication",
             "cases": {
               "STAGED": undefined,
-              "ONLINE": "DefaultPricingPublicationService",
-              "OPERATIONAL": "DefaultPricingPublicationService"
+              "ONLINE": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
+              "OPERATIONAL": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider
             }
           }
         }
@@ -42,7 +50,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultPricingPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -53,7 +61,7 @@ module.exports = {
           "$config": "context",
           "name": "publication",
           "cases": {
-            "STAGED": "DefaultPricingPublicationService",
+            "STAGED": require("../package.json").nodics.publicationDeliveryPolicy.versionProvider,
             "ONLINE": null,
             "OPERATIONAL": null
           }
@@ -75,9 +83,6 @@ module.exports = {
       "domains": {
         "pricing": {
           "definitionCode": "pricingPublicationApproval",
-          "ownerModule": "pricing",
-          "actionKey": "pricing.applyPublicationDecision",
-          "sourcePublication": "STAGED",
           "employeeReview": {
             "definitionCode": "pricingEmployeePublicationApproval",
             "reviewNodeCode": "policyReview",
@@ -91,11 +96,8 @@ module.exports = {
     actionAdapters: {
       definitions: {
         "pricing.applyPublicationDecision": {
-          moduleName: "pricing",
-          operation: "applyPublicationDecision",
           remote: {
             target: "pricing",
-            moduleName: "pricing",
             targetAuthority: { publication: "STAGED" },
             apiName: "/workflow/actions/applyPublicationDecision",
             requiresCompletedTask: true,
@@ -142,11 +144,6 @@ module.exports = {
       "maximumRecords": 1000,
       "maximumConfiguredBound": 10000
     },
-    "merchantEvidence": {
-      "businessCallers": {
-        "callers": []
-      }
-    },
     "customerSummary": {
       "enabled": true,
       "defaultCurrency": "USD",
@@ -171,13 +168,11 @@ module.exports = {
       },
       "targetTransportProvider": "DefaultPricingPublicationTransportService",
       "sourceAuthority": {
-        "callers": [],
         "moduleName": "pricing",
         "connectionName": null,
         "publication": "STAGED"
       },
       "target": {
-        "callers": [],
         "moduleName": "pricing",
         "connectionName": null,
         "publication": "OPERATIONAL"
@@ -236,8 +231,7 @@ module.exports = {
         "pricing:pricingPublicationWorkflow": {
           "kind": "Pricing publication approval workflow",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },
@@ -261,28 +255,5 @@ module.exports = {
         }
       }
     }
-  },
-  data: {
-    dataReleases: {
-      contributionDefaults: {
-        pricing: {
-          accessDefinitions: {
-            "$config": "replace",
-            "value": [
-              "permissionCatalogue",
-              "administrativeAuthoringPermission",
-              "administrativePublicationPermission"
-            ]
-          },
-          processDefinitions: {
-            "$config": "replace",
-            "value": [
-              "pricingPublicationWorkflow",
-              "pricingEmployeePublicationWorkflow"
-            ]
-          },
-        },
-      },
-    },
   },
 };

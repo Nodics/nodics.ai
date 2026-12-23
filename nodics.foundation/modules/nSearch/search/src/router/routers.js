@@ -21,6 +21,8 @@ module.exports = {
         defaultDoSearch: {
             doPostRefresh: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permission: 'system.schema.index.rebuild',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/refresh',
                 method: 'POST',
@@ -37,6 +39,8 @@ module.exports = {
 
             doGetCheckHealth: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/check/health',
                 method: 'GET',
@@ -50,6 +54,8 @@ module.exports = {
 
             doPostCheckHealth: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/check/health',
                 method: 'POST',
@@ -66,6 +72,8 @@ module.exports = {
 
             doGetExists: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/exists/id/:id',
                 method: 'GET',
@@ -79,6 +87,8 @@ module.exports = {
 
             doPostExists: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/exists',
                 method: 'POST',
@@ -98,6 +108,8 @@ module.exports = {
 
             doGetGet: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/get/id/:id',
                 method: 'GET',
@@ -111,6 +123,8 @@ module.exports = {
 
             doPostGet: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/get',
                 method: 'POST',
@@ -130,6 +144,8 @@ module.exports = {
 
             doGetSearch: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/id/:id',
                 method: 'GET',
@@ -143,6 +159,8 @@ module.exports = {
 
             doPostSearch: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search',
                 method: 'POST',
@@ -160,6 +178,8 @@ module.exports = {
 
             doPutSave: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search',
                 method: 'PUT',
@@ -177,6 +197,8 @@ module.exports = {
 
             doPostBulk: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/all',
                 method: 'PUT',
@@ -216,6 +238,8 @@ module.exports = {
 
             doGetRemove: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/id/:id',
                 method: 'DELETE',
@@ -229,6 +253,8 @@ module.exports = {
 
             doPostRemove: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search',
                 method: 'DELETE',
@@ -246,6 +272,8 @@ module.exports = {
 
             doGetSchema: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/schema',
                 method: 'GET',
@@ -259,6 +287,8 @@ module.exports = {
 
             doPostSchema: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/schema',
                 method: 'POST',
@@ -275,6 +305,8 @@ module.exports = {
 
             doPOSTUpdateSchema: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/schema/update',
                 method: 'POST',
@@ -292,6 +324,8 @@ module.exports = {
 
             doGetRemoveIndex: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/index',
                 method: 'DELETE',
@@ -307,6 +341,8 @@ module.exports = {
             },
             doPostIndex: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permission: 'system.schema.index.rebuild',
                 accessGroups: ['userGroup'],
                 key: '/schemaName/search/index',
                 method: 'POST',
@@ -327,6 +363,8 @@ module.exports = {
         commonDoSearch: {
             doPostRefresh: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permission: 'system.schema.index.rebuild',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/refresh',
                 method: 'POST',
@@ -343,6 +381,8 @@ module.exports = {
 
             doGetCheckHealth: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/check/health',
                 method: 'GET',
@@ -356,6 +396,8 @@ module.exports = {
 
             doPostCheckHealth: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/check/health',
                 method: 'POST',
@@ -372,6 +414,8 @@ module.exports = {
 
             doGetExists: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/exists/id/:id',
                 method: 'GET',
@@ -385,6 +429,8 @@ module.exports = {
 
             doPostExists: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/exists',
                 method: 'POST',
@@ -404,6 +450,8 @@ module.exports = {
 
             doGetGet: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/get/id/:id',
                 method: 'GET',
@@ -417,6 +465,8 @@ module.exports = {
 
             doPostGet: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/get',
                 method: 'POST',
@@ -436,6 +486,8 @@ module.exports = {
 
             doGetSearch: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/id/:id',
                 method: 'GET',
@@ -449,6 +501,8 @@ module.exports = {
 
             doPostSearch: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search',
                 method: 'POST',
@@ -466,6 +520,8 @@ module.exports = {
 
             doPutSave: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search',
                 method: 'PUT',
@@ -483,6 +539,8 @@ module.exports = {
 
             doPostBulk: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/all',
                 method: 'PUT',
@@ -522,6 +580,8 @@ module.exports = {
 
             doGetRemove: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/id/:id',
                 method: 'DELETE',
@@ -535,6 +595,8 @@ module.exports = {
 
             doPostRemove: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search',
                 method: 'DELETE',
@@ -552,6 +614,8 @@ module.exports = {
 
             doGetSchema: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/schema',
                 method: 'GET',
@@ -565,6 +629,8 @@ module.exports = {
 
             doPostSchema: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.readPermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/schema',
                 method: 'POST',
@@ -581,6 +647,8 @@ module.exports = {
 
             doPostUpdateSchema: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/schema/update',
                 method: 'POST',
@@ -598,6 +666,8 @@ module.exports = {
 
             doGetRemoveIndex: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permissionConfig: 'schemaApi.writePermission',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/index',
                 method: 'DELETE',
@@ -613,6 +683,8 @@ module.exports = {
             },
             doPostIndex: {
                 secured: true,
+                authTokenTypes: ['access'],
+                permission: 'system.schema.index.rebuild',
                 accessGroups: ['userGroup'],
                 key: '/:indexName/search/index',
                 method: 'POST',

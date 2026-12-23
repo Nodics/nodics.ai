@@ -11,7 +11,18 @@
 
 "use strict";
 
-/** @module eWaste/config/properties @description Defines reusable e-waste defaults and project-injectable integration seams. @layer config @owner eWaste @override Later layers supply application codes, valuation services, marketplace policy and contextual guidance. */
+/** @module eWaste/config/properties @description Defines reusable e-waste defaults and project-injectable integration seams. @layer config @owner eWaste @override Later layers supply application codes, valuation services, marketplace policy and contextual guidance.
+ * @property {Object} httpHardening Contributes storefront origins for receivers selected by the deployment graph.
+ * @property {Object} copilot Declares the provider profiles used by the eWaste application.
+ * @property {Object} waste Adds listing and submission review views to the Waste workspaces.
+ * @property {Object} wasteSubmission Specifies assessment requirements and photo suggestions for incoming submissions.
+ * @property {Object} wasteImpact Connects environmental assessments to calculation profiles.
+ * @property {Object} eWaste Defines collection journeys, reward rules and channel behavior for the accelerator.
+ * @property {Object} apiExposure Defines route categories for eWaste. The router checks exposure separately from caller permissions.
+ * @property {Object} product Defines marketplace authoring requirements for Circa products.
+ * @property {Object} digitalCore Supplies ownership checks and evidence requirements for digital items.
+ * @property {Object} backofficeApplicationInitialization Identifies eWaste releases used by guided preparation before application activation.
+ */
 module.exports = {
   httpHardening: {
     cors: {
@@ -590,8 +601,6 @@ module.exports = {
     application: {
       code: "EWASTE",
       frameworkModuleName: "nodics.waste",
-      backendModuleName: "eWaste",
-      requiredScenarioModules: [{ $config: "ref", path: "eWaste.application.backendModuleName" }],
       telegramIdentity: { provider: "TELEGRAM", requireBrowserHandoff: true },
     },
     presentation: {},
@@ -627,8 +636,6 @@ module.exports = {
       digitalOwnership: {
         enabled: null,
         qualified: null,
-        allowedServicePrincipals: [],
-        customerEvidenceApiName: "/internal/customer-evidence",
         targets: {
           commerce: "COMMERCE",
           loyalty: "LOYALTY",
@@ -690,14 +697,12 @@ module.exports = {
         "eWaste:core-reference": {
           "kind": "Electronics submission presets",
           "required": true,
-          "trigger": "USER",
-          "dataType": "core"
+          "trigger": "USER"
         },
         "eWaste:drop-off-location": {
           "kind": "Electronic waste drop-off vocabulary",
           "required": true,
-          "trigger": "USER",
-          "dataType": "core"
+          "trigger": "USER"
         },
         "eWaste:foundation": {
           "$config": "replace",
@@ -999,20 +1004,17 @@ module.exports = {
       electronicsCollection: {
         "requiredFunctionalModules": [
           {
-            "code": "nodics.location",
-            "label": "Location capability"
+            "code": "nodics.location"
           },
           {
             "code": "nodics.waste",
             "label": "Waste Management capability"
           },
           {
-            "code": "nodics.loyalty",
-            "label": "Loyalty capability"
+            "code": "nodics.loyalty"
           },
           {
-            "code": "nodics.commerce",
-            "label": "Commerce capability"
+            "code": "nodics.commerce"
           }
         ],
         "activationPolicy": {

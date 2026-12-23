@@ -18,7 +18,6 @@
       "cms"
     ],
     "runtimeModule": true,
-    "loadableByNodicsModuleLoader": true,
     "owns": [
       "configuration",
       "schema",
@@ -26,9 +25,7 @@
       "llm"
     ],
     "runtime": {
-      "router": false,
-      "publish": true,
-      "web": false
+      "publish": true
     },
     "displayName": "CMS Staged Versioning"
   }

@@ -355,27 +355,6 @@ module.exports = {
         let message = String(error && (error.message || error.code) || '');
         return /already current/i.test(message);
     },
-    /** Builds the delegated human publication context for baseline lifecycle operations. */
-    actorRequest: function (request, defaultReason) {
-        let input = request.baseline || {};
-        let requestedBy = String(input.requestedBy || '');
-        if (!/^[A-Za-z0-9][A-Za-z0-9@._:-]{0,255}$/.test(requestedBy)) {
-            throw new CLASSES.NodicsError('CMS_BASELINE_HUMAN_REQUIRED', 'A delegated human administrator identity is required');
-        }
-        let serviceAuth = request.authData || {};
-        let permissions = ['publish.lifecycle.create', 'publish.lifecycle.view',
-            'publish.lifecycle.validate', 'publish.lifecycle.requestApproval'];
-        return Object.assign({}, request, { authData: Object.assign({}, serviceAuth, {
-            tokenType: 'access',
-            principalType: 'human',
-            loginId: requestedBy,
-            principalId: requestedBy,
-            userGroups: ['runtimeConfigAdminUserGroup', 'adminGroup'],
-            permissions: [...new Set([].concat(serviceAuth.permissions || [], permissions))],
-            delegatedBy: serviceAuth.principalId || serviceAuth.code || serviceAuth.serviceId
-        }), reason: input.reason || defaultReason,
-        correlationId: input.correlationId || request.correlationId || request.requestId });
-    },
     /** Derives a sanitized readiness projection from nImport and nPublish authorities. */
     status: async function (code, request) {
         this.assertStaged();
@@ -474,7 +453,7 @@ module.exports = {
     reconcileApproval: async function (code, request) {
         this.assertStaged();
         const descriptor = this.descriptor(code);
-        const actorRequest = baselineOperator.request(request, 'Reconcile retained CMS publication approval');
+        const actorRequest = baselineOperator.request(request, 'reconcileApproval', code, 'Reconcile retained CMS publication approval');
         const publication = await this.publication(descriptor, actorRequest);
         const binding = (request.baseline || {}).approvalRepairBinding;
         if (!publication || publication.state !== 'PENDING_APPROVAL' || !binding ||
@@ -504,7 +483,7 @@ module.exports = {
         this.assertStaged();
         const descriptor = this.descriptor(code);
         if (!descriptor.contentPackCode) throw new CLASSES.NodicsError('CMS_BASELINE_INVALID', 'This baseline does not select a content pack');
-        const actor = this.actorRequest(request, 'Install the configured baseline content pack');
+        const actor = baselineOperator.request(request, 'installContentPack', code, 'Install the configured baseline content pack');
         const release = await this.release(descriptor, actor);
         const input = Object.assign({}, actor, { packCode: descriptor.contentPackCode });
         const result = release.status === 'CURRENT'
@@ -516,7 +495,7 @@ module.exports = {
     initiate: async function (code, request) {
         this.assertStaged();
         let input = request.baseline || {};
-        const actorRequest = baselineOperator.request(request, 'Administrator initiated CMS baseline publication');
+        const actorRequest = baselineOperator.request(request, 'initiate', code, 'Administrator initiated CMS baseline publication');
         let descriptor = this.descriptor(code);
         let release = await this.release(descriptor, request);
         const previousPublication = await this.publication(descriptor, request);
@@ -530,14 +509,14 @@ module.exports = {
             .some(item => item.status === 'VERSION_UNPINNED');
         if (release.status !== 'CURRENT' && release.sourceKind === 'CONTENT_PACK') {
             try {
-                await SERVICE.DefaultContentPackService.importPack(Object.assign({}, request,
+                await SERVICE.DefaultContentPackService.importPack(Object.assign({}, actorRequest,
                     { packCode: descriptor.contentPackCode, correlationId: request.correlationId || request.requestId }));
             } catch (error) {
                 if (!this.isAlreadyCurrent(error)) throw error;
             }
         } else if (release.status !== 'CURRENT' || input.forceRefresh === true) {
             try {
-                await SERVICE.DefaultDataReleaseService.execute({ tenant: request.tenant, authData: request.authData,
+                await SERVICE.DefaultDataReleaseService.execute({ tenant: request.tenant, authData: actorRequest.authData,
                     correlationId: request.correlationId || request.requestId,
                     releaseRequest: { dataType: descriptor.dataType || 'init', releaseCodes: [descriptor.releaseCode],
                         expectedReleases: { [descriptor.releaseCode]: descriptor.releaseVersion },
@@ -592,7 +571,7 @@ module.exports = {
     rollback: async function (code, request) {
         this.assertStaged();
         let descriptor = this.descriptor(code);
-        let actorRequest = this.actorRequest(request, 'Administrator rolled back CMS baseline publication');
+        let actorRequest = baselineOperator.request(request, 'rollback', code, 'Administrator rolled back CMS baseline publication');
         let publication = await this.publication(descriptor, actorRequest);
         if (!publication || publication.state !== 'ONLINE' || !publication.previousOnlineVersion) {
             throw new CLASSES.NodicsError('CMS_BASELINE_ROLLBACK_UNAVAILABLE', 'CMS baseline has no previous Online release to restore');
@@ -607,7 +586,7 @@ module.exports = {
     retire: async function (code, request) {
         this.assertStaged();
         let descriptor = this.descriptor(code);
-        let actorRequest = this.actorRequest(request, 'Administrator retired CMS baseline publication');
+        let actorRequest = baselineOperator.request(request, 'retire', code, 'Administrator retired CMS baseline publication');
         let publication = await this.onlinePublication(descriptor, actorRequest);
         if (!publication || publication.state !== 'ONLINE') {
             throw new CLASSES.NodicsError('CMS_BASELINE_RETIREMENT_UNAVAILABLE',

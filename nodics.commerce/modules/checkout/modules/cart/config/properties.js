@@ -15,6 +15,11 @@
  * @layer config
  * @owner cart
  * @override Extend the required settings in the customer module or deployment layer that consumes them. The cart defaults remain the base.
+ * @property {Object} dataResetProvider Lists cart resources for an explicitly authorized reset. This inventory cannot enable reset.
+ * @property {Object} cart Defines shopper cart limits, merchant scope and customer API behavior.
+ * @property {Object} schemaPolicies Supplies named cart policy fragments that nDatabase merges before schema inheritance.
+ * @property {Object} backofficeApplicationInitialization Identifies cart releases used by guided preparation before application activation.
+ * @property {Object} data Describes the release sections that other modules can select for cart.
  */
 module.exports = {
   // Inert inventory; an allowed local server must explicitly select this capability.
@@ -91,14 +96,12 @@ module.exports = {
         "cart:permissionCatalogue": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         },
         "cart:participantTransactionAccess": {
           "kind": "Enterprise role definition prerequisite",
           "required": true,
-          "trigger": "USER",
-          "dataType": "init"
+          "trigger": "USER"
         }
       },
     },

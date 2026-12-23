@@ -10,7 +10,16 @@
  */
 
 /** @module wasteCore/src/utils/utils @description Provides shared Waste normalization helpers. @layer module @owner wasteCore @override Later modules may extend helpers while preserving source reference semantics. */
+const { serviceClient, servicePost } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
+
 module.exports = {
+    /** Request only the Commerce proof admitted by the certificate client. */
+    couponAcquisition: serviceClient(() => servicePost("digitalCore",
+        require("../../../../../nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/router/routers").digitalCore.ownershipEvidence.couponAcquisitionProof), {
+        authority: 'waste.certificateCoupons.commerce',
+        when: d => require('../service/defaultWasteCertificateCouponService')
+            .sourceAvailable(d.setting('wasteCore', 'waste', 'certificateCoupons.commerce')),
+    }),
     /** Normalizes arbitrary input to a trimmed string. */
     normalizeString: function (value) {
         return value === undefined || value === null ? '' : String(value).trim();

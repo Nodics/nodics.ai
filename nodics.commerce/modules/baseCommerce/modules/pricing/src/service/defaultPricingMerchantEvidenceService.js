@@ -61,7 +61,7 @@ const admission = {
       if ((enabled !== undefined && enabled !== true) || SERVICE.DefaultModuleService?.isLocalModuleActive?.("pricing") !== true ||
           CONFIG.get("runtimeRole")?.publication !== "OPERATIONAL") this.fail();
       approval = await SERVICE.DefaultRuntimeReceiverApprovalService.open(input, "pricing", "merchantEvidence", {
-        requireAdopted: policy?.qualified !== true || enabled !== true,
+        requireAdopted: true,
       });
       const callers = approval.entries;
       if (!Array.isArray(callers) || !callers.length || callers.length > 100 || callers.some(grant =>
@@ -155,7 +155,8 @@ module.exports = {
       auth.principalType !== "service" ||
       !auth.modules.includes("promotion") ||
       !Array.isArray(auth.permissions) ||
-      !auth.permissions.includes("commerce.pricing.merchant.evidence") ||
+      !auth.permissions.includes(require("../../../../../../../nodics.foundation/modules/nAuth/src/utils/utils").serviceRoutePermission(
+        require("../router/routers").pricing.merchantEvidence.evaluate)) ||
       (auth.enterpriseCode !== undefined && auth.enterpriseCode !== auth.entCode) ||
       !admission.selected(policy)
     )

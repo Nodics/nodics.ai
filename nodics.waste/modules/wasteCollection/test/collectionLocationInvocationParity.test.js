@@ -39,11 +39,33 @@ test('local and remote Location invocation preserve identical existing collectio
         consumer.invokeModule = async options => options.responseSelector({ data: structuredClone(envelope) });
         const remote = await consumer.enrich([source], { tenant: 'testTenant' });
         assert.deepEqual(local, remote);
-        assert.deepEqual(local.records[0].location, location);
+        assert.deepEqual(local.records[0].location, {
+            code: location.code, latitude: location.latitude, longitude: location.longitude, addressRef: ''
+        });
+        assert.equal(Object.hasOwn(local.records[0].location, 'status'), false, 'internal status stays with Location');
         assert.equal(local.records[0].latitude, location.latitude);
         assert.equal(local.sourceCounts.locations, 1);
         assert.deepEqual(source, { code: 'WCP_FIXTURE', locationRef: { module: 'locationCore', schema: 'location', code: location.code } });
     } finally { delete global.SERVICE; }
+});
+
+test('the Profile request type and its projected permission always agree', async () => {
+    const { clientRequests } = require('../../../../nodics.foundation/modules/nService/src/utils/utils');
+    const requests = clientRequests(require('../src/utils/utils'), 'OPERATIONAL', {});
+    assert.deepEqual(requests.map(request => request.type), ['address', 'enterprise']);
+    const calls = [];
+    const consumer = { ...collection, invokeModule: async options => { calls.push(options); return []; } };
+    for (const operation of requests) {
+        await consumer.loadProfileRecords({ tenant: 'testTenant' }, operation.type, ['A']);
+        const sent = calls.at(-1);
+        assert.equal(sent.moduleName, operation.moduleName);
+        assert.equal(sent.methodName, operation.methodName);
+        assert.equal(sent.apiName, operation.apiName);
+        assert.equal(sent.request.tenant, 'testTenant');
+        assert.equal(operation.permissionPath, 'profileReferenceRead.types.' + sent.requestBody.type + '.permission');
+    }
+    assert.throws(() => consumer.loadProfileRecords({}, 'employee', ['A']), /Unsupported Profile reference/);
+    assert.equal(calls.length, 2);
 });
 
 test('a failed Location owner remains unavailable without fabricated coordinates', async () => {

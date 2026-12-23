@@ -98,8 +98,8 @@ module.exports = {
         tenant: r.tenant,
         request: privateRequest,
         targetAuthority: { publication: "OPERATIONAL" },
-        methodName: "POST",
-        apiName: "/internal/merchant/priced-transaction",
+        ...require("../../../../../../../nodics.foundation/modules/nService/src/utils/utils").servicePost("pricing",
+          require("../../../pricing/src/router/routers").pricing.merchantEvidence.evaluate),
         requestBody: {
           enterpriseCode: r.enterpriseCode,
           couponCode: r.couponCode,

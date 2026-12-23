@@ -996,3 +996,10 @@ suites as well as nService's activation routing regression.
 When startup validation is active and Profile supplies bootstrap policy, BackOffice uses the same nAuth validator as Profile Init. Missing prerequisites and failed validation report NOT_READY. Report only a fixed owner action, never credential values or validator errors. This checks the configured bootstrap policy. The authenticated session and grant owners still verify current access.
 
 Use the nConfig build and active deployment, including instance and node when available. An instance-specific read cannot reuse earlier server-only evidence. Actor-bound history also separates Enterprise, principal and grants. A changed build may have a historical predecessor. It invalidates current acknowledgement. Require one active warning for the selected code and optional path, preserve its authenticated reviewer across storage, response and audit, and leave it visible. Require generated insert confirmation and one exact uncached readback. Reject ambiguous, incomplete, expired and foreign evidence. On uncertainty inspect the saved receipt before another action.
+
+## Capability visibility
+
+Use the capability's requiredPermissions and the effective nRouter principal for
+leases, navigation, actions and documentation. A service wildcard or an API key
+without the scope cannot expose a human action. Screen visibility cannot
+authorize an API call. Do not maintain a parallel module permission map.

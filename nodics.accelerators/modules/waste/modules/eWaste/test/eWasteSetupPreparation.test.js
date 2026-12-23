@@ -46,8 +46,23 @@ test("a selected location feature needs only its owner and supports a complete d
   global.CONFIG = { get: key => key === "backofficeApplicationInitialization" ? configuration : undefined };
   global.CLASSES = { NodicsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
   initializer.getPropertyBindingContext = () => { throw Error("Other optional peers must remain unread"); };
+  global.NODICS = {
+    getRawModule(name) {
+      assert.equal(name, "eWaste");
+      return { name, path: require("node:path").resolve(__dirname, "..") };
+    },
+  };
+  global.SERVICE = {
+    DefaultDataReleaseService: require("../../../../../../nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService"),
+  };
   const result = application.resolvePreparationProfile({ dataPackages: [{ code: "eWaste:dropOffLocation", useOwnerRelease: true }] });
-  assert.deepEqual(result.dataPackages, [{ code: "eWaste:drop-off-location", ...configuration.preparationReleases.eWaste["eWaste:drop-off-location"], targetServer: "partnerPlaces", targetRuntimeRole: "PARTNER_LOCATION" }]);
+  assert.deepEqual(result.dataPackages, [{
+    code: "eWaste:drop-off-location",
+    ...configuration.preparationReleases.eWaste["eWaste:drop-off-location"],
+    dataType: "core",
+    targetServer: "partnerPlaces",
+    targetRuntimeRole: "PARTNER_LOCATION",
+  }]);
   assert.equal(configuration.preparationReleases.eWaste["eWaste:drop-off-location"].required, true);
 });
 

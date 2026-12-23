@@ -11,12 +11,15 @@
 
 /**
  * @module nodics.commerce/config/properties
- * @description Composes standard Commerce receiver, identity and workflow source selections.
+ * @description Composes standard Commerce receiver and identity selections. Workflow resolves publication reviews from deployed owners.
  * @layer config
  * @owner nodics.commerce
  * @override Project, environment, server, node, and tenant layers may override
  * intentional configuration deltas while concrete child modules retain all
  * business behavior and schema ownership.
+ * @property {Object} backofficeFunctionalModuleActivationData Lists data prerequisites for activating a functional module through BackOffice.
+ * @property {Object} data Contributes release selections consumed by nImport during initialization.
+ * @property {Object} apiExposure Defines route categories for nodics.commerce. The router checks exposure separately from caller permissions.
  */
 
 module.exports = {
@@ -52,13 +55,7 @@ module.exports = {
               "$config": "replace",
               "value": [
                 "accessGroups",
-                "enterpriseRoles",
-                {
-                  "$config": "ref",
-                  "module": "product",
-                  "path": "data.dataReleases.contributionDefaults.product.processDefinitions",
-                  "spread": true
-                }
+                "enterpriseRoles"
               ]
             }
           },
@@ -70,13 +67,7 @@ module.exports = {
                 "accessGroups",
                 "enterpriseRoles",
                 "businessAccessRoles",
-                "permissionCatalogue",
-                {
-                  "$config": "ref",
-                  "module": "promotion",
-                  "path": "data.dataReleases.contributionDefaults.promotion.processDefinitions",
-                  "spread": true
-                }
+                "permissionCatalogue"
               ]
             }
           },
@@ -99,10 +90,11 @@ module.exports = {
             "moduleName": "cart",
             "sections": {
               "$config": "replace",
-              "value": [
-                "participantTransactionAccess",
-                "permissionCatalogue"
-              ]
+              "value": {
+                "$config": "ref",
+                "module": "cart",
+                "path": "data.dataReleases.contributionDefaults.cart.accessDefinitions"
+              }
             }
           },
           {
@@ -119,10 +111,11 @@ module.exports = {
             "moduleName": "bidding",
             "sections": {
               "$config": "replace",
-              "value": [
-                "participantTransactionAccess",
-                "permissionCatalogue"
-              ]
+              "value": {
+                "$config": "ref",
+                "module": "bidding",
+                "path": "data.dataReleases.contributionDefaults.bidding.accessDefinitions"
+              }
             }
           },
           {
@@ -131,13 +124,7 @@ module.exports = {
               "$config": "replace",
               "value": [
                 "specialAccessGroups",
-                "specialAccessRoles",
-                {
-                  "$config": "ref",
-                  "module": "inventory",
-                  "path": "data.dataReleases.contributionDefaults.inventory.processDefinitions",
-                  "spread": true
-                }
+                "specialAccessRoles"
               ]
             }
           },
@@ -155,31 +142,8 @@ module.exports = {
                 "enterpriseRoles"
               ]
             }
-          },
-          {
-            "moduleName": "pricing",
-            "sections": {
-              "$config": "replace",
-              "value": {
-                "$config": "ref",
-                "module": "pricing",
-                "path": "data.dataReleases.contributionDefaults.pricing.processDefinitions"
-              }
-            }
-          },
-          {
-            "moduleName": "tax",
-            "sections": {
-              "$config": "replace",
-              "value": {
-                "$config": "ref",
-                "module": "tax",
-                "path": "data.dataReleases.contributionDefaults.tax.processDefinitions"
-              }
-            }
           }
-        ],
-        "remove": []
+        ]
       },
     },
   },

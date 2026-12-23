@@ -218,3 +218,12 @@ Source/unit evidence must not be reported as browser or live migration acceptanc
 On a changed approval the private base retains one previous ready definition with its approval revision and a digest covering the deployment, enterprise, base code, revision and selection. Identical rebuilds preserve that predecessor. Existing records without a predecessor acquire one only on a later changed approval. No content, credentials, index snapshots or prior permissions are copied.
 
 The existing draft command accepts the current code and revision with `restoreApprovedRevision` instead of a draft. Only a manager with current model access may restore, and only on a ready base with no pending changes. A paused base remains paused. Check the saved draft before approving it. Approval revalidates fields and builds a fresh generation from current owner records. An inconclusive build follows existing recovery rules. Restoration cannot revive retired content or switch a Search index.
+
+## Source refresh authority
+
+Request Workflow start only for an active API with enabled refresh, selected
+assignments and a reachable manual or event trigger. The independent owner
+callback requires a fresh assignment, a single-use claim and current source
+visibility. Pass the digest-bound decision privately to ingestion, rechecking
+the source, Enterprise, assignment and version before writing. A copied input
+or a general service identity cannot acquire source management rights.

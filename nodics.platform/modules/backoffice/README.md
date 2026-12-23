@@ -207,3 +207,7 @@ Technical Overview shows configuration observations by enrolled instance. Compar
 - [Incident repair binding](llm/contracts/README.md#incident-repair-binding). Bind the incident blocker and signed Enterprise to the existing durable repair intent.
 
 - [Owner proposal checks](llm/contracts/README.md#owner-proposal-checks). Pass a single reviewed Media target and digest through the existing readiness contract.
+
+## Service access visibility
+
+BackOffice filters each registered workspace for the signed user. See [service access navigation](llm/contracts/capability-registry-contract.md#service-access-navigation).

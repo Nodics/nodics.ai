@@ -102,6 +102,15 @@ try {
       },
     );
     assert.strictEqual(result.generated, true, fileName + " must generate");
+    const ignores = fs.readFileSync(path.join(outputRoot, ".gitignore"), "utf8").split("\n");
+    for (const name of [
+      ".nodics/", "temp/", "runtimeData/", "envs/**/generated/", "**/llm/generated/",
+      "**/src/controller/gen/", "**/src/facade/gen/", "**/src/service/gen/", "**/test/gen/",
+      "envs/**/state/", "envs/**/runtime/", "*.pid", "*.log", "*.tmp", ".env.local", "build/", "dist/"
+    ]) {
+      assert(ignores.includes(name), "Missing private workspace exclusion " + name);
+    }
+    assert(!ignores.includes("**/generated/"), "Builder composition files must remain deliverable");
     assert(
       fs.statSync(path.join(outputRoot, "backend/customer")).isDirectory(),
       "Backend customer extension directory must exist",
