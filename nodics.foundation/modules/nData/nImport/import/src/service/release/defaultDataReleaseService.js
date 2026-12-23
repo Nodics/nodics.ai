@@ -38,14 +38,6 @@ const governedProcessSelections = new WeakSet();
 const deployedProcessSelections = new WeakMap();
 const signedInitAdmissions = new WeakMap();
 
-/** Compare Staged operator groups against current active ancestry without changing the signed actor. */
-const operatorGroupCodes = auth => {
-  const groups = auth?.userGroups;
-  if (!Array.isArray(groups)) return [];
-  return groups.some(group => typeof group === "object")
-    ? UTILS.getUserGroupCodes(groups) : groups;
-};
-
 /**
  * @module import/service/release/DefaultDataReleaseService
  * @description Discovers immutable active-module and explicitly allowlisted destination contributions, validates installation plans, and invokes the existing nImport execution authority.
@@ -54,6 +46,14 @@ const operatorGroupCodes = auth => {
  * @override Projects may extend release policy or installation persistence while preserving manifest integrity, active-module ownership, tenant isolation, and nImport execution.
  */
 module.exports = {
+  /** Compare Staged operator groups against current active ancestry without changing the signed actor. */
+  operatorGroupCodes: function (auth) {
+    const groups = auth?.userGroups;
+    if (!Array.isArray(groups)) return [];
+    return groups.some(group => typeof group === "object")
+      ? UTILS.getUserGroupCodes(groups) : groups;
+  },
+
   activeExecutions: new Map(),
 
   /** Projects action eligibility from actual routes and existing profile execution checks; never grants permission. @param {Object} request Original actor. @param {string} kind Release type or profile. @param {string[]} required Existing profile requirements. @returns {string[]} Actor-bound actions. */
@@ -1433,7 +1433,7 @@ module.exports = {
     if (target.enabled !== true || target.indexName || !target.schemaName || !target.operation ||
         !NODICS.getActiveModules().includes(target.moduleName) || !Array.isArray(target.userGroups) ||
         !Array.isArray(request.authData.userGroups)) return;
-    const groups = operatorGroupCodes(request.authData);
+    const groups = this.operatorGroupCodes(request.authData);
     if (!target.userGroups.some(code => groups.includes(code))) return;
     const schema = NODICS.getModule(target.moduleName)?.rawSchema?.[target.schemaName];
     const operations = schema?.dataReleaseOperations;
@@ -2119,7 +2119,7 @@ module.exports = {
       request?.tenant === write.release.tenant &&
       request.schemaModel?.rawSchema === write.schema &&
       request.schemaModel?.schemaName === write.schemaName &&
-      operatorGroupCodes(request.authData).includes(write.group)
+      this.operatorGroupCodes(request.authData).includes(write.group)
     );
   },
 
@@ -2204,7 +2204,7 @@ module.exports = {
         (code) =>
           typeof code === "string" &&
           release.operatorGroups.includes(code) &&
-          operatorGroupCodes(operationRequest.authData).includes(code),
+          this.operatorGroupCodes(operationRequest.authData).includes(code),
       );
     if (!group)
       return this.executeIdentityAuthorityOperation(
@@ -2352,7 +2352,7 @@ module.exports = {
           : [];
         const draft = drafts?.get(release);
         if (stagedTargets.length || draft) delete importRequest.importRun;
-        const operatorGroups = operatorGroupCodes(request.authData).filter(group => typeof group === "string");
+        const operatorGroups = this.operatorGroupCodes(request.authData).filter(group => typeof group === "string");
         const actor = request.authData;
         const actorEnterprise = this.releaseActorEnterprise(actor, plan.tenant);
         const identity = {

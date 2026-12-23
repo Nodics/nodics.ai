@@ -14,36 +14,6 @@ const { realpathSync } = require('node:fs');
 const { confirmedModuleResponsePayload } = require('../../../../nService/src/utils/utils');
 const { excludesHumanEligibilityByServiceGroup } = require('../../../../nAuth/src/utils/utils');
 
-/** Compare signed aliases only. An owner may authorize a different target Enterprise. */
-const consistentPrincipal = auth =>
-    (auth?.entCode === undefined || auth.enterpriseCode === undefined || auth.entCode === auth.enterpriseCode) &&
-    (auth?.tenantCode === undefined || auth.tenant === undefined || auth.tenant === auth.tenantCode);
-
-/**
- * Resolve a request's grants at most once for one synchronous decision.
- * No decision is accepted from the request or retained by the pipeline.
- * @param {Object} pipeline Active router implementation, including layered checks.
- * @param {Object} request Original authenticated request.
- * @returns {Object} The registered checks with one local grant reader.
- */
-const decisionPipeline = (pipeline, request) => {
-    let grants;
-    return Object.create(pipeline, {
-        getGrantedPermissions: {
-            value: subject => subject === request
-                ? (grants ??= pipeline.getGrantedPermissions(request))
-                : pipeline.getGrantedPermissions(subject),
-        },
-    });
-};
-
-/** Keep group denial first and retain lazy evaluation for routes without permissions. */
-const routeDenial = (pipeline, request) => {
-    const local = decisionPipeline(pipeline, request);
-    if (!local.hasAccessGroup(request)) return 'group';
-    if (!local.hasRoutePermission(request)) return 'permission';
-};
-
 /**
  * @module router/service/request/DefaultSecuredRequestPipelineService
  * @description Secured API request pipeline that validates credentials, authorizes API
@@ -65,6 +35,36 @@ const routeDenial = (pipeline, request) => {
  * @property {string|string[]} request.router.authTokenTypes Authenticated token types allowed to invoke the route.
  */
 module.exports = {
+    /** Compare signed aliases only. An owner may authorize a different target Enterprise. */
+    consistentPrincipal: function (auth) {
+        return (auth?.entCode === undefined || auth.enterpriseCode === undefined || auth.entCode === auth.enterpriseCode) &&
+            (auth?.tenantCode === undefined || auth.tenant === undefined || auth.tenant === auth.tenantCode);
+    },
+
+    /**
+     * Resolve a request's grants at most once for one synchronous decision.
+     * No decision is accepted from the request or retained by the pipeline.
+     * @param {Object} request Original authenticated request.
+     * @returns {Object} The registered checks with one local grant reader.
+     */
+    decisionPipeline: function (request) {
+        let grants;
+        return Object.create(this, {
+            getGrantedPermissions: {
+                value: subject => subject === request
+                    ? (grants ??= this.getGrantedPermissions(request))
+                    : this.getGrantedPermissions(subject),
+            },
+        });
+    },
+
+    /** Keep group denial first and retain lazy evaluation for routes without permissions. */
+    routeDenial: function (request) {
+        const local = this.decisionPipeline(request);
+        if (!local.hasAccessGroup(request)) return 'group';
+        if (!local.hasRoutePermission(request)) return 'permission';
+    },
+
     /**
      * Awaits selected live tenant preparation only after secured route admission.
      * nService retains inventory, namespace, resource and credential ownership.
@@ -194,7 +194,7 @@ module.exports = {
                 this.LOG.debug('Authorizing bearer token credential');
                 const verified = await SERVICE.DefaultAuthorizationProviderService.authorizeToken(request);
                 const auth = confirmedModuleResponsePayload(verified, 1);
-                if (!/^SUC_/.test(verified?.code || '') || !auth || auth !== verified.result || !consistentPrincipal(auth) ||
+                if (!/^SUC_/.test(verified?.code || '') || !auth || auth !== verified.result || !this.consistentPrincipal(auth) ||
                     typeof auth.tenant !== 'string' || !auth.tenant ||
                     (request.tenant !== undefined && request.tenant !== auth.tenant) ||
                     (request.entCode !== undefined && request.entCode !== auth.entCode))
@@ -260,7 +260,7 @@ module.exports = {
             process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', 'authenticated token type cannot execute this action'));
             return;
         }
-        const denial = routeDenial(this, request);
+        const denial = this.routeDenial(request);
         if (denial) {
             process.error(request, response, new CLASSES.NodicsError('ERR_AUTH_00003', denial === 'group'
                 ? 'current user do not have access to this resource'
@@ -281,7 +281,7 @@ module.exports = {
                 code !== undefined && code !== enterprise) ||
             router?.secured !== true || router.active === false) return false;
         const subject = { tenant: request.tenant, authData: auth, router };
-        return this.hasAcceptedTokenType(subject) && !routeDenial(this, subject);
+        return this.hasAcceptedTokenType(subject) && !this.routeDenial(subject);
     },
 
     /** Require both the owner's minimum and the active receiver's effective command and exposure. */
@@ -383,7 +383,7 @@ module.exports = {
      */
     hasRoutePermission: function (request) {
         const router = request.router || {};
-        if (!consistentPrincipal(request.authData)) return false;
+        if (!this.consistentPrincipal(request.authData)) return false;
         const signedTenant = request.authData?.tenant;
         if (signedTenant !== undefined && request.tenant !== undefined && signedTenant !== request.tenant) return false;
         if ([router.permission, router.permissions, router.permissionConfig].every(value => value === undefined)) return true;
@@ -461,7 +461,7 @@ module.exports = {
      */
     getGrantedPermissions: function (request) {
         let authData = request.authData || {};
-        if (!consistentPrincipal(authData)) return [];
+        if (!this.consistentPrincipal(authData)) return [];
         // Explicit empty grants are authoritative, including after revocation.
         if (authData.accessRestriction || authData.runtimeScope || authData.apiKeyScopes !== undefined)
             return this.normalizePermissions(authData.permissions).filter(code =>
@@ -485,7 +485,7 @@ module.exports = {
         if (auth?.principalType !== 'human' || auth.tokenType !== 'access' ||
             auth.authenticationMethod !== 'PASSWORD' || typeof CONFIG === 'undefined') return false;
         const retained = auth.allUserGroupCodes;
-        if (!consistentPrincipal(auth) || !Array.isArray(groups) ||
+        if (!this.consistentPrincipal(auth) || !Array.isArray(groups) ||
             (retained !== undefined && !Array.isArray(retained)) ||
             !CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup) return false;
         return !auth.isSystem && !auth.runtimeScope &&
@@ -505,7 +505,7 @@ module.exports = {
      * @returns {{permissions: string[], platform: boolean}} Current decision inputs.
      */
     getAuthorizationView: function (request) {
-        const local = decisionPipeline(this, request);
+        const local = this.decisionPipeline(request);
         return { permissions: local.getGrantedPermissions(request), platform: local.hasPlatformFullAccess(request) };
     },
 

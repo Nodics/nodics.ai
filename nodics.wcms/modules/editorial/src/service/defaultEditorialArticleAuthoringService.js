@@ -14,16 +14,16 @@ const { isAcknowledgedGeneratedFind, isConfirmedGeneratedRevisionUpdate } = requ
 
 const actions = require('../router/routers').editorial.editorialAuthoring;
 
-/** Bind the saved revision review to the original employee through all owner reads. */
-const authorizeReview = (request, action) => {
-    const authorize = () => SERVICE.DefaultEditorialDraftCommandService.authorize(request, action.permissions || action.permission);
-    const actor = authorize();
-    return () => {
-        if (authorize() !== actor) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'The reviewing employee changed');
-    };
-};
-
 module.exports = {
+    /** Bind the saved revision review to the original employee through all owner reads. */
+    authorizeReview: function (request, action) {
+        const authorize = () => SERVICE.DefaultEditorialDraftCommandService.authorize(request, action.permissions || action.permission);
+        const actor = authorize();
+        return () => {
+            if (authorize() !== actor) throw new CLASSES.NodicsError('ERR_AUTH_00003', 'The reviewing employee changed');
+        };
+    },
+
     /** Checks the generated read acknowledgement before any returned rows become authoring evidence. */
     confirmedRead: function (response, maximum = Number.MAX_SAFE_INTEGER, tenant) {
         const rows = response?.result;
@@ -108,7 +108,7 @@ module.exports = {
     },
     /** Validates saved copy and marks only its eligible exact revision READY after an acknowledged state CAS. */
     validate: async function (request) {
-        const verify = authorizeReview(request, actions.validate);
+        const verify = this.authorizeReview(request, actions.validate);
         const input = await this.storedInput(request);
         if (!['DRAFT', 'CHANGES_REQUESTED', 'READY'].includes(input.article.status)) {
             throw new CLASSES.NodicsError('ERR_EDT_00002', 'This article is already governed by review or publication; inspect its current state');
@@ -129,7 +129,7 @@ module.exports = {
     },
     /** Evaluates pre-workflow readiness without starting a Process instance. */
     evaluateReadiness: async function (request) {
-        const verify = authorizeReview(request, actions.evaluateReadiness);
+        const verify = this.authorizeReview(request, actions.evaluateReadiness);
         const input = await this.storedInput(request);
         const featuredMedia = await SERVICE.DefaultEditorialFeaturedMediaService.evaluate(request, input.article);
         verify();

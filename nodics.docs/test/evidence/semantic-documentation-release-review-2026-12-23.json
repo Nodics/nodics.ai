@@ -1,0 +1,230 @@
+{
+  "reviewedAt": "2026-12-23",
+  "reviewer": "Codex",
+  "boundary": "Source review of changed dependencies against the existing canonical sections. No human approval, publication or live execution.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-23",
+    "reviewer": "Codex",
+    "scope": [
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Communication providers",
+      "Workflow and BPM source map",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 4,
+    "retainedCurrentItems": 18,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-receiver-decisions-2026-12-23.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Axis setup and user-safe error contracts",
+      "assessment": "Axis navigation resolves the current operation against the signed employee and its receivers. A visible setup step still needs the owner check before execution.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The setup reader still selects a deployed owner and requires a signed employee for baseline actions. The operator bearer travels with the runtime proof and stays out of the readiness response. The setup guide distinguishes selected stages, pending authority and aggregate diagnostics. The nPublish coordinator can read only its approved plan. Registry visibility uses effective permissions and cannot authorize a write.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js": {
+          "before": "a3c01144a071c70bb52377d7dd841661954fc7fa0cfa4b7abd36f80fa762f147",
+          "after": "4e37d92e5e40c7b127e454d30004a27f8510d207f51f861196837ffcf59ba958",
+          "proof": "Axis navigation resolves the current operation against the signed employee and its receivers. A visible setup step still needs the owner check before execution."
+        }
+      }
+    },
+    {
+      "item": "CMS exact source map",
+      "assessment": "The documentation reader restricts access by policy mode, channel and lifecycle state before exposing content. CMS authoring routes retain the authoring write permission. Publishing and delivery remain separate operations.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Read the CMS baseline router and authoring guide together. The baseline mutation schema now carries the original employee bearer as write-only data. This supports the guide’s distinction between a saved draft, review of a frozen revision and the active Online manifest. It gives no generic update right to Workbench.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.wcms/modules/cms/src/service/documentation/defaultCmsDocumentationGovernanceService.js": {
+          "before": "62c722c1234f4fd6835305a5068b603dca3fd273298cdca22d383b0f9579f2e4",
+          "after": "bd6556759e024943362f99333c2cc6a00f47f1a90a083d70c0d5f269f94c7faa",
+          "proof": "The documentation reader restricts access by policy mode, channel and lifecycle state before exposing content."
+        },
+        "nodics.wcms/modules/cms/src/router/routers.js": {
+          "before": "c242657a4480dd8438a4ffd307aab2cdd4bed14055edbe5cb3c69ae25d20c8f2",
+          "after": "3a555e5210f76816b0c0950e6d3439696c6b73d9d5637bd1131f95c50327f5c7",
+          "proof": "CMS authoring routes retain the authoring write permission. Publishing and delivery remain separate operations."
+        }
+      }
+    },
+    {
+      "item": "Commerce product, price, inventory, and fulfillment authoring",
+      "assessment": "Listing authoring validates the selected deployment alias before the signed read. It leaves cataloguing and inventory admission with their owners. Pricing checks the publisher and existing publish and Product requirements before selecting any owner persistence context. Digital redemption resolves the original Enterprise and retains the employee check for merchant operations separately from customer use.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Commerce keeps publication and fulfillment separate from the Digital sale operation. The eWaste adapter requires the current principal and exact delegation when crossing Enterprises. Catalogue, inventory and physical fulfillment evidence confer no right to transfer ownership.",
+        "evidenceFile": "semantic-documentation-receiver-decisions-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductListingAuthoringService.js": {
+          "before": "5cdad7cf7f863261d8b069ad822b19c0be034c5a6193d30339672828f336d3c5",
+          "after": "40a68964749d0e8400f1896ac9d50b650b498ebd95a571526d8d6e645e2cefc1",
+          "proof": "Listing authoring validates the selected deployment alias before the signed read. It leaves cataloguing and inventory admission with their owners."
+        },
+        "nodics.commerce/modules/baseCommerce/modules/pricing/src/service/defaultPricingPublicationService.js": {
+          "before": "fb243f4aa560ce2a93fae551c6b95741444303daf4f4ac2a4d215a5f0434e2ce",
+          "after": "a26f63ca197dc67bcefa7e35895623101402c347f69ee2de01101ecbe682eb3e",
+          "proof": "Pricing checks the publisher and existing publish and Product requirements before selecting any owner persistence context."
+        },
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/src/service/defaultDigitalCommerceMerchantService.js": {
+          "before": "ebbf4613075e2882f415551c82363b0093b9779fc4581f0f14295e47d8d82d2f",
+          "after": "c3f1106c5d335d5214963b89a6e02154041202169e357a8ee3f34976f6d108fa",
+          "proof": "Digital redemption resolves the original Enterprise and retains the employee check for merchant operations separately from customer use."
+        }
+      }
+    },
+    {
+      "item": "Module Registry journey",
+      "assessment": "The registry derives the available lifecycle commands for the current actor. Registration and activation still check permission independently. Registry phase counters record failures and durations without replacing the owner result or making a registration active. Axis navigation resolves the current operation against the signed employee and its receivers. A visible setup step still needs the owner check before execution.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked capability registration and registry visibility against the Module Registry journey. Both derive the user’s effective permission set. Each required permission must survive the current restrictions before a registered workspace can be shown. The guide still separates registration, dependency availability, the employee’s permissions and the project label.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.platform/modules/backoffice/src/service/registry/defaultFunctionalModuleCatalogueService.js": {
+          "before": "4e8a80e9d0f33c89ea976423b39e0e1fddc223430cfa9d009d0533fa1b85ed7e",
+          "after": "379b1a54e8419a7f14b37a6e3a49ad6ca16e89caa524d5c0b6407fdf19e2b873",
+          "proof": "The registry derives the available lifecycle commands for the current actor. Registration and activation still check permission independently."
+        },
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeRegistryService.js": {
+          "before": "1ff6ca426515eae829730495205140558a6b177171769f8ae78fc8efa2c359cf",
+          "after": "2fe259a2ecde5afd34b7f5e2744fd7568fc1167ac1fa42a3e9d7db2d2bc31ee5",
+          "proof": "Registry phase counters record failures and durations without replacing the owner result or making a registration active."
+        },
+        "nodics.platform/modules/backoffice/src/service/registry/defaultBackofficeCapabilityRegistryService.js": {
+          "before": "a3c01144a071c70bb52377d7dd841661954fc7fa0cfa4b7abd36f80fa762f147",
+          "after": "4e37d92e5e40c7b127e454d30004a27f8510d207f51f861196837ffcf59ba958",
+          "proof": "Axis navigation resolves the current operation against the signed employee and its receivers. A visible setup step still needs the owner check before execution."
+        }
+      }
+    },
+    {
+      "item": "Commerce Search guide",
+      "assessment": "Product discovery supplies one Enterprise under both reader aliases and refuses inconsistent inputs. Search continues to read the selected Store projection.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The ranking and discovery readers keep the selected tenant and Enterprise on a bounded service principal. Checked their role against the Search guide's active Store, published catalogue, issuer eligibility and ranking priority guidance. Calling through discovery confers no extra entitlement and does not replace the published projection.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductDiscoveryService.js": {
+          "before": "08b31b8e5e6af0960087d86c6b1572b486e01f5c26425f3af356e438b3a26609",
+          "after": "0fa60fa84394049ef39aaa0c5873182256e2d35c00f31111b72a5f6f49e16cd3",
+          "proof": "Product discovery supplies one Enterprise under both reader aliases and refuses inconsistent inputs. Search continues to read the selected Store projection."
+        }
+      }
+    },
+    {
+      "item": "Payment Core and provider split",
+      "assessment": "The Loyalty payment adapter requires a direct service account and internal proof. It cannot turn a shopper permission into a ledger operation.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The refund executor constructs its service identity with the Tenant and Enterprise of the operation. The loyalty adapter now explicitly requires the internal credential. These agree with the guide’s separation of the selected method, provider receipt, original capture and refund authority. The article still reserves financial acceptance for actual provider qualification.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService.js": {
+          "before": "a1911410649aa6cc2670ca9b1f9891be17b1ce42797e9ecea32009841cfb6b1d",
+          "after": "e5b3c3ae84694e72ec3cf1dc9a91ac9334d11ea567db0a823e72787dea064451",
+          "proof": "The Loyalty payment adapter requires a direct service account and internal proof. It cannot turn a shopper permission into a ledger operation."
+        }
+      }
+    },
+    {
+      "item": "Cache provider runbooks",
+      "assessment": "API, item and Search keys now distinguish actor and target Enterprise, grant origin, membership and restricted scopes. Engine selection, TTL and invalidation remain independent.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The cache registry and local and Redis service implementations retain the original engine selection, key handling and invalidation operations.",
+        "evidenceFile": "semantic-documentation-source-formatting-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nCache/cache/src/service/config/defaultCacheConfigurationService.js": {
+          "before": "3ab004addfb9d3eb0278be7879d765b6cde09d083bb872d405d7b2257e1f3afd",
+          "after": "3c2719ab544e18a01c55565f782ce842b80f4049e3e3ed54f9be2f10a20d92ea",
+          "proof": "API, item and Search keys now distinguish actor and target Enterprise, grant origin, membership and restricted scopes. Engine selection, TTL and invalidation remain independent."
+        }
+      }
+    },
+    {
+      "item": "Communication providers",
+      "assessment": "Intent sending and identity verification use their distinct source approvals and require current scope before provider dispatch.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The provider guide still requires a current sender decision before delivery. The corrected template guide distinguishes Request messages from Request identity verification. Both are separate from resource selection, provider enablement, retry and delivery evidence.",
+        "evidenceFile": "semantic-documentation-receiver-decisions-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.communication/modules/commsCore/src/service/defaultCommunicationRuntimeService.js": {
+          "before": "79476ce9f1d346f2884c8ebba927088e96a2c941b3f3742e8e4ee24ce6bd2f21",
+          "after": "203aa1480c0a7da0d85f2d9f8974ea3c118369bede0623d4e10f64941874e145",
+          "proof": "Intent sending and identity verification use their distinct source approvals and require current scope before provider dispatch."
+        }
+      }
+    },
+    {
+      "item": "Workflow and BPM source map",
+      "assessment": "Process resolves a human action against the actor and Enterprise. Its delegation checks preserve the separate service scope. The action registry resolves declared module names against metadata. The selected action still needs its Workflow instance and owner decision.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Workflow definitions still own the review steps. A signed start or dispatch uses the current owner decision and the exact definition or Enterprise. Removing empty lists leaves human decisions, single-use callbacks, suspension and operator history in their respective owners.",
+        "evidenceFile": "semantic-documentation-receiver-decisions-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessRuntimeLifecycleService.js": {
+          "before": "72d38e899b2c5176adf241b54a658854e7062267eac1822299b8b73fb8023703",
+          "after": "ee45f0c24849a1c46600850e584623bbd6f86cfd89a84e167f5bf10b904eb798",
+          "proof": "Process resolves a human action against the actor and Enterprise. Its delegation checks preserve the separate service scope."
+        },
+        "nodics.process/modules/workflow/src/service/operation/defaultProcessActionAdapterRegistryService.js": {
+          "before": "affba907da3c9b2ac8e376ca5338227455c6381c376f3216ada7a43fc5404da1",
+          "after": "7ab82bcd15570d7c8fda51e1674f172fde6758cc9e8a5df8a321505432631582",
+          "proof": "The action registry resolves declared module names against metadata. The selected action still needs its Workflow instance and owner decision."
+        }
+      }
+    },
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "Import checks current active group ancestry for Staged operations without changing the signed employee, release selection or receipt.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Verified discovery against the current release reader. Owner routes identify Init sections without changing installation, startup admission or historical receipts. validateUpgradePolicy rejects changed same-version completed receipts including 0.0.0. A failed first attempt must match both the original version and checksum. Downgrade remains a separate decision.",
+        "evidenceFile": "semantic-documentation-activation-routes-2026-12-21.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": {
+          "before": "87bd4d2245e3b8ef1aa2478418f4095672a782fb68d82c96ee4fa39dccd509c6",
+          "after": "95e85557c97c8f78e948e1e6c81a3377a22b376b91b0e8ca14825100f2f380a6",
+          "proof": "Import checks current active group ancestry for Staged operations without changing the signed employee, release selection or receipt."
+        }
+      }
+    },
+    {
+      "item": "Internal-only classification register",
+      "assessment": "The Loyalty payment adapter requires a direct service account and internal proof. It cannot turn a shopper permission into a ledger operation. The adapter remains internal to the Payment and Loyalty guides.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The internal verifier remains a Communication capability covered by the overview and provider guide. Its challenge permission and receiver selection stay independent of message sending and provider transport.",
+        "evidenceFile": "semantic-documentation-receiver-decisions-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.commerce/modules/payment/modules/paymentProviders/modules/loyaltyRewardProvider/src/service/defaultLoyaltyRewardPaymentProviderService.js": {
+          "before": "a1911410649aa6cc2670ca9b1f9891be17b1ce42797e9ecea32009841cfb6b1d",
+          "after": "e5b3c3ae84694e72ec3cf1dc9a91ac9334d11ea567db0a823e72787dea064451",
+          "proof": "The Loyalty payment adapter requires a direct service account and internal proof. It cannot turn a shopper permission into a ledger operation."
+        }
+      }
+    }
+  ]
+}

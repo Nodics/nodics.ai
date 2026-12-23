@@ -17,15 +17,20 @@
  * @override Project modules may override this behavior through later active modules while preserving the published capability contract.
  */
 const { serviceClient, servicePost } = require("../../../../../nodics.foundation/modules/nService/src/utils/utils");
-const workflow = () => require("../../../../../nodics.process/modules/workflow/src/utils/utils");
-const review = d => d.setting('profile', 'enterpriseManagement', 'applications.review');
-const canReview = d => require('../service/enterprise/defaultEnterpriseApplicationReviewService').reviewAvailable(review(d));
-
 const { NativeHumanAdministratorGroup } = require("../../../../../nodics.foundation/modules/nAuth/src/utils/enums");
 const { hasDirectUserGroup, excludesHumanEligibilityByServiceGroup } = require("../../../../../nodics.foundation/modules/nAuth/src/utils/utils");
 const administratorGroups = [...NativeHumanAdministratorGroup.definition, "runtimeConfigAdminUserGroup"];
 
 module.exports = {
+    /** Resolve the active Enterprise review once per client selection. */
+    enterpriseReviewSettings: function (discovery) {
+        return discovery.setting('profile', 'enterpriseManagement', 'applications.review');
+    },
+    /** Use the same enablement test as the application owner. */
+    canReviewEnterprise: function (discovery) {
+        return require('../service/enterprise/defaultEnterpriseApplicationReviewService')
+            .reviewAvailable(module.exports.enterpriseReviewSettings(discovery));
+    },
     /** Only direct assignments can establish administrator, Platform or service identity. */
     requiresGroupAncestry: function (groups, codes) {
         return codes.some(code => !hasDirectUserGroup({ userGroups: groups }, code) &&
@@ -37,17 +42,17 @@ module.exports = {
         return administratorGroups.some(code => hasDirectUserGroup({ userGroups }, code));
     },
     /** Only an enabled review can start an instance. */
-    startEnterpriseReview: serviceClient(() => workflow().workflowInstanceStart(), { when: canReview }),
+    startEnterpriseReview: serviceClient(() => require("../../../../../nodics.process/modules/workflow/src/utils/utils").workflowInstanceStart(), { when: d => module.exports.canReviewEnterprise(d) }),
     /** Consume a claim only through the active employee application handler. */
-    claimEnterpriseReview: serviceClient(() => workflow().workflowActionClaim(), {
+    claimEnterpriseReview: serviceClient(() => require("../../../../../nodics.process/modules/workflow/src/utils/utils").workflowActionClaim(), {
         when: d => {
             const route = require('../router/routers').profile.loadDefaults.applyEmployeeApplicationDecision;
-            return canReview(d) && d.callback('profile', route.operation, route);
+            return module.exports.canReviewEnterprise(d) && d.callback('profile', route.operation, route);
         },
     }),
     /** Retirement has an independent qualification. */
-    retireEnterpriseReview: serviceClient(() => workflow().workflowReviewRetirement(), {
-        when: d => canReview(d) && review(d).retirementQualified === true,
+    retireEnterpriseReview: serviceClient(() => require("../../../../../nodics.process/modules/workflow/src/utils/utils").workflowReviewRetirement(), {
+        when: d => module.exports.canReviewEnterprise(d) && module.exports.enterpriseReviewSettings(d).retirementQualified === true,
     }),
     /** Employee invitation and recovery both use private intent delivery. */
     employeeCommunication: serviceClient(() => require("../../../../../nodics.communication/modules/commsApi/src/utils/utils").communicationRequest()),

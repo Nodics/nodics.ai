@@ -55,13 +55,13 @@ module.exports = {
 
   /** Builds service-account authorization context for internal Discovery configuration lookup. @param {Object} request Request. @returns {Object} Service authorization data. */
   serviceAuthData: function (request) {
+    const enterprise = request.enterpriseCode ?? request.entCode ?? request.enterprise?.code ??
+      request.authData?.entCode ?? request.authData?.enterpriseCode;
+    if ([request.entCode, request.enterprise?.code, request.authData?.entCode, request.authData?.enterpriseCode]
+      .some(code => code !== undefined && code !== enterprise)) throw new Error("Conflicting Product discovery Enterprise");
     return {
-      enterpriseCode: request.enterpriseCode ?? request.authData?.entCode,
-      entCode: request.enterpriseCode ?? request.authData?.entCode,
-      entCode:
-        request.entCode ||
-        (request.enterprise && request.enterprise.code) ||
-        (request.authData && request.authData.entCode),
+      enterpriseCode: enterprise,
+      entCode: enterprise,
       tenant: request.tenant,
       loginId: "productDiscovery",
       principalType: "service",

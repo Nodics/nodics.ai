@@ -655,3 +655,15 @@ test('legacy Product search entry points require authenticated operator and matc
     assert.equal(productReadRequests.length, 0);
     assert.equal(savedProjections.length, 0);
 });
+
+test('discovery binds a single Enterprise to the service reader and rejects inconsistent placement', () => {
+    for (const request of [{ enterpriseCode: 'north' }, { entCode: 'north' }, { enterprise: { code: 'north' } },
+        { authData: { entCode: 'north' } }, { authData: { enterpriseCode: 'north' } }]) {
+        const scope = discovery.serviceAuthData({ tenant: 'shared', ...request });
+        assert.equal(scope.entCode, 'north');
+        assert.equal(scope.enterpriseCode, 'north');
+        assert.equal(scope.tenant, 'shared');
+    }
+    assert.throws(() => discovery.serviceAuthData({ enterpriseCode: 'south', authData: { entCode: 'north' } }),
+        /Conflicting Product discovery Enterprise/);
+});
