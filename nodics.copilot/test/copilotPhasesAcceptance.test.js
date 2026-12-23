@@ -369,6 +369,7 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
   const knowledgeRuntime = load("copilotKnowledge/src/service/defaultCopilotKnowledgeRuntimeService");
   let selectedGroups;
   global.SERVICE = {
+    DefaultSecuredRequestPipelineService: require("../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
     DefaultCopilotPolicyService: load("copilotPolicy/src/service/defaultCopilotPolicyService"),
     DefaultCopilotKnowledgeDefinitionService: {
       migratedConfiguration: async (request, configuration) => {
@@ -422,6 +423,9 @@ test("Axis turns retrieve authorized evidence before invoking the provider and p
     const identity = {
       tenant: "default",
       authData: {
+        tenant: "default",
+        tokenType: "access",
+        principalType: "human",
         loginId: "admin",
         enterpriseCode: "enterprise",
         permissions: ["copilot.knowledge.internal.read"],
@@ -670,7 +674,7 @@ test("workbench mutations cross the runtime boundary through the owning secured 
     assert.equal(invocation.header["Idempotency-Key"], "plan-1:IPM-001");
     assert.equal(invocation.header.Authorization, "Bearer employee-token");
     assert.equal(invocation.header["x-enterprise-code"], "enterprise");
-    assert.deepEqual(invocation.request, { code: "IPM-001" });
+    assert.deepEqual(invocation.requestBody, { code: "IPM-001" });
   } finally {
     global.SERVICE = originalService;
   }
@@ -690,7 +694,7 @@ test("PriceRow creation uses the canonical lowercase resource and propagates rej
         assert.equal(options.moduleName, "regionalPricing");
         assert.equal(options.apiName, "/pricerow");
         assert.equal(options.methodName, "PUT");
-        assert.deepEqual(options.request, { code: "ROW-ONE" });
+        assert.deepEqual(options.requestBody, { code: "ROW-ONE" });
         assert.equal(options.targetAuthority.publication, "STAGED");
         throw rejection;
       },
