@@ -18,6 +18,8 @@
  * @owner database
  * @override A later active module can extend DefaultRecordOwnershipPolicyService through the service loader using the same artifact name.
  */
+const { excludesHumanEligibilityByServiceGroup } = require('../../../../../nAuth/src/utils/utils');
+
 module.exports = {
     /** Returns ownership metadata from the effective layered schema. */
     getPolicy: function (request) {
@@ -49,7 +51,7 @@ module.exports = {
         if (authData.isSystem === true && !authData.tokenType && !authData.principalType &&
             !request.httpRequest && !request.router) return true;
         if (authData.tokenType === 'access' || ['human', 'customer'].includes(authData.principalType))
-            return groups.some(group => group !== 'serviceAccountUserGroup' && policy.bypassGroups?.includes(group));
+            return groups.some(group => !excludesHumanEligibilityByServiceGroup([group]) && policy.bypassGroups?.includes(group));
         return groups.some(group => (policy.bypassGroups || []).includes(group));
     },
     /** Determines whether ownership applies to the current principal and schema. */

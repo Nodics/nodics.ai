@@ -15,7 +15,7 @@
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual: equal } = require('node:util');
 const { isCompleteGeneratedFind, isConfirmedGeneratedRevisionUpdate, confirmedGeneratedInsertRow } = require('../../../../nDatabase/database/src/utils/utils');
-const { NativeHumanAdministratorGroup, NativeRuntimePrincipal } = require('../../utils/enums');
+const { NativeHumanAdministratorGroup, NativeRuntimeConfigurationAdministratorGroup, NativeRuntimePrincipal } = require('../../utils/enums');
 const installer = 'RUNTIME_RECEIVER_APPROVALS';
 // The server selects inspection or change. Neither mode can be supplied in a request body.
 // Only a server-authorized change may cross into the private control writer.
@@ -434,7 +434,7 @@ module.exports = {
             groups.includes(CONFIG.get('identityGovernance')?.principalPolicy?.serviceGroup)) return;
         const { platform, permissions } = security.getAuthorizationView(request);
         if (!platform && !groups.some(group => NativeHumanAdministratorGroup.definition.includes(group))) return;
-        return { permissions, scope: { platform, receiver: platform || groups.includes('runtimeConfigAdminUserGroup') } };
+        return { permissions, scope: { platform, receiver: platform || groups.some(group => NativeRuntimeConfigurationAdministratorGroup.definition.includes(group)) } };
     },
 
     /** Only a verified Platform installer may adopt or revoke a signed receiver snapshot. */

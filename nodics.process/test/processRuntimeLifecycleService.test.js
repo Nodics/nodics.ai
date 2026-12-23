@@ -205,6 +205,7 @@ const triggers = [
 ];
 
 global.SERVICE = {
+  DefaultSecuredRequestPipelineService: require("../../nodics.foundation/modules/nRouter/src/service/request/defaultSecuredRequestPipelineService"),
   DefaultModelsUpdateInitializerService: require("../../nodics.foundation/modules/nDatabase/database/src/service/procs/update/defaultModelsUpdateInitializerService"),
   DefaultModuleRegistrationAgentService: {
     assertModuleOperational: async (moduleName, tenant) => {
@@ -442,7 +443,7 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
     () =>
       runtimeService.completeTask({
         tenant: "default",
-        authData: { loginId: "operator", permissions: [] },
+        authData: { ...employee, permissions: [] },
         taskCode: emergency.data.task.code,
         runtimeOperation: {
           decision: { approved: true, emergencyOverride: true },
@@ -453,7 +454,7 @@ const runtimeService = require("../modules/workflow/src/service/operation/defaul
   let emergencyCompleted = await runtimeService.completeTask({
     tenant: "default",
     authData: {
-      loginId: "operator",
+      ...employee,
       permissions: ["process.task.emergencyOverride"],
     },
     taskCode: emergency.data.task.code,

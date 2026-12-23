@@ -12,6 +12,8 @@
 const path = require('node:path');
 const { realpathSync } = require('node:fs');
 const { confirmedModuleResponsePayload } = require('../../../../nService/src/utils/utils');
+const { NativeHumanAdministratorGroup, NativeEmployeeGroup, NativeCustomerGroup,
+    NativePlatformAdministratorGroup } = require('../../../../nAuth/src/utils/enums');
 const { excludesHumanEligibilityByServiceGroup } = require('../../../../nAuth/src/utils/utils');
 
 /**
@@ -365,9 +367,10 @@ module.exports = {
         let effectiveUserGroupCodes = this.getEffectiveUserGroupCodes(userGroups);
         const principal = request.authData?.principalType;
         return Array.isArray(accessGroups) && effectiveUserGroupCodes.some(group => {
-            if (principal === 'customer' && ['employeeUserGroup', 'adminGroup', 'serviceAccountUserGroup',
-                'platformAdministratorUserGroup'].includes(group)) return false;
-            if (principal === 'human' && ['customerUserGroup', 'serviceAccountUserGroup'].includes(group)) return false;
+            if ((principal === 'human' || principal === 'customer') && excludesHumanEligibilityByServiceGroup([group])) return false;
+            if (principal === 'customer' && [NativeEmployeeGroup, NativeHumanAdministratorGroup,
+                NativePlatformAdministratorGroup].some(identity => identity.definition.includes(group))) return false;
+            if (principal === 'human' && NativeCustomerGroup.definition.includes(group)) return false;
             return accessGroups.includes(group);
         });
     },
@@ -493,7 +496,7 @@ module.exports = {
             auth.tenant === (CONFIG.get('defaultTenant') || 'default') &&
             (tenant === undefined || tenant === auth.tenant) &&
             auth.entCode === (CONFIG.get('defaultEnterprise') || 'default') &&
-            groups.some(group => this.resolveUserGroupCode(group) === 'platformAdministratorUserGroup' && group?.active !== false) &&
+            groups.some(group => NativePlatformAdministratorGroup.definition.includes(this.resolveUserGroupCode(group)) && group?.active !== false) &&
             !excludesHumanEligibilityByServiceGroup(this.getEffectiveUserGroupCodes(groups).concat(retained || []));
     },
 

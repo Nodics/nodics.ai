@@ -18,25 +18,13 @@ targets WCMS Staged. Verify installation and Online publication through CMS.
 [Whole gifts](llm/contracts/gift-notification-recipients.md), transfers, coupons
 and auctions share recipient selection.
 
-[Coupon reminder recipients](llm/contracts/coupon-notification-recipients.md) use
-Digital source proof, current preferences and explicit authorized Enterprise staff
-selections. Self-only Employee inbox identity supports Communication without a
-personal Customer account. Private admitted failures retain HTTP 403 with fixed
-RPC/proof/selection/binding diagnostics and no dependency details. Defaults remain
-off; no permissions are assigned.
+The [recipient selector](llm/contracts/notification-recipient-projections.md)
+checks current identity, permissions, scope and preferences. Private endpoints
+start disabled and grant no access. Employee inboxes need no Customer account.
 
-[Auction outcome recipients](llm/contracts/auction-notification-recipients.md)
-resolve Bidding's exact committed event through the same current permission,
-scope and preference checks. Enterprise participants receive messages only in
-explicitly selected genuine Employee inboxes, separate from the Store issuer.
-The private endpoint is implemented; activation and qualification remain off.
-
-The [shared recipient selector](llm/contracts/notification-recipient-projections.md)
-reuses current canonical identity, persisted permission groups, scope denials and
-preferences. Typed transfer notifications address Customer owners or explicitly
-configured, authorized Enterprise Employees in the existing Communication inbox. See
-[transfer notification recipients](llm/contracts/transfer-notification-recipients.md).
-The private endpoint is default-off; it does not expose contacts or assign recipients.
+- [Coupon reminders](llm/contracts/coupon-notification-recipients.md) require Digital proof and authorized staff selection. Private denials return bounded HTTP 403 diagnostics.
+- [Auction outcomes](llm/contracts/auction-notification-recipients.md) require Bidding’s committed event and selected Employee inboxes separate from the Store issuer.
+- [Transfers](llm/contracts/transfer-notification-recipients.md) reach Customer owners or explicitly authorized Enterprise employees through Communication without exposing contacts.
 
 Profile rechecks persisted identity, group and permissions for read-only [native Platform administrator evidence](llm/contracts/platform-administrator-evidence.md). Access, Wallet funding and consumer admission have separate owners.
 
@@ -239,4 +227,4 @@ Axis can estimate changes to permissions, roles and groups before an Init import
 
 ## Checking customer sign-in
 
-In Axis, open Enterprise administration, select Customer access, choose Telegram sign-in and inspect the application code. A signed Enterprise operator can see whether enrollment is active for their current Enterprise. Changing enrollment or viewing a credential reference remains a Platform responsibility. See [Enterprise enrollment status](llm/contracts/external-customer-identity.md#enterprise-enrollment-status).
+Under Enterprise administration → Customer access → Telegram sign-in, operators can check [enrollment](llm/contracts/external-customer-identity.md#enterprise-enrollment-status) for their Enterprise. Platform manages changes and credential references.

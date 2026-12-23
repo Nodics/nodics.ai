@@ -5,25 +5,17 @@
 The selected [Workflow CMS guides](data/docs-v001/records/documentation/workflowDocumentationRelease002ComponentData.js)
 cover business tasks, scheduled automation, runtime operations and safe extension.
 
-Workflow declares Axis help routes and anchors for human tasks and scheduled
-triggers. Tests check links. Employee access still requires installation,
-approval, authorization and Online publication.
+Axis help for tasks and schedules requires installation, approval, Online
+publication and employee access. Keep `documentation@0.0.0` in `docs-v001`.
+It includes rights-based review and scheduled command recovery. Existing pages
+remain published until replaced.
 
-`documentation@0.0.0` retains the 0.0.2 rights-based review and scheduled
-command recovery corrections. Identities, routes, anchors and thirteen other
-articles remain unchanged. Keep `docs-v001` canonical and 0.0.1 in fixtures.
-Nineteen page and search targets remain Staged. Existing publications stand
-until owners install, approve and publish replacements.
+The private read-only `/operations/capabilities` API reports trigger commands,
+receipt inspection and opt-in recording. [Command availability](llm/contracts/README.md#native-command-capability-projection)
+requires positive router and exposure evidence.
 
-The private read-only `/operations/capabilities` API projects current native
-trigger command admission, original-receipt inspection admission and the existing
-opt-in recording policy. It reuses effective router security and exposure guards;
-unavailable evidence never grants an action. See
-[command capability projection](llm/contracts/README.md#native-command-capability-projection).
-
-Human task lists support owner pagination and an actionable queue through the
-existing secured task API. See [task queue pagination](llm/contracts/README.md#task-queue-pagination)
-for filters, configuration, concurrency limits and operator recovery.
+See [task queue pagination](llm/contracts/README.md#task-queue-pagination) for
+secured queue filters, concurrency limits and recovery.
 
 For [CMS approval](llm/contracts/workflow-runtime-governance.md#owner-review-discovery),
 Workflow matches the deployed Staged callback and first-use identity to one

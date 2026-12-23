@@ -94,19 +94,25 @@ test('incomplete retained identities, oversized selectors and original context d
 });
 
 test('simultaneous callers and recovery retain independent request-local activation reads', async t => {
-    const f = fixture(t), actors = [];
+    const f = fixture(t), reads = [];
     SERVICE.Activation.activeVersions = async request => {
-        actors.push(request.authData.principalId);
+        assert.equal(request.authData.loginId, 'productDiscovery');
+        assert.equal(request.authData.tenant, f.request.tenant);
+        assert.equal(request.authData.entCode, f.request.enterpriseCode);
+        assert.equal(request.authData.principalId, undefined);
+        reads.push(request.authData);
         return [f.row.publicationVersion];
     };
     const contexts = ['actor-a', 'actor-b'].map(principalId => ({ ...structuredClone(f.request),
         authData: { ...f.request.authData, principalId } }));
     const refs = await Promise.all(contexts.map(request => f.owner.consumerReferences(request, [{ productCode: 'product' }])));
-    assert.equal(refs.length, 2); assert.deepEqual(actors.sort(), ['actor-a', 'actor-b']);
+    assert.equal(refs.length, 2);
+    assert.deepEqual(f.calls.map(call => call.scope.authData.principalId).sort(), ['actor-a', 'actor-b']);
+    assert.equal(new Set(reads).size, 2, 'Each activation read needs an independent internal context');
     const read = SERVICE.DefaultProductSearchProjectionService.get;
     SERVICE.DefaultProductSearchProjectionService.get = async () => { throw new Error('Owner read failed'); };
     await assert.rejects(f.owner.consumerReferences(contexts[0], [{ productCode: 'product' }]), /Owner read failed/);
     SERVICE.DefaultProductSearchProjectionService.get = read;
     assert.equal((await f.owner.consumerReferences(contexts[0], [{ productCode: 'product' }]))[0].targetVersion, f.row.publicationVersion);
-    assert.equal(actors.length, 4, 'Failures cannot leave a reusable authority or version cache');
+    assert.equal(new Set(reads).size, 4, 'Failures cannot leave a reusable authority or version cache');
 });

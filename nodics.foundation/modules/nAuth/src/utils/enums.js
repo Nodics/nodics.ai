@@ -19,6 +19,12 @@
 module.exports = {
     /** The native runtime login verified by Profile for an internal service token. */
     NativeRuntimePrincipal: Object.freeze({ definition: Object.freeze(['apiAdmin']) }),
+    /** Receiver changes require this specific appointment in addition to the administrator claim. */
+    NativeRuntimeConfigurationAdministratorGroup: Object.freeze({ definition: Object.freeze(['runtimeConfigAdminUserGroup']) }),
+    /** These native identity classes cannot cross the customer and employee boundary. */
+    NativeEmployeeGroup: Object.freeze({ definition: Object.freeze(['employeeUserGroup']) }),
+    NativeCustomerGroup: Object.freeze({ definition: Object.freeze(['customerUserGroup']) }),
+    NativePlatformAdministratorGroup: Object.freeze({ definition: Object.freeze(['platformAdministratorUserGroup']) }),
     /** Exact native group claim, including its verified active parent membership where that operation allows inheritance. */
     NativeHumanAdministratorGroup: Object.freeze({ definition: Object.freeze(['adminGroup']) }),
 };
