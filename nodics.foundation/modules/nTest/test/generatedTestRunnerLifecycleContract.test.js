@@ -44,9 +44,9 @@ try {
         assert.deepStrictEqual(runner[method](testDir), [regular]);
     }
     fs.rmSync(path.join(cleanRoot, 'test'), {recursive:true});
-    const result = spawnSync(process.execPath, [runnerPath], {
+    // A release invocation inherits the populated project. Select the empty fixture explicitly.
+    const result = spawnSync(process.execPath, [runnerPath, '--root=' + cleanRoot], {
         cwd: cleanRoot,
-        env: Object.assign({}, process.env, { NODICS_HOME: cleanRoot }),
         encoding: 'utf8'
     });
 
