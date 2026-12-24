@@ -91,23 +91,55 @@ module.exports = {
             : releases.readSealedSampleSection(owner, manifest, selection, ['SOURCE_CONTRIBUTION']);
     },
 
-    /** Reads only manifest-selected record payloads after nImport integrity admission; source presence is never installed-state evidence. */
-    readReleasePayloads: function (moduleRoot, sectionCode) {
+    /** Enumerate eligible Sample sections for one receiver without deriving authorization or installing data. */
+    sampleSections: function (moduleRoot, target) {
+        const root = fs.realpathSync(moduleRoot);
+        const metaData = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        const manifest = this.sourceReleaseReader().readAggregateManifest(
+            { path: root, name: metaData.name, metaData }, path.join(root, 'data/manifest.json'));
+        return Object.entries(manifest.sections).filter(([, section]) =>
+            section.kind === 'DATA_RELEASE' && this.matchesSample(section, target)).map(([code]) => code);
+    },
+
+    /** Check the same scope on discovery and again on the checksum-verified release before reading records. */
+    matchesSample: function (release, { destinationRole, owningDomain, environmentClass, installer }) {
+        return release.dataType === 'sample' && release.selectionPolicy === 'EXPLICIT' &&
+            release.destinationRole === destinationRole && release.owningDomain === owningDomain &&
+            release.installer === installer && Array.isArray(release.environmentScope) &&
+            release.environmentScope.some(code => code === 'ALL' || code === environmentClass);
+    },
+
+    /** Read verified release inputs. With a schema selection, inspect only records bound by enabled headers. */
+    readReleasePayloads: function (moduleRoot, sectionCode, schemas, sampleTarget) {
         const root = fs.realpathSync(moduleRoot), metadata = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
         const releases = module.exports.sourceReleaseReader();
         const raw = { name: metadata.name, path: root, metaData: metadata }, manifestPath = path.join(root, 'data/manifest.json');
         const manifest = releases.readAggregateManifest(raw, manifestPath), section = manifest?.sections[sectionCode];
         if (section?.kind !== 'DATA_RELEASE') throw new Error('Select an existing owner data release');
         const release = releases.inspectSourceManifest(raw, manifestPath, section, sectionCode);
+        if (sampleTarget && !module.exports.matchesSample(release, sampleTarget))
+            throw new Error('Sample release no longer matches the selected receiver');
         const reader = require('../quality/defaultDesignPrincipleAuditService');
-        const records = {};
+        const records = {}, headers = [];
+        const read = file => reader.readPropertySource(path.join(root, 'data', file), root);
+        if (schemas) {
+            for (const file of release.declaredFiles) {
+                if (!file.includes('/headers/') || !/\.(?:js|json)$/.test(file)) continue;
+                for (const group of Object.values(read(file))) {
+                    for (const { options } of Object.values(group)) {
+                        if (options?.enabled === true && schemas.includes(options.schemaName)) headers.push(options);
+                    }
+                }
+            }
+        }
         for (const file of release.declaredFiles) {
             if (!file.includes('/records/') || !/\.(?:js|json)$/.test(file)) continue;
-            records[file] = reader.readPropertySource(path.join(root, 'data', file), root);
+            if (schemas && !headers.some(item => item.dataFilePrefix === path.parse(file).name)) continue;
+            records[file] = read(file);
         }
         const after = releases.inspectSourceManifest(raw, manifestPath, section, sectionCode);
         if (after.checksum !== release.checksum) throw new Error('Release source changed during inspection');
-        return { release, records };
+        return schemas ? { release, records, headers } : { release, records };
     },
 
     /** Checks an explicitly selected unreleased source tree without changing manifests or runtime authority.
@@ -537,6 +569,75 @@ module.exports = {
         }));
     },
 
+    /**
+     * Bind the single original CMS documentation pack during creation of a named project.
+     * Verify all original members before editing owner fields. Leave author attribution and assets intact.
+     * @param {string} projectRoot Selected project checkout.
+     * @param {string} previous Explicit source package name.
+     * @returns {Object[]} Summary of the generated project changes.
+     */
+    bindProjectDocumentation: function (projectRoot, previous) {
+        const root = fs.realpathSync(projectRoot);
+        const project = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        const docs = require('../defaultApplicationDocumentationContractService');
+        const content = require('../../../../nData/nImport/import/src/service/contentPack/defaultContentPackService');
+        const member = relative => {
+            const file = docs.containedPath(root, 'data/' + relative, 'Project documentation');
+            const stat = fs.statSync(file);
+            if (!isUnlinkedOwnedPath(root, file) || !stat.isFile() || stat.nlink !== 1)
+                throw new Error('Expected a project-owned documentation source');
+            return file;
+        };
+        const file = member('manifest.json');
+        const original = fs.readFileSync(file, 'utf8');
+        const manifest = JSON.parse(original);
+        const section = manifest.sections?.documentation;
+        if (project.nodics?.kind !== 'application' || manifest.contractVersion !== 2 ||
+            ![previous, project.name].every(name => typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) ||
+            previous === project.name || manifest.module !== previous || section?.pack !== previous ||
+            Object.keys(manifest.sections).length !== 1 || section.kind !== 'CONTENT_PACK' ||
+            section.sourceMode !== 'cms-records' || section.contentPath !== 'docs-v001' ||
+            !this.isUnreleasedBaseline(section.version))
+            throw new Error('Expected one original starter documentation release');
+        docs.validateDataRelease(root);
+        const source = { manifest: section, fileRoot: path.dirname(file) };
+        const changes = [];
+        for (const [suffix, key] of [['Product', 'ownerFunctionalModule'], ['PageMetadata', 'ownerFunctionalModule'],
+            ['Media', 'ownerReference']]) {
+            const rows = content.documentationRecords(source, suffix);
+            if (!rows.length || (suffix === 'Product' && rows.length !== 1) ||
+                rows.some(row => row[key] !== previous || (suffix === 'Media' && row.ownerType !== 'DOCUMENTATION')))
+                throw new Error('Expected exact documentation ownership for ' + suffix);
+            const relative = Object.keys(section.generatedHashes).find(name =>
+                path.posix.dirname(name) === 'docs-v001/records/documentation' && name.endsWith(suffix + 'Data.js'));
+            const target = member(relative);
+            const before = fs.readFileSync(target, 'utf8');
+            if (docs.sha256(before) !== section.generatedHashes[relative]) throw new Error('Changed documentation record');
+            const start = before.indexOf('{', before.indexOf('module.exports'));
+            const records = JSON.parse(before.slice(start, before.lastIndexOf(';')));
+            for (const row of Object.values(records)) row[key] = project.name;
+            const after = before.slice(0, start) + JSON.stringify(records, null, 2) + before.slice(before.lastIndexOf(';'));
+            changes.push({ target, before, after });
+            section.generatedHashes[relative] = docs.sha256(after);
+        }
+        section.pack = manifest.module = project.name;
+        section.releaseChecksum = docs.releaseChecksum(section.generatedHashes);
+        changes.push({ target: file, before: original, after: JSON.stringify(manifest, null, 2) + '\n' });
+        const written = [];
+        try {
+            for (const change of changes) {
+                if (fs.readFileSync(change.target, 'utf8') !== change.before) throw new Error('Documentation changed during binding');
+                written.push(change);
+                fs.writeFileSync(change.target, change.after);
+            }
+            docs.validateDataRelease(root);
+        } catch (error) {
+            for (const change of written.reverse()) fs.writeFileSync(change.target, change.before);
+            throw error;
+        }
+        return [{ module: project.name, changedFiles: changes.length }];
+    },
+
     /** Runs the generic project manifest command. @param {string[]} args CLI arguments. @returns {Object[]} Summary. */
     runCli: function (args = process.argv.slice(2)) {
         const value = (name) =>
@@ -545,11 +646,14 @@ module.exports = {
                     argument.startsWith('--' + name + '='),
                 ) || ''
             ).slice(name.length + 3);
+        const projectRoot = value('project') || process.env.NODICS_PROJECT_ROOT || process.cwd();
+        if (args.some(argument => argument.startsWith('--bind-documentation-from'))) {
+            if (args.length !== 1 || !value('bind-documentation-from'))
+                throw new Error('Documentation binding requires one explicit source and a separate generation command');
+            return this.bindProjectDocumentation(projectRoot, value('bind-documentation-from'));
+        }
         return this.run({
-            projectRoot:
-                value('project') ||
-                process.env.NODICS_PROJECT_ROOT ||
-                process.cwd(),
+            projectRoot,
             module: value('module'),
             check: args.includes('--check'),
         });

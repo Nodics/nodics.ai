@@ -75,7 +75,7 @@
       "pages": 3,
       "components": 3,
       "routes": 3,
-      "releaseChecksum": "014f435de347d49bfbc9246f5ec7128bb5794e3511ea7af31ef6c341a4e68d48",
+      "releaseChecksum": "ec0aceaf8dd854d01d4eeaa05514324e1c3c56ec6192dda2770c2b36acf62da3",
       "generatedHashes": {
         "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease003NodeData.js": "670718747d8d70a14b26dcfd42c640e87931120d66b7a8e35b24ee90a8d1fb4a",
         "docs-v001/records/documentation/copilotKnowledgeDocumentationPageData.js": "d4eb4ea079d57627a04846b2c602fe4c621951a01f53600f9bbffd3d4c3cae9c",
@@ -92,10 +92,10 @@
         "docs-v001/assets/documentation/files/images/legacy-retirement-desktop.png": "8f5462ab0e003398df3905904a88d15dc0efd59c5b8a25cecda8efcd922f1318",
         "docs-v001/assets/documentation/files/images/legacy-retirement-mobile.png": "84178c7f2e7641296cd71d28dd4b7bba48efd402df2e951fb22ad6ff4eb76d63",
         "docs-v001/assets/documentation/copilotKnowledgeDocumentationAssetManifest.js": "edfee889de990d0b2adcd9d2920bfa31512fe7ef966fab64f22016c5292631ae",
-        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004PageMetadataData.js": "15c4d842cd1b28c66c950140c06b1002980d8f04f0470847c6c81ec6635fc9a3",
-        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004PublicationStateData.js": "38bde74ca942813db6c1b42c86610c028f6ced7b24a8d38723748a5e03fa84ac",
-        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004SearchMetadataData.js": "30f6d60facb2e0e6b9c70e57a287aecf6d04aab79c070caab9ba985863b7d658",
-        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js": "d54fbf60cb6c0d374530f0b92896524eb39be119ef08072045ab2de4fdb43186",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004PageMetadataData.js": "6ea32491deef0e0a5108a62892c84c02199213d31fda5fea25b0adca1aef6da6",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004PublicationStateData.js": "7c7193faa9584e74b893d34501aa922263afe9a1221a70e17dfc158f1249f939",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004SearchMetadataData.js": "19df23b48a1a26b53f37e1bdb1e7810053bd06f4c5045dec6e8b9f4f57b49b78",
+        "docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js": "282c59550eb59e7586efc4598b8282f2743ef6e91a2843285f1f9655820df18c",
         "docs-v001/headers/100_copilotKnowledgeDocumentationRelease004ContentPackHeader.js": "55ab7f401bbdb61da1625c7a9a073f4fbce7f12731c59e97e15bb35e23a6420e"
       },
       "includes": [

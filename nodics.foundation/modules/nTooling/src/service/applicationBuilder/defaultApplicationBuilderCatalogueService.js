@@ -21,6 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const contractService = require("./defaultApplicationBuilderContractService");
 const configUtils = require("../../../../nConfig/src/utils/utils");
+const projectCommands = require("../command/defaultProjectCommandService");
 const bindings = require("../../../../nConfig/src/service/defaultConfigurationBindingService");
 
 module.exports = {
@@ -223,6 +224,7 @@ module.exports = {
       ".nodics", "temp",
       require("../../../../nConfig/config/properties").servers.default.storage.root,
       "archive",
+      "test", "tests", "fixtures", "__fixtures__", "docs",
     ]);
     if (!fs.existsSync(directory)) {
       return packages;
@@ -233,6 +235,7 @@ module.exports = {
       if (packageJson.nodics) {
         packages.push({
           name: packageJson.name,
+          ...(packageJson.runtimeModule === false ? { runtimeModule: false } : {}),
           parent,
           requiredModules: packageJson.requiredModules,
           version: packageJson.version,
@@ -243,10 +246,7 @@ module.exports = {
               .split(path.sep)
               .join("/") || ".",
           metadataDigest: this.digest(packageJson),
-          ...(packageJson.nodics.applicationBuilder?.dataPack === true &&
-              fs.existsSync(path.join(directory, "data/manifest.json"))
-            ? { manifestDigest: this.digest(JSON.parse(fs.readFileSync(path.join(directory, "data/manifest.json"), "utf8"))) }
-            : {}),
+          ...this.packSource(directory, repositoryRoot, packageJson),
           nodics: packageJson.nodics,
         });
         parent = packageJson.name;
@@ -271,6 +271,28 @@ module.exports = {
     return packages;
   },
 
+  /**
+   * Identifies a pack from its module and owned Sample release without loading its records.
+   * A deliberate module opt-out wins. Explicit custom packs retain their own selection rules.
+   */
+  packSource: function (directory, root, metadata) {
+    const owner = metadata.nodics;
+    const explicit = owner.applicationBuilder?.dataPack;
+    const reference = explicit === undefined && configUtils.isReferenceContentPack(metadata) &&
+      Array.isArray(owner.extends) && owner.extends.length > 0 &&
+      Array.isArray(owner.owns) && owner.owns.includes("data");
+    if (!reference && explicit !== true) return {};
+    const file = path.join(directory, "data", "manifest.json");
+    if (!fs.existsSync(file)) return {};
+    if (!configUtils.isUnlinkedOwnedPath(root, file)) throw new Error("Unowned Builder pack manifest");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (reference && (manifest.module !== metadata.name || !Object.values(manifest.sections || {}).some(section =>
+      section?.kind === "DATA_RELEASE" && section.dataType === "sample" &&
+      section.selectionPolicy === "EXPLICIT" && section.owningDomain === metadata.name &&
+      Object.keys(section.files || {}).length > 0))) return {};
+    return { manifestDigest: this.digest(manifest), ...(reference ? { referenceSample: true } : {}) };
+  },
+
   /** Reads the owner's declared support without running project sources or applying deployment selections. */
   readOwnerComposition: function (group, frameworkRoot, initializer) {
     const root = path.resolve(frameworkRoot, group.moduleRoot);
@@ -288,7 +310,8 @@ module.exports = {
     const groups = [];
     for (const item of packages) {
       const declaration = item.nodics?.applicationBuilder;
-      if (item.nodics?.kind !== "group" || !declaration?.presets) continue;
+      if (item.nodics?.kind !== "group" || !declaration?.presets ||
+          !configUtils.isRuntimeModule(item) || item.nodics.retired === true) continue;
       const builder = structuredClone(declaration);
       let supported;
       for (const [code, preset] of Object.entries(builder.presets)) {
@@ -307,14 +330,16 @@ module.exports = {
     return groups;
   },
 
-  /** Supplies standard templates only in the absence of a project selection. Never widens an explicit list. */
-  resolveBuilderPresets: function (declaration, groups, resolveSelector = name => name) {
+  /** Supplies owner templates for an absent project selection. Never widens an explicit list. */
+  resolveBuilderPresets: function (declaration, groups, resolveSelector = name => name, packs = []) {
     const standard = declaration === undefined;
     const metadata = standard ? {
       presets: Object.fromEntries(groups.flatMap(group => Object.keys(group.presets).map(code => [code, {}]))),
       frontends: groups.flatMap(group => structuredClone(group.frontends || [])),
       compositions: [],
     } : structuredClone(declaration);
+    const inheritCompositions = standard || (metadata && !Object.hasOwn(metadata, "compositions"));
+    if (inheritCompositions && metadata) metadata.compositions = [];
     if (!metadata?.presets || Array.isArray(metadata.presets) || typeof metadata.presets !== "object" ||
         !Array.isArray(metadata.compositions)) {
       throw new Error("Invalid nodics.applicationBuilder presets or compositions");
@@ -323,7 +348,7 @@ module.exports = {
     const defaults = new Map();
     for (const frontend of metadata.frontends || []) {
       const settings = {};
-      for (const key of ["stores", "backendRuntimes", "corsOrigins", "market", "frontends"]) {
+      for (const key of ["stores", "backendRuntimes", "corsOrigins", "market", "frontends", "packDomains"]) {
         if (!Object.hasOwn(frontend, key)) continue;
         settings[key] = frontend[key];
         delete frontend[key];
@@ -341,16 +366,28 @@ module.exports = {
       if (matches.length > 1) throw new Error("Ambiguous Builder preset owner: " + code);
       const group = matches[0];
       const template = group && structuredClone(group.presets[code]);
-      const storefront = preset.storefront ?? template?.storefront;
-      const effective = { composition: code, ...template, ...structuredClone(defaults.get(storefront)), ...preset };
-      if (standard) {
-        templatePaths.set(effective.composition, group.moduleRoot + "/package.json#nodics.applicationBuilder.presets." + code);
+      const compositionCode = preset.composition ?? template?.composition ?? code;
+      const candidates = metadata.compositions.filter(item => item.code === compositionCode);
+      const boundFrontend = candidates.length === 1 ? candidates[0].frontend : undefined;
+      const storefront = preset.storefront ?? boundFrontend ?? template?.storefront;
+      const effective = { composition: code, ...template, ...structuredClone(defaults.get(storefront)), ...preset, storefront };
+      if (Object.hasOwn(effective, "packs") && (!Array.isArray(effective.packs) ||
+          effective.packs.some(pack => typeof pack !== "string" || !pack.trim()) ||
+          new Set(effective.packs).size !== effective.packs.length))
+        throw new Error("Invalid Builder preset packs: " + code);
+      if (inheritCompositions && template && effective.composition === code) {
+        if (standard) templatePaths.set(effective.composition, group.moduleRoot + "/package.json#nodics.applicationBuilder.presets." + code);
+        // Only the standard single-domain template can offer a unique installed reference Sample.
+        const eligible = standard && !Object.hasOwn(template, "packs") && effective.domains.length === 1 &&
+          Object.values(group.presets).flatMap(item => item.domains).length === 1
+          ? packs.filter(pack => pack.referenceSample && pack.frameworkGroup === group.name) : [];
+        if (eligible.length > 1) throw new Error("Ambiguous Builder reference Sample for " + group.name);
         metadata.compositions.push({
           code: effective.composition,
           frontend: effective.storefront,
           domains: effective.domains.map(domain => domain.toLowerCase()),
           rendererKeys: [...effective.renderers],
-          dataPacks: [],
+          dataPacks: Object.hasOwn(effective, "packs") ? [...effective.packs] : eligible.map(pack => pack.code),
         });
       }
       const composition = metadata.compositions.find(item =>
@@ -358,8 +395,23 @@ module.exports = {
       metadata.presets[code] = { packs: composition?.dataPacks || [], ...effective };
       if (!group) continue;
       owners.set(code, group);
+      // A selected pack can use its single supported domain. Never infer selection or override a preset map.
+      if (!Object.hasOwn(preset, "packDomains") && !Object.hasOwn(template, "packDomains")) {
+        const selected = metadata.presets[code];
+        for (const packCode of selected.packs || []) {
+          const pack = packs.find(item => item.code === packCode);
+          if (pack?.frameworkGroup !== group.name || Object.hasOwn(selected.packDomains || {}, packCode)) continue;
+          const domains = template.domains.filter(domain => selected.domains.includes(domain));
+          if (domains.length === 1) selected.packDomains = { ...selected.packDomains, [packCode]: domains[0].toLowerCase() };
+        }
+      }
       if (composition && composition.domains === undefined)
         composition.domains = template.domains.map(domain => domain.toLowerCase());
+      if (composition && effective.composition === code) {
+        if (composition.rendererKeys === undefined && Array.isArray(effective.renderers))
+          composition.rendererKeys = [...effective.renderers];
+        if (composition.dataPacks === undefined) composition.dataPacks = [];
+      }
       if (declaration?.defaultPreset === undefined && group.defaultPreset === code) {
         if (metadata.defaultPreset) throw new Error("Ambiguous Builder default preset");
         metadata.defaultPreset = code;
@@ -369,10 +421,10 @@ module.exports = {
   },
 
   /** Validates the resolved frontend identities and composition keys before catalogue discovery. */
-  readBuilderMetadata: function (customerRoot, groups = [], resolveSelector) {
+  readBuilderMetadata: function (customerRoot, groups = [], resolveSelector, packs) {
     const file = path.join(customerRoot, "package.json");
     const declaration = JSON.parse(fs.readFileSync(file, "utf8")).nodics?.applicationBuilder;
-    const { metadata, standard, templatePaths } = this.resolveBuilderPresets(declaration, groups, resolveSelector);
+    const { metadata, standard, templatePaths } = this.resolveBuilderPresets(declaration, groups, resolveSelector, packs);
     if (!Array.isArray(metadata.frontends) || (standard && !Object.keys(metadata.presets).length))
       throw new Error("Builder requires frontend declarations and available owner templates");
     if (metadata.defaultPreset !== undefined && !Object.hasOwn(metadata.presets, metadata.defaultPreset))
@@ -406,15 +458,16 @@ module.exports = {
     return { ...metadata, templatePaths };
   },
 
-  /** Discovers explicit data packs and projects their canonical dependency names.
+  /** Discovers owner-bound data packs and projects their canonical dependency names.
    * @param {Object[]} packages Discovered Framework or customer-owned packages.
    * @param {Object} [modules] Canonical index for ordinary package selectors.
    * @param {Object[]|Object} [records] Original source records for functional group ownership.
+   * @param {boolean} [customer] Allow project reference packs under loader ownership rules.
    * @returns {Object[]} Data pack descriptors with source provenance.
    */
-  discoverDataPacks: function (packages, modules = {}, records = modules) {
+  discoverDataPacks: function (packages, modules = {}, records = modules, customer = false) {
     return packages
-      .filter((item) => item.nodics.applicationBuilder?.dataPack === true)
+      .filter(item => item.nodics.applicationBuilder?.dataPack === true || (customer && item.referenceSample))
       .map((item) => {
         const extensions = [].concat(item.nodics.extends || []).map(selector =>
           configUtils.resolveModuleExtension(selector, typeof selector === "string" ? modules : records));
@@ -423,6 +476,7 @@ module.exports = {
           moduleRoot: item.moduleRoot,
           extends: extensions,
           frameworkGroup: configUtils.referencePackGroup(extensions, modules),
+          ...(item.referenceSample ? { referenceSample: true } : {}),
           ...(item.manifestDigest ? { manifestDigest: item.manifestDigest } : {}),
           metadataDigest: item.metadataDigest,
         };
@@ -433,24 +487,40 @@ module.exports = {
   /**
    * Returns repository verification commands without executing package scripts.
    * @param {string} repositoryRoot Explicit repository root.
-   * @returns {Object<string,string>} Verification-related scripts.
+   * @param {boolean} [project] Include the installed project's canonical command targets.
+   * @returns {Object} Verification-related scripts and resolved project commands.
    */
-  discoverQualificationCommands: function (repositoryRoot) {
+  discoverQualificationCommands: function (repositoryRoot, project = false) {
     const packagePath = path.join(repositoryRoot, "package.json");
     if (!fs.existsSync(packagePath)) {
       return {};
     }
     const scripts =
       JSON.parse(fs.readFileSync(packagePath, "utf8")).scripts || {};
-    return Object.keys(scripts)
-      .filter((name) =>
-        /^(?:verify|test|acceptance:|qualification:)/.test(name),
-      )
-      .sort()
-      .reduce((result, name) => {
-        result[name] = scripts[name];
-        return result;
-      }, {});
+    const commands = project ? projectCommands.resolveCommands(repositoryRoot) : {};
+    const result = {};
+    for (const [name, target] of Object.entries(commands)) {
+      if (/^(acceptance|qualification):/.test(name)) result[name] = target;
+    }
+    for (const [name, script] of Object.entries(scripts)) {
+      if (!/^(?:verify|test|acceptance:|qualification:)/.test(name)) continue;
+      if (project) {
+        const forwarded = /^nodics project:run ([\w:-]+)(?:\s|$)/.exec(script);
+        if (forwarded && !Object.hasOwn(commands, forwarded[1]))
+          throw new Error("Unavailable project command: " + forwarded[1]);
+        if (Object.hasOwn(result, name) && script === "nodics project:run " + name) continue;
+      }
+      const selections = project && typeof script === "string"
+        ? [...script.matchAll(/(?:^|&&\s*)nodics test:suite --suite=project:([\w-]+)(?=\s|$)/g)]
+        : [];
+      if (selections.length) {
+        const runner = require("../command/defaultTestSuiteCommandService");
+        result[name] = { script, plans: selections.map(match => runner.projectPlan(repositoryRoot, match[1])) };
+      } else {
+        result[name] = Object.hasOwn(result, name) ? { target: result[name], script } : script;
+      }
+    }
+    return result;
   },
 
   /**
@@ -482,13 +552,14 @@ module.exports = {
     }));
     const modules = Object.fromEntries(records.map(item => [item.name, item]));
     const frameworkDataPacks = this.discoverDataPacks(frameworkPackages, modules, records);
-    const customerDataPacks = this.discoverDataPacks(customerPackages, modules, records);
+    const groups = this.builderGroups(frameworkPackages, group => this.readOwnerComposition(group, roots.framework));
+    const customerDataPacks = this.discoverDataPacks(customerPackages, modules, records, true)
+      .filter(pack => !pack.referenceSample || groups.some(group => group.name === pack.frameworkGroup));
     const packOwners = new Set();
     for (const pack of [...frameworkDataPacks, ...customerDataPacks]) {
       if (packOwners.has(pack.code)) throw new Error("Data pack has multiple source owners: " + pack.code);
       packOwners.add(pack.code);
     }
-    const groups = this.builderGroups(frameworkPackages, group => this.readOwnerComposition(group, roots.framework));
     const domainsByGroup = new Map(groups.map(group => [group.name, Object.values(group.presets)
       .flatMap(preset => preset.domains).map(domain => domain.toLowerCase())]));
     const capabilities = frameworkPackages.map((packageObject) => ({
@@ -497,7 +568,8 @@ module.exports = {
       kind: packageObject.nodics.kind || "capability",
       displayName: packageObject.nodics.displayName || packageObject.name,
       moduleRoot: packageObject.moduleRoot,
-      runtimeModule: packageObject.nodics.runtimeModule === true && packageObject.nodics.loadableByNodicsModuleLoader !== false,
+      runtimeModule: packageObject.nodics.runtimeModule === true && configUtils.isRuntimeModule(packageObject) &&
+        packageObject.nodics.retired !== true,
       ...(domainsByGroup.has(packageObject.name) ? { domains: domainsByGroup.get(packageObject.name) } : {}),
       extends: [].concat(packageObject.nodics.extends || [])
         .map(selector => configUtils.resolveModuleExtension(selector, typeof selector === "string" ? modules : records)).sort(),
@@ -505,7 +577,7 @@ module.exports = {
       metadataDigest: packageObject.metadataDigest,
     }));
     const metadata = this.readBuilderMetadata(roots.customer, groups,
-      selector => configUtils.resolveConfigurationModuleName(selector, modules));
+      selector => configUtils.resolveConfigurationModuleName(selector, modules), customerDataPacks);
     const catalogue = {
       contractVersion: 1,
       readOnly: true,
@@ -540,7 +612,7 @@ module.exports = {
       qualificationCommands: {
         framework: this.discoverQualificationCommands(roots.framework),
         frontend: this.discoverQualificationCommands(roots.frontend),
-        customer: this.discoverQualificationCommands(roots.customer),
+        customer: this.discoverQualificationCommands(roots.customer, true),
       },
     };
     const portableCatalogue = Object.assign({}, catalogue, {

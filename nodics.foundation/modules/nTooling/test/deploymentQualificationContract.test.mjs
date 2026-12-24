@@ -62,6 +62,14 @@ const freshPlan = createQualificationPlan({ workspace, includeFresh: true });
 const fresh = freshPlan.local.find((step) => step.id === 'project-fresh-acceptance');
 assert(fresh && fresh.destructive === true, 'Fresh acceptance must be explicitly marked destructive');
 
+for (const [entry, name] of [[plan.local.find(step => step.id === 'project-retained-acceptance'), 'acceptance:local'],
+  [fresh, 'acceptance:local:fresh']]) {
+  assert.equal(entry.command, process.execPath);
+  assert.equal(entry.cwd, workspace.project);
+  assert.deepEqual(entry.args, [path.join(workspace.framework, 'nodics.foundation/modules/nTooling/bin/nodics-project.js'),
+    'project:run', name, '--execute', '--approve-publications']);
+}
+
 const sanitized = sanitizeStep(plan.local.find((step) => step.id === 'redis-cache-live'));
 assert(!Object.hasOwn(sanitized, 'environment'), 'Reports must not include environment variables or provider URLs');
 

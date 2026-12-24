@@ -52,7 +52,7 @@ export function copyMember(root, file, checksum) {
     assert.fail('Missing exact reviewed member: ' + file);
 }
 
-export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false, beforeImageReview = false, beforeRuntimeStorage = false, beforeProfileAccess = false, beforeProjectCommands = false, beforeSenderReview = false } = {}) {
+export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = false, consolidated = false, currentSources = false, beforeImageReview = false, beforeRuntimeStorage = false, beforeProfileAccess = false, beforeProjectCommands = false, beforeSenderReview = false, beforeSourceDepth = false } = {}) {
     assert.ok(!currentSources || (shippingOnly && !consolidated && !beforeInlineDocumentation));
     assert.ok(!consolidated || (shippingOnly && !beforeInlineDocumentation));
     assert.ok(!beforeInlineDocumentation || shippingOnly);
@@ -82,13 +82,14 @@ export function prepareReview(root, shippingOnly, { beforeInlineDocumentation = 
                 assert.equal(selected.releaseChecksum, inventory.previousSectionChecksum);
             }
         }
-        // Select the existing exact-member receipts when replaying the previous launch and Builder instructions.
-        if (shippingOnly && (!currentSources || beforeImageReview || beforeRuntimeStorage || beforeProfileAccess || beforeProjectCommands || beforeSenderReview)) {
+        // Select only the reviewed changes that follow the requested historical snapshot.
+        if (shippingOnly && (!currentSources || beforeImageReview || beforeRuntimeStorage || beforeProfileAccess || beforeProjectCommands || beforeSenderReview || beforeSourceDepth)) {
             const receipts = require('./module-frozen-source-replay.json');
             for (const section of Object.values(sections)) {
                 for (const relative of Object.keys(section.generatedHashes)) {
                     const key = path.posix.relative('nodics.docs', path.posix.join(containing, relative));
                     const receipt = receipts[key];
+                    if (beforeSourceDepth && !receipt?.beforeSourceDepth) continue;
                     if (receipt && (!beforeSenderReview || receipt.beforeSenderReview)) {
                         assert.equal(section.generatedHashes[relative], receipt.documentedSha256, relative);
                         section.generatedHashes[relative] = beforeSenderReview ? receipt.beforeSenderReview : receipt.originalSha256;

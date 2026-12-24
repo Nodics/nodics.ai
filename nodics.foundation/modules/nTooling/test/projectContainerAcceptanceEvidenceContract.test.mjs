@@ -42,12 +42,13 @@ test('container acceptance emits sanitized browser-validation evidence', () => {
       },
     };
     const startedAt = new Date('2026-09-24T00:00:00.000Z');
-    const evidence = platformAcceptanceEvidence(selected, { status: 0 }, ['run', 'acceptance:local'], startedAt);
+    const evidence = platformAcceptanceEvidence(selected, { status: 0 }, ['project:run', 'acceptance:local'], startedAt);
     assert.equal(evidence.state, 'PASSED');
+    assert.equal(evidence.command, 'nodics project:run acceptance:local');
     assert.equal(evidence.runId, 'platform-acceptance-2026-09-24T00:00:00.000Z');
     assert.deepEqual(evidence.urls, ['http://localhost:3100', 'http://localhost:3600?token=[REDACTED]']);
 
-    const filePath = writePlatformAcceptanceEvidence(selected, { status: 1 }, ['run', 'acceptance:local'], startedAt);
+    const filePath = writePlatformAcceptanceEvidence(selected, { status: 1 }, ['project:run', 'acceptance:local'], startedAt);
     assert.equal(filePath, browserValidationEvidenceFile(selected));
     const written = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     assert.equal(written.state, 'FAILED');
@@ -65,7 +66,7 @@ test('container acceptance evidence is skipped when browser validation is disabl
     acceptance: { browserValidation: { enabled: false }, urls: {} },
   };
   try {
-    const evidence = platformAcceptanceEvidence(selected, { status: 0 }, ['run', 'acceptance:local'], new Date('2026-09-24T00:00:00.000Z'));
+    const evidence = platformAcceptanceEvidence(selected, { status: 0 }, ['project:run', 'acceptance:local'], new Date('2026-09-24T00:00:00.000Z'));
     assert.equal(evidence.state, 'SKIPPED');
     assert.match(evidence.message, /disabled/);
   } finally {

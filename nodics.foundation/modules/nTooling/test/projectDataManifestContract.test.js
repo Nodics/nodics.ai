@@ -218,3 +218,39 @@ test('portable native credential sources are checked without executing records o
     assert.throws(() => service.run({ projectRoot: f.root, check: true }), error =>
         /records[/]portable.json: 1 authored native password literal/.test(error.message) && !error.message.includes(secret));
 });
+
+test('a renamed Sample is selected by owner, destination and enabled schema binding', t => {
+    const f = fixture(t), root = path.dirname(f.data);
+    const select = { owningDomain: 'example.warehouse', destinationRole: 'WCMS_STAGED', environmentClass: 'LOCAL' };
+    assert.deepEqual(service.sampleSections(root, select), []);
+    fs.renameSync(path.join(f.data, 'core-v001'), path.join(f.data, 'sample-v001'));
+    fs.mkdirSync(path.join(f.data, 'sample-v001/headers'));
+    const binding = { example: { warehouse: { options: {
+        enabled: true, schemaName: 'warehouse', dataFilePrefix: 'items'
+    } } } };
+    fs.writeFileSync(path.join(f.data, 'sample-v001/headers/setup.js'), 'module.exports = ' + JSON.stringify(binding) + ';');
+    f.manifest.sections = { openingStock: {
+        kind: 'DATA_RELEASE', dataType: 'sample', version: '0.0.0', selectionPolicy: 'EXPLICIT',
+        sourceRoot: 'sample-v001', owningDomain: select.owningDomain, lifecycle: 'PUBLISHABLE',
+        destinationRole: select.destinationRole, environmentScope: ['LOCAL'], sensitivity: 'PUBLIC',
+        versioningPolicy: 'IMMUTABLE', publicationPolicy: 'REQUIRED',
+        initialPublicationPolicy: 'ADMIN_INITIATED', removalPolicy: 'UNPUBLISH_OR_RETIRE',
+        files: { 'sample-v001/records/items.js': 'outdated', 'sample-v001/headers/setup.js': 'outdated' }
+    } };
+    f.write();
+    service.run({ projectRoot: f.root });
+    assert.deepEqual(service.sampleSections(root, select), ['openingStock']);
+    for (const drift of [{ destinationRole: 'WCMS_ONLINE' }, { environmentClass: 'PRODUCTION' },
+        { owningDomain: 'anotherOwner' }, { installer: 'ANOTHER_INSTALLER' }]) {
+        const changed = { ...select, ...drift };
+        assert.deepEqual(service.sampleSections(root, changed), []);
+        assert.throws(() => service.readReleasePayloads(root, 'openingStock', ['warehouse'], changed),
+            /no longer matches/);
+    }
+    assert.equal(service.readReleasePayloads(root, 'openingStock', ['warehouse'], select).headers.length, 1);
+    const read = schema => service.readReleasePayloads(root, 'openingStock', [schema]);
+    assert.deepEqual(read('other').records, {});
+    assert.equal(read('warehouse').records['sample-v001/records/items.js'].record0.code, 'warehouse-item');
+    fs.appendFileSync(path.join(f.data, 'sample-v001/headers/setup.js'), ' ');
+    assert.throws(() => read('warehouse'), /checksum drift/);
+});

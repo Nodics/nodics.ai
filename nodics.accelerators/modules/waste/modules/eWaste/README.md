@@ -180,8 +180,10 @@ catalogue. The existing operator action governs any import. See
 
 ## Inspecting draft photos
 
-Inspection reads the submission and its evidence again before reporting results. If either changes, repeat the inspection in the original scope. Missing referenced evidence or an incomplete page cannot qualify a photo for removal. Permanent Sample assets and unknown origins remain protected. This operation never deletes photos or schedules cleanup.
+Inspection rereads the submission and evidence. If either changes, repeat in the original scope. Missing referenced evidence or an incomplete page cannot qualify a photo for removal. Permanent Sample assets and unknown origins remain protected. This operation never deletes photos or schedules cleanup.
 
 - [Evidence review and reward estimates](llm/contracts/README.md#evidence-review-and-reward-estimates). Keep draft retention review read-only and report missing periods.
 
 - [Detached photo review](llm/contracts/README.md#detached-photo-review). Inspect only signed application submissions in the operator Enterprise using Waste Core reference checks.
+
+[Circa acceptance ownership](llm/contracts/README.md#circa-acceptance-ownership)

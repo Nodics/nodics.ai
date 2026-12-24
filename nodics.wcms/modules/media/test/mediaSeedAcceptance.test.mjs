@@ -26,7 +26,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mediaSeedAssets, runMediaSeedAcceptance } from '../src/service/acceptance/defaultMediaSeedAcceptanceService.mjs';
+import { mediaSeedSelection, mediaSeedAssets, runMediaSeedAcceptance } from '../src/service/acceptance/defaultMediaSeedAcceptanceService.mjs';
 
 function fixture(t, entries = [{ mediaCode: 'partner-banner', fileName: 'banner.svg', ownerReference: 'partner-page' }]) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'media-seed-'));
@@ -172,4 +172,22 @@ test('execution opt-in and complete local preflight precede network access; help
   assert.equal(calls, 0);
   const source = fileURLToPath(new URL('../src/service/acceptance/defaultMediaSeedAcceptanceService.mjs', import.meta.url));
   assert.match(execFileSync(process.execPath, [source, '--help'], { encoding: 'utf8' }), /Staged uploads only/);
+});
+
+test('installer selects only the requested active owner and ignores disabled Media steps', t => {
+  const input = fixture(t);
+  const profile = { owner: 'partner.web', code: 'partner', siteCode: 'site', type: 'WEBSITE_BUNDLE',
+    dataPackages: [input.step, { ...input.step, enabled: false, manifestPath: 'missing' }] };
+  const store = { ...profile, type: 'STOREFRONT_DOMAIN_BUNDLE', owner: 'shop',
+    dataPackages: [{ ...input.step, manifestModule: 'shop' }] };
+  const profiles = { profile, store, other: { ...store, owner: 'other' } };
+  const selection = { applicationBootstrap: { applicationBundles: [{ profileCode: 'partner', deliveryProbe: { site: 'site' } }] },
+    commerceLive: { releaseModules: ['shop'] } };
+  assert.equal(mediaSeedAssets({ ...input, ...mediaSeedSelection(profiles, 'website', selection) }).length, 1);
+  assert.deepEqual(mediaSeedSelection(profiles, 'commerce', selection).profiles, [store]);
+  assert.throws(() => mediaSeedSelection({ ...profiles, duplicate: store }, 'commerce', selection), /one active/);
+  store.enabled = false;
+  assert.throws(() => mediaSeedSelection(profiles, 'commerce', selection), /one active/);
+  profile.dataPackages[0].enabled = false;
+  assert.throws(() => mediaSeedSelection(profiles, 'website', selection), /enabled Media/);
 });

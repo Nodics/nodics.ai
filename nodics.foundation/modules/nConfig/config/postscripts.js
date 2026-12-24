@@ -11,36 +11,9 @@
 
 /**
  * @module config/config/postscripts
- * @description Default nConfig post-start script hooks retained as layered startup extension points. They currently return diagnostic completion labels and do not mutate runtime state.
+ * @description Default nConfig post-start script hooks retained as layered startup extension points.
  * @layer config
  * @owner config
  * @override Project, environment, server, or node modules may add or override post-script functions through the active module hierarchy without changing nConfig.
  */
-module.exports = {
-    /**
-     * Returns the primary configuration-finalization diagnostic label.
-     *
-     * @returns {string} Finalization label.
-     */
-    finalizeConfig: function() {
-        return '----Finalizing configuration';
-    },
-
-    /**
-     * Returns the secondary configuration-finalization diagnostic label.
-     *
-     * @returns {string} Finalization label.
-     */
-    finalizeConfig1: function() {
-        return '----Finalizing configuration 1';
-    },
-
-    /**
-     * Returns the tertiary configuration-finalization diagnostic label.
-     *
-     * @returns {string} Finalization label.
-     */
-    finalizeConfig2: function() {
-        return '----Finalizing configuration 2';
-    }
-};
+module.exports = {};

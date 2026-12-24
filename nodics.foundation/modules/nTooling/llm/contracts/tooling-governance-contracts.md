@@ -245,6 +245,16 @@ existing documentation-contract service. Framework documentation uses
 `npm --prefix nodics.docs run docs:generate` to refresh derived manifest
 integrity evidence. Verify it with `docs:check`. Preserve reviewed receipts
 and coordinate changed pins under the [unreleased owner baseline](../../../nSetup/llm/contracts/data-manifest-contract.md#unreleased-owner-baseline).
+
+For a newly named customer project, Installer may use the existing
+`project:data-manifests --bind-documentation-from=<original-package>` command
+after dependencies are available. This operation is limited to a single
+unreleased CMS documentation pack. Verify the source manifest, all members
+and existing owners first. Bind the project pack, Product, page and documentation
+Media ownership to the actual package. Keep article attribution, images,
+routes, unrelated data and the original checkout intact. Refresh the affected
+hashes and validate the result. Normal checks and receipt processing remain
+read-only with respect to project sources.
 Source validation never installs or publishes a pack.
 
 Use [application-builder.md](application-builder.md) for the non-runtime
@@ -328,8 +338,12 @@ must not be mistaken for exported shorthand methods.
 
 Project command defaults contain reusable operations only. Application server
 aliases are discovered from environment server package metadata, and named
-customer acceptance journeys or media seeds are discovered from conventional
-`scripts/acceptance/*Service.mjs` files. Do not create a root
+project-specific journeys are discovered from conventional
+`scripts/acceptance/*Service.mjs` files. Media supplies `acceptance:media-seed`.
+Other standard operations belong to their implementing capability or accelerator.
+nTooling discovers and dispatches them. Project scripts supply only unique steps
+or input selections through supported interfaces. Reject duplicate normalized
+aliases and preserve canonical commands. Do not create a root
 `nodics.project.json` or move these aliases into layered properties just to repeat
 the project structure. The existing executor supplies project and framework
 roots. Do not copy topology, release or configuration resolvers into the project.
@@ -661,6 +675,20 @@ Cover these boundaries in `test/projectExtractionContracts.test.mjs`.
 
 ## Canonical acceptance commands
 
+Project script names must resolve uniquely after normalization. Report both
+paths on a collision. Identical server names may share a start alias across
+environments. Different server names that normalize to one alias must fail
+discovery. Run accelerator checks in their owner's suite. Keep offline project
+plans limited to their supported step types, even when the command registry
+contains additional operations.
+
+The project release gate checks two independent consumers, extension removal,
+a renamed frontend, configuration layering and protected commands. Distribution
+workflows must use read-only checkout credentials and disable Git credential
+persistence in verification jobs. The repository administrator controls actual
+write access and review rules. Pin the verified Framework revision before
+promoting a downstream integration that uses new tooling.
+
 When extracting tests, register them in the existing `tooling.testSuites`
 composition. `fullTestSuiteCoverageContract.test.js` guards the moved
 configuration, preparation, topology, container, publication-route and owner
@@ -677,6 +705,16 @@ that framework owner. Registry assembly rejects earlier/later project overrides,
 including `$override.mode: replace`, metadata merges and argument changes.
 Project-script discovery rejects aliases that collide with a canonical command.
 Unmarked tooling commands retain their existing extension contract.
+
+Discover installed module contributions through `tooling.commands` in the
+existing properties entrypoint. Keep command handlers and scripts relative to
+their defining module. A project can add a distinct command, use a supported
+explicit replacement for a replaceable command, or supply a project-only
+journey through `project:run`. These mechanisms must work from a separate
+customer checkout with read-only dependencies. Discovery is independent of
+server activation. Before acting, use the selected runtime and existing owner
+checks. Never turn a discovered command, an installed package or a project
+script into a user permission.
 
 `projectHome: true` means execute the framework script with the selected project
 as context; it does not transfer source ownership. Customer inputs may describe

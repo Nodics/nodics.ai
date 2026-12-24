@@ -71,8 +71,8 @@ test('the forward selection preserves all eight predecessor payloads and one can
     }
 });
 
-test('only two article bodies change; all existing anchors, identities and other thirteen bodies are retained', () => {
-    const changed = new Set(['process.first-human-task', 'process.scheduled-automation']);
+test('only two workflow guides and the regression command change while anchors and identities are retained', () => {
+    const changed = new Set(['process.first-human-task', 'process.scheduled-automation', 'process.qa-regression-guide']);
     assert.equal(components.length, 15);
     for (const before of historical('Component')) {
         const after = components.find(row => row.code === before.code);
@@ -82,6 +82,10 @@ test('only two article bodies change; all existing anchors, identities and other
         for (const key of ['code', 'title', 'route', 'relatedPages']) assert.deepEqual(newProperties[key], oldProperties[key]);
         for (const heading of oldProperties.headings) assert.ok(newProperties.headings.some(current =>
             current.text === heading.text && current.anchor === heading.anchor && current.level === heading.level));
+        if (oldProperties.code === 'process.qa-regression-guide') {
+            assert.deepEqual(newProperties.blocks, JSON.parse(JSON.stringify(oldProperties.blocks)
+                .replace('npm run acceptance:local:fresh', 'npm exec -- nodics project:run acceptance:local:fresh')));
+        }
         if (!changed.has(oldProperties.code)) assert.deepEqual(newProperties.blocks, oldProperties.blocks);
         else assert.notDeepEqual(newProperties.blocks, oldProperties.blocks);
     }
@@ -157,7 +161,7 @@ test('trigger guide distinguishes original acknowledgement, current state, workf
 });
 
 
-test('search successor preserves installed 0.0.2 source and changes only thirteen lifecycle fields', () => {
+test('search successor preserves installed 0.0.2 source and retains the thirteen lifecycle changes alongside the reviewed command', () => {
     const frozen = require('./fixtures/documentationSearchPredecessor.json');
     const previous = frozen.sections.documentation;
     const resolve = file => {
@@ -177,7 +181,8 @@ test('search successor preserves installed 0.0.2 source and changes only thirtee
     for (const search of family('SearchMetadata')) {
         const old = oldRows.find(row => row.code === search.code);
         if (!frozen.changedSearchCodes.includes(search.code)) { assert.deepEqual(search, old); continue; }
-        assert.deepEqual(search, { ...old, lifecycleState: 'STAGED' });
+        const searchText = old.searchText.replace('npm run acceptance:local:fresh', 'npm exec -- nodics project:run acceptance:local:fresh');
+        assert.deepEqual(search, { ...old, searchText, lifecycleState: 'STAGED' });
         assert.equal(search.lifecycleState, family('PageMetadata').find(page => page.code === search.targetCode).lifecycleState);
         changed++;
     }

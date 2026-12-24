@@ -22,6 +22,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const toolingCommandService = require('../defaultToolingCommandService');
 const localRuntimeCredentials = require('../project/defaultProjectLocalRuntimeCredentialService');
+const runtimeStart = require('../project/defaultProjectRuntimeStartService');
+const moduleUtils = require('../../../../nConfig/src/utils/utils');
 
 const commandDefaults = require('../../../config/properties').tooling.commands;
 
@@ -42,11 +44,15 @@ module.exports = {
             const remoteModuleReview = review
                 ? require('../project/defaultProjectRemoteModuleReviewService').review(context.home, environment)
                 : undefined;
+            const commands = this.resolveCommands(context.home);
             console.log(JSON.stringify({
                 projectCode: projectCode,
                 ...(environment === undefined ? {} : { environment }),
                 ...(review && { remoteModuleReview }),
-                commandCount: Object.keys(this.resolveCommands(context.home)).length,
+                commandCount: Object.keys(commands).length,
+                ...((context.args || []).includes('--list-commands') && {
+                    commands: Object.keys(commands).filter(name => commands[name].type === 'frameworkCommand').sort()
+                }),
                 state: 'PASSED'
             }, null, 2));
             return true;
@@ -379,7 +385,7 @@ module.exports = {
         const envsRoot = path.join(projectRoot, 'envs');
         if (!fs.existsSync(envsRoot)) return {};
         const commands = {};
-        const serverCodes = new Set();
+        const serverCodes = new Map();
         for (const environment of fs.readdirSync(envsRoot, { withFileTypes: true })) {
             if (!environment.isDirectory()) continue;
             const environmentRoot = path.join(envsRoot, environment.name);
@@ -388,12 +394,17 @@ module.exports = {
                 const packagePath = path.join(environmentRoot, entry.name, 'package.json');
                 if (!fs.existsSync(packagePath)) continue;
                 const metadata = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-                if (metadata.nodics?.kind !== 'server' || metadata.nodics.retired === true) continue;
-                serverCodes.add(entry.name.replace(/Server$/u, ''));
+                if (metadata.nodics?.kind !== 'server' || metadata.nodics.retired || !moduleUtils.isRuntimeModule(metadata)) continue;
+                const code = entry.name.replace(/Server$/u, '');
+                const alias = 'start:' + this.serverCodeToCommandSegment(code);
+                const prior = serverCodes.get(alias);
+                if (prior && prior.directory !== entry.name)
+                    throw new Error('Ambiguous runtime alias ' + alias + ': ' + prior.file + ' and ' + packagePath);
+                serverCodes.set(alias, { code, directory: entry.name, file: packagePath });
             }
         }
-        Array.from(serverCodes).sort().forEach(serverCode => {
-            const commandName = 'start:' + this.serverCodeToCommandSegment(serverCode);
+        Array.from(serverCodes.keys()).sort().forEach(commandName => {
+            const serverCode = serverCodes.get(commandName).code;
             commands[commandName] = {
                 type: 'frameworkCommand',
                 command: 'project:runtime-start',
@@ -444,7 +455,10 @@ module.exports = {
             const commandName = explicitNames[baseName] || this.acceptanceScriptToCommandName(baseName);
             if (!commandName) continue;
             if (canonical[commandName]) throw new Error('Project script shadows framework acceptance contract: ' + commandName);
-            commands[commandName] = { type: 'projectScript', script: path.join('scripts', 'acceptance', file) };
+            const script = path.join('scripts', 'acceptance', file);
+            if (Object.hasOwn(commands, commandName))
+                throw new Error('Ambiguous project alias ' + commandName + ': ' + commands[commandName].script + ' and ' + script);
+            commands[commandName] = { type: 'projectScript', script };
         }
         if (commands['acceptance:local']) {
             commands['acceptance:local:fresh'] = Object.assign({}, commands['acceptance:local'], { args: ['--drop-local-db'] });
@@ -607,7 +621,10 @@ module.exports = {
             };
         }
         const selectedEnvironment = toolingCommandService.readOption(args, '--environment');
-        const commandEnvironment = this.projectCommandEnvironment(projectRoot, process.env, selectedEnvironment);
+        // Inspecting project sources never needs to provision or resolve a local credential store.
+        const offline = ['project:documentation-content', 'project:data-manifests'].includes(command.command);
+        const commandEnvironment = offline ? process.env :
+            this.projectCommandEnvironment(projectRoot, process.env, selectedEnvironment);
         const result = spawnSync(execution.executable, execution.args, {
             cwd: projectRoot,
             env: Object.assign({}, commandEnvironment, {
@@ -635,20 +652,10 @@ module.exports = {
      * @returns {Object} Command environment.
      */
     projectCommandEnvironment: function (projectRoot, environment, explicitEnvironment) {
-        const selectedEnvironment = explicitEnvironment || environment.ENV || environment.E ||
-            environment.NODICS_ACCEPTANCE_RUNTIME || this.conventionalLocalEnvironmentName(projectRoot);
+        const selectedEnvironment = explicitEnvironment || environment.E || environment.ENV ||
+            environment.NODICS_ENVIRONMENT || environment.NODICS_ACCEPTANCE_RUNTIME ||
+            runtimeStart.conventionalLocalEnvironmentName(projectRoot);
         return localRuntimeCredentials.mergeEnvironment(projectRoot, selectedEnvironment, environment);
-    },
-
-    /**
-     * Resolves the conventional Local environment name for a customer project.
-     *
-     * @param {string} projectRoot Project root.
-     * @returns {string} Local environment name.
-     */
-    conventionalLocalEnvironmentName: function (projectRoot) {
-        const projectSegment = String(this.resolveProjectCode(projectRoot)).split('.').filter(Boolean).pop() || 'project';
-        return projectSegment + 'Local';
     },
 
     /**

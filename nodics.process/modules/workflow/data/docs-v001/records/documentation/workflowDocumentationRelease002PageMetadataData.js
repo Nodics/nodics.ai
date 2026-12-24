@@ -1878,8 +1878,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/workflowDocumentationRelease002ComponentData.js",
-    "sourceChecksum": "c99c21794e02e6cfea33f1f07dc596561e90b0a13e2fd0336c1a53fef100c22d",
-    "sourceWordCount": 695,
+    "sourceChecksum": "095e098b3bac7ec280d12040ce3943499465abf7f732e824a2946537b2013ed0",
+    "sourceWordCount": 698,
     "audience": [
       "business",
       "architect",
@@ -1904,7 +1904,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 695,
+    "wordCount": 698,
     "sourceEvidence": [
       "../../../nodics.docs/data/manifest.json",
       "../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",

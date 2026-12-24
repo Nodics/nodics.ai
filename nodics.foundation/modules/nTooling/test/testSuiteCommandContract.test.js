@@ -90,4 +90,46 @@ try {
     testSuiteCommandService.spawn = originalSpawn;
 }
 
+// Exercise the suite dispatcher with file-only selections. Never execute the fixture.
+const fs = require('node:fs');
+require('node:test')('project suites run only validated files in the authored order', async () => {
+    const temporary = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'nodics-offline-suite-'));
+    try {
+        const root = fs.realpathSync(temporary);
+        const choices = path.join(root, 'test', 'suites.json');
+        const regular = 'test/owner.test.js';
+        fs.mkdirSync(path.dirname(choices));
+        fs.writeFileSync(path.join(root, regular), 'throw new Error("discovery cannot execute project tests");');
+        fs.symlinkSync(path.join(root, regular), path.join(root, 'test/linked.test.js'));
+        fs.writeFileSync(choices, JSON.stringify({
+            cyclic: [{ suite: 'cyclic' }], unsafe: [{ tool: 'release:check' }], injected: [{ tool: 'docs:check', args: ['--execute'] }],
+            repeated: [{ suite: 'valid' }, { node: regular }], invalid: [{ node: regular }, { npm: 'test' }],
+            plan: [{ tool: 'docs:check', environment: 'demo' }, { suite: 'valid', concurrency: 2 }],
+            valid: [regular], duplicate: [regular, regular], empty: [], option: ['--watch'],
+            escape: ['test/../owner.test.js'], linked: ['test/linked.test.js'], outside: ['src/owner.test.js']
+        }));
+        for (const name of ['missing', 'duplicate', 'empty', 'option', 'escape', 'linked', 'outside']) {
+            assert.throws(() => testSuiteCommandService.projectTestFiles(root, name));
+        }
+        const calls = [];
+        const runner = { ...testSuiteCommandService, spawn(context, command, args) {
+            calls.push({ command, args });
+        } };
+        await runner.run({ home: root, args: ['--suite=project:valid', '--test-concurrency=2'] });
+        assert.deepEqual(calls, [{ command: process.execPath, args: ['--test', '--test-concurrency=2', regular] }]);
+        await assert.rejects(runner.run({ home: root, args: ['--suite=project:valid', '--test-concurrency=0'] }),
+            /Invalid project test concurrency/);
+        for (const name of ['cyclic', 'unsafe', 'injected', 'repeated', 'invalid'])
+            await assert.rejects(runner.run({ home: root, args: ['--suite=project:' + name] }));
+        assert.equal(calls.length, 1);
+        const context = { home: root, frameworkHome: root, args: ['--suite=project:plan'] };
+        await runner.run(context);
+        assert.deepEqual(calls[1].args.slice(1), ['project:run', 'docs:check', '--environment=demo', '--home=' + root]);
+        assert.deepEqual(calls[2], calls[0]);
+        const fail = { ...runner, spawn() { throw new Error('check failed'); } };
+        await assert.rejects(fail.run(context), /check failed/);
+    } finally {
+        fs.rmSync(temporary, { recursive: true, force: true });
+    }
+});
 console.log('nTooling test suite command contract validated');

@@ -84,7 +84,7 @@ test('selected articles preserve reviewed blocks and derive exact owner source m
             const start = expectedBlocks.findIndex(block => block.text === 'Start the Nodics Kickoff backend servers in separate terminals:');
             assert.ok(start > 0);
             expectedBlocks[start].text = 'In a terminal at the workspace root, check and start the Kickoff backends with the topology supervisor.';
-            expectedBlocks[start + 1].text = 'cd nodics.kickoff\nnpm run topology:preflight\nnpm run topology:start';
+            expectedBlocks[start + 1].text = 'cd nodics.kickoff\nnpm exec -- nodics project:run topology:preflight\nnpm exec -- nodics project:run topology:start';
             expectedBlocks[start + 2].text = 'In another terminal, install and start Axis from its own repository.';
         }
         assert.deepEqual(p.blocks, expectedBlocks);

@@ -175,8 +175,8 @@ module.exports = {
     const command = ((CONFIG.get('tooling') || {}).acceptance || {}).platformCommand;
     return [
       typeof command === 'string' && /^[a-z][a-z0-9:-]+$/.test(command)
-        ? 'npm run ' + command : 'Select the configured tooling acceptance command',
-      "npm run project:post-reset-readiness -- --live --json",
+        ? 'npm exec -- nodics project:run ' + command : 'Select the configured tooling acceptance command',
+      "npm exec -- nodics project:run post-reset:readiness --live --json",
       "Refresh Axis dashboard bootstrap",
     ];
   },

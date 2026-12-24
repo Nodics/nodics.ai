@@ -14,6 +14,8 @@
 /** @module eWaste/config/properties @description Defines reusable e-waste defaults and project-injectable integration seams. @layer config @owner eWaste @override Later layers supply application codes, valuation services, marketplace policy and contextual guidance.
  * @property {Object} httpHardening Contributes storefront origins for receivers selected by the deployment graph.
  * @property {Object} copilot Declares the provider profiles used by the eWaste application.
+ * @property {Object} tooling Registers the explicitly invoked Circa owner journey.
+ * @property {Object} tooling Registers the explicit Circa scenario coordinator for project use.
  * @property {Object} waste Adds listing and submission review views to the Waste workspaces.
  * @property {Object} wasteSubmission Specifies assessment requirements and photo suggestions for incoming submissions.
  * @property {Object} wasteImpact Connects environmental assessments to calculation profiles.
@@ -24,6 +26,17 @@
  * @property {Object} backofficeApplicationInitialization Identifies eWaste releases used by guided preparation before application activation.
  */
 module.exports = {
+  tooling: {
+    commands: {
+      "acceptance:circa-end-to-end": {
+        acceptanceContract: true,
+        projectHome: true,
+        handler: "@nTooling/node-script",
+        script: "src/service/acceptance/defaultCircaAcceptanceService.mjs",
+        description: "Coordinate selected Circa operations through their owners",
+      },
+    },
+  },
   httpHardening: {
     cors: {
       originEndpointDefaults: {

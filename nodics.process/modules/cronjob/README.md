@@ -115,7 +115,7 @@ sensitive business payloads.
 ## Verification And Release Evidence
 
 Run `npm run test:suite -- --suite=cronjob`. For the modular reference stack,
-also run `npm run acceptance:local:fresh` from the customer reference project
+also run `npm exec -- nodics project:run acceptance:local:fresh` from the customer reference project
 when Cron permissions, Process handoff, registry lifecycle, or Axis controls
 change.
 

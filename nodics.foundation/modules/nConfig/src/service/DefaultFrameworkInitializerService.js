@@ -2073,8 +2073,7 @@ module.exports = {
       const installed = Object.values(index.modules);
       const packs = installed.filter(module =>
         module.path.startsWith(index.project + path.sep) &&
-        utils.getModuleKind(module.metaData) === "content-pack" &&
-        module.metaData.nodics.referenceDemo === true);
+        utils.isReferenceContentPack(module.metaData));
       const canonicalGroups = groups.map(code => utils.resolveConfigurationGroupName(code, index.modules));
       if (new Set(canonicalGroups).size !== canonicalGroups.length)
         throw new Error("Domain pack binding requires distinct groups in an installed project");

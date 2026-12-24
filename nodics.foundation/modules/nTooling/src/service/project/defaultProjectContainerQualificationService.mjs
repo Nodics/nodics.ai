@@ -210,7 +210,7 @@ export function platformAcceptanceEvidence(selected, result, acceptanceArguments
     projectCode: selected.projectCode,
     environment: selected.environment,
     runId: `platform-acceptance-${startedAt.toISOString()}`,
-    command: redactEvidenceString(['npm'].concat(acceptanceArguments).join(' ')),
+    command: redactEvidenceString(['nodics'].concat(acceptanceArguments).join(' ')),
     urls: Object.values(urls).filter(Boolean).map(redactEvidenceString),
     failedStep: state === 'FAILED' ? 'platformAcceptance' : undefined,
     message: state === 'PASSED' ? 'Platform acceptance completed with browser validation enabled.' :
@@ -232,10 +232,10 @@ export function writePlatformAcceptanceEvidence(selected, result, acceptanceArgu
 
 function runPlatformAcceptance(selected, args = process.argv.slice(4)) {
   const startedAt = new Date();
-  const acceptanceArguments = ['run', selected.acceptance.platformCommand, '--', '--execute', '--approve-publications', '--leave-started'];
+  const acceptanceArguments = ['project:run', selected.acceptance.platformCommand, '--execute', '--approve-publications', '--leave-started'];
   if (args.includes('--expect-documentation-not-installed')) acceptanceArguments.push('--expect-documentation-not-installed');
   if (args.includes('--qualify-documentation-rollback')) acceptanceArguments.push('--qualify-documentation-rollback');
-  const result = spawnSync('npm', acceptanceArguments, {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL('../../../bin/nodics-project.js', import.meta.url)), ...acceptanceArguments], {
     cwd: projectRoot,
     env: acceptanceEnvironment(selected),
     stdio: 'inherit'

@@ -577,6 +577,12 @@ module.exports = {
         return [...roots];
     },
 
+    /** Identifies the reference content packs available to deployment and offline planning. */
+    isReferenceContentPack: function (metadata) {
+        return this.getModuleKind(metadata) === 'content-pack' && this.isRuntimeModule(metadata) &&
+            metadata.nodics.retired !== true && metadata.nodics.referenceDemo === true;
+    },
+
     /** Returns a pack's single extended group, allowing explicit adoption of its required direct capabilities. */
     referencePackGroup: function (extensions, modules) {
         if (!extensions.length || new Set(extensions).size !== extensions.length) return undefined;

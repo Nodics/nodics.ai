@@ -22,9 +22,8 @@
   "summary": {
     "totalModules": 201,
     "documents": 177,
-    "needs-deeper-section": 4,
     "internal-only-candidate": 2,
-    "covered": 188,
+    "covered": 192,
     "shared-guide-mapped": 7,
     "semanticReviewClosed": 22,
     "semanticReviewOpen": 0
@@ -441,7 +440,9 @@
             "commerce-search-guide-source-depth-3",
             "commerce-search-guide-source-depth-4",
             "commerce-search-guide-complete-set-timing",
-            "commerce-search-guide-agreement-benefits"
+            "commerce-search-guide-agreement-benefits",
+            "agreement-terms-for-search",
+            "agreement-search-recovery"
           ]
         }
       ],
@@ -453,9 +454,12 @@
         "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchBenefitService.js",
         "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchPolicyService.js",
         "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/config/properties.js",
-        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductCatalogueQueryService.js"
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductCatalogueQueryService.js",
+        "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementOperationService.js",
+        "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/routers.js",
+        "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementContract.test.js"
       ],
-      "reviewRationale": "Compared current Product activeSelection and activatedVersions with the selected catalogue and ordering sections. New delivery resolves the actual Store from governed nPublish selection, rechecks revision and tenant and refuses cross-request reuse. With missing owner enrichment, AVAILABLE_SHOP and uncertain or enabled Pricing/Inventory decisions refuse. The guide continues to rank the complete authorized candidate set; a boost cannot admit an excluded product. Ranking defaults, CURRENT rules and bounded sorting remain in commerceSearchCore. Inspected both Product query paths alongside the Search merchandising guide. Product uses its owner first-page and maximum limits on direct and Discovery-backed queries and its separate text-candidate budget. Ranking eligible products precedes visible pagination; Search policy and PIN/BOOST/BURY ordering remain distinct from Product, Pricing and Inventory authority. The Product and Discovery suites exercised configured, absent and narrowed bounds. Reviewed the defaultProductDiscoveryService query path with Product policy and the Commerce Search guide after Product inherited its index and default locale from Product localization. An explicitly selected index retains precedence. ProductCatalogueQuery still filters its candidates, calls the merchandising ranker and then slices the page. The guide distinguishes the older page-local path. Removing unconsumed field lists does not affect the actual projection of authorized price or inventory summaries. Compared the Product catalogue raw scan and page validation with the complete-set ranking example. Product validates a finite positive integral read batch and bounded page request before reading owner data. An explicit zero is invalid. It ranks the complete eligible filtered set before paging. The documented twenty-product example, safe sort and partial-read denial boundaries hold. Commerce Search retains its owner schema, configuration and candidate-ranking boundary. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Checked the Commerce Search publication reader against its canonical ranking and Store scope guidance. Generated model pagination uses the configured receiver bounds while retaining the original tenant, Store, product and publication query. The projector does not authorize checkout or replace the Product, Pricing or Inventory checks. The ranking source still evaluates eligible signed Store and locale projections before stable paging. The selected tenant now controls the existing PIN, BOOST, BURY, rule and action maximums, optional scoring and projection bounds. Typed ownership, governed selection, retained publication history and deterministic ranking in the guide are unchanged. Product catalogue and discovery read the owner settings of the admitted tenant while keeping scoped approval, safe product summaries, candidate bounds and the stable complete-ranking sequence. Commerce benefit checks use Promotion’s tenant-specific coupon membership batch maximum and require one reply for every requested identity. This does not transfer coupon ownership or publication approval. Commerce Search snapshots the approved rule and source hash, verifies the scoped persisted projection, requests index refresh, and reads back one exact matching document before reporting it published. The documented CURRENT-scoped ranking path and independent storefront evidence are consistent. An uncertain write, partial shard acknowledgement or mismatched index read cannot become a successful publication. Read the Commerce Search rule-selection, bounded batch and partial failure article against the updated source. Publication now requires independently confirmed projection persistence and index readback, using the original signed tenant and exact expected projection. Each rule is still processed sequentially and earlier successful writes require scoped recovery if a later rule fails. No article permission, availability, live provider or transaction claim changed. Verified that projection of acquisition requirements now receives the same routed tenant as the Product discovery query. Availability remains a customer-safe projection; validating the search result grants neither acquisition eligibility nor publication. The existing guide separates projected discovery from the authoritative commerce owner. Commerce Search ranking and rule publication now reject failed, partial, timed-out, shard-incomplete and contradictory engine evidence. Ranking confirms signed tenant and Store, original candidate set and complete page totals before sorting. Publication confirms the stored projection. The owner suite covered 105 cases; ranking still cannot admit a product without owner eligibility.",
+      "reviewRationale": "Compared current Product activeSelection and activatedVersions with the selected catalogue and ordering sections. New delivery resolves the actual Store from governed nPublish selection, rechecks revision and tenant and refuses cross-request reuse. With missing owner enrichment, AVAILABLE_SHOP and uncertain or enabled Pricing/Inventory decisions refuse. The guide continues to rank the complete authorized candidate set; a boost cannot admit an excluded product. Ranking defaults, CURRENT rules and bounded sorting remain in commerceSearchCore. Inspected both Product query paths alongside the Search merchandising guide. Product uses its owner first-page and maximum limits on direct and Discovery-backed queries and its separate text-candidate budget. Ranking eligible products precedes visible pagination; Search policy and PIN/BOOST/BURY ordering remain distinct from Product, Pricing and Inventory authority. The Product and Discovery suites exercised configured, absent and narrowed bounds. Reviewed the defaultProductDiscoveryService query path with Product policy and the Commerce Search guide after Product inherited its index and default locale from Product localization. An explicitly selected index retains precedence. ProductCatalogueQuery still filters its candidates, calls the merchandising ranker and then slices the page. The guide distinguishes the older page-local path. Removing unconsumed field lists does not affect the actual projection of authorized price or inventory summaries. Compared the Product catalogue raw scan and page validation with the complete-set ranking example. Product validates a finite positive integral read batch and bounded page request before reading owner data. An explicit zero is invalid. It ranks the complete eligible filtered set before paging. The documented twenty-product example, safe sort and partial-read denial boundaries hold. Commerce Search retains its owner schema, configuration and candidate-ranking boundary. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Checked the Commerce Search publication reader against its canonical ranking and Store scope guidance. Generated model pagination uses the configured receiver bounds while retaining the original tenant, Store, product and publication query. The projector does not authorize checkout or replace the Product, Pricing or Inventory checks. The ranking source still evaluates eligible signed Store and locale projections before stable paging. The selected tenant now controls the existing PIN, BOOST, BURY, rule and action maximums, optional scoring and projection bounds. Typed ownership, governed selection, retained publication history and deterministic ranking in the guide are unchanged. Product catalogue and discovery read the owner settings of the admitted tenant while keeping scoped approval, safe product summaries, candidate bounds and the stable complete-ranking sequence. Commerce benefit checks use Promotion’s tenant-specific coupon membership batch maximum and require one reply for every requested identity. This does not transfer coupon ownership or publication approval. Commerce Search snapshots the approved rule and source hash, verifies the scoped persisted projection, requests index refresh, and reads back one exact matching document before reporting it published. The documented CURRENT-scoped ranking path and independent storefront evidence are consistent. An uncertain write, partial shard acknowledgement or mismatched index read cannot become a successful publication. Read the Commerce Search rule-selection, bounded batch and partial failure article against the updated source. Publication now requires independently confirmed projection persistence and index readback, using the original signed tenant and exact expected projection. Each rule is still processed sequentially and earlier successful writes require scoped recovery if a later rule fails. No article permission, availability, live provider or transaction claim changed. Verified that projection of acquisition requirements now receives the same routed tenant as the Product discovery query. Availability remains a customer-safe projection; validating the search result grants neither acquisition eligibility nor publication. The existing guide separates projected discovery from the authoritative commerce owner. Commerce Search ranking and rule publication now reject failed, partial, timed-out, shard-incomplete and contradictory engine evidence. Ranking confirms signed tenant and Store, original candidate set and complete page totals before sorting. Publication confirms the stored projection. The owner suite covered 105 cases; ranking still cannot admit a product without owner eligibility. Checked the store and time boundaries, employee permissions, issuer membership, amendment order and exact-command recovery against the Agreement owner and Search benefit consumer. The worked example distinguishes the effective amendment from the latest saved revision.",
       "liveAcceptance": {
         "status": "NOT_EXECUTED",
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
@@ -605,7 +609,9 @@
             "foundationNmsRuntimeMonitoring-3-health-contract",
             "foundationNmsRuntimeMonitoring-5-implementation-handoff",
             "foundationNmsRuntimeMonitoring-6-common-mistakes",
-            "foundationNmsRuntimeMonitoring-7-verification"
+            "foundationNmsRuntimeMonitoring-7-verification",
+            "nms-recovery-observation",
+            "nms-monitor-extension"
           ]
         }
       ],
@@ -616,9 +622,12 @@
         "nodics.foundation/modules/nNms/config/properties.js",
         "nodics.foundation/nodics.js",
         "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js",
-        "nodics.process/modules/cronjob/config/properties.js"
+        "nodics.process/modules/cronjob/config/properties.js",
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeUpHandlerService.js",
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeDownHandlerService.js",
+        "nodics.foundation/modules/nNms/test/nodeMonitoringRoutes.test.js"
       ],
-      "reviewRationale": "Followed the System route registration, nRouter module filter, nService connection alias and nNms start, ping and scoped stop code. The former GET/POST mismatch and undefined module are fixed and the 0.0.2 guide now states the receiving System scope, the local monitored module, authenticated HTTPS and bounded meaning of acknowledgment. Owner regression covers rejection scope, repeated start and stop and preservation of the other timer. This review does not certify multi-node failover. The Foundation change uses an isolated persisted-schema reader only during a server build. Runtime startup still starts the routers and passes failure cleanup through the existing lifecycle owners. The NMS guide continues to identify the System activation endpoint, the monitored-module ping, volatile node state and idempotent timer stop independently of the build database handle. Revalidated the real nNms manager, Foundation lifecycle drain and three owner tests against the revised monitoring source. The owning default interval is 10000 milliseconds. A configured monitor rejects invalid intervals and cannot revive after drain through an old notification. Drain also clears timers for modules removed from the current contribution. Disabled or empty contributions do not start a timer. The actual System POST, module ping and scoped stop retain their separate identity and readiness boundaries. Documentation 0.0.3 preserves both older sealed source sets. Reviewed the actual nNms ready and drain contributor and Foundation lifecycle start order. The nNms owner schedules enabled peer notification without awaiting it after listeners become ready, records owner-safe errors and clears its timers on drain. No Foundation startup dependency on this optional module, stored role, transport scope or readiness grant is introduced. The source-map row and walkthrough in the staged 0.0.4 successor now identify the actual contributor, which remains disabled by default. Verified defaultNodeManagerService with the System route and sender, and the source/health/handoff anchors of the 0.0.5 nNms guide. An eligible peer receives a verified HTTPS POST on the existing connection. The receiver checks the exact enrolled runtime, logical environment/server, observed module, tenant and failed node, and the sender requires SUC_RES_00001. The in-memory grant cannot attest durable business takeover. Disabled monitoring and independently stopped module timers retain existing behavior. Compared the Foundation startup failure path with the monitoring guide's lifecycle and incident sections. Foundation awaits listeners before readiness and its existing shutdown owner on failure. After early bootstrap it also asks the logger to close its owned Elasticsearch sinks, including a sink acquired before contributor registration, then propagates the original startup failure. The NMS contributor remains optional and nonblocking when ready. Drain cancels its timers, and late peer replies cannot rearm them. The scoped owner checks exercise local lifecycle and logger ownership; installed multi-node liveness, external Elasticsearch delivery and business failover require their own evidence. The NMS monitoring model and Cron startup were checked separately. NMS registers its own ready/drain notification and cleanup. Cron now uses literal Boolean true to start an operator-admitted repository; its draft/lifecycle labels reside in owner data and its unused wait setting was removed. Neither readiness nor Cron captions grant NMS responsibility. Framework and per-module monitoring each require Boolean true before the existing activity timer and peer notification can run. The disabled default, ready/drain behavior, positive timer bounds and signed System routes remain unchanged. The registered public authority still does not grant globally distributed execution ownership. NMS serializes down/up handling for each loaded module and peer, including pending grant requests. Independent peers can progress; a failed release retains the ledger and an acknowledged release clears it. These are in-process facts. The guide explicitly requires separate installed qualification for event dispatch, multi-node work ownership and business recovery; peer state is volatile and absence is not proof of health. The guide now distinguishes a classified transport outage from a refused authenticated request. A refused peer retains its previous state. Startup notification and periodic checks visit the remaining eligible peers before reporting the first request error. Neither the source nor this release qualifies distributed ownership or automatic revival.",
+      "reviewRationale": "The selected monitor retains its own observation for recovery. A classified outage marks the peer inactive. A refusal preserves the previous state. A recovery ping and the original successful node-up handling are both necessary. Neither startup announcements nor process-local grants transfer durable work. Monitoring defaults to disabled. After readiness the manager uses the configured interval and secured routes. A stopped timer is independent of another module’s timer or an already dispatched check.",
       "liveAcceptance": {
         "status": "NOT_EXECUTED",
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
@@ -1101,7 +1110,10 @@
         {
           "documentId": "rules.deterministic-evaluation",
           "anchors": [
-            "rules-evaluation-customize-and-extend-safely"
+            "rules-evaluation-customize-and-extend-safely",
+            "rules-api-draft",
+            "rules-api-review",
+            "rules-api-recovery"
           ]
         },
         {
@@ -1240,9 +1252,14 @@
         "nodics.waste/modules/wasteReward/llm/contracts/material-value.md",
         "nodics.waste/modules/wasteReward/src/service/defaultWasteMaterialValueSettlementService.js",
         "nodics.waste/modules/wasteReward/AGENTS.md",
-        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/bundle-holdings-and-gifts.md"
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/bundle-holdings-and-gifts.md",
+        "nodics.rulesEngine/modules/rulesApi/src/router/routers.js",
+        "nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleManagementService.js",
+        "nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleApprovalService.js",
+        "nodics.rulesEngine/modules/rulesApi/test/rulesProcessOwnerRouting.test.js",
+        "nodics.rulesEngine/modules/rulesApi/test/ruleAuthoringContract.test.js"
       ],
-      "reviewRationale": "Rechecked the internal classification against 14 changed source files and the register’s owner anchors. Waste API delegates and WasteReward retains original provenance with fresh governed parity for resumed settlement. The Loyalty method and provider preserve the owning API and saved wallet and amount. Comms controls proof consumption, rechecks sender admission and preserves ambiguous delivery. OpenAI rejects incomplete results and emits one completion in its stream adapter. Stripe sandbox issues offline conformance evidence; Nexus Core contributes profiles and acceptance metadata. None acquired independent data, money or scheduling authority. The table remains a scope index, with provider and application guides documenting the public operations. The CyberSource, PayPal and Visa source READMEs now document the current boundary explicitly. Every listed module reserves a provider name and provides no executable gateway. Fresh Payment operations require a registered and admitted adapter, and historical operations match their original provider receipt. The current classification register names these same three RESERVED_SCAFFOLD boundaries and links their common Payment owner. This review grants no gateway qualification. The local Comms adapter now uses the retained intent code and idempotency key supplied by the dispatcher and rejects incomplete input. Its content-free response still records local deterministic acceptance only. The current register and Communication owner runbook classify it as local simulation. No external send, delivery approval or recipient receipt is produced. The nFacade validator façade continues delegating to the chosen owner service only when that owner implements the public extension. The base now returns a typed unavailable error for an absent hook. Its API, active route metadata and admission are unchanged. The inventory still classifies the facade as a delegation boundary; the hook does not supply a standalone validator, store or runtime authority. Read the current internal-source classification row and its corrected Communication owner destination alongside the Engagement phase decision. The classification of the one-way implemented bridge is accurate. Its old residual sentence describes the former scaffold guidance and is historical: current owner AGENTS records the approved Phase 1C implementation. Its linked Communication integration section explicitly supersedes that sentence, describes the explicit policy, deferred evidence, and lack of automatic resend. The same register correctly classifies discoveryQuery as a query builder: effective owner/profile page limits bound input and the helper grants no domain scope. The protected shared Foundation text and every prior hash are preserved. Traced the Nexus Core classification against the keyed owner recipe in nexusCore/config/properties.js and normalizer in BackOffice. The removed property only echoed the qualified release map key. Nexus remains a source of accelerator contributions, selection evidence and preparation metadata; this change creates no runtime, financial or domain grant. Rechecked WasteReward settlement as a consumer of governed payment and Loyalty ledger authority, using the recorded synthetic evidence decision and current policy before wallet binding, credit and history reconciliation. Its HTTPS call pins the approved receiver and refuses redirects. It creates no separate payment, wallet, provider or transferable approval authority. This preserves the internal classification and historical replay bounds. Traced the four current provider adapters through the shared HTTP helper and bounded response reader. OpenAI, Claude and Gemini retain their provider-specific credential header, payload normalization and failure handling. Ollama retains its separate local protocol and streaming behavior. Provider transport has no budget, employee, tenant or authorization authority of its own. The evidence continues to classify all four as adapters. Compared the current four vendor adapters with the Copilot provider guide's adapter-contracts section. Its old response.text and caller-signal-only claim for Claude and Gemini became inaccurate. The newly staged 0.0.2 operator guide documents the selected connection deadline through body read, pre-dispatch cancellation and redirect refusal, streamed byte limits, incremental Ollama NDJSON versus the single normalized completion from the other three, and uncertain single-dispatch outcomes. The four adapters still own transports alone; authorization, budgets and settlement remain separate. External credentials or live delivery were not used for this source verification. Reviewed the current Discovery Ranking and Ollama adapter classification anchors and their concrete source changes. Ranking still orders existing candidates with PIN, BOOST and BURY, respects stable original-order ties and now takes finite score values from its own configuration including deliberate zero. Ollama validates the effective explicit connection, carries the common abort deadline and bounded reader, preserves actual incremental NDJSON and does not own conversation or budget admission. Both remain correctly classified by the engineering register. Checked the four HTTP providers and the bounded provider guide. The Copilot owner validates the neutral input and each encoded adapter body against the selected byte limit before a credential or network request. The response deadline, redirect refusal, single provider assignment, retention and separate budget accounting still apply. Isolated transport success does not qualify an external paid provider. The Nexus Core manifest now declares the authored publication preparation contract test. Its existing runtime identity, source ownership, authority context, preparation capability and acceptance tooling responsibilities are unchanged. Nexus Core still contributes descriptors and does not import content or assume CMS, media or settlement ownership. WasteReward contributes its access definitions to eligible Init receivers through the nImport graph; explicit receiver policy and EXPLICIT installation still apply. This correction affects its agent guidance only. WasteReward remains the authority for the frozen reward evidence that settlement and recovery consume, as described by its referenced classification article. Waste material-value reads still require the signed subject and exact current Profile customer or employee evidence. The capability resolves the existing logical Profile client by default and accepts the deployment's explicitly configured alternative. Its separate settlement/financial evidence and provider qualification are still required. Receiver discovery does not promote this internal client to a new executable or financial authority. The internal integration register still classifies Discovery mapping/ranking/source, Rules operators, Waste rewards, Staged CMS, SMTP, payment methods, callback security and Facade by their actual direction and authority, without promoting their adapters to owner systems. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. The Provider usage/budget article now describes the current database-driven enterprise and employee allocation and token reservation workflow. The selected provider, its credentials and invocation checks stay separate from budget ownership. There is no recurring budget enablement requirement in nConfig or nDynamo. The original release and sealed source members are retained for replay. The generic service-authenticated Communication callback returns the supplied provider reference and status with a receipt time; it has no delivery-attempt write. The 0.0.6 owner article distinguishes the generic route from a future qualified provider reconciliation. The Engagement bridge still requires explicit policy, and its deferred outcome leaves domain state unchanged. Payment Provider Core separately rejects non-finite or out-of-window callback times before any replay lookup. It remains a reusable verifier with no installed payment gateway authority. Re-exercised all four Payment method preparations against their distinct method requirements and identical scoped frozen projection. Their owner guides and method comments now describe these exact boundaries. Bank Transfer, Card, Cash on Delivery and Wallet do not perform a provider operation or persist a payment. This preserves the method versus provider classification in the register. Compared the three payment provider packages to their actual registrations and directories. CyberSource, PayPal and Visa reserve names and load no gateway adapter. Their corrected package descriptions now state that precisely. The internal-only classification and its requirement for owner qualification before offering any of the three services remain applicable. Discovery ranks or constructs typed queries on behalf of its caller and selects request-bound defaults. It continues to provide generic query and scoring behavior: the Commerce owner supplies its stored signed product/rule projections, original tenant and independent ranking participation. Its adapters do not become business data or publication authorities. The Comms Verification service issues stored challenges only when the deployment and signed tenant allow it, carries issued attempt/expiry on that specific challenge, and restricts successful proof lifetime to that tenant policy. Its pure helper and typed API retain their previous scope. Source release 0.0.7 explains this dependency and the tenant-scoped Inbox query ceiling/field projection in communication.overview. The provider-runbook article retains its original scope in the combined component source. The Loyalty Reward payment method still verifies and prepares the trusted pay request, including the signed tenant, before the separate provider accesses the governed wallet. The method itself has no wallet mutation or independently deployed payment processing authority. The three provider package handoffs now accurately state their empty source boundaries. Visa, PayPal and CyberSource still contribute no provider transaction service, independently of the callback verifier and working method preparation services. The internal-only source classification retains its qualification boundary. Compared the restored current register and its 14 owning guides. Discovery keys active provider registration by exact owner/type. Waste API delegates the routed request. The Rules operator, outcome and property registries retain typed, registered-only evaluation. Engagement emits Communication intents and leaves domain state intact after a deferred handoff. The Payment callback owner checks its governed replay store; Gemini retains credential-handle resolution and provider normalization. Coverage and backlog correctly point to Apparel and agoraCatalog. The selected quick-start runs seven Native backends, starts Axis separately and uses trusted HTTPS sign-in. None of those source checks are installed or externally delivered evidence. Reviewed the OpenAI response completion gate and owner tests. Only complete provider output is admitted. Incomplete, failed or malformed output cannot become a successful result. Unknown usage remains unknown. The adaptor supplies no new external exposure or publication authority. Communication verification keeps its private challenge and recipient scoped to the original tenant and actor. Nexus derives its six setup destinations from owner recipes and the deployment graph. Activation, verification, installation and publication retain separate admissions; the source register still classifies these internal contracts and their operator-facing guides. The facade source template declares the template layer and its source path. Generated facades declare their runtime layer and register through the existing hierarchy.",
+      "reviewRationale": "Rechecked the internal classification against 14 changed source files and the register’s owner anchors. Waste API delegates and WasteReward retains original provenance with fresh governed parity for resumed settlement. The Loyalty method and provider preserve the owning API and saved wallet and amount. Comms controls proof consumption, rechecks sender admission and preserves ambiguous delivery. OpenAI rejects incomplete results and emits one completion in its stream adapter. Stripe sandbox issues offline conformance evidence; Nexus Core contributes profiles and acceptance metadata. None acquired independent data, money or scheduling authority. The table remains a scope index, with provider and application guides documenting the public operations. The CyberSource, PayPal and Visa source READMEs now document the current boundary explicitly. Every listed module reserves a provider name and provides no executable gateway. Fresh Payment operations require a registered and admitted adapter, and historical operations match their original provider receipt. The current classification register names these same three RESERVED_SCAFFOLD boundaries and links their common Payment owner. This review grants no gateway qualification. The local Comms adapter now uses the retained intent code and idempotency key supplied by the dispatcher and rejects incomplete input. Its content-free response still records local deterministic acceptance only. The current register and Communication owner runbook classify it as local simulation. No external send, delivery approval or recipient receipt is produced. The nFacade validator façade continues delegating to the chosen owner service only when that owner implements the public extension. The base now returns a typed unavailable error for an absent hook. Its API, active route metadata and admission are unchanged. The inventory still classifies the facade as a delegation boundary; the hook does not supply a standalone validator, store or runtime authority. Read the current internal-source classification row and its corrected Communication owner destination alongside the Engagement phase decision. The classification of the one-way implemented bridge is accurate. Its old residual sentence describes the former scaffold guidance and is historical: current owner AGENTS records the approved Phase 1C implementation. Its linked Communication integration section explicitly supersedes that sentence, describes the explicit policy, deferred evidence, and lack of automatic resend. The same register correctly classifies discoveryQuery as a query builder: effective owner/profile page limits bound input and the helper grants no domain scope. The protected shared Foundation text and every prior hash are preserved. Traced the Nexus Core classification against the keyed owner recipe in nexusCore/config/properties.js and normalizer in BackOffice. The removed property only echoed the qualified release map key. Nexus remains a source of accelerator contributions, selection evidence and preparation metadata; this change creates no runtime, financial or domain grant. Rechecked WasteReward settlement as a consumer of governed payment and Loyalty ledger authority, using the recorded synthetic evidence decision and current policy before wallet binding, credit and history reconciliation. Its HTTPS call pins the approved receiver and refuses redirects. It creates no separate payment, wallet, provider or transferable approval authority. This preserves the internal classification and historical replay bounds. Traced the four current provider adapters through the shared HTTP helper and bounded response reader. OpenAI, Claude and Gemini retain their provider-specific credential header, payload normalization and failure handling. Ollama retains its separate local protocol and streaming behavior. Provider transport has no budget, employee, tenant or authorization authority of its own. The evidence continues to classify all four as adapters. Compared the current four vendor adapters with the Copilot provider guide's adapter-contracts section. Its old response.text and caller-signal-only claim for Claude and Gemini became inaccurate. The newly staged 0.0.2 operator guide documents the selected connection deadline through body read, pre-dispatch cancellation and redirect refusal, streamed byte limits, incremental Ollama NDJSON versus the single normalized completion from the other three, and uncertain single-dispatch outcomes. The four adapters still own transports alone; authorization, budgets and settlement remain separate. External credentials or live delivery were not used for this source verification. Reviewed the current Discovery Ranking and Ollama adapter classification anchors and their concrete source changes. Ranking still orders existing candidates with PIN, BOOST and BURY, respects stable original-order ties and now takes finite score values from its own configuration including deliberate zero. Ollama validates the effective explicit connection, carries the common abort deadline and bounded reader, preserves actual incremental NDJSON and does not own conversation or budget admission. Both remain correctly classified by the engineering register. Checked the four HTTP providers and the bounded provider guide. The Copilot owner validates the neutral input and each encoded adapter body against the selected byte limit before a credential or network request. The response deadline, redirect refusal, single provider assignment, retention and separate budget accounting still apply. Isolated transport success does not qualify an external paid provider. The Nexus Core manifest now declares the authored publication preparation contract test. Its existing runtime identity, source ownership, authority context, preparation capability and acceptance tooling responsibilities are unchanged. Nexus Core still contributes descriptors and does not import content or assume CMS, media or settlement ownership. WasteReward contributes its access definitions to eligible Init receivers through the nImport graph; explicit receiver policy and EXPLICIT installation still apply. This correction affects its agent guidance only. WasteReward remains the authority for the frozen reward evidence that settlement and recovery consume, as described by its referenced classification article. Waste material-value reads still require the signed subject and exact current Profile customer or employee evidence. The capability resolves the existing logical Profile client by default and accepts the deployment's explicitly configured alternative. Its separate settlement/financial evidence and provider qualification are still required. Receiver discovery does not promote this internal client to a new executable or financial authority. The internal integration register still classifies Discovery mapping/ranking/source, Rules operators, Waste rewards, Staged CMS, SMTP, payment methods, callback security and Facade by their actual direction and authority, without promoting their adapters to owner systems. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. The Provider usage/budget article now describes the current database-driven enterprise and employee allocation and token reservation workflow. The selected provider, its credentials and invocation checks stay separate from budget ownership. There is no recurring budget enablement requirement in nConfig or nDynamo. The original release and sealed source members are retained for replay. The generic service-authenticated Communication callback returns the supplied provider reference and status with a receipt time; it has no delivery-attempt write. The 0.0.6 owner article distinguishes the generic route from a future qualified provider reconciliation. The Engagement bridge still requires explicit policy, and its deferred outcome leaves domain state unchanged. Payment Provider Core separately rejects non-finite or out-of-window callback times before any replay lookup. It remains a reusable verifier with no installed payment gateway authority. Re-exercised all four Payment method preparations against their distinct method requirements and identical scoped frozen projection. Their owner guides and method comments now describe these exact boundaries. Bank Transfer, Card, Cash on Delivery and Wallet do not perform a provider operation or persist a payment. This preserves the method versus provider classification in the register. Compared the three payment provider packages to their actual registrations and directories. CyberSource, PayPal and Visa reserve names and load no gateway adapter. Their corrected package descriptions now state that precisely. The internal-only classification and its requirement for owner qualification before offering any of the three services remain applicable. Discovery ranks or constructs typed queries on behalf of its caller and selects request-bound defaults. It continues to provide generic query and scoring behavior: the Commerce owner supplies its stored signed product/rule projections, original tenant and independent ranking participation. Its adapters do not become business data or publication authorities. The Comms Verification service issues stored challenges only when the deployment and signed tenant allow it, carries issued attempt/expiry on that specific challenge, and restricts successful proof lifetime to that tenant policy. Its pure helper and typed API retain their previous scope. Source release 0.0.7 explains this dependency and the tenant-scoped Inbox query ceiling/field projection in communication.overview. The provider-runbook article retains its original scope in the combined component source. The Loyalty Reward payment method still verifies and prepares the trusted pay request, including the signed tenant, before the separate provider accesses the governed wallet. The method itself has no wallet mutation or independently deployed payment processing authority. The three provider package handoffs now accurately state their empty source boundaries. Visa, PayPal and CyberSource still contribute no provider transaction service, independently of the callback verifier and working method preparation services. The internal-only source classification retains its qualification boundary. Compared the restored current register and its 14 owning guides. Discovery keys active provider registration by exact owner/type. Waste API delegates the routed request. The Rules operator, outcome and property registries retain typed, registered-only evaluation. Engagement emits Communication intents and leaves domain state intact after a deferred handoff. The Payment callback owner checks its governed replay store; Gemini retains credential-handle resolution and provider normalization. Coverage and backlog correctly point to Apparel and agoraCatalog. The selected quick-start runs seven Native backends, starts Axis separately and uses trusted HTTPS sign-in. None of those source checks are installed or externally delivered evidence. Reviewed the OpenAI response completion gate and owner tests. Only complete provider output is admitted. Incomplete, failed or malformed output cannot become a successful result. Unknown usage remains unknown. The adaptor supplies no new external exposure or publication authority. Communication verification keeps its private challenge and recipient scoped to the original tenant and actor. Nexus derives its six setup destinations from owner recipes and the deployment graph. Activation, verification, installation and publication retain separate admissions; the source register still classifies these internal contracts and their operator-facing guides. The facade source template declares the template layer and its source path. Generated facades declare their runtime layer and register through the existing hierarchy. The Rules API is a secured authoring and Process integration surface. Its operational sections now trace permission checks, saved simulation evidence, stale band versions, verified approval and rejection. The existing Rules classification remains valid.",
       "liveAcceptance": {
         "status": "NOT_EXECUTED",
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
@@ -1250,243 +1267,6 @@
     }
   ],
   "rows": [
-    {
-      "name": "commercialAgreement",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement",
-      "packageJsonPath": "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/package.json",
-      "priorityScore": 79,
-      "classification": "needs-deeper-section",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "commerce.search-guide"
-      ],
-      "counts": {
-        "schemas": 1,
-        "services": 2,
-        "controllers": 1,
-        "routers": 2,
-        "dataHeaders": 3,
-        "dataRecords": 13,
-        "assets": 0,
-        "tests": 3,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementBackofficeCapabilityService.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementOperationService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/controller/defaultCommercialAgreementController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/appConfig.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/headers/workspace/commercialAgreementWorkspaceHeader.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/docs-v001/headers/100_commercialAgreementDocumentationRelease003ContentPackHeader.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/init-v001/headers/identity/commercialAgreementPermissionHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsComponentData.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsPageData.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsRendererData.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsRouteData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementContract.test.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementDetachedCatalogue.test.js",
-          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementDocumentation.test.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "nms",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.foundation/modules/nNms",
-      "packageJsonPath": "nodics.ai/nodics.foundation/modules/nNms/package.json",
-      "priorityScore": 79,
-      "classification": "needs-deeper-section",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "reference.documentation-gap-backlog",
-        "foundation.nms-runtime-monitoring"
-      ],
-      "counts": {
-        "schemas": 1,
-        "services": 6,
-        "controllers": 1,
-        "routers": 2,
-        "dataHeaders": 1,
-        "dataRecords": 7,
-        "assets": 0,
-        "tests": 9,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.foundation/modules/nNms/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.foundation/modules/nNms/src/service/config/defaultNodeConfigurationService.js",
-          "nodics.ai/nodics.foundation/modules/nNms/src/service/defaultSampleService.js",
-          "nodics.ai/nodics.foundation/modules/nNms/src/service/node/defaultNodeDownHandlerService.js",
-          "nodics.ai/nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.foundation/modules/nNms/src/controller/defaultNodeManagerController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.foundation/modules/nNms/src/router/appConfig.js",
-          "nodics.ai/nodics.foundation/modules/nNms/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/headers/100_nmsDocumentationRelease006ContentPackHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease002NodeData.js",
-          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease002PageData.js",
-          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease002RouteData.js",
-          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease006ComponentData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/headers/100_nmsDocumentationRelease005ContentPackHeader.js",
-          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/records/documentation/nmsDocumentationRelease002NodeData.js",
-          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/records/documentation/nmsDocumentationRelease002PageData.js",
-          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/records/documentation/nmsDocumentationRelease002RouteData.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "discoveryPublication",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.discovery/modules/discoveryPublication",
-      "packageJsonPath": "nodics.ai/nodics.discovery/modules/discoveryPublication/package.json",
-      "priorityScore": 59,
-      "classification": "needs-deeper-section",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "solutions.data-engineering-analytics-platform",
-        "copilot.knowledge-generation-recovery"
-      ],
-      "counts": {
-        "schemas": 1,
-        "services": 6,
-        "controllers": 2,
-        "routers": 2,
-        "dataHeaders": 1,
-        "dataRecords": 1,
-        "assets": 0,
-        "tests": 6,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/schemas/schemas.js"
-        ],
-        "services": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationOwnerService.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationPublicationService.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationTransportService.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryIndexRetirementService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/controller/defaultDiscoveryGenerationController.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/controller/defaultDiscoveryRetirementReceiptController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/router/appConfig.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/data/init-v001/headers/identity/discoveryPublicationPermissionHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/data/init-v001/records/identity/discoveryPublicationPermissionData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryErasure.live.test.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryGenerationPublication.test.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryGenerationRouting.test.js",
-          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryGenerationSchema.test.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "rulesApi",
-      "kind": "capability",
-      "runtimeModule": true,
-      "path": "nodics.ai/nodics.rulesEngine/modules/rulesApi",
-      "packageJsonPath": "nodics.ai/nodics.rulesEngine/modules/rulesApi/package.json",
-      "priorityScore": 49,
-      "classification": "needs-deeper-section",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "copilot.rules-inspection",
-        "rules.deterministic-evaluation"
-      ],
-      "counts": {
-        "schemas": 0,
-        "services": 4,
-        "controllers": 2,
-        "routers": 2,
-        "dataHeaders": 1,
-        "dataRecords": 2,
-        "assets": 0,
-        "tests": 6,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [],
-        "services": [
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleApprovalService.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleManagementService.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRulesApiLocalizationContributionService.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRulesBackofficeCapabilityService.js"
-        ],
-        "controllers": [
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/controller/defaultRuleDefinitionController.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/controller/defaultRuleProcessActionController.js"
-        ],
-        "routers": [
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/router/appConfig.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/router/routers.js"
-        ],
-        "dataHeaders": [
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/data/init-v001/headers/identity/rulesApiPermissionHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/data/init-v001/records/identity/rulesApiPermissionData.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/data/init-v001/records/process/rulesPolicyApprovalDefinitionData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/fixtures/release-0/rulesPolicyApprovalDefinitionV1Data.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/ruleAuthoringContract.test.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/ruleDefinitionControllerInvokeContract.test.js",
-          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/rulesPermissionCatalogContract.test.js"
-        ],
-        "frontends": []
-      }
-    },
     {
       "name": "agoraCore",
       "kind": "capability",
@@ -1561,7 +1341,7 @@
       "runtimeModule": true,
       "path": "nodics.ai/nodics.foundation",
       "packageJsonPath": "nodics.ai/nodics.foundation/package.json",
-      "priorityScore": 3679,
+      "priorityScore": 3681,
       "classification": "covered",
       "coverageBasis": "mention-based-triage",
       "sourceCoverage": [],
@@ -1581,7 +1361,7 @@
         "dataHeaders": 32,
         "dataRecords": 116,
         "assets": 0,
-        "tests": 635,
+        "tests": 636,
         "frontends": 0
       },
       "examples": {
@@ -3420,6 +3200,64 @@
       }
     },
     {
+      "name": "nTooling",
+      "kind": "tooling",
+      "runtimeModule": false,
+      "path": "nodics.ai/nodics.foundation/modules/nTooling",
+      "packageJsonPath": "nodics.ai/nodics.foundation/modules/nTooling/package.json",
+      "priorityScore": 361,
+      "classification": "covered",
+      "coverageBasis": "mention-based-triage",
+      "sourceCoverage": [],
+      "matchedDocuments": [
+        "framework.adoption-and-first-journey",
+        "docs.documentation-publishing-runbook",
+        "reference.internal-source-boundary-register",
+        "reference.documentation-gap-backlog",
+        "framework.modular-architecture",
+        "foundation.overview"
+      ],
+      "counts": {
+        "schemas": 0,
+        "services": 53,
+        "controllers": 0,
+        "routers": 0,
+        "dataHeaders": 1,
+        "dataRecords": 7,
+        "assets": 0,
+        "tests": 89,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [],
+        "services": [
+          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderCatalogueService.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderContractService.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderGenerationService.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderGuidedService.js"
+        ],
+        "controllers": [],
+        "routers": [],
+        "dataHeaders": [
+          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/headers/100_nToolingDocumentationRelease005ContentPackHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationPageData.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease004NodeData.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005PageMetadataData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.foundation/modules/nTooling/test/aiGovernanceValidation.test.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/test/applicationBuilderAcceleratorPackContract.test.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/test/applicationBuilderAnswersTemplateContract.test.js",
+          "nodics.ai/nodics.foundation/modules/nTooling/test/applicationBuilderDryRunContract.test.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
       "name": "backoffice",
       "kind": "capability",
       "runtimeModule": true,
@@ -3484,64 +3322,6 @@
           "nodics.ai/nodics.platform/modules/backoffice/test/applicationContributionReadiness.test.js",
           "nodics.ai/nodics.platform/modules/backoffice/test/applicationDataReleaseTimeout.test.js",
           "nodics.ai/nodics.platform/modules/backoffice/test/applicationImportHistoryHandoffContract.test.js"
-        ],
-        "frontends": []
-      }
-    },
-    {
-      "name": "nTooling",
-      "kind": "tooling",
-      "runtimeModule": false,
-      "path": "nodics.ai/nodics.foundation/modules/nTooling",
-      "packageJsonPath": "nodics.ai/nodics.foundation/modules/nTooling/package.json",
-      "priorityScore": 359,
-      "classification": "covered",
-      "coverageBasis": "mention-based-triage",
-      "sourceCoverage": [],
-      "matchedDocuments": [
-        "framework.adoption-and-first-journey",
-        "docs.documentation-publishing-runbook",
-        "reference.internal-source-boundary-register",
-        "reference.documentation-gap-backlog",
-        "framework.modular-architecture",
-        "foundation.overview"
-      ],
-      "counts": {
-        "schemas": 0,
-        "services": 53,
-        "controllers": 0,
-        "routers": 0,
-        "dataHeaders": 1,
-        "dataRecords": 7,
-        "assets": 0,
-        "tests": 88,
-        "frontends": 0
-      },
-      "examples": {
-        "schemas": [],
-        "services": [
-          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderCatalogueService.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderContractService.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderGenerationService.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/src/service/applicationBuilder/defaultApplicationBuilderGuidedService.js"
-        ],
-        "controllers": [],
-        "routers": [],
-        "dataHeaders": [
-          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/headers/100_nToolingDocumentationRelease005ContentPackHeader.js"
-        ],
-        "dataRecords": [
-          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationPageData.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease004NodeData.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005PageMetadataData.js"
-        ],
-        "assets": [],
-        "tests": [
-          "nodics.ai/nodics.foundation/modules/nTooling/test/aiGovernanceValidation.test.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/test/applicationBuilderAcceleratorPackContract.test.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/test/applicationBuilderAnswersTemplateContract.test.js",
-          "nodics.ai/nodics.foundation/modules/nTooling/test/applicationBuilderDryRunContract.test.js"
         ],
         "frontends": []
       }
@@ -7587,6 +7367,162 @@
       }
     },
     {
+      "name": "commercialAgreement",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement",
+      "packageJsonPath": "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/package.json",
+      "priorityScore": 79,
+      "classification": "covered",
+      "coverageBasis": "validated-source-sections",
+      "sourceCoverage": [
+        {
+          "documentId": "commerce.search-guide",
+          "implementationState": "IMPLEMENTED",
+          "anchors": [
+            "commerce-search-guide-agreement-benefits",
+            "agreement-terms-for-search",
+            "agreement-search-recovery"
+          ],
+          "evidence": [
+            "../../../commercialAgreement/src/service/defaultCommercialAgreementOperationService.js",
+            "../../../commercialAgreement/src/router/routers.js",
+            "../../../commercialAgreement/test/commercialAgreementContract.test.js"
+          ],
+          "words": 964
+        }
+      ],
+      "matchedDocuments": [
+        "commerce.search-guide"
+      ],
+      "counts": {
+        "schemas": 1,
+        "services": 2,
+        "controllers": 1,
+        "routers": 2,
+        "dataHeaders": 3,
+        "dataRecords": 13,
+        "assets": 0,
+        "tests": 3,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementBackofficeCapabilityService.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementOperationService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/controller/defaultCommercialAgreementController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/appConfig.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/headers/workspace/commercialAgreementWorkspaceHeader.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/docs-v001/headers/100_commercialAgreementDocumentationRelease003ContentPackHeader.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/init-v001/headers/identity/commercialAgreementPermissionHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsComponentData.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsPageData.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsRendererData.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/data/core-v001/records/workspace/commercialAgreementCmsRouteData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementContract.test.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementDetachedCatalogue.test.js",
+          "nodics.ai/nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementDocumentation.test.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
+      "name": "nms",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.foundation/modules/nNms",
+      "packageJsonPath": "nodics.ai/nodics.foundation/modules/nNms/package.json",
+      "priorityScore": 79,
+      "classification": "covered",
+      "coverageBasis": "validated-source-sections",
+      "sourceCoverage": [
+        {
+          "documentId": "foundation.nms-runtime-monitoring",
+          "implementationState": "IMPLEMENTED",
+          "anchors": [
+            "foundationNmsRuntimeMonitoring-2-monitoring-model",
+            "foundationNmsRuntimeMonitoring-3-health-contract",
+            "foundationNmsRuntimeMonitoring-5-implementation-handoff",
+            "nms-recovery-observation",
+            "nms-monitor-extension"
+          ],
+          "evidence": [
+            "src/service/node/defaultNodeManagerService.js",
+            "src/service/config/defaultNodeConfigurationService.js",
+            "src/service/node/defaultNodeUpHandlerService.js",
+            "src/service/node/defaultNodeDownHandlerService.js",
+            "test/nodeMonitoringRoutes.test.js"
+          ],
+          "words": 993
+        }
+      ],
+      "matchedDocuments": [
+        "reference.documentation-gap-backlog",
+        "foundation.nms-runtime-monitoring"
+      ],
+      "counts": {
+        "schemas": 1,
+        "services": 6,
+        "controllers": 1,
+        "routers": 2,
+        "dataHeaders": 1,
+        "dataRecords": 7,
+        "assets": 0,
+        "tests": 9,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.foundation/modules/nNms/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.foundation/modules/nNms/src/service/config/defaultNodeConfigurationService.js",
+          "nodics.ai/nodics.foundation/modules/nNms/src/service/defaultSampleService.js",
+          "nodics.ai/nodics.foundation/modules/nNms/src/service/node/defaultNodeDownHandlerService.js",
+          "nodics.ai/nodics.foundation/modules/nNms/src/service/node/defaultNodeManagerService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.foundation/modules/nNms/src/controller/defaultNodeManagerController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.foundation/modules/nNms/src/router/appConfig.js",
+          "nodics.ai/nodics.foundation/modules/nNms/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/headers/100_nmsDocumentationRelease006ContentPackHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease002NodeData.js",
+          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease002PageData.js",
+          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease002RouteData.js",
+          "nodics.ai/nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease006ComponentData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/headers/100_nmsDocumentationRelease005ContentPackHeader.js",
+          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/records/documentation/nmsDocumentationRelease002NodeData.js",
+          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/records/documentation/nmsDocumentationRelease002PageData.js",
+          "nodics.ai/nodics.foundation/modules/nNms/test/fixtures/nmsDocumentationFrozen005/docs-v001/records/documentation/nmsDocumentationRelease002RouteData.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
       "name": "mongodb",
       "kind": "group",
       "runtimeModule": true,
@@ -8348,6 +8284,84 @@
       }
     },
     {
+      "name": "discoveryPublication",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.discovery/modules/discoveryPublication",
+      "packageJsonPath": "nodics.ai/nodics.discovery/modules/discoveryPublication/package.json",
+      "priorityScore": 59,
+      "classification": "covered",
+      "coverageBasis": "validated-source-sections",
+      "sourceCoverage": [
+        {
+          "documentId": "copilot.knowledge-generation-recovery",
+          "implementationState": "IMPLEMENTED",
+          "anchors": [
+            "copilotKnowledgeGenerationRecovery-3-inspect-a-refresh",
+            "copilotKnowledgeGenerationRecovery-4-retire-a-stalled-publication",
+            "copilotKnowledgeGenerationRecovery-5-review-obsolete-cleanup",
+            "copilotKnowledgeGenerationRecovery-6-retire-a-dedicated-legacy-index",
+            "copilot-knowledge-generation-recovery-search-freshness",
+            "knowledge-generation-reuse"
+          ],
+          "evidence": [
+            "../../../nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationPublicationService.js",
+            "../../../nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryIndexRetirementService.js",
+            "../../../nodics.discovery/modules/discoveryPublication/test/discoveryGenerationPublication.test.js"
+          ],
+          "words": 1028
+        }
+      ],
+      "matchedDocuments": [
+        "solutions.data-engineering-analytics-platform",
+        "copilot.knowledge-generation-recovery"
+      ],
+      "counts": {
+        "schemas": 1,
+        "services": 6,
+        "controllers": 2,
+        "routers": 2,
+        "dataHeaders": 1,
+        "dataRecords": 1,
+        "assets": 0,
+        "tests": 6,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/schemas/schemas.js"
+        ],
+        "services": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationOwnerService.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationPublicationService.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryGenerationTransportService.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/service/defaultDiscoveryIndexRetirementService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/controller/defaultDiscoveryGenerationController.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/controller/defaultDiscoveryRetirementReceiptController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/router/appConfig.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/data/init-v001/headers/identity/discoveryPublicationPermissionHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/data/init-v001/records/identity/discoveryPublicationPermissionData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryErasure.live.test.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryGenerationPublication.test.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryGenerationRouting.test.js",
+          "nodics.ai/nodics.discovery/modules/discoveryPublication/test/discoveryGenerationSchema.test.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
       "name": "discoveryProjection",
       "kind": "capability",
       "runtimeModule": true,
@@ -8735,6 +8749,82 @@
           "nodics.ai/nodics.engagement/modules/testimonial/test/testimonialLifecycleContract.test.js",
           "nodics.ai/nodics.engagement/modules/testimonial/test/testimonialModerationContract.test.js",
           "nodics.ai/nodics.engagement/modules/testimonial/test/testimonialPublicIntakeContract.test.js"
+        ],
+        "frontends": []
+      }
+    },
+    {
+      "name": "rulesApi",
+      "kind": "capability",
+      "runtimeModule": true,
+      "path": "nodics.ai/nodics.rulesEngine/modules/rulesApi",
+      "packageJsonPath": "nodics.ai/nodics.rulesEngine/modules/rulesApi/package.json",
+      "priorityScore": 49,
+      "classification": "covered",
+      "coverageBasis": "validated-source-sections",
+      "sourceCoverage": [
+        {
+          "documentId": "rules.deterministic-evaluation",
+          "implementationState": "IMPLEMENTED",
+          "anchors": [
+            "rules-api-draft",
+            "rules-api-review",
+            "rules-api-recovery"
+          ],
+          "evidence": [
+            "../rulesApi/src/router/routers.js",
+            "../rulesApi/src/service/defaultRuleManagementService.js",
+            "../rulesApi/src/service/defaultRuleApprovalService.js",
+            "../rulesApi/test/rulesProcessOwnerRouting.test.js",
+            "../rulesApi/test/ruleAuthoringContract.test.js"
+          ],
+          "words": 836
+        }
+      ],
+      "matchedDocuments": [
+        "copilot.rules-inspection",
+        "rules.deterministic-evaluation"
+      ],
+      "counts": {
+        "schemas": 0,
+        "services": 4,
+        "controllers": 2,
+        "routers": 2,
+        "dataHeaders": 1,
+        "dataRecords": 2,
+        "assets": 0,
+        "tests": 6,
+        "frontends": 0
+      },
+      "examples": {
+        "schemas": [],
+        "services": [
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleApprovalService.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleManagementService.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRulesApiLocalizationContributionService.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/service/defaultRulesBackofficeCapabilityService.js"
+        ],
+        "controllers": [
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/controller/defaultRuleDefinitionController.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/controller/defaultRuleProcessActionController.js"
+        ],
+        "routers": [
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/router/appConfig.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/src/router/routers.js"
+        ],
+        "dataHeaders": [
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/data/init-v001/headers/identity/rulesApiPermissionHeader.js"
+        ],
+        "dataRecords": [
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/data/init-v001/records/identity/rulesApiPermissionData.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/data/init-v001/records/process/rulesPolicyApprovalDefinitionData.js"
+        ],
+        "assets": [],
+        "tests": [
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/fixtures/release-0/rulesPolicyApprovalDefinitionV1Data.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/ruleAuthoringContract.test.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/ruleDefinitionControllerInvokeContract.test.js",
+          "nodics.ai/nodics.rulesEngine/modules/rulesApi/test/rulesPermissionCatalogContract.test.js"
         ],
         "frontends": []
       }

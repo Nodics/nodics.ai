@@ -22,14 +22,22 @@ const tool = fileURLToPath(new URL('../../../bin/nodics-tool.js', import.meta.ur
 const executeFile = promisify(execFile);
 
 /** Customer fixtures select releases, never canonical commands or pass criteria. */
-export function commerceQualificationPlan(selection = {}) {
+export function commercePreparationPlan(selection = {}) {
   if (!Array.isArray(selection.releaseModules) || !selection.releaseModules.length ||
+      new Set(selection.releaseModules).size !== selection.releaseModules.length ||
       selection.releaseModules.some(value => typeof value !== 'string' || !/^[a-zA-Z][\w.-]*$/.test(value))) {
     throw new Error('Select explicit Commerce releaseModules');
   }
   return [
     ['acceptance:staged-sample-data', '--target-role=COMMERCE_STAGED', '--release-modules=' + selection.releaseModules.join(','), '--execute-install'],
     ['acceptance:commerce-publication', '--execute', '--approve-publications'],
+  ];
+}
+
+/** Only explicit live qualification includes the shopper journey. */
+export function commerceQualificationPlan(selection) {
+  return [
+    ...commercePreparationPlan(selection),
     ['acceptance:commerce-journey', '--execute'],
   ];
 }

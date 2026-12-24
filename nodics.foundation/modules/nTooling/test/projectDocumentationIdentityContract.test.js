@@ -83,6 +83,38 @@ test('selected application records are authoritative and compatibility commands 
     assert.match(catalogue.documents[0].body, /Warehouse ownership/);
 });
 
+test('documentation ownership follows a named project while the original article and assets stay intact', t => {
+    const f = fixture(t);
+    const previous = 'warehouse.application', target = 'retail.application';
+    const root = f.root, file = path.join(root, 'data/manifest.json');
+    const plan = require('../src/service/project/defaultProjectDataManifestService');
+    const source = require('../../nData/nImport/import/src/service/contentPack/defaultContentPackService');
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: target, nodics: { kind: 'application' } }));
+    f.records.Product.product.ownerFunctionalModule = previous;
+    Object.assign(f.records.Media.image, { ownerType: 'DOCUMENTATION', ownerReference: previous });
+    f.write('Product'); f.write('Media'); f.refresh();
+    const before = fs.readFileSync(file, 'utf8');
+    assert.match(f.run(['--check']).stderr, /selected application/);
+    assert.throws(() => plan.runCli(['--check', '--bind-documentation-from=' + previous]), /separate generation/);
+    assert.throws(() => plan.bindProjectDocumentation(root, 'unrelated'), /original starter/);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    assert.deepEqual(plan.bindProjectDocumentation(root, previous), [{ module: target, changedFiles: 4 }]);
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const section = manifest.sections.documentation;
+    assert.equal(manifest.module, target);
+    assert.equal(section.pack, target);
+    assert.equal(section.releaseChecksum, source.createReleaseChecksum(section.generatedHashes));
+    const selected = { manifest: section, fileRoot: path.dirname(file) };
+    for (const family of ['Product', 'PageMetadata'])
+        assert.equal(source.documentationRecords(selected, family)[0].ownerFunctionalModule, target);
+    assert.equal(source.documentationRecords(selected, 'Media')[0].ownerReference, target);
+    assert.equal(source.documentationRecords(selected, 'Component')[1].properties.source.owner, previous);
+    for (const key of Object.keys(f.generatedHashes).filter(key => /ComponentData|image.png/.test(key)))
+        assert.equal(section.generatedHashes[key], f.generatedHashes[key]);
+    assert.equal(f.run(['--check']).status, 0);
+    assert.throws(() => plan.bindProjectDocumentation(root, previous), /original starter/);
+});
+
 test('record and asset tampering fail validation without rewriting source or manifest', t => {
     const f = fixture(t), manifest = fs.readFileSync(path.join(f.root, 'data/manifest.json'));
     fs.appendFileSync(path.join(f.root, 'data/docs-v001/records/documentation/warehouseComponentData.js'), '\n// changed bytes\n');

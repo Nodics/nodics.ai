@@ -422,7 +422,7 @@ async function start() {
     }
     started = true;
     persist();
-    process.stdout.write(`[topology] ${topology.environment} is running under supervisor PID ${String(process.pid)}. Use npm run topology:stop or Ctrl+C.\n`);
+    process.stdout.write(`[topology] ${topology.environment} is running under supervisor PID ${String(process.pid)}. Use npm exec -- nodics project:run topology:stop or Ctrl+C.\n`);
     await new Promise(() => {});
   } catch (error) {
     await stop('startup failure');

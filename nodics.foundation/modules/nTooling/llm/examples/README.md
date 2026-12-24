@@ -8,6 +8,18 @@ records and explicit setup selection in the reference. Ordinary partner modules
 remain customizable without this reference-only marker. The independent fixtures
 in `test/referenceDemoOwnership.test.js` demonstrate accepted and rejected shapes.
 
+## Adding a retailer check
+
+For a retailer extending Agora, reuse existing commands first. A project-only
+acceptance journey such as `scripts/acceptance/defaultProjectRetailErpAcceptanceService.mjs`
+maps to `acceptance:retail-erp` through `project:run`. Give it a distinct alias.
+For a new reusable command within the retailer's own module, use the existing
+`tooling.commands` contribution in that module's `config/properties.js` and
+a module-relative handler. Keep the retail ERP logic there. The supplied Agora
+journey must work without the retailer's check. A command discovered from an
+installed package still has to verify runtime selection and actor access before
+performing work.
+
 ## Optional Native Local Search Reset
 
 For a disposable `acmeLocal` deployment whose complete authored search scope is
@@ -49,8 +61,9 @@ it must be repaired in a new source release, never bypassed or restored manually
 
 Project command defaults contain reusable operations only. Application server
 aliases are discovered from environment server package metadata, and named
-customer acceptance journeys or media seeds are discovered from conventional
-`scripts/acceptance/*Service.mjs` files. Do not create a root
+project-only journeys are discovered from conventional
+`scripts/acceptance/*Service.mjs` files. For Media preparation use the Media
+owner's `acceptance:media-seed` command with project inputs. Do not create a root
 `nodics.project.json` or move these aliases into layered properties just to repeat
 the project structure. The existing executor supplies project and framework
 roots. Do not copy topology, release or configuration resolvers into the project.

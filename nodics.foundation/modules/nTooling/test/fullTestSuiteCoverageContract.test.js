@@ -95,7 +95,17 @@ requireSuiteIncludes('basic', [
 ]);
 
 requireSuiteIncludes('full', [
-    'basic'
+    'basic',
+    'nodics.accelerators/modules/nexus/modules/nexus.web/test/nexusCorporateContentContract.test.mjs',
+    'nodics.accelerators/modules/waste/modules/eWaste/test/circaAcceptanceOwnership.test.mjs'
+]);
+
+for (const suite of ['basic', 'full', 'project-release']) {
+    requireSuiteIncludes(suite, ['nodics.foundation/modules/nTooling/test/partnerExtensionOwnership.test.js']);
+}
+requireSuiteIncludes('project-release', [
+    'nodics.foundation/modules/nTooling/test/applicationBuilderProjectIndependenceContract.test.js',
+    'nodics.foundation/modules/nConfig/test/layeredCustomizationContract.test.js'
 ]);
 
 const auditRemediationOwnerContracts = [

@@ -236,10 +236,10 @@ frontend, renderer and pack while inheriting the capabilities and domains.
     "presets": {
       "apparel": {
         "label":"Clothing retail", "explanation":"A customer-selected clothing retail starter.",
-        "storefront":"STOREFRONT", "frontends":["STOREFRONT","ADMIN"], "composition":"clothing",
+        "frontends":["STOREFRONT","ADMIN"], "composition":"clothing",
         "routes":["/","/clothing"], "renderers":["retail.clothing.card"],
         "rendererByDomain":{"apparel":"retail.clothing.card"},
-        "stores":["clothingStore"], "catalogs":["clothingCatalog"], "packs":["clothingData"],
+        "stores":["clothingStore"], "catalogs":["clothingCatalog"],
         "packDomains":{"clothingData":"apparel"}, "journeys":["clothing.discovery"],
         "backendRuntimes":["PLATFORM","COMMERCE"],
         "market":{"country":"AE","locale":"en-AE","currency":"AED"}
@@ -249,6 +249,7 @@ frontend, renderer and pack while inheriting the capabilities and domains.
 }
 ```
 
+The unique clothing composition supplies the storefront and selected pack.
 The customer data module `modules/clothingData/package.json` declares its own name
 `clothingData` and `nodics.applicationBuilder.dataPack: true`. Missing that module
 or selecting an undeclared renderer fails planning. Changing the module name

@@ -68,7 +68,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "848d2db92ce0d75abde7e7b57a618213f4a8a649819d1d6b970cb925f8ed5f7a",
+    "checksum": "e70daa1b107e2f8963415822c22c185592a505c1324bc4c066f7df5b220b6cb2",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.draft.update"
@@ -104,7 +104,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "5d1151c4ce5f005d9c3efe7242794ece6e437bdc85b9658693862d7049d6f7f2",
+    "checksum": "0001cf5c00b2c8729bbf40d4b0d80defb4524dd1d20344637cfdc4adfaa37b2a",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.search.preview"
@@ -137,7 +137,7 @@ module.exports = {
       "publicationPath": "STAGED_REVIEW_APPROVAL_ONLINE",
       "nexusVisibleOnlyWhenOnlineAndPublic": true
     },
-    "checksum": "e9b42123946452a0015286ca79af16269718ce40418293b8117e0fa202b523be",
+    "checksum": "a6c8f991e199047636cb29126c0a2821657c37469b6f60abc8e9bbe8337f13eb",
     "managedInAxis": true,
     "axisAuthoringPermissions": [
       "documentation.search.preview"

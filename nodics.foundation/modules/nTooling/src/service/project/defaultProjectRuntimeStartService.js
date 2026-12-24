@@ -92,13 +92,22 @@ module.exports = {
     },
 
     /**
-     * Builds the conventional local environment name for a project.
+     * Selects the declared Local deployment. Unclassified starter trees retain the folder convention.
      * @param {string} projectRoot Project root.
      * @returns {string} Local environment name.
      */
     conventionalLocalEnvironmentName: function (projectRoot) {
         if (typeof projectRoot !== 'string') {
             projectRoot = process.cwd();
+        }
+        const initializer = require('../../../../nConfig/src/service/DefaultFrameworkInitializerService');
+        const environments = initializer.discoverDeploymentEnvironments(projectRoot);
+        if (environments.some(item => item.metadata.nodics.deploymentClass || item.metadata.nodics.environmentClass)) {
+            const { selectEnvironmentConfiguration } = require('./defaultProjectContainerConfigurationService.mjs');
+            const selected = selectEnvironmentConfiguration(projectRoot);
+            if (selected.properties.environment?.class !== 'LOCAL')
+                throw new Error('Select an explicit project environment for a non-Local deployment');
+            return selected.code;
         }
         const projectSegment = String(this.resolveProjectCode(projectRoot)).split('.').filter(Boolean).pop() || 'project';
         return projectSegment + 'Local';
@@ -192,6 +201,8 @@ module.exports = {
             if (nodics.kind !== 'server') {
                 throw new Error('Discovered project runtime is not a server: ' + candidate);
             }
+            if (!moduleUtils.isRuntimeModule(metadata))
+                throw new Error('Project runtime server is disabled: ' + candidate);
             const frameworkRoot = nodics.runtimeModuleRoots === undefined && nodics.extends?.length
                 ? this.resolveFrameworkRoot(projectRoot, environment) : undefined;
             const roots = moduleUtils.configurationModuleRoots(nodics, frameworkRoot, projectRoot);
@@ -215,7 +226,7 @@ module.exports = {
             environment = projectRoot || {};
             projectRoot = process.cwd();
         }
-        return environment.ENV ||
+        return environment.E || environment.ENV || environment.NODICS_ENVIRONMENT ||
             this.conventionalLocalEnvironmentName(projectRoot);
     },
 

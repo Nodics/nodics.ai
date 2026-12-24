@@ -23,6 +23,80 @@ const input = { framework: path.resolve(__dirname, '../../../..'), frontend: wor
 const catalogue = catalogueService.discover(input);
 const manifestFile = path.join(workspace.customer, 'package.json');
 const originalManifest = fs.readFileSync(manifestFile, 'utf8');
+
+// Discover owner targets without executing the commands. A plain alias adds no authority.
+try {
+  const customer = JSON.parse(originalManifest);
+  const available = catalogue.qualificationCommands.customer;
+  assert.equal(available['acceptance:runtime-grants'].command, 'acceptance:runtime-grants');
+  assert.deepEqual(available['qualification:deployment:local'].args, ['--execute-local']);
+  customer.scripts = { 'acceptance:runtime-grants': 'nodics project:run acceptance:runtime-grants' };
+  fs.writeFileSync(manifestFile, JSON.stringify(customer));
+  const aliased = catalogueService.discover(input);
+  assert.deepEqual(aliased.qualificationCommands.customer, available);
+  assert.notEqual(aliased.catalogueDigest, catalogue.catalogueDigest, 'Changed package bytes require review');
+  customer.scripts['acceptance:runtime-grants'] += ' --execute';
+  fs.writeFileSync(manifestFile, JSON.stringify(customer));
+  assert.notEqual(catalogueService.discover(input).catalogueDigest, catalogue.catalogueDigest);
+  const tests = path.join(workspace.customer, 'test');
+  fs.mkdirSync(tests);
+  for (const file of ['one.test.js', 'two.test.js']) fs.writeFileSync(path.join(tests, file), '');
+  customer.scripts['test:offline'] = 'nodics test:suite --suite=project:offline';
+  fs.writeFileSync(manifestFile, JSON.stringify(customer));
+  const selection = path.join(tests, 'suites.json');
+  fs.writeFileSync(selection, JSON.stringify({ offline: ['test/one.test.js'] }));
+  const first = catalogueService.discover(input);
+  assert.deepEqual(first.qualificationCommands.customer['test:offline'].plans, [[{ files: ['test/one.test.js'] }]]);
+  fs.writeFileSync(selection, JSON.stringify({ offline: ['test/two.test.js'] }));
+  assert.notEqual(catalogueService.discover(input).catalogueDigest, first.catalogueDigest,
+    'Changed file selection must invalidate the catalogue even when package.json is unchanged');
+  const composed = concurrency => ({ offline: [{ suite: 'group', concurrency }], group: ['test/one.test.js'] });
+  fs.writeFileSync(selection, JSON.stringify(composed(2)));
+  const nested = catalogueService.discover(input);
+  fs.writeFileSync(selection, JSON.stringify(composed(3)));
+  assert.notEqual(catalogueService.discover(input).catalogueDigest, nested.catalogueDigest,
+    'Nested plan changes must invalidate review even when all files are identical');
+  customer.scripts['acceptance:runtime-grants'] = 'nodics project:run acceptance:unknown';
+  fs.writeFileSync(manifestFile, JSON.stringify(customer));
+  assert.throws(() => catalogueService.discover(input), /Unavailable project command/);
+} finally {
+  fs.writeFileSync(manifestFile, originalManifest);
+}
+
+const partial = {
+  presets: { apparel: { catalogs: ['selected'] } },
+  compositions: [{ code: 'apparel', frontend: 'shop', dataPacks: ['chosen'] }],
+  frontends: [{ code: 'shop', packDomains: { support: 'content' } }],
+};
+const groups = [{ name: 'owner', presets: { apparel: {
+  selected: ['owner'], domains: ['APPAREL'], renderers: ['owner.card'], storefront: 'default',
+} } }];
+const packOwners = [{ code: 'chosen', frameworkGroup: 'owner' }];
+const derive = declaration => catalogueService.resolveBuilderPresets(declaration, groups, undefined, packOwners).metadata;
+const inherited = derive(partial);
+assert.equal(inherited.presets.apparel.storefront, 'shop');
+assert.deepEqual(inherited.presets.apparel.packDomains, { support: 'content', chosen: 'apparel' });
+assert.deepEqual(inherited.compositions[0].rendererKeys, ['owner.card']);
+assert.deepEqual(partial.compositions[0], { code: 'apparel', frontend: 'shop', dataPacks: ['chosen'] });
+assert.deepEqual(derive({ presets: partial.presets }).compositions[0].dataPacks, []);
+assert.deepEqual(derive({ ...partial, compositions: [] }).compositions, []);
+assert.deepEqual(derive({ ...partial, compositions: [] }).presets.apparel.packs, []);
+// The planner checks both lists. An inherited composition must reflect a partner's explicit selection.
+const partner = { presets: { apparel: { packs: ['chosen'] } } };
+const planned = derive(partner);
+assert.deepEqual(planned.compositions[0].dataPacks, ['chosen']);
+assert.deepEqual(planned.presets.apparel.packDomains, { chosen: 'apparel' });
+assert.notEqual(planned.compositions[0].dataPacks, planned.presets.apparel.packs);
+assert.deepEqual(derive({ presets: { apparel: { packs: [] } } }).compositions[0].dataPacks, []);
+for (const packs of ['chosen', ['chosen', 'chosen'], [null], ['']])
+  assert.throws(() => derive({ presets: { apparel: { packs } } }), /Invalid Builder preset packs/);
+const narrowed = structuredClone(partial);
+narrowed.presets.apparel.packDomains = {};
+narrowed.compositions[0].rendererKeys = [];
+assert.deepEqual(derive(narrowed).presets.apparel.packDomains, {});
+assert.deepEqual(derive(narrowed).compositions[0].rendererKeys, []);
+assert.deepEqual(catalogueService.resolveBuilderPresets(partial, groups).metadata.presets.apparel.packDomains,
+  { support: 'content' });
 try {
   const project = JSON.parse(originalManifest);
   const builder = project.nodics.applicationBuilder;
@@ -127,6 +201,59 @@ try {
   else process.env.NODICS_AGORA_DOMAINS = previousDomains;
   fs.rmSync(unselected, { recursive: true, force: true });
   fs.writeFileSync(manifestFile, originalManifest);
+}
+// No root Builder list or per-pack flag. Only an eligible, uniquely owned release can be offered.
+const sampleRoot = path.join(workspace.customer, 'modules', 'independent-reference');
+const sampleManifest = path.join(sampleRoot, 'data', 'manifest.json');
+const source = { name: 'retailDemo', nodics: {
+  kind: 'content-pack', owns: ['data'], referenceDemo: true, extends: ['agora', 'agoraCore', 'agoraWeb'],
+} };
+const release = { module: source.name, sections: { products: {
+  kind: 'DATA_RELEASE', dataType: 'sample', owningDomain: source.name, selectionPolicy: 'EXPLICIT',
+  files: { 'sample/records.js': '0'.repeat(64) },
+} } };
+try {
+  fs.mkdirSync(path.dirname(sampleManifest), { recursive: true });
+  fs.writeFileSync(path.join(sampleRoot, 'package.json'), JSON.stringify(source));
+  fs.writeFileSync(manifestFile, JSON.stringify({ name: 'independent.customer', nodics: { kind: 'application' } }));
+  fs.writeFileSync(sampleManifest, JSON.stringify({ ...release, module: 'another' }));
+  assert.deepEqual(catalogueService.discover(input).presets.apparel.packs, []);
+  fs.writeFileSync(sampleManifest, JSON.stringify(release));
+  const packageFile = path.join(sampleRoot, 'package.json');
+  const fixture = path.join(sampleRoot, 'test', 'fixtures', 'other');
+  fs.mkdirSync(path.join(fixture, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(fixture, 'package.json'), JSON.stringify(source));
+  fs.writeFileSync(path.join(fixture, 'data', 'manifest.json'), JSON.stringify(release));
+  for (const flags of [{ runtimeModule: false }, { loadableByNodicsModuleLoader: false }, { retired: true }]) {
+    fs.writeFileSync(packageFile, JSON.stringify({ ...source, nodics: { ...source.nodics, ...flags } }));
+    assert.deepEqual(catalogueService.discover(input).presets.apparel.packs, []);
+  }
+  fs.writeFileSync(packageFile, JSON.stringify(source));
+  const inferred = catalogueService.discover(input);
+  assert.deepEqual(inferred.presets.commerce.packs, []);
+  assert.deepEqual(inferred.presets.apparel.packs, ['retailDemo']);
+  const cli = require('../src/service/command/defaultApplicationBuilderCommandService');
+  for (const option of [[], ['--sample-data=false'], ['--sample-data=true']]) {
+    const options = cli.readAnswerTemplateOptions(['--preset=apparel', ...option]);
+    const answers = guidedService.createAnswersTemplate(options, inferred);
+    const guided = guidedService.guide(answers, inferred);
+    const enabled = option[0] === '--sample-data=true';
+    assert.deepEqual(guided.solution.data.packs, enabled ? ['retailDemo'] : []);
+    assert.deepEqual(guided.solution.data.packDomains, enabled ? { retailDemo: 'apparel' } : {});
+    assert.equal(guided.plan.approval.state, 'PENDING');
+  }
+  assert.throws(() => catalogueService.resolveBuilderPresets(undefined, groups, undefined, [
+    { frameworkGroup: 'owner', referenceSample: true, code: 'first' },
+    { frameworkGroup: 'owner', referenceSample: true, code: 'second' },
+  ]), /Ambiguous Builder reference Sample/);
+  fs.writeFileSync(manifestFile, originalManifest);
+  assert.deepEqual(catalogueService.discover(input).presets.apparel.packs, ['agora.apparel']);
+  source.nodics.applicationBuilder = { dataPack: false };
+  fs.writeFileSync(path.join(sampleRoot, 'package.json'), JSON.stringify(source));
+  assert(!catalogueService.discover(input).customerDataPacks.some(pack => pack.code === source.name));
+} finally {
+  fs.writeFileSync(manifestFile, originalManifest);
+  fs.rmSync(sampleRoot, { recursive: true, force: true });
 }
 const reference = catalogue.customerDataPacks.find(item => item.code === 'agora.apparel');
 assert(reference);

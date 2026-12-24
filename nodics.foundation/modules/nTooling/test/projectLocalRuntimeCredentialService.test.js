@@ -34,6 +34,11 @@ fs.writeFileSync(path.join(simulation, 'package.json'), JSON.stringify({
 const injected = { NODICS_JWT_SECRET: 'fixture-container-injection' };
 assert.deepStrictEqual(service.mergeEnvironment(root, 'kickoffDockerLocal', injected), injected);
 assert(!fs.existsSync(service.credentialPath(root, 'kickoffDockerLocal')));
+for (const metadata of [{ deploymentClass: 'PRODUCTION' }, { environmentClass: 'TEST' }]) {
+    fs.writeFileSync(path.join(simulation, 'package.json'), JSON.stringify({ nodics: metadata }));
+    assert.deepStrictEqual(service.mergeEnvironment(root, 'kickoffDockerLocal', injected), injected);
+    assert(!fs.existsSync(service.credentialPath(root, 'kickoffDockerLocal')));
+}
 const first = service.mergeEnvironment(root, 'kickoffLocal', {});
 const second = service.ensureCredentials(root, 'kickoffLocal');
 const file = service.credentialPath(root, 'kickoffLocal');

@@ -213,9 +213,10 @@ module.exports = {
         }
         projectRoot = fs.realpathSync(projectRoot);
         const manifest = path.join(projectRoot, 'envs', environmentCode, 'package.json');
-        if (fs.existsSync(manifest) &&
-            JSON.parse(fs.readFileSync(manifest, 'utf8')).nodics?.deploymentClass === 'LOCAL_PRODUCTION_SIMULATION') {
-            return Object.assign({}, environment);
+        if (fs.existsSync(manifest)) {
+            const metadata = JSON.parse(fs.readFileSync(manifest, 'utf8')).nodics || {};
+            const deployment = metadata.deploymentClass || metadata.environmentClass;
+            if (deployment && String(deployment).toUpperCase() !== 'LOCAL') return Object.assign({}, environment);
         }
         try {
             fs.lstatSync(this.credentialPath(projectRoot, environmentCode));

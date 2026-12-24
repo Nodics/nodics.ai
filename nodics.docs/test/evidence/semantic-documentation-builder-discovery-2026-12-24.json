@@ -1,0 +1,50 @@
+{
+  "reviewedAt": "2026-12-24",
+  "reviewer": "Codex",
+  "boundary": "Source review only. No deployment, approval or E2E.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-23",
+    "reviewer": "Codex",
+    "scope": [
+      "Axis setup and user-safe error contracts",
+      "CMS exact source map",
+      "Commerce product, price, inventory, and fulfillment authoring",
+      "Module Registry journey",
+      "Commerce Search guide",
+      "Payment Core and provider split",
+      "Cache provider runbooks",
+      "Communication providers",
+      "Workflow and BPM source map",
+      "Release and upgrade compatibility",
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 11,
+    "retainedCurrentItems": 11,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-release-review-2026-12-23.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Service runtime and override precedence",
+      "assessment": "Checked the four cited guides and their nine sections against the initializer and nConfig utilities. The shared reference pack predicate still requires content-pack and referenceDemo. The project path, unique group and direct child checks remain in effect. Service loading, merge precedence, lifecycle and override evidence are unchanged. All 21 topology and scope comparisons matched.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Checked the nConfig initializer and discovery helpers against the service, startup, precedence and upgrade guides. Active module compositions resolve before Builder planning. Private generated output is excluded from recursive discovery, and explicit deployment choices are bounded. The selected graph still drives service order. First-use grants and later Axis changes remain distinct. Compared all seven full and minimum assignments and all 56 request signatures.",
+        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": {
+          "before": "0aff85ff9776403fb6ecc89de861d233e1092afb9aba3ef1ee6e83067e1ecc20",
+          "after": "3fcbf4a2b537cae9aa387d0f5d4a38bfb6fd46ac2839ef783a5bab8e24bdd1c7"
+        },
+        "nodics.foundation/modules/nConfig/src/utils/utils.js": {
+          "before": "135c7c0eef4922407371b87c0d501583e89a046d349fdc156dcd3e46bfc3f04c",
+          "after": "e9fcf4e8032479bd38dedddb97fb870bf3caa5610c105c1382e5f0857325cd96"
+        }
+      }
+    }
+  ]
+}

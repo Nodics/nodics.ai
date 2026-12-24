@@ -88,6 +88,53 @@ An explicitly authorized Nodics-maintainer task can change those sources under
 the framework contribution and validation contracts; this is a separate work
 scope, not an escalation granted by a partner application task.
 
+## Partner extension and script ownership
+
+Start with a new project name and the selected modules. Remove the Kickoff
+checkout and optional demo records from the design. A supplied operation must
+still be discoverable and executable with the documented inputs. If the operation
+needs business data, say which records are required and let the project supply
+equivalent records through the owner's normal interface. Never infer a grant,
+an import decision or an active application from the presence of a Sample.
+
+| Surface | Supplied by Nodics | Added by the partner |
+| --- | --- | --- |
+| Commands and scripts | nTooling owns discovery, dispatch and common execution. The functional module owns reusable work. The accelerator owns its standard journeys. | A thin launch or CI shortcut, project-only journey, fixture selection or integration in the consuming repository. Reuse published commands and inputs. |
+| Loading and behavior | Module metadata, dependency order, documented contribution points and validation. | A distinct module with its own identity, declared dependencies and explicit composition. Extend only the required services, routes, schemas, actions or providers through their supported contracts. |
+| Configuration and hooks | Derive from existing loader metadata and owner records first. Keep unavoidable defaults and validation with the consumer. | Override only differences at the narrowest applicable layer. Use the existing lifecycle hook contract for project startup work. |
+| Data, access and operations | Owners supply required Init, Core, reusable domain data and enforcement. | Add project records, optional demo choices and business decisions through owner interfaces. Preserve Enterprise scope, actor permissions, revocation, recovery and publication checks. |
+| Frontends and generation | Supported APIs, templates, component contracts and generators with explicit output roots. | Own the application, brand and extensions. Write generated files, build products and runtime state only in designated writable locations. |
+
+A project command may call supplied commands without copying their logic or
+reaching into private module source paths. A required operation must never
+depend on a command registered only in a reference project. Reject ambiguous
+aliases and protect canonical commands. Use the documented override mechanism
+only where the command allows it. A working directory, package script or hook
+does not transfer ownership or permission. Keep runtime hooks separate from
+operator commands. Do not add a second registry or a selector for this split.
+
+For example, a retailer extending Agora selects its supported modules, adds
+its own integration module, and contributes a different checkout integration
+through the owner's supported interface. It can supply a project-only
+verification command. Every retailer receives the same standard Agora
+operation from its owner. Missing extension points go to that owner for a
+separately reviewed change.
+
+The supplied module's ordinary build and verification must be independent
+of a particular customer repository, branch, private file or sibling path.
+Keep the reusable contract test with its owner. Verify actual customer mappings
+in the consuming project's suite or an explicitly selected integration check.
+Retain both kinds of coverage when separating them. Generated projects must
+select their own environments and suites without rewriting test evidence.
+
+For an extension change, show a differently named consumer without Kickoff,
+the selected owner and effective override, the default with the contribution
+removed, and an unaffected second consumer. Check that vendor sources stay
+unchanged and generated outputs stay within their declared destinations.
+Use read-only dependencies and repository access controls for enforcement.
+Report what was actually checked. A source review alone cannot prove repository
+permissions or a deployed upgrade.
+
 ## Ownership And Dependency Direction
 
 Classify behavior by its business meaning and stable assumptions, not by its

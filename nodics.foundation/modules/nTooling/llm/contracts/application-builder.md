@@ -23,7 +23,7 @@ journey.
   the Platform and Commerce roles and a replaceable US, en-US, USD market.
   Commerce and Agora each declare a starter catalog, selected capabilities,
   routes and renderers. These are planning values. The templates select no
-  Sample packs or CORS origins and create no Store or catalog records.
+  Sample packs or CORS origins by default and create no Store or catalog records.
 - A domain-free base template declares an empty `domains` array. When omitted,
   the preset code must match a supported domain in the group's existing
   `activeModules.compositions.<group>.domains` with the exact group owner.
@@ -33,8 +33,15 @@ journey.
 - A customer can supply `presets`, `compositions` and `frontends` under
   `nodics.applicationBuilder`. That selection replaces the available list.
   Keep explicit customer values, including empty lists. A matching owner
-  supplies omitted preset fields. A same-code composition can inherit its
-  domains from that owner. A customer can override the default preset, select
+  supplies omitted preset fields. One matching composition may supply its
+  frontend to the preset. A same-code composition inherits omitted renderer
+  keys and an empty pack selection. Omitted compositions inherit only selected
+  same-code templates, carrying any explicit preset pack selection into the
+  generated composition. Fixture trees and disabled reference packs cannot
+  supply Samples. An explicit empty array still declares none. The
+  frontend may supply a shared pack mapping. Only a selected customer pack
+  with a matching group and one selected owner domain can inherit that domain.
+  An explicit preset map wins, including an empty map. A customer can override the default preset, select
   another composition and use independent Store, catalog, market, renderer and
   frontend choices. Custom presets can supply the entire definition.
 - Catalogue evidence distinguishes `DECLARED_FRAMEWORK_COMPOSITION` from
@@ -43,11 +50,17 @@ journey.
   planner offers matching nonempty domain choices, so the standard accelerator
   default is Apparel. Execution still requires independent Local workspace,
   launch configuration, preset allowlist, human permission and review checks.
-- Framework and customer data modules opt in with
-  `nodics.applicationBuilder.dataPack: true` in their own package metadata.
-  A content pack, Sample or reference marker alone cannot enroll a pack.
-  The selected composition or supporting frontend must request it. Pack
-  selection confers no activation, import or publication rights.
+- A standard single-domain template can offer the unique project reference
+  content pack for its group. Reuse nConfig reference identification and
+  extension ownership, including required direct capabilities. Require data
+  ownership and a manifest naming the module with its own explicit Sample
+  release and file list. A competing match fails discovery. An operator
+  selects the pack through the existing Sample answer. Omission leaves a
+  discovered reference pack off. Discovery never runs the records.
+- Independent packs can opt in with `nodics.applicationBuilder.dataPack: true`.
+  They require a composition or supporting frontend selection. A module can
+  decline discovery with `false`. An explicit project composition controls
+  its own selections. No pack supplies activation, import or publication rights.
 - A solution records project choices and cannot redefine backend dependency
   ownership. `experience.rendererByDomain` and `data.packDomains` bind logical
   rendering and data ownership explicitly; neither is inferred from a brand or
@@ -63,6 +76,26 @@ they provide no default source, project policy, or missing-repository fallback.
 Missing sources fail in CI exactly as they do locally. Package metadata and
 customer declarations participate in the catalogue digest. Tests create real
 isolated fixture repositories instead of depending on installed siblings.
+
+## Project qualification discovery
+
+Resolve available acceptance and qualification operations through the nTooling
+project registry. Discovery does not execute an operation. A same-name npm
+forwarder adds no capability. Keep alias arguments, owner command options
+and customer scripts visible in review. A package edit still changes the source
+digest. Rediscover and review changed plans before generation.
+
+An optional `test/suites.json` selects ordered test files or typed steps.
+Run `nodics test:suite --suite=project:<name>`. Use `suite` for a nested list
+(with optional positive integer `concurrency` on a file group), `node` for
+one standalone test, or `module` for direct tests of a named module in
+JS then MJS order. A `tool` step selects only `quality:ownership`,
+`project:validate` or `docs:check`. The latter two accept an environment name.
+Paths must be regular .test.js or .test.mjs files below test/ or modules/<module>/test/.
+Resolve the whole selection before launch. Reject linked, duplicate, empty,
+escaping and recursive selections. Keep live operations, shell commands and
+arbitrary flags outside these plans. Builder binds the resolved steps, options
+and paths to the catalogue. Unprefixed names use Framework suites.
 
 ## Beginner guided experience
 
@@ -280,8 +313,8 @@ these checks, dependency closure, approval, containment and existing-file safety
 
 ## Accelerator-owned data packs
 
-The existing catalogue discovers explicitly opted-in packs from both framework and
-customer package metadata, exposing `frameworkDataPacks` and `customerDataPacks`
+The catalogue discovers declared packs and eligible project reference Samples,
+exposing `frameworkDataPacks` and `customerDataPacks`
 with source-relative module paths and metadata digests. A pack identity must have
 one source owner; duplicates fail discovery. Planning and lock evidence resolve
 both ownership classes. Discovery does not copy, import, publish or execute a pack.
@@ -297,9 +330,9 @@ Detach and deeply freeze the planned and approved operations. Enforce creation, 
 ## Shared storefront choices
 
 A project can declare its common `stores`, `frontends`, `market`,
-`backendRuntimes` and `corsOrigins` once on the matching frontend in
+`backendRuntimes`, `packDomains` and `corsOrigins` once on the matching frontend in
 `nodics.applicationBuilder.frontends`. A preset uses its owner storefront or selects a
-customer storefront explicitly. Catalogue discovery copies only those five fields from that
+customer storefront explicitly. Catalogue discovery copies only those six fields from that
 frontend. The Framework preset supplies owner defaults, the storefront
 supplies shared project choices and a preset may replace individual choices,
 including an empty list. Each preset gets a separate copy. CORS in a generated

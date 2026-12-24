@@ -21,6 +21,9 @@ partners customize their own backend and frontend repositories; Nodics maintains
 framework capabilities and domain accelerators. Reusable enhancements go through
 a separate Nodics contribution/request, review and release process.
 
+A partner extending Agora can add a module and its own commands without
+editing the supplied source. See [where scripts, defaults, data and extensions belong](nodics.foundation/modules/nSetup/llm/contracts/customer-project-mode-contract.md#partner-extension-and-script-ownership).
+
 ## Why Nodics exists
 
 Most enterprise software does not fail because the first screen was difficult
@@ -429,9 +432,8 @@ The plan for the named application journey is:
      It also records the selected installation plan in the project lock.
    - It renames the customer-owned starter modules and environment paths using
      the selected project identity.
-   - It runs `npm run configure:framework` in the named project, passing
-     `NODICS_FRAMEWORK_ROOT` to that process. Kickoff forwards this command to
-     `nodics project:validate`.
+   - It runs the installed `nodics project:validate` in the named project,
+     passing `NODICS_FRAMEWORK_ROOT` to that process.
 6. Install dependencies.
    - Use deterministic install commands where lockfiles require them.
    - Install framework, project, and selected frontend dependencies in the
@@ -552,16 +554,16 @@ When the installer finishes, a developer can continue with normal project
 commands from the named application project, for example:
 
 ```bash
-npm run topology:status
-npm run topology:stop
-npm run topology:preflight
-npm run topology:start
+npm exec -- nodics project:run topology:status
+npm exec -- nodics project:run topology:stop
+npm exec -- nodics project:run topology:preflight
+npm exec -- nodics project:run topology:start
 ```
 
 Once the backends are ready, use a separate project terminal for acceptance.
 Guided initialization installs data and can approve publication. Only with
 authorization for both operations, run
-`npm run acceptance:guided-initialization -- --execute --approve-publications`.
+`npm exec -- nodics project:run acceptance:guided-initialization --execute --approve-publications`.
 
 For users who already created the repositories manually, a later project shortcut
 such as `npm run setup:local` may delegate to the same setup-plan logic. That
@@ -735,7 +737,7 @@ these commands from the Framework repository.
 npm ci
 cd ../nodics.kickoff
 npm ci
-npm run configure:framework -- --environment=kickoffLocal
+npm exec -- nodics project:validate --environment=kickoffLocal
 ```
 
 Kickoff's package manifest points its Foundation dependency at the sibling
@@ -748,18 +750,18 @@ From Kickoff, with the deployment's private credentials and localhost TLS
 settings supplied by its operator, run the Native topology.
 
 ```bash
-npm run topology:preflight
-npm run topology:start
+npm exec -- nodics project:run topology:preflight
+npm exec -- nodics project:run topology:start
 ```
 
 The supervisor uses the seven server packages defined by the selected
-environment. Run `npm run topology:status` from another terminal to inspect
+environment. Run `npm exec -- nodics project:run topology:status` from another terminal to inspect
 them. Platform serves Profile and BackOffice over HTTPS on port 4301. WCMS
 Staged handles authoring on 4313 and WCMS Online serves delivery on 4315.
 Process owns Cron and workflow. The other receivers are Commerce, Commerce
 Staged and Waste. For an individually managed server with stale generated
 inputs, rebuild that server before its normal launch command, for example
-`npm run nodics:build -- --environment=kickoffLocal --server=wcmsStagedServer`
+`npm exec -- nodics build --environment=kickoffLocal --server=wcmsStagedServer`
 followed by `npm exec -- nodics start --environment=kickoffLocal --server=wcmsStagedServer`.
 
 ## Start Axis

@@ -103,6 +103,16 @@ module.exports = {
         "text": "Enterprise agreement benefit targeting",
         "anchor": "commerce-search-guide-agreement-benefits",
         "level": 2
+      },
+      {
+        "text": "Check the agreement before scheduling a boost",
+        "anchor": "agreement-terms-for-search",
+        "level": 2
+      },
+      {
+        "text": "Resolve a missing boost or an interrupted amendment",
+        "anchor": "agreement-search-recovery",
+        "level": 2
       }
     ],
     "diagrams": [
@@ -129,8 +139,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/commerceSearchCoreDocumentationComponentData.js",
-    "sourceChecksum": "2404a330934bb5fe023549c53eaa1c384e01cfa7e05bca3288122b355681ff69",
-    "sourceWordCount": 2306,
+    "sourceChecksum": "786b8edfa558ecc0544c09a522ad54b0121f2f02aff4ddc038629271e459499e",
+    "sourceWordCount": 2964,
     "audience": [
       "business",
       "architect",
@@ -155,7 +165,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 2306,
+    "wordCount": 2964,
     "sourceEvidence": [
       "../../../../../../../nodics.docs/data/manifest.json",
       "../../../../../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
@@ -169,7 +179,10 @@ module.exports = {
       "src/service/defaultCommerceSearchPublicationService.js",
       "src/service/defaultCommerceSearchProjectionBuilderService.js",
       "test/commerceSearchRankingContract.test.js",
-      "test/commerceSearchPublicationContract.test.js"
+      "test/commerceSearchPublicationContract.test.js",
+      "../../../commercialAgreement/src/service/defaultCommercialAgreementOperationService.js",
+      "../../../commercialAgreement/src/router/routers.js",
+      "../../../commercialAgreement/test/commercialAgreementContract.test.js"
     ],
     "sourceCoverage": [
       {

@@ -189,4 +189,37 @@ function createProjectConfigurationTestHarness({ projectRoot, frameworkRoot = pa
     frameworkRoot,
   };
 }
-module.exports = { createProjectConfigurationTestHarness };
+const owners = new Map();
+
+/**
+ * Resolve one installed owner artifact for offline composition tests by package, surface and filename.
+ * Directory layout remains private. Reject ambiguity rather than binding a different implementation.
+ * @param {string} frameworkRoot Selected Framework checkout.
+ * @param {string} owner Registered package name.
+ * @param {string} name Artifact filename, with optional extension.
+ * @param {string} kind Supported module surface.
+ * @returns {string} Absolute file path for require, import or source assertions.
+ */
+function ownerArtifact(frameworkRoot, owner, name, kind = 'service') {
+  const home = path.resolve(frameworkRoot);
+  const tooling = require(path.join(home, 'nodics.foundation/modules/nTooling/src/service/defaultToolingCommandService'));
+  if (!owners.has(home)) owners.set(home, tooling.collectModules(home));
+  const matches = owners.get(home).filter(item => item.name === owner);
+  if (matches.length === 1 && kind === 'config' && name === 'properties') {
+    const root = matches[0].path;
+    return tooling.resolveOwnedExecutable(root, path.join(root, 'config/properties.js'));
+  }
+  if (matches.length !== 1 || !['service', 'controller', 'router', 'schemas', 'utils', 'interceptors'].includes(kind) ||
+      !/^[\w-]+(?:\.[cm]?js)?$/.test(name)) throw new Error('Invalid or ambiguous test artifact: ' + owner + '/' + name);
+  const root = matches[0].path;
+  const files = tooling.collectServiceFiles(path.join(root, 'src', kind), name.includes('.') ? name : name + '.js');
+  if (files.length !== 1) throw new Error('Expected one owner artifact: ' + owner + '/' + name);
+  return tooling.resolveOwnedExecutable(root, files[0]);
+}
+
+/** Returns the selected Framework root using the same deployment rules as the project bridge. */
+function selectedFramework(projectRoot, environment = process.env) {
+  return require('../../src/service/project/defaultProjectRuntimeStartService').resolveFrameworkRoot(projectRoot, environment);
+}
+
+module.exports = { createProjectConfigurationTestHarness, ownerArtifact, selectedFramework };

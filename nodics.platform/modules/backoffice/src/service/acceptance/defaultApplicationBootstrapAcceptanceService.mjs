@@ -22,12 +22,26 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { completeAcceptanceWorkflow, fetchAcceptanceReceiver, parseAcceptanceResponse, stopAcceptanceChildren } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectAcceptanceService.mjs';
 import { readProjectEnvironmentConfiguration, projectRuntimeAcceptance, projectRuntime, projectEndpointUrl, projectCorsOrigin } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 import { runtimeLaunch, runtimeLaunchEnvironment, runtimeDependencyViolations, waitUntilReady } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectRuntimeLaunchService.mjs';
+import { commercePreparationPlan } from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultCommerceLiveQualificationService.mjs';
+import { stagedSampleReleaseCodes } from '../../../../../../nodics.foundation/modules/nData/nImport/import/src/service/acceptance/defaultStagedSampleAcceptanceService.mjs';
 import configurationProbe from '../../../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectConfigurationProbeService.js';
 import { runRuntimeDeploymentGrantAcceptance } from '../../../../profile/src/service/acceptance/defaultRuntimeDeploymentGrantAcceptanceService.mjs';
+
+/** Prepare only selected Commerce packs. A missing or ambiguous active owner fails before mutation. */
+export function bootstrapCommercePlan(selection, profiles) {
+  if (selection === undefined || (Array.isArray(selection?.releaseModules) && !selection.releaseModules.length)) return [];
+  const plan = commercePreparationPlan(selection);
+  for (const owner of selection.releaseModules) {
+    const matches = Object.values(profiles || {}).filter(profile => profile.enabled !== false && profile.owner === owner);
+    if (matches.length !== 1) throw new Error('Select one active Commerce profile for ' + owner);
+    stagedSampleReleaseCodes(matches, [owner], 'COMMERCE_STAGED');
+  }
+  return plan;
+}
 
 /** Selects the unique receiver advertising the operator's map setup profile. */
 export function locationSetupRuntime(configuration, profileCode) {
@@ -72,10 +86,14 @@ export async function runApplicationBootstrapAcceptance({
   const workspaceRoot = resolve(projectRoot, "..");
 
   const environmentProfile = configuration || readProjectEnvironmentConfiguration(projectRoot, environment.ENV || environment.NODICS_ACCEPTANCE_RUNTIME || '', environment);
-  const acceptance = acceptanceConfiguration || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: "PLATFORM" }, environment, ['applicationBootstrap']);
+  const acceptance = acceptanceConfiguration || projectRuntimeAcceptance(projectRoot, environmentProfile, { role: "PLATFORM" }, environment, ['applicationBootstrap', 'commerceLive']);
   const selection = validateBootstrapSelection(acceptance.applicationBootstrap);
   const platformRuntime = projectRuntime(environmentProfile, { role: "PLATFORM" });
-  const effective = configurationProjection || configurationProbe.read({ projectRoot, environment: environmentProfile.environment, server: platformRuntime.server, inheritEnvironment: true }).properties;
+  const projection = configurationProjection ? { properties: configurationProjection, applicationProfiles: configurationProjection.applicationProfiles }
+    : configurationProbe.read({ projectRoot, environment: environmentProfile.environment, server: platformRuntime.server,
+      variables: environment, includeApplicationProfiles: Boolean(acceptance.commerceLive?.releaseModules?.length) });
+  const effective = projection.properties;
+  const preparation = bootstrapCommercePlan(acceptance.commerceLive, projection.applicationProfiles);
   if (effective.environment?.class !== "LOCAL") throw new Error("Local bootstrap acceptance requires the LOCAL environment class");
   const platformUrl = environment.AXIS_PLATFORM_URL || projectEndpointUrl(environmentProfile, { role: 'PLATFORM' }, 'backends', 'secure');
   const wcmsUrl = environment.AXIS_WCMS_URL || projectEndpointUrl(environmentProfile, { role: 'WCMS_STAGED' }, 'backends', 'secure');
@@ -429,7 +447,7 @@ export async function runApplicationBootstrapAcceptance({
           "Fresh database bootstrap requires the local stack to be stopped first.",
           `Busy ports: ${busy.join(", ")}.`,
           "Stop the selected backend runtimes before running acceptance:local:fresh,",
-          "or use npm run acceptance:local -- --execute --approve-publications on the current stack only if installation and publication are authorized.",
+          "or use npm exec -- nodics project:run acceptance:local --execute --approve-publications on the current stack only if installation and publication are authorized.",
         ].join(" "),
       );
     }
@@ -488,20 +506,14 @@ export async function runApplicationBootstrapAcceptance({
     await runRuntimeDeploymentGrantAcceptance({ projectRoot, environment: { ...environment, NODICS_BOOTSTRAP_ADMIN_PASSWORD: password }, configuration: environmentProfile, fetch });
   }
 
-  async function runProjectAcceptance(scriptName, env = {}, args = []) {
-    log(`running ${scriptName}`);
-    await execFileAsync("npm", ["run", scriptName, ...args], {
-      cwd: projectRoot,
-      env: { ...environment, ...env },
-      timeout: 600000,
-      maxBuffer: 1024 * 1024 * 20,
-    });
-  }
-
   async function runSelectedApplicationJourneys() {
-    for (const step of selection.journeyCommands || []) {
-      if (typeof step.command !== 'string' || !Array.isArray(step.args)) throw new Error('Select explicit application journey commands and arguments');
-      await runProjectAcceptance(step.command, {}, step.args.length ? ['--', ...step.args] : []);
+    const tool = fileURLToPath(new URL('../../../../../../nodics.foundation/modules/nTooling/bin/nodics-tool.js', import.meta.url));
+    for (const args of preparation) {
+      log('running ' + args[0]);
+      await execFileAsync(process.execPath, [tool, ...args, '--home=' + projectRoot], {
+        cwd: projectRoot, env: { ...environment, NODICS_PROJECT_ROOT: projectRoot },
+        timeout: 600000, maxBuffer: 1024 * 1024 * 20,
+      });
     }
   }
 

@@ -56,7 +56,7 @@ export function createQualificationPlan(options = {}) {
     },
     {
       id: 'project-retained-acceptance', owner: 'customer project', cwd: workspace.project,
-      command: 'npm', args: ['run', 'acceptance:local', '--', '--execute', '--approve-publications'],
+      command: process.execPath, args: [path.join(path.dirname(tool), 'nodics-project.js'), 'project:run', 'acceptance:local', '--execute', '--approve-publications'],
       proves: 'Customer-supplied retained-data journey evidence. This does not substitute for canonical framework contract gates.',
     },
     {
@@ -77,7 +77,7 @@ export function createQualificationPlan(options = {}) {
   if (includeFresh) {
     local.splice(2, 0, {
       id: 'project-fresh-acceptance', owner: 'customer project', cwd: workspace.project,
-      command: 'npm', args: ['run', 'acceptance:local:fresh', '--', '--execute', '--approve-publications'], destructive: true,
+      command: process.execPath, args: [path.join(path.dirname(tool), 'nodics-project.js'), 'project:run', 'acceptance:local:fresh', '--execute', '--approve-publications'], destructive: true,
       proves: 'Bounded rebuild of only the documented selected Local databases and complete bootstrap journey.',
     });
   }

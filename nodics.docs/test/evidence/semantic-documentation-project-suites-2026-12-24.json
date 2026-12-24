@@ -1,0 +1,36 @@
+{
+  "reviewedAt": "2026-12-24",
+  "reviewer": "Codex",
+  "boundary": "Command and source review only. No runtime launch or E2E.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-24",
+    "reviewer": "Codex",
+    "scope": [
+      "Service runtime and override precedence"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-builder-discovery-2026-12-24.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Internal-only classification register",
+      "assessment": "Checked the Quick path section against project validation, topology dispatch and the seven environment packages. The installed bridge selects the same commands. Private launch credentials and employee sign-in remain separate. No internal capability was exposed by removing project aliases.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "The Loyalty payment adapter requires a direct service account and internal proof. It cannot turn a shopper permission into a ledger operation. The adapter remains internal to the Payment and Loyalty guides.",
+        "evidenceFile": "semantic-documentation-release-review-2026-12-23.json"
+      },
+      "changedDocuments": {
+        "framework.local-quick-start": {
+          "before": "cc7f8047c910b55d77d5b43ac1d9f3d523442525bfa5369926683b7a321c943a",
+          "after": "5177ebdee63919c126c1e6440ffd47d76bb700056b62100ff66df0cd0e232931"
+        }
+      }
+    }
+  ]
+}

@@ -109,9 +109,14 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     prepareReview(beforeSenders, true, { currentSources: true, beforeSenderReview: true });
     const commands = contract.validateDataRelease(path.join(beforeSenders, 'nodics.docs'));
     assert.equal(commands.releaseComposition.checksum, '11a2cc8e2a629dbd4d1a746b7241a1f8c0ca776ea66c773ef9dc2468fb59554b');
-    assert.deepEqual(ids(live), ids(commands));
-    assert.deepEqual(live.documents.filter(doc => hashBody(doc) !== hashBody(commands.documents.find(item => item.id === doc.id)))
-        .map(doc => doc.id), ['communication.email-sms-templates']);
+    const beforeDepth = path.join(workspace, 'prior-source-depth');
+    prepareReview(beforeDepth, true, { currentSources: true, beforeSourceDepth: true });
+    const predecessor = contract.validateDataRelease(path.join(beforeDepth, 'nodics.docs'));
+    assert.equal(predecessor.releaseComposition.checksum, '0f458937c3f939125ec2fe756f1eee5860443ab9064c5c31c93fad4c8ce8db3e');
+    assert.deepEqual(ids(predecessor), ids(commands));
+    assert.deepEqual(predecessor.documents.filter(doc => hashBody(doc) !== hashBody(commands.documents.find(item => item.id === doc.id)))
+        .map(doc => doc.id).sort(), ['accelerators.agora-apparel-product-data-authoring', 'communication.email-sms-templates', 'foundation.tooling-runtime-contracts',
+            'framework.local-quick-start', 'process.qa-regression-guide']);
     const templates = live.documents.find(doc => doc.id === 'communication.email-sms-templates');
     assert.doesNotMatch(templates.body, /trustedSourceModules/);
     assert.match(templates.body, /Request messages/);
@@ -119,10 +124,31 @@ test('shipping Release 0 preserves the full library scope and recovery identitie
     assert.deepEqual(commands.documents.filter(doc => hashBody(doc) !== hashBody(access.documents.find(item => item.id === doc.id)))
         .map(doc => doc.id), ['foundation.tooling-runtime-contracts']);
     const tooling = live.documents.find(doc => doc.id === 'foundation.tooling-runtime-contracts');
-    assert.match(tooling.body, /npm run topology:start/);
+    assert.match(tooling.body, /npm exec -- nodics project:run topology:start/);
     assert.match(tooling.body, /Commerce by default and Apparel/);
     assert.doesNotMatch(tooling.body, /topology:start:all|nodics\.environment\.json/);
-    assert.equal(live.releaseComposition.checksum, 'bfec1de739e9faed8e68d64ee4a68474974100a2cfb9d84b8b00ae386ff34e8e');
+    assert.match(tooling.body, /matching project reference Sample/);
+    assert.match(tooling.body, /--sample-data=true/);
+    assert.equal(live.releaseComposition.checksum, '2fd79131ec106e544d57e6a331a931a35247c5607d4dbd3b271da17afbd4f489');
+    const depth = require('./evidence/semantic-documentation-source-depth-2026-12-24.json');
+    assert.deepEqual(ids(predecessor), ids(live));
+    const before = new Map(predecessor.documents.map(doc => [doc.id, doc]));
+    const changedArticles = live.documents.filter(doc => hashBody(doc) !== hashBody(before.get(doc.id)));
+    assert.deepEqual(changedArticles.map(doc => doc.id).sort(), depth.items.map(row => row.documentId).sort());
+    for (const doc of changedArticles) {
+        const review = depth.items.find(row => row.documentId === doc.id);
+        const priorArticle = before.get(doc.id);
+        assert.equal(hashBody(priorArticle), review.previousBlocksSha256);
+        assert.equal(hashBody(doc), review.articleBlocksSha256);
+        assert.equal(doc.lifecycleState, priorArticle.lifecycleState);
+        assert.equal(doc.lifecycleState, 'STAGED');
+        const claim = doc.sourceCoverage.find(entry => entry.anchors.includes(review.anchors[0]));
+        assert.deepEqual(claim.anchors, review.anchors);
+        assert.ok(claim.evidence.every(file => Object.hasOwn(review.sourceFiles,
+            path.relative(framework, path.resolve(doc.ownerRoot, file)).split(path.sep).join('/'))));
+        for (const [file, checksum] of Object.entries(review.sourceFiles))
+            assert.equal(contract.sha256(fs.readFileSync(path.join(framework, file))), checksum, file);
+    }
     assert.equal(access.releaseComposition.checksum, '8d7419146d5159260fb9f2ed1ee15ffd1efc275f13b28482452aab0356aea328');
     assert.equal(storage.releaseComposition.checksum, 'a76e1ad0e10738e5a161b54bef6734c0c2621dfa538c67b705639b3226b5213d');
     for (const doc of inventoryLibrary.documents) {

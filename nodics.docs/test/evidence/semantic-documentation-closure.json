@@ -57,7 +57,12 @@
     "semantic-documentation-source-formatting-2026-12-21.json",
     "semantic-documentation-authorization-and-commands-2026-12-23.json",
     "semantic-documentation-receiver-decisions-2026-12-23.json",
-    "semantic-documentation-release-review-2026-12-23.json"
+    "semantic-documentation-release-review-2026-12-23.json",
+    "semantic-documentation-builder-discovery-2026-12-24.json",
+    "semantic-documentation-project-suites-2026-12-24.json",
+    "semantic-documentation-partner-extensions-2026-12-24.json",
+    "semantic-documentation-precommit-extensions-2026-12-24.json",
+    "semantic-documentation-source-depth-2026-12-24.json"
   ],
   "boundary": "Manual source-editorial review only. The audit independently reopens stale canonical sections or source bytes. This artifact grants no publication approval and does not certify browser, provider or business acceptance.",
   "items": [
@@ -882,7 +887,7 @@
         "indexOwnership": "COVERED_NSEARCH_PROVIDER_VS_COMMERCE_RULE_OWNER",
         "storefrontImpact": "COVERED_ORDERING_NO_RULE_AND_AVAILABILITY_BOUNDARIES"
       },
-      "rationale": "Compared current Product activeSelection and activatedVersions with the selected catalogue and ordering sections. New delivery resolves the actual Store from governed nPublish selection, rechecks revision and tenant and refuses cross-request reuse. With missing owner enrichment, AVAILABLE_SHOP and uncertain or enabled Pricing/Inventory decisions refuse. The guide continues to rank the complete authorized candidate set; a boost cannot admit an excluded product. Ranking defaults, CURRENT rules and bounded sorting remain in commerceSearchCore. Inspected both Product query paths alongside the Search merchandising guide. Product uses its owner first-page and maximum limits on direct and Discovery-backed queries and its separate text-candidate budget. Ranking eligible products precedes visible pagination; Search policy and PIN/BOOST/BURY ordering remain distinct from Product, Pricing and Inventory authority. The Product and Discovery suites exercised configured, absent and narrowed bounds. Reviewed the defaultProductDiscoveryService query path with Product policy and the Commerce Search guide after Product inherited its index and default locale from Product localization. An explicitly selected index retains precedence. ProductCatalogueQuery still filters its candidates, calls the merchandising ranker and then slices the page. The guide distinguishes the older page-local path. Removing unconsumed field lists does not affect the actual projection of authorized price or inventory summaries. Compared the Product catalogue raw scan and page validation with the complete-set ranking example. Product validates a finite positive integral read batch and bounded page request before reading owner data. An explicit zero is invalid. It ranks the complete eligible filtered set before paging. The documented twenty-product example, safe sort and partial-read denial boundaries hold. Commerce Search retains its owner schema, configuration and candidate-ranking boundary. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Checked the Commerce Search publication reader against its canonical ranking and Store scope guidance. Generated model pagination uses the configured receiver bounds while retaining the original tenant, Store, product and publication query. The projector does not authorize checkout or replace the Product, Pricing or Inventory checks. The ranking source still evaluates eligible signed Store and locale projections before stable paging. The selected tenant now controls the existing PIN, BOOST, BURY, rule and action maximums, optional scoring and projection bounds. Typed ownership, governed selection, retained publication history and deterministic ranking in the guide are unchanged. Product catalogue and discovery read the owner settings of the admitted tenant while keeping scoped approval, safe product summaries, candidate bounds and the stable complete-ranking sequence. Commerce benefit checks use Promotion’s tenant-specific coupon membership batch maximum and require one reply for every requested identity. This does not transfer coupon ownership or publication approval. Commerce Search snapshots the approved rule and source hash, verifies the scoped persisted projection, requests index refresh, and reads back one exact matching document before reporting it published. The documented CURRENT-scoped ranking path and independent storefront evidence are consistent. An uncertain write, partial shard acknowledgement or mismatched index read cannot become a successful publication. Read the Commerce Search rule-selection, bounded batch and partial failure article against the updated source. Publication now requires independently confirmed projection persistence and index readback, using the original signed tenant and exact expected projection. Each rule is still processed sequentially and earlier successful writes require scoped recovery if a later rule fails. No article permission, availability, live provider or transaction claim changed. Verified that projection of acquisition requirements now receives the same routed tenant as the Product discovery query. Availability remains a customer-safe projection; validating the search result grants neither acquisition eligibility nor publication. The existing guide separates projected discovery from the authoritative commerce owner. Commerce Search ranking and rule publication now reject failed, partial, timed-out, shard-incomplete and contradictory engine evidence. Ranking confirms signed tenant and Store, original candidate set and complete page totals before sorting. Publication confirms the stored projection. The owner suite covered 105 cases; ranking still cannot admit a product without owner eligibility.",
+      "rationale": "Compared current Product activeSelection and activatedVersions with the selected catalogue and ordering sections. New delivery resolves the actual Store from governed nPublish selection, rechecks revision and tenant and refuses cross-request reuse. With missing owner enrichment, AVAILABLE_SHOP and uncertain or enabled Pricing/Inventory decisions refuse. The guide continues to rank the complete authorized candidate set; a boost cannot admit an excluded product. Ranking defaults, CURRENT rules and bounded sorting remain in commerceSearchCore. Inspected both Product query paths alongside the Search merchandising guide. Product uses its owner first-page and maximum limits on direct and Discovery-backed queries and its separate text-candidate budget. Ranking eligible products precedes visible pagination; Search policy and PIN/BOOST/BURY ordering remain distinct from Product, Pricing and Inventory authority. The Product and Discovery suites exercised configured, absent and narrowed bounds. Reviewed the defaultProductDiscoveryService query path with Product policy and the Commerce Search guide after Product inherited its index and default locale from Product localization. An explicitly selected index retains precedence. ProductCatalogueQuery still filters its candidates, calls the merchandising ranker and then slices the page. The guide distinguishes the older page-local path. Removing unconsumed field lists does not affect the actual projection of authorized price or inventory summaries. Compared the Product catalogue raw scan and page validation with the complete-set ranking example. Product validates a finite positive integral read batch and bounded page request before reading owner data. An explicit zero is invalid. It ranks the complete eligible filtered set before paging. The documented twenty-product example, safe sort and partial-read denial boundaries hold. Commerce Search retains its owner schema, configuration and candidate-ranking boundary. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. Checked the Commerce Search publication reader against its canonical ranking and Store scope guidance. Generated model pagination uses the configured receiver bounds while retaining the original tenant, Store, product and publication query. The projector does not authorize checkout or replace the Product, Pricing or Inventory checks. The ranking source still evaluates eligible signed Store and locale projections before stable paging. The selected tenant now controls the existing PIN, BOOST, BURY, rule and action maximums, optional scoring and projection bounds. Typed ownership, governed selection, retained publication history and deterministic ranking in the guide are unchanged. Product catalogue and discovery read the owner settings of the admitted tenant while keeping scoped approval, safe product summaries, candidate bounds and the stable complete-ranking sequence. Commerce benefit checks use Promotion’s tenant-specific coupon membership batch maximum and require one reply for every requested identity. This does not transfer coupon ownership or publication approval. Commerce Search snapshots the approved rule and source hash, verifies the scoped persisted projection, requests index refresh, and reads back one exact matching document before reporting it published. The documented CURRENT-scoped ranking path and independent storefront evidence are consistent. An uncertain write, partial shard acknowledgement or mismatched index read cannot become a successful publication. Read the Commerce Search rule-selection, bounded batch and partial failure article against the updated source. Publication now requires independently confirmed projection persistence and index readback, using the original signed tenant and exact expected projection. Each rule is still processed sequentially and earlier successful writes require scoped recovery if a later rule fails. No article permission, availability, live provider or transaction claim changed. Verified that projection of acquisition requirements now receives the same routed tenant as the Product discovery query. Availability remains a customer-safe projection; validating the search result grants neither acquisition eligibility nor publication. The existing guide separates projected discovery from the authoritative commerce owner. Commerce Search ranking and rule publication now reject failed, partial, timed-out, shard-incomplete and contradictory engine evidence. Ranking confirms signed tenant and Store, original candidate set and complete page totals before sorting. Publication confirms the stored projection. The owner suite covered 105 cases; ranking still cannot admit a product without owner eligibility. Checked the store and time boundaries, employee permissions, issuer membership, amendment order and exact-command recovery against the Agreement owner and Search benefit consumer. The worked example distinguishes the effective amendment from the latest saved revision.",
       "evidence": [
         {
           "documentId": "commerce.search-guide",
@@ -900,7 +905,9 @@
             "commerce-search-guide-source-depth-3",
             "commerce-search-guide-source-depth-4",
             "commerce-search-guide-complete-set-timing",
-            "commerce-search-guide-agreement-benefits"
+            "commerce-search-guide-agreement-benefits",
+            "agreement-terms-for-search",
+            "agreement-search-recovery"
           ]
         }
       ],
@@ -912,7 +919,10 @@
         "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchBenefitService.js",
         "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/src/service/defaultCommerceSearchPolicyService.js",
         "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore/config/properties.js",
-        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductCatalogueQueryService.js"
+        "nodics.commerce/modules/baseCommerce/modules/product/src/service/defaultProductCatalogueQueryService.js",
+        "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementOperationService.js",
+        "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/routers.js",
+        "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementContract.test.js"
       ],
       "sourceFindings": [],
       "remediation": [],
@@ -921,7 +931,7 @@
         "reason": "Source-editorial qualification only; retained Native journey evidence is separate."
       },
       "remediationPriority": "P0",
-      "reviewedAt": "2026-12-23",
+      "reviewedAt": "2026-12-24",
       "sourceRevalidation": {
         "fixedPositionReview": {
           "date": "2026-11-26",
@@ -940,8 +950,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Product discovery supplies one Enterprise under both reader aliases and refuses inconsistent inputs. Search continues to read the selected Store projection.",
-        "evidenceFile": "semantic-documentation-release-review-2026-12-23.json"
+        "assessment": "Checked the store and time boundaries, employee permissions, issuer membership, amendment order and exact-command recovery against the Agreement owner and Search benefit consumer. The worked example distinguishes the effective amendment from the latest saved revision.",
+        "evidenceFile": "semantic-documentation-source-depth-2026-12-24.json"
       }
     },
     {
@@ -1222,7 +1232,7 @@
         "runtimeEvidence": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES",
         "operatorRecovery": "SOURCE_EXPLAINED_WITH_EXPLICIT_BOUNDARIES"
       },
-      "rationale": "Followed the System route registration, nRouter module filter, nService connection alias and nNms start, ping and scoped stop code. The former GET/POST mismatch and undefined module are fixed and the 0.0.2 guide now states the receiving System scope, the local monitored module, authenticated HTTPS and bounded meaning of acknowledgment. Owner regression covers rejection scope, repeated start and stop and preservation of the other timer. This review does not certify multi-node failover. The Foundation change uses an isolated persisted-schema reader only during a server build. Runtime startup still starts the routers and passes failure cleanup through the existing lifecycle owners. The NMS guide continues to identify the System activation endpoint, the monitored-module ping, volatile node state and idempotent timer stop independently of the build database handle. Revalidated the real nNms manager, Foundation lifecycle drain and three owner tests against the revised monitoring source. The owning default interval is 10000 milliseconds. A configured monitor rejects invalid intervals and cannot revive after drain through an old notification. Drain also clears timers for modules removed from the current contribution. Disabled or empty contributions do not start a timer. The actual System POST, module ping and scoped stop retain their separate identity and readiness boundaries. Documentation 0.0.3 preserves both older sealed source sets. Reviewed the actual nNms ready and drain contributor and Foundation lifecycle start order. The nNms owner schedules enabled peer notification without awaiting it after listeners become ready, records owner-safe errors and clears its timers on drain. No Foundation startup dependency on this optional module, stored role, transport scope or readiness grant is introduced. The source-map row and walkthrough in the staged 0.0.4 successor now identify the actual contributor, which remains disabled by default. Verified defaultNodeManagerService with the System route and sender, and the source/health/handoff anchors of the 0.0.5 nNms guide. An eligible peer receives a verified HTTPS POST on the existing connection. The receiver checks the exact enrolled runtime, logical environment/server, observed module, tenant and failed node, and the sender requires SUC_RES_00001. The in-memory grant cannot attest durable business takeover. Disabled monitoring and independently stopped module timers retain existing behavior. Compared the Foundation startup failure path with the monitoring guide's lifecycle and incident sections. Foundation awaits listeners before readiness and its existing shutdown owner on failure. After early bootstrap it also asks the logger to close its owned Elasticsearch sinks, including a sink acquired before contributor registration, then propagates the original startup failure. The NMS contributor remains optional and nonblocking when ready. Drain cancels its timers, and late peer replies cannot rearm them. The scoped owner checks exercise local lifecycle and logger ownership; installed multi-node liveness, external Elasticsearch delivery and business failover require their own evidence. The NMS monitoring model and Cron startup were checked separately. NMS registers its own ready/drain notification and cleanup. Cron now uses literal Boolean true to start an operator-admitted repository; its draft/lifecycle labels reside in owner data and its unused wait setting was removed. Neither readiness nor Cron captions grant NMS responsibility. Framework and per-module monitoring each require Boolean true before the existing activity timer and peer notification can run. The disabled default, ready/drain behavior, positive timer bounds and signed System routes remain unchanged. The registered public authority still does not grant globally distributed execution ownership. NMS serializes down/up handling for each loaded module and peer, including pending grant requests. Independent peers can progress; a failed release retains the ledger and an acknowledged release clears it. These are in-process facts. The guide explicitly requires separate installed qualification for event dispatch, multi-node work ownership and business recovery; peer state is volatile and absence is not proof of health. The guide now distinguishes a classified transport outage from a refused authenticated request. A refused peer retains its previous state. Startup notification and periodic checks visit the remaining eligible peers before reporting the first request error. Neither the source nor this release qualifies distributed ownership or automatic revival.",
+      "rationale": "The selected monitor retains its own observation for recovery. A classified outage marks the peer inactive. A refusal preserves the previous state. A recovery ping and the original successful node-up handling are both necessary. Neither startup announcements nor process-local grants transfer durable work. Monitoring defaults to disabled. After readiness the manager uses the configured interval and secured routes. A stopped timer is independent of another module’s timer or an already dispatched check.",
       "evidence": [
         {
           "documentId": "foundation.nms-runtime-monitoring",
@@ -1231,7 +1241,9 @@
             "foundationNmsRuntimeMonitoring-3-health-contract",
             "foundationNmsRuntimeMonitoring-5-implementation-handoff",
             "foundationNmsRuntimeMonitoring-6-common-mistakes",
-            "foundationNmsRuntimeMonitoring-7-verification"
+            "foundationNmsRuntimeMonitoring-7-verification",
+            "nms-recovery-observation",
+            "nms-monitor-extension"
           ]
         }
       ],
@@ -1242,21 +1254,21 @@
         "nodics.foundation/modules/nNms/config/properties.js",
         "nodics.foundation/nodics.js",
         "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js",
-        "nodics.process/modules/cronjob/config/properties.js"
+        "nodics.process/modules/cronjob/config/properties.js",
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeUpHandlerService.js",
+        "nodics.foundation/modules/nNms/src/service/node/defaultNodeDownHandlerService.js",
+        "nodics.foundation/modules/nNms/test/nodeMonitoringRoutes.test.js"
       ],
       "sourceFindings": [
-        "NMS records peer state in module.nms.nodes; a missing state defaults active and is not an affirmative health sample.",
-        "Monitoring is gated by ping configuration, active router modules and configured peer connections; the interval schedules checks rather than setting an HTTP deadline. Inactive peers are skipped.",
-        "notifyNode sends GET while secured notification routes declare POST; stopHealthCheck references an undefined moduleName. Both are runtime owner defects, not documentation fixes.",
-        "Node up/down handlers emit events; an inactive event is not a durable distributed lease or proof that another node safely completed work."
+        "The manager sends a secured System POST for startup and a secured module GET for a ping.",
+        "An enabled router, selected module and valid timer interval are required. The stop command clears the selected timer.",
+        "Only a locally observed outage qualifies for a recovery probe. A confirmed ping and acknowledged release precede restored service."
       ],
       "correctnessAndCoverageLimitations": [
-        "Documented NMS sender-method and stop-handler gaps remain recorded, not fixed or qualified by this evidence.",
-        "No timers, health probes, responsibility transfer, Cron execution or multi-node recovery were started."
+        "In-memory coordination expires on restart. Multi-node execution, job ownership and browser readiness require independent verification."
       ],
       "remediation": [
-        "Added exact monitoring gates, node state behavior and secured route table.",
-        "Bounded recovery to source defects, inactive-peer skipping, restart loss and separate readiness/owner reconciliation."
+        "Corrected the inactive-peer recovery explanation and startup route table. Added a worked monitoring decision table and an extension example."
       ],
       "liveAcceptance": {
         "status": "NOT_EXECUTED",
@@ -1280,7 +1292,7 @@
           ]
         }
       ],
-      "reviewedAt": "2026-12-23",
+      "reviewedAt": "2026-12-24",
       "sourceRevalidation": {
         "reviewer": "Codex",
         "assessment": "Read the three secured System POST route definitions through their controller, facade and Node Manager operations. Route method and URL come from the router. The tests cover peer identity, target modules, authenticated pings, timer cleanup and re-entry. The source describes recovery without granting operational permission.",
@@ -1311,8 +1323,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The node manager now requires the internal authorization header when probing the selected node. The monitoring guide already specifies secured HTTPS POST with the internal credential. The topology and scoped stop guidance still applies. This source review made no node request.",
-        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+        "assessment": "The selected monitor retains its own observation for recovery. A classified outage marks the peer inactive. A refusal preserves the previous state. A recovery ping and the original successful node-up handling are both necessary. Neither startup announcements nor process-local grants transfer durable work.",
+        "evidenceFile": "semantic-documentation-source-depth-2026-12-24.json"
       }
     },
     {
@@ -1409,7 +1421,7 @@
           ]
         }
       ],
-      "reviewedAt": "2026-12-23",
+      "reviewedAt": "2026-12-24",
       "sourceRevalidation": {
         "reviewer": "Codex",
         "assessment": "The initializer checks the actual project ancestry when resolving module roots. Schema activation selects the effective tenant and logical model, awaits materialization and propagates failure. The current and projected Native loaders preserve activation and override order on all seven receivers. The documented extension and service ownership boundaries still hold.",
@@ -1493,8 +1505,8 @@
       },
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Checked the nConfig initializer and discovery helpers against the service, startup, precedence and upgrade guides. Active module compositions resolve before Builder planning. Private generated output is excluded from recursive discovery, and explicit deployment choices are bounded. The selected graph still drives service order. First-use grants and later Axis changes remain distinct. Compared all seven full and minimum assignments and all 56 request signatures.",
-        "evidenceFile": "semantic-documentation-authorization-and-commands-2026-12-23.json"
+        "assessment": "Checked nine cited sections covering service layering, startup and customization. The shared reference pack check now excludes explicitly disabled, unloadable and retired packages. It keeps the content-pack kind and reference flag. The installer and loader still apply the same earlier-to-later module hierarchy, generated baseline, artifact identities and hook order. The Builder contract exercises a disabled owner, an excluded fixture and explicit partner packs.",
+        "evidenceFile": "semantic-documentation-precommit-extensions-2026-12-24.json"
       }
     },
     {
@@ -2525,11 +2537,11 @@
           ]
         }
       },
-      "reviewedAt": "2026-12-21",
+      "reviewedAt": "2026-12-24",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "Import checks current active group ancestry for Staged operations without changing the signed employee, release selection or receipt.",
-        "evidenceFile": "semantic-documentation-release-review-2026-12-23.json"
+        "assessment": "Checked the seven cited upgrade sections and generated a renamed customer project. Read-only Sample discovery and verified payload reading agree on explicit selection, owner, receiver, environment and installer. The separate first-authoring command verifies the original project pack, updates its manifest and the Product, page and Media owner fields, and revalidates the release. The other 29 source members, including all articles and images, match the original hashes. Checks remain read-only. This operation changes the generated source copy only. It does not change installed receipt handling, import selection, source attribution or authorization.",
+        "evidenceFile": "semantic-documentation-precommit-extensions-2026-12-24.json"
       }
     },
     {
@@ -2543,7 +2555,7 @@
         "broaderOwnerMapping": "COMPLETE_REAL_OWNER_DOCUMENT_ANCHOR_REASON_AND_REMAINING_GAP",
         "sourceBasedClassification": "MANUALLY_REVIEWED_IMPLEMENTATION_AND_CONTRACTS_NOT_SCORE"
       },
-      "rationale": "Rechecked the internal classification against 14 changed source files and the register’s owner anchors. Waste API delegates and WasteReward retains original provenance with fresh governed parity for resumed settlement. The Loyalty method and provider preserve the owning API and saved wallet and amount. Comms controls proof consumption, rechecks sender admission and preserves ambiguous delivery. OpenAI rejects incomplete results and emits one completion in its stream adapter. Stripe sandbox issues offline conformance evidence; Nexus Core contributes profiles and acceptance metadata. None acquired independent data, money or scheduling authority. The table remains a scope index, with provider and application guides documenting the public operations. The CyberSource, PayPal and Visa source READMEs now document the current boundary explicitly. Every listed module reserves a provider name and provides no executable gateway. Fresh Payment operations require a registered and admitted adapter, and historical operations match their original provider receipt. The current classification register names these same three RESERVED_SCAFFOLD boundaries and links their common Payment owner. This review grants no gateway qualification. The local Comms adapter now uses the retained intent code and idempotency key supplied by the dispatcher and rejects incomplete input. Its content-free response still records local deterministic acceptance only. The current register and Communication owner runbook classify it as local simulation. No external send, delivery approval or recipient receipt is produced. The nFacade validator façade continues delegating to the chosen owner service only when that owner implements the public extension. The base now returns a typed unavailable error for an absent hook. Its API, active route metadata and admission are unchanged. The inventory still classifies the facade as a delegation boundary; the hook does not supply a standalone validator, store or runtime authority. Read the current internal-source classification row and its corrected Communication owner destination alongside the Engagement phase decision. The classification of the one-way implemented bridge is accurate. Its old residual sentence describes the former scaffold guidance and is historical: current owner AGENTS records the approved Phase 1C implementation. Its linked Communication integration section explicitly supersedes that sentence, describes the explicit policy, deferred evidence, and lack of automatic resend. The same register correctly classifies discoveryQuery as a query builder: effective owner/profile page limits bound input and the helper grants no domain scope. The protected shared Foundation text and every prior hash are preserved. Traced the Nexus Core classification against the keyed owner recipe in nexusCore/config/properties.js and normalizer in BackOffice. The removed property only echoed the qualified release map key. Nexus remains a source of accelerator contributions, selection evidence and preparation metadata; this change creates no runtime, financial or domain grant. Rechecked WasteReward settlement as a consumer of governed payment and Loyalty ledger authority, using the recorded synthetic evidence decision and current policy before wallet binding, credit and history reconciliation. Its HTTPS call pins the approved receiver and refuses redirects. It creates no separate payment, wallet, provider or transferable approval authority. This preserves the internal classification and historical replay bounds. Traced the four current provider adapters through the shared HTTP helper and bounded response reader. OpenAI, Claude and Gemini retain their provider-specific credential header, payload normalization and failure handling. Ollama retains its separate local protocol and streaming behavior. Provider transport has no budget, employee, tenant or authorization authority of its own. The evidence continues to classify all four as adapters. Compared the current four vendor adapters with the Copilot provider guide's adapter-contracts section. Its old response.text and caller-signal-only claim for Claude and Gemini became inaccurate. The newly staged 0.0.2 operator guide documents the selected connection deadline through body read, pre-dispatch cancellation and redirect refusal, streamed byte limits, incremental Ollama NDJSON versus the single normalized completion from the other three, and uncertain single-dispatch outcomes. The four adapters still own transports alone; authorization, budgets and settlement remain separate. External credentials or live delivery were not used for this source verification. Reviewed the current Discovery Ranking and Ollama adapter classification anchors and their concrete source changes. Ranking still orders existing candidates with PIN, BOOST and BURY, respects stable original-order ties and now takes finite score values from its own configuration including deliberate zero. Ollama validates the effective explicit connection, carries the common abort deadline and bounded reader, preserves actual incremental NDJSON and does not own conversation or budget admission. Both remain correctly classified by the engineering register. Checked the four HTTP providers and the bounded provider guide. The Copilot owner validates the neutral input and each encoded adapter body against the selected byte limit before a credential or network request. The response deadline, redirect refusal, single provider assignment, retention and separate budget accounting still apply. Isolated transport success does not qualify an external paid provider. The Nexus Core manifest now declares the authored publication preparation contract test. Its existing runtime identity, source ownership, authority context, preparation capability and acceptance tooling responsibilities are unchanged. Nexus Core still contributes descriptors and does not import content or assume CMS, media or settlement ownership. WasteReward contributes its access definitions to eligible Init receivers through the nImport graph; explicit receiver policy and EXPLICIT installation still apply. This correction affects its agent guidance only. WasteReward remains the authority for the frozen reward evidence that settlement and recovery consume, as described by its referenced classification article. Waste material-value reads still require the signed subject and exact current Profile customer or employee evidence. The capability resolves the existing logical Profile client by default and accepts the deployment's explicitly configured alternative. Its separate settlement/financial evidence and provider qualification are still required. Receiver discovery does not promote this internal client to a new executable or financial authority. The internal integration register still classifies Discovery mapping/ranking/source, Rules operators, Waste rewards, Staged CMS, SMTP, payment methods, callback security and Facade by their actual direction and authority, without promoting their adapters to owner systems. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. The Provider usage/budget article now describes the current database-driven enterprise and employee allocation and token reservation workflow. The selected provider, its credentials and invocation checks stay separate from budget ownership. There is no recurring budget enablement requirement in nConfig or nDynamo. The original release and sealed source members are retained for replay. The generic service-authenticated Communication callback returns the supplied provider reference and status with a receipt time; it has no delivery-attempt write. The 0.0.6 owner article distinguishes the generic route from a future qualified provider reconciliation. The Engagement bridge still requires explicit policy, and its deferred outcome leaves domain state unchanged. Payment Provider Core separately rejects non-finite or out-of-window callback times before any replay lookup. It remains a reusable verifier with no installed payment gateway authority. Re-exercised all four Payment method preparations against their distinct method requirements and identical scoped frozen projection. Their owner guides and method comments now describe these exact boundaries. Bank Transfer, Card, Cash on Delivery and Wallet do not perform a provider operation or persist a payment. This preserves the method versus provider classification in the register. Compared the three payment provider packages to their actual registrations and directories. CyberSource, PayPal and Visa reserve names and load no gateway adapter. Their corrected package descriptions now state that precisely. The internal-only classification and its requirement for owner qualification before offering any of the three services remain applicable. Discovery ranks or constructs typed queries on behalf of its caller and selects request-bound defaults. It continues to provide generic query and scoring behavior: the Commerce owner supplies its stored signed product/rule projections, original tenant and independent ranking participation. Its adapters do not become business data or publication authorities. The Comms Verification service issues stored challenges only when the deployment and signed tenant allow it, carries issued attempt/expiry on that specific challenge, and restricts successful proof lifetime to that tenant policy. Its pure helper and typed API retain their previous scope. Source release 0.0.7 explains this dependency and the tenant-scoped Inbox query ceiling/field projection in communication.overview. The provider-runbook article retains its original scope in the combined component source. The Loyalty Reward payment method still verifies and prepares the trusted pay request, including the signed tenant, before the separate provider accesses the governed wallet. The method itself has no wallet mutation or independently deployed payment processing authority. The three provider package handoffs now accurately state their empty source boundaries. Visa, PayPal and CyberSource still contribute no provider transaction service, independently of the callback verifier and working method preparation services. The internal-only source classification retains its qualification boundary. Compared the restored current register and its 14 owning guides. Discovery keys active provider registration by exact owner/type. Waste API delegates the routed request. The Rules operator, outcome and property registries retain typed, registered-only evaluation. Engagement emits Communication intents and leaves domain state intact after a deferred handoff. The Payment callback owner checks its governed replay store; Gemini retains credential-handle resolution and provider normalization. Coverage and backlog correctly point to Apparel and agoraCatalog. The selected quick-start runs seven Native backends, starts Axis separately and uses trusted HTTPS sign-in. None of those source checks are installed or externally delivered evidence. Reviewed the OpenAI response completion gate and owner tests. Only complete provider output is admitted. Incomplete, failed or malformed output cannot become a successful result. Unknown usage remains unknown. The adaptor supplies no new external exposure or publication authority. Communication verification keeps its private challenge and recipient scoped to the original tenant and actor. Nexus derives its six setup destinations from owner recipes and the deployment graph. Activation, verification, installation and publication retain separate admissions; the source register still classifies these internal contracts and their operator-facing guides. The facade source template declares the template layer and its source path. Generated facades declare their runtime layer and register through the existing hierarchy.",
+      "rationale": "Rechecked the internal classification against 14 changed source files and the register’s owner anchors. Waste API delegates and WasteReward retains original provenance with fresh governed parity for resumed settlement. The Loyalty method and provider preserve the owning API and saved wallet and amount. Comms controls proof consumption, rechecks sender admission and preserves ambiguous delivery. OpenAI rejects incomplete results and emits one completion in its stream adapter. Stripe sandbox issues offline conformance evidence; Nexus Core contributes profiles and acceptance metadata. None acquired independent data, money or scheduling authority. The table remains a scope index, with provider and application guides documenting the public operations. The CyberSource, PayPal and Visa source READMEs now document the current boundary explicitly. Every listed module reserves a provider name and provides no executable gateway. Fresh Payment operations require a registered and admitted adapter, and historical operations match their original provider receipt. The current classification register names these same three RESERVED_SCAFFOLD boundaries and links their common Payment owner. This review grants no gateway qualification. The local Comms adapter now uses the retained intent code and idempotency key supplied by the dispatcher and rejects incomplete input. Its content-free response still records local deterministic acceptance only. The current register and Communication owner runbook classify it as local simulation. No external send, delivery approval or recipient receipt is produced. The nFacade validator façade continues delegating to the chosen owner service only when that owner implements the public extension. The base now returns a typed unavailable error for an absent hook. Its API, active route metadata and admission are unchanged. The inventory still classifies the facade as a delegation boundary; the hook does not supply a standalone validator, store or runtime authority. Read the current internal-source classification row and its corrected Communication owner destination alongside the Engagement phase decision. The classification of the one-way implemented bridge is accurate. Its old residual sentence describes the former scaffold guidance and is historical: current owner AGENTS records the approved Phase 1C implementation. Its linked Communication integration section explicitly supersedes that sentence, describes the explicit policy, deferred evidence, and lack of automatic resend. The same register correctly classifies discoveryQuery as a query builder: effective owner/profile page limits bound input and the helper grants no domain scope. The protected shared Foundation text and every prior hash are preserved. Traced the Nexus Core classification against the keyed owner recipe in nexusCore/config/properties.js and normalizer in BackOffice. The removed property only echoed the qualified release map key. Nexus remains a source of accelerator contributions, selection evidence and preparation metadata; this change creates no runtime, financial or domain grant. Rechecked WasteReward settlement as a consumer of governed payment and Loyalty ledger authority, using the recorded synthetic evidence decision and current policy before wallet binding, credit and history reconciliation. Its HTTPS call pins the approved receiver and refuses redirects. It creates no separate payment, wallet, provider or transferable approval authority. This preserves the internal classification and historical replay bounds. Traced the four current provider adapters through the shared HTTP helper and bounded response reader. OpenAI, Claude and Gemini retain their provider-specific credential header, payload normalization and failure handling. Ollama retains its separate local protocol and streaming behavior. Provider transport has no budget, employee, tenant or authorization authority of its own. The evidence continues to classify all four as adapters. Compared the current four vendor adapters with the Copilot provider guide's adapter-contracts section. Its old response.text and caller-signal-only claim for Claude and Gemini became inaccurate. The newly staged 0.0.2 operator guide documents the selected connection deadline through body read, pre-dispatch cancellation and redirect refusal, streamed byte limits, incremental Ollama NDJSON versus the single normalized completion from the other three, and uncertain single-dispatch outcomes. The four adapters still own transports alone; authorization, budgets and settlement remain separate. External credentials or live delivery were not used for this source verification. Reviewed the current Discovery Ranking and Ollama adapter classification anchors and their concrete source changes. Ranking still orders existing candidates with PIN, BOOST and BURY, respects stable original-order ties and now takes finite score values from its own configuration including deliberate zero. Ollama validates the effective explicit connection, carries the common abort deadline and bounded reader, preserves actual incremental NDJSON and does not own conversation or budget admission. Both remain correctly classified by the engineering register. Checked the four HTTP providers and the bounded provider guide. The Copilot owner validates the neutral input and each encoded adapter body against the selected byte limit before a credential or network request. The response deadline, redirect refusal, single provider assignment, retention and separate budget accounting still apply. Isolated transport success does not qualify an external paid provider. The Nexus Core manifest now declares the authored publication preparation contract test. Its existing runtime identity, source ownership, authority context, preparation capability and acceptance tooling responsibilities are unchanged. Nexus Core still contributes descriptors and does not import content or assume CMS, media or settlement ownership. WasteReward contributes its access definitions to eligible Init receivers through the nImport graph; explicit receiver policy and EXPLICIT installation still apply. This correction affects its agent guidance only. WasteReward remains the authority for the frozen reward evidence that settlement and recovery consume, as described by its referenced classification article. Waste material-value reads still require the signed subject and exact current Profile customer or employee evidence. The capability resolves the existing logical Profile client by default and accepts the deployment's explicitly configured alternative. Its separate settlement/financial evidence and provider qualification are still required. Receiver discovery does not promote this internal client to a new executable or financial authority. The internal integration register still classifies Discovery mapping/ranking/source, Rules operators, Waste rewards, Staged CMS, SMTP, payment methods, callback security and Facade by their actual direction and authority, without promoting their adapters to owner systems. All changed inputs to this topic have identical full executable syntax before and after their file-level documentation correction. The Provider usage/budget article now describes the current database-driven enterprise and employee allocation and token reservation workflow. The selected provider, its credentials and invocation checks stay separate from budget ownership. There is no recurring budget enablement requirement in nConfig or nDynamo. The original release and sealed source members are retained for replay. The generic service-authenticated Communication callback returns the supplied provider reference and status with a receipt time; it has no delivery-attempt write. The 0.0.6 owner article distinguishes the generic route from a future qualified provider reconciliation. The Engagement bridge still requires explicit policy, and its deferred outcome leaves domain state unchanged. Payment Provider Core separately rejects non-finite or out-of-window callback times before any replay lookup. It remains a reusable verifier with no installed payment gateway authority. Re-exercised all four Payment method preparations against their distinct method requirements and identical scoped frozen projection. Their owner guides and method comments now describe these exact boundaries. Bank Transfer, Card, Cash on Delivery and Wallet do not perform a provider operation or persist a payment. This preserves the method versus provider classification in the register. Compared the three payment provider packages to their actual registrations and directories. CyberSource, PayPal and Visa reserve names and load no gateway adapter. Their corrected package descriptions now state that precisely. The internal-only classification and its requirement for owner qualification before offering any of the three services remain applicable. Discovery ranks or constructs typed queries on behalf of its caller and selects request-bound defaults. It continues to provide generic query and scoring behavior: the Commerce owner supplies its stored signed product/rule projections, original tenant and independent ranking participation. Its adapters do not become business data or publication authorities. The Comms Verification service issues stored challenges only when the deployment and signed tenant allow it, carries issued attempt/expiry on that specific challenge, and restricts successful proof lifetime to that tenant policy. Its pure helper and typed API retain their previous scope. Source release 0.0.7 explains this dependency and the tenant-scoped Inbox query ceiling/field projection in communication.overview. The provider-runbook article retains its original scope in the combined component source. The Loyalty Reward payment method still verifies and prepares the trusted pay request, including the signed tenant, before the separate provider accesses the governed wallet. The method itself has no wallet mutation or independently deployed payment processing authority. The three provider package handoffs now accurately state their empty source boundaries. Visa, PayPal and CyberSource still contribute no provider transaction service, independently of the callback verifier and working method preparation services. The internal-only source classification retains its qualification boundary. Compared the restored current register and its 14 owning guides. Discovery keys active provider registration by exact owner/type. Waste API delegates the routed request. The Rules operator, outcome and property registries retain typed, registered-only evaluation. Engagement emits Communication intents and leaves domain state intact after a deferred handoff. The Payment callback owner checks its governed replay store; Gemini retains credential-handle resolution and provider normalization. Coverage and backlog correctly point to Apparel and agoraCatalog. The selected quick-start runs seven Native backends, starts Axis separately and uses trusted HTTPS sign-in. None of those source checks are installed or externally delivered evidence. Reviewed the OpenAI response completion gate and owner tests. Only complete provider output is admitted. Incomplete, failed or malformed output cannot become a successful result. Unknown usage remains unknown. The adaptor supplies no new external exposure or publication authority. Communication verification keeps its private challenge and recipient scoped to the original tenant and actor. Nexus derives its six setup destinations from owner recipes and the deployment graph. Activation, verification, installation and publication retain separate admissions; the source register still classifies these internal contracts and their operator-facing guides. The facade source template declares the template layer and its source path. Generated facades declare their runtime layer and register through the existing hierarchy. The Rules API is a secured authoring and Process integration surface. Its operational sections now trace permission checks, saved simulation evidence, stale band versions, verified approval and rejection. The existing Rules classification remains valid.",
       "evidence": [
         {
           "documentId": "reference.internal-source-boundary-register",
@@ -2586,7 +2598,10 @@
         {
           "documentId": "rules.deterministic-evaluation",
           "anchors": [
-            "rules-evaluation-customize-and-extend-safely"
+            "rules-evaluation-customize-and-extend-safely",
+            "rules-api-draft",
+            "rules-api-review",
+            "rules-api-recovery"
           ]
         },
         {
@@ -2725,7 +2740,12 @@
         "nodics.waste/modules/wasteReward/llm/contracts/material-value.md",
         "nodics.waste/modules/wasteReward/src/service/defaultWasteMaterialValueSettlementService.js",
         "nodics.waste/modules/wasteReward/AGENTS.md",
-        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/bundle-holdings-and-gifts.md"
+        "nodics.commerce/modules/digitalCommerce/modules/digitalCore/llm/contracts/bundle-holdings-and-gifts.md",
+        "nodics.rulesEngine/modules/rulesApi/src/router/routers.js",
+        "nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleManagementService.js",
+        "nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleApprovalService.js",
+        "nodics.rulesEngine/modules/rulesApi/test/rulesProcessOwnerRouting.test.js",
+        "nodics.rulesEngine/modules/rulesApi/test/ruleAuthoringContract.test.js"
       ],
       "sourceFindings": [
         {
@@ -2868,11 +2888,11 @@
       },
       "remediation": [],
       "previousRationale": "Changed Program/Reservation schemas remain schema owners, WasteApi an implemented API, Nexus inert configuration and nSetup governance. Unchanged exact-byte classifications retain prior bounded evidence. WasteReward now implements payment-gated material-value release but its whole-module row remains SCHEMA_DEFINED/assessment-only. The linked Circa guide also wrongly couples carbon with asset ownership. These are editorial gaps, not runtime acceptance blockers.",
-      "reviewedAt": "2026-12-23",
+      "reviewedAt": "2026-12-24",
       "currentOwnerReview": {
         "reviewer": "Codex",
-        "assessment": "The Loyalty payment adapter requires a direct service account and internal proof. It cannot turn a shopper permission into a ledger operation. The adapter remains internal to the Payment and Loyalty guides.",
-        "evidenceFile": "semantic-documentation-release-review-2026-12-23.json"
+        "assessment": "The Rules API is a secured authoring and Process integration surface. Its operational sections now trace permission checks, saved simulation evidence, stale band versions, verified approval and rejection. The existing Rules classification remains valid.",
+        "evidenceFile": "semantic-documentation-source-depth-2026-12-24.json"
       },
       "priorAggregateDisposition": {
         "disposition": "OPEN_CONTENT_GAP",
@@ -3429,7 +3449,7 @@
       "componentCode": "nodicsDocsComponentcommerceSearchGuide",
       "route": "/docs/framework/commerce-search-guide",
       "blocksha256": "ad0de7201a30578ed21f77356b925a6ea50844d154cde9f643700ad160c560e8",
-      "articleBlocksSha256": "3170738781a7af9ebb579988b5549536dca85c53435130dc98872ac457ec3df6",
+      "articleBlocksSha256": "990d807eef6d6ed39106da0368a3759a343e3fa48693ff4d76c45a0d4a50b288",
       "sections": [
         {
           "anchor": "commerceSearchGuide-1-source-map",
@@ -3502,6 +3522,24 @@
           "title": "Verification and adoption",
           "headingLevel": 2,
           "blockIndex": 31
+        },
+        {
+          "anchor": "commerce-search-guide-agreement-benefits",
+          "title": "Enterprise agreement benefit targeting",
+          "headingLevel": 2,
+          "blockIndex": 38
+        },
+        {
+          "anchor": "agreement-terms-for-search",
+          "title": "Check the agreement before scheduling a boost",
+          "headingLevel": 2,
+          "blockIndex": 44
+        },
+        {
+          "anchor": "agreement-search-recovery",
+          "title": "Resolve a missing boost or an interrupted amendment",
+          "headingLevel": 2,
+          "blockIndex": 50
         }
       ]
     },
@@ -3612,27 +3650,49 @@
     "foundation.nms-runtime-monitoring": {
       "owner": "nodics.foundation/modules/nNms",
       "componentFile": "nodics.foundation/modules/nNms/data/docs-v001/records/documentation/nmsDocumentationRelease006ComponentData.js",
-      "articleBlocksSha256": "1acca83ee784d4dc1d73c9099ab6ec0ee0d1c6355d311f94bef854de9d561e84",
+      "articleBlocksSha256": "db1a41bd8cd1a9faa0420047decc6f34946e4f2988a62624298abafe2194a2cf",
       "sections": [
         {
           "anchor": "foundationNmsRuntimeMonitoring-2-monitoring-model",
-          "title": "Monitoring model"
+          "title": "Monitoring model",
+          "headingLevel": 2,
+          "blockIndex": 4
         },
         {
           "anchor": "foundationNmsRuntimeMonitoring-3-health-contract",
-          "title": "Health contract"
+          "title": "Health contract",
+          "headingLevel": 2,
+          "blockIndex": 9
         },
         {
           "anchor": "foundationNmsRuntimeMonitoring-5-implementation-handoff",
-          "title": "Implementation handoff"
+          "title": "Implementation handoff",
+          "headingLevel": 2,
+          "blockIndex": 14
+        },
+        {
+          "anchor": "nms-recovery-observation",
+          "title": "When a peer stops responding",
+          "headingLevel": 2,
+          "blockIndex": 18
+        },
+        {
+          "anchor": "nms-monitor-extension",
+          "title": "Customize and extend safely",
+          "headingLevel": 2,
+          "blockIndex": 23
         },
         {
           "anchor": "foundationNmsRuntimeMonitoring-6-common-mistakes",
-          "title": "Common mistakes"
+          "title": "Common mistakes",
+          "headingLevel": 2,
+          "blockIndex": 26
         },
         {
           "anchor": "foundationNmsRuntimeMonitoring-7-verification",
-          "title": "Verification"
+          "title": "Verification",
+          "headingLevel": 2,
+          "blockIndex": 28
         }
       ]
     },
@@ -4123,11 +4183,31 @@
     "rules.deterministic-evaluation": {
       "owner": "nodics.rulesEngine/modules/rulesEvaluation",
       "componentFile": "nodics.rulesEngine/modules/rulesEvaluation/data/docs-v001/records/documentation/rulesEvaluationDocumentationRelease002ComponentData.js",
-      "articleBlocksSha256": "1d820e8005b4d5ee6e42bf86db05d8977adab2c6c3ba462e7539673dba65c444",
+      "articleBlocksSha256": "dda78b95f51912c9161ff86e3761257f9b866b5e0854dde7ca76c5eaf3690c00",
       "sections": [
         {
           "anchor": "rules-evaluation-customize-and-extend-safely",
-          "title": "Customize and extend safely"
+          "title": "Customize and extend safely",
+          "headingLevel": 2,
+          "blockIndex": 17
+        },
+        {
+          "anchor": "rules-api-draft",
+          "title": "From a proposed rule to a saved simulation",
+          "headingLevel": 2,
+          "blockIndex": 33
+        },
+        {
+          "anchor": "rules-api-review",
+          "title": "How Process applies a decision",
+          "headingLevel": 2,
+          "blockIndex": 40
+        },
+        {
+          "anchor": "rules-api-recovery",
+          "title": "Recover a review without duplicating its effects",
+          "headingLevel": 2,
+          "blockIndex": 45
         }
       ]
     },
@@ -4212,7 +4292,7 @@
     "framework.local-quick-start": {
       "owner": "nodics.foundation/modules/nTooling",
       "componentFile": "nodics.foundation/modules/nTooling/data/docs-v001/records/documentation/nToolingDocumentationRelease005ComponentData.js",
-      "articleBlocksSha256": "cc7f8047c910b55d77d5b43ac1d9f3d523442525bfa5369926683b7a321c943a",
+      "articleBlocksSha256": "5177ebdee63919c126c1e6440ffd47d76bb700056b62100ff66df0cd0e232931",
       "sections": [
         {
           "anchor": "frameworkLocalQuickStart-1-quick-path",
@@ -4291,7 +4371,7 @@
     "nodics.foundation/modules/nNms/src/service/config/defaultNodeConfigurationService.js": "c0b897639437b69105e76bf6b6ac3b3b7b0af6bc2a267889161ade7ddeb95982",
     "nodics.foundation/modules/nNms/src/router/routers.js": "fc369ca8a4e8f42105e71995a271d68feb3a848d5185da3a4926baf096e63cce",
     "nodics.foundation/modules/nNms/config/properties.js": "c0f1e8859d8e076118297f2c35d2b8d466dbdb3ccd4628c8d7054d19c3f54b1a",
-    "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": "0aff85ff9776403fb6ecc89de861d233e1092afb9aba3ef1ee6e83067e1ecc20",
+    "nodics.foundation/modules/nConfig/src/service/DefaultFrameworkInitializerService.js": "3fcbf4a2b537cae9aa387d0f5d4a38bfb6fd46ac2839ef783a5bab8e24bdd1c7",
     "nodics.foundation/modules/nConfig/src/service/defaultFilesLoaderService.js": "b9fd6973628e470346465ca9ee3baec6d4e59fc01f55867135d2b53861764079",
     "nodics.foundation/modules/nConfig/src/service/defaultInfraService.js": "2d9f1931bbe014ba985273eabcdc6bdc17172c0ac44af42d8f70cdcf0f908c45",
     "nodics.foundation/modules/nDynamo/src/service/pipeline/defaultSchemaActivatedPipelineService.js": "4a179b34fc65a35e3648be7f34c5932d6d1598018242403702a064baba4520a6",
@@ -4332,7 +4412,7 @@
     "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobRuntimeService.js": "72f690679843a0731ab96080790a540cf19e418d006f7a501141d97211fd5657",
     "nodics.process/modules/cronjob/src/service/cronjob/defaultCronJobScheduleDraftService.js": "85528e48c4e1f82f999d8877b3c274a71f9e35a1ae5f650756bb9afb73d20299",
     "nodics.foundation/modules/nData/nImport/import/src/service/release/defaultDataReleaseService.js": "95e85557c97c8f78e948e1e6c81a3377a22b376b91b0e8ca14825100f2f380a6",
-    "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": "e26f4840eacdc7722aad85342f047105780ca98e16f9c25317048bad9b3ad079",
+    "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": "e41bf7275b30c2ff4488c449db2678fa7cc38eb4d210eae9d523b30b859e9c14",
     "nodics.docs/scripts/audit-source-coverage.mjs": "ffcc50de8d71f093e67f65342a36a1d1fed04583b3bfbf156082ed3eb6c6e24d",
     "nodics.platform/modules/backoffice/src/router/routers.js": "be2df8ac0a247a030cd4dd55e7cb018d334490b5b5c8a42a0ed16caf72aa46b2",
     "nodics.wcms/modules/cms/src/service/designer/defaultCmsDesignerCompositionService.js": "a4ab0277b5fccf2b54a1ba67759ad54cabf6d80e0a21277ed69beb8c42536614",
@@ -4372,7 +4452,7 @@
     "nodics.foundation/nodics.js": "5b801b6de065e400a405f0720044daa9d40ae1debe85a3671f45c3741ee0ee6d",
     "nodics.foundation/modules/nNms/src/service/node/defaultNodeStateChangeHandlerService.js": "ceb8ecb49270d2195488dbc8bc856ed50f5e95889bd7e3e6172e4a56d8981881",
     "nodics.process/modules/cronjob/config/properties.js": "6fb8be6b165d5a23c3027a7e48f514954bfe51b51fe6a051aa086760e524c5bd",
-    "nodics.foundation/modules/nConfig/src/utils/utils.js": "135c7c0eef4922407371b87c0d501583e89a046d349fdc156dcd3e46bfc3f04c",
+    "nodics.foundation/modules/nConfig/src/utils/utils.js": "ca8134dc36c80cada3bac0726f27917c428bae1c3734d6f5589891cd5990f6e0",
     "nodics.foundation/modules/nCache/cache/config/properties.js": "042009483f69413fe7df3dc03a151038ea837b3d2c425cdff4afe8836b5be7c1",
     "nodics.foundation/modules/nCache/hazelcastCache/src/service/engine/defaultHazelcastCacheEngineService.js": "5b0a7c9b50530816f290ca7e348dfcb7189a7c35dc06c4b5cae11118f3a497ae",
     "nodics.foundation/modules/nDatabase/database/src/service/config/defaultDatabaseConfigurationService.js": "25f7c9dd9e959738b7ca68a275715665203bce5e67f7c9e7d52aadbd0f80c407",
@@ -4488,7 +4568,18 @@
     "nodics.commerce/modules/baseCommerce/modules/shoppingList/src/schemas/schemas.js": "e3bb94dcc44693f3870f7b9307732148629b89c8b5c5524b2ced7bf1a0ca537e",
     "nodics.commerce/modules/baseCommerce/modules/store/src/service/defaultStoreContextService.js": "c60ef40a818ef27fd38f70b0e8ec0f997417ec264cd531a7708bf655307bfcfd",
     "nodics.accelerators/modules/waste/modules/eWaste/src/service/defaultEWasteDigitalSaleService.js": "f33d2dfa696033d058b967169c62b3515dddd1d7b6965613f6f463b57811fd80",
-    "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js": "74b78e434fd756d2d97c7a3afa2b7276f2c04e7ad44bf11ceb4c6c1e3c3a2fb3"
+    "nodics.commerce/modules/baseCommerce/modules/shoppingList/config/properties.js": "74b78e434fd756d2d97c7a3afa2b7276f2c04e7ad44bf11ceb4c6c1e3c3a2fb3",
+    "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/service/defaultCommercialAgreementOperationService.js": "b72d39f5059d6b81d4c2b709b9988fce116a492560a6f1dfd57a7ff77b01ef72",
+    "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/src/router/routers.js": "ce0d1d13559548d10aa11810c128b5cfa6ecaa36d043883a3335e7d9a3356710",
+    "nodics.commerce/modules/baseCommerce/modules/commercialAgreement/test/commercialAgreementContract.test.js": "8003ec3ef64265c31a7d6efcda25689cc514ddf982bdff5b1aa1c5ab20a9c2c0",
+    "nodics.foundation/modules/nNms/src/service/node/defaultNodeUpHandlerService.js": "c18ed83589def183b65856573a8abfafdac61fa0f01e3f34aa77d022b58c4fb4",
+    "nodics.foundation/modules/nNms/src/service/node/defaultNodeDownHandlerService.js": "11060da2c5765e59bd4f2aea245a19a770e7d6ef92a56663d552384b0ac4abe3",
+    "nodics.foundation/modules/nNms/test/nodeMonitoringRoutes.test.js": "59d16552c657f4e52505eaa219a28dfaf1a874acb33033363cf98049e3d38077",
+    "nodics.rulesEngine/modules/rulesApi/src/router/routers.js": "58dd9dd02e67f6eb097917eaf49d931a8f53714f7d8c02d3907f316e4d358476",
+    "nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleManagementService.js": "1688216e8fe9445dca9354daffda588a6a58bd673da1dfc3877990f37582f90f",
+    "nodics.rulesEngine/modules/rulesApi/src/service/defaultRuleApprovalService.js": "368a8a3f84b9a36a9ce5690e383a6b0fd0b776a872af4a0b5f81a3a0072cc631",
+    "nodics.rulesEngine/modules/rulesApi/test/rulesProcessOwnerRouting.test.js": "5173591e873ffaf7799d6e335f5f259f2abf5f0ffb039a12a2ca68bf3bc8c994",
+    "nodics.rulesEngine/modules/rulesApi/test/ruleAuthoringContract.test.js": "8886ec08adeeea2137e97bae5a60cb2b48f218376ffa7ecc1af43289ba841ba5"
   },
   "summary": {
     "totalItems": 22,
@@ -4497,27 +4588,19 @@
     "OPEN_CONTENT_GAP": 0
   },
   "currentRevalidation": {
-    "reviewedAt": "2026-12-23",
+    "reviewedAt": "2026-12-24",
     "reviewer": "Codex",
     "scope": [
-      "Axis setup and user-safe error contracts",
-      "CMS exact source map",
-      "Commerce product, price, inventory, and fulfillment authoring",
-      "Module Registry journey",
       "Commerce Search guide",
-      "Payment Core and provider split",
-      "Cache provider runbooks",
-      "Communication providers",
-      "Workflow and BPM source map",
-      "Release and upgrade compatibility",
+      "NMS runtime monitoring",
       "Internal-only classification register"
     ],
-    "requalifiedItems": 11,
-    "retainedCurrentItems": 11,
+    "requalifiedItems": 3,
+    "retainedCurrentItems": 19,
     "qualifiedItems": 22,
     "totalItems": 22,
     "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
-    "latestOwnerReview": "semantic-documentation-release-review-2026-12-23.json",
+    "latestOwnerReview": "semantic-documentation-source-depth-2026-12-24.json",
     "openItems": []
   },
   "readmeConsolidation": {

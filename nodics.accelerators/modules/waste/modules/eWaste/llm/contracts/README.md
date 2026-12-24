@@ -50,3 +50,19 @@ lookup separate. Read the Digital listing proof for the Store, Product,
 locale and current Online revision. Refuse changed evidence before recording
 a relationship. Bidding supplies bounded Store terms and published auction
 information. Preview never grants bid, authoring or publication rights.
+
+## Circa acceptance ownership
+
+Run `nodics project:run acceptance:circa-end-to-end --help` from the selected
+customer project. A preview does not execute owner commands. This accelerator
+coordinates E01–E17 through the existing nTooling runner. The selected local
+deployment supplies receiver roles and one eWaste application pack for Sample
+checks. The pack's manifest identifies the opening-asset installer and the
+eligible release sections. Bidding verifies the selected variant, Product,
+Store and Enterprise before Product verifies publication.
+
+Keep the auction and transfer choices under the project's
+`scripts/acceptance/fixtures/` and the receiver profiles in its acceptance
+inputs. Missing choices block the affected operation. A command registration,
+an input file or a source check grants no right to act. Execution still
+requires the requested approvals and the receiving owner's checks.

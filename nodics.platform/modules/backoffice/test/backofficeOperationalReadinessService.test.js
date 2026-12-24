@@ -463,8 +463,8 @@ async function validateDeliveryAndProductionPolicy() {
     assert.strictEqual(bridgedSection.summary.browserValidationEvidenceFile,
         'envs/kickoffLocal/generated/acceptance/browser-validation-evidence.json');
     assert.deepStrictEqual(bridgedSection.summary.operatorCommands, [
-        'npm run acceptance:local',
-        'npm run project:post-reset-readiness -- --live --json',
+        'npm exec -- nodics project:run acceptance:local',
+        'npm exec -- nodics project:run post-reset:readiness --live --json',
         'Refresh Axis dashboard bootstrap'
     ]);
     global.SERVICE.DefaultToolingAcceptanceEvidenceService = {

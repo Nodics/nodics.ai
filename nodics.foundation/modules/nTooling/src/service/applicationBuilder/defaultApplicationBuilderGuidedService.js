@@ -69,14 +69,30 @@ module.exports = {
     return { valid: errors.length === 0, errors: errors };
   },
 
+  /** Uses the selected owner template for both CLI and interactive answers. */
+  answerDefaults: function (options, catalogue) {
+    const preset = options.preset || this.getDefaultPreset(catalogue);
+    const template = catalogue?.presets?.[preset] || {};
+    const reference = catalogue?.customerDataPacks?.some(pack =>
+      pack.referenceSample && template.packs?.includes(pack.code));
+    return {
+      ...options,
+      preset,
+      country: options.country || template.market?.country,
+      locale: options.locale || template.market?.locale,
+      currency: options.currency || template.market?.currency,
+      frontends: options.frontends?.length ? options.frontends : template.frontends || [],
+      sampleData: options.sampleData ?? !reference,
+    };
+  },
+
   /**
    * Creates a guided answer document from beginner-friendly command options.
    * @param {Object} options Answer-template options.
    * @returns {Object} Schema-valid guided request document.
    */
   createAnswersTemplate: function (options = {}, catalogue) {
-    const presetDefaults =
-      catalogue?.presets?.[options.preset || this.getDefaultPreset(catalogue)] || {};
+    const defaults = this.answerDefaults(options, catalogue);
     const projectCode = options.projectCode || "myCommerceApp";
     const customerCode = options.customerCode || "myCustomer";
     const answers = {
@@ -86,19 +102,10 @@ module.exports = {
         customerCode: customerCode,
         displayName: options.displayName || projectCode,
       },
-      preset: options.preset || this.getDefaultPreset(catalogue),
-      market: {
-        country: options.country || presetDefaults.market?.country,
-        locale: options.locale || presetDefaults.market?.locale,
-        currency: options.currency || presetDefaults.market?.currency,
-      },
-      frontends: Array.from(
-        new Set(
-          (options.frontends?.length ? options.frontends : undefined) ||
-            catalogue?.presets?.[options.preset || this.getDefaultPreset(catalogue)]?.frontends || [],
-        ),
-      ),
-      sampleData: options.sampleData !== false,
+      preset: defaults.preset,
+      market: { country: defaults.country, locale: defaults.locale, currency: defaults.currency },
+      frontends: [...new Set(defaults.frontends)],
+      sampleData: defaults.sampleData,
     };
     if (options.outputRoot) {
       answers.outputRoot = options.outputRoot;
@@ -257,11 +264,10 @@ module.exports = {
         .filter(Boolean);
     }
     if (key === "sampleData") {
-      return !["false", "0", "no", "n", "off"].includes(
-        String(value || "")
-          .trim()
-          .toLowerCase(),
-      );
+      const answer = String(value).trim().toLowerCase();
+      if (["true", "1", "yes", "y", "on"].includes(answer)) return true;
+      if (["false", "0", "no", "n", "off"].includes(answer)) return false;
+      throw new Error("Choose yes or no for Sample data");
     }
     return String(value || "").trim();
   },
@@ -277,12 +283,8 @@ module.exports = {
       field.label +
       (field.defaultValue !== "" ? " [" + field.defaultValue + "]" : "") +
       ": ";
-    return new Promise((resolve) => {
-      lineReader.question(prompt, (answer) => {
-        const raw = answer === "" ? field.defaultValue : answer;
-        resolve(this.normalizeQuestionnaireAnswer(field.key, raw));
-      });
-    });
+    return new Promise(resolve => lineReader.question(prompt, resolve))
+      .then(answer => this.normalizeQuestionnaireAnswer(field.key, answer === "" ? field.defaultValue : answer));
   },
 
   /**
@@ -291,50 +293,31 @@ module.exports = {
    * @returns {Promise<Object>} Guided answers document.
    */
   runQuestionnaire: async function (options = {}) {
-    const configuredDefaults = options.defaults || {};
-    const presetDefaults =
-      options.catalogue?.presets?.[configuredDefaults.preset || this.getDefaultPreset(options.catalogue)] ||
-      {};
-    const defaults = Object.assign({}, presetDefaults.market || {}, configuredDefaults);
-    if (!defaults.preset) defaults.preset = this.getDefaultPreset(options.catalogue);
-    for (const key of ["country", "locale", "currency"]) {
-      if (!defaults[key]) defaults[key] = presetDefaults.market?.[key] || "";
-    }
-    if (!defaults.frontends?.length)
-      defaults.frontends = presetDefaults.frontends || [];
-    const fields = this.getQuestionnaireFields(defaults);
-    if (Array.isArray(options.scriptedAnswers)) {
-      const collected = {};
-      fields.forEach((field, index) => {
-        const answer =
-          options.scriptedAnswers[index] === "" ||
-          options.scriptedAnswers[index] === undefined
-            ? field.defaultValue
-            : options.scriptedAnswers[index];
-        collected[field.key] = this.normalizeQuestionnaireAnswer(
-          field.key,
-          answer,
-        );
-      });
-      return this.createAnswersTemplate(collected, options.catalogue);
-    }
-    const lineReader =
-      options.lineReader ||
-      readline.createInterface({
-        input: options.input || process.stdin,
-        output: options.output || process.stderr,
-        terminal: false,
-      });
-    const closeWhenDone = !options.lineReader;
+    const defaults = options.defaults || {};
+    const scripted = Array.isArray(options.scriptedAnswers);
+    const lineReader = scripted ? undefined : options.lineReader || readline.createInterface({
+      input: options.input || process.stdin,
+      output: options.output || process.stderr,
+      terminal: false,
+    });
     const collected = {};
+    let fields = this.getQuestionnaireFields(this.answerDefaults(defaults, options.catalogue));
     try {
-      for (const field of fields) {
-        collected[field.key] = await this.promptField(lineReader, field);
+      for (let index = 0; index < fields.length; index++) {
+        const field = fields[index];
+        if (scripted) {
+          const answer = options.scriptedAnswers[index];
+          collected[field.key] = this.normalizeQuestionnaireAnswer(field.key,
+            answer === "" || answer === undefined ? field.defaultValue : answer);
+        } else {
+          collected[field.key] = await this.promptField(lineReader, field);
+        }
+        if (field.key === "preset" && collected.preset !== field.defaultValue) {
+          fields = this.getQuestionnaireFields(this.answerDefaults({ ...defaults, preset: collected.preset }, options.catalogue));
+        }
       }
     } finally {
-      if (closeWhenDone) {
-        lineReader.close();
-      }
+      if (lineReader && !options.lineReader) lineReader.close();
     }
     return this.createAnswersTemplate(collected, options.catalogue);
   },

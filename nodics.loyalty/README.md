@@ -64,10 +64,10 @@ Use focused module tests for schema, ledger, wallet, API, and payment-provider
 contracts. For an end-to-end project journey, run the Kickoff command:
 
 ```sh
-npm run acceptance:loyalty-reward-checkout
+npm exec -- nodics project:run acceptance:loyalty-reward-checkout
 ```
 
-Use `-- --execute` for an intentional run against the selected deployment.
+Use `--execute` for an intentional run against the selected deployment.
 The Loyalty Reward provider prints its JSON report to standard output.
 Keep any saved report in the environment's protected acceptance evidence.
 

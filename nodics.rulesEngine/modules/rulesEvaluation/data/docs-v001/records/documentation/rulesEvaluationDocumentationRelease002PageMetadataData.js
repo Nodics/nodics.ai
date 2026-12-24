@@ -78,6 +78,21 @@ module.exports = {
         "text": "Structured authoring and exact revision review",
         "anchor": "rules-deterministic-evaluation-frozen-document-review",
         "level": 2
+      },
+      {
+        "text": "From a proposed rule to a saved simulation",
+        "anchor": "rules-api-draft",
+        "level": 2
+      },
+      {
+        "text": "How Process applies a decision",
+        "anchor": "rules-api-review",
+        "level": 2
+      },
+      {
+        "text": "Recover a review without duplicating its effects",
+        "anchor": "rules-api-recovery",
+        "level": 2
       }
     ],
     "diagrams": [
@@ -101,8 +116,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/rulesEvaluationDocumentationRelease002ComponentData.js",
-    "sourceChecksum": "bfe94e9dec795c24ddaa94f7a2c45f336a7ba91f4bc77d55c5c9d5b045821245",
-    "sourceWordCount": 1962,
+    "sourceChecksum": "d563c806e4648e5baf9012aaf43605b7b7d5e48e41893b63df7d4dcee1a6cda7",
+    "sourceWordCount": 2920,
     "audience": [
       "business",
       "architect",
@@ -127,7 +142,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "REFERENCE",
     "active": true,
-    "wordCount": 1962,
+    "wordCount": 2920,
     "sourceEvidence": [
       "src/service/defaultRuleEvaluationService.js",
       "src/service/defaultRuleGroupEvaluationService.js",
@@ -138,7 +153,12 @@ module.exports = {
       "src/service/defaultRuleSimulationService.js",
       "test/ruleEvaluationContract.test.js",
       "llm/contracts/README.md",
-      "../rulesCore/src/service/defaultRulePropertyCatalogueRegistryService.js"
+      "../rulesCore/src/service/defaultRulePropertyCatalogueRegistryService.js",
+      "../rulesApi/src/router/routers.js",
+      "../rulesApi/src/service/defaultRuleManagementService.js",
+      "../rulesApi/src/service/defaultRuleApprovalService.js",
+      "../rulesApi/test/rulesProcessOwnerRouting.test.js",
+      "../rulesApi/test/ruleAuthoringContract.test.js"
     ],
     "sourceCoverage": [
       {

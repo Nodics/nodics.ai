@@ -114,7 +114,9 @@ application. Detailed command and approval semantics live in the existing
 Builder takes `--frontend=/path/to/frontend` and
 `--customer=/path/to/customer`. Without a project declaration, Commerce is
 the default and Apparel is an available starter. A project can select its
-presets, frontend choices and compositions. Packs opt in individually. Optional
+presets, frontend choices and compositions. An owner-matched reference
+Sample can be selected with `--sample-data=true`. Independent packs opt in
+individually. Optional
 `--experience` uses the workspace's existing `apps.json`; multiple storefronts
 require `--frontend-code`. Missing repositories are errors, including in CI.
 See [Builder contracts](application-builder.md) and the
@@ -145,6 +147,13 @@ business users, architects, administrators, developers, operators, QA owners,
 and AI tools.
 
 ## Local Runtime Isolation
+
+Direct server startup and project commands select the declared Local
+environment when no explicit environment was supplied. A classified
+deployment with no unique Local choice requires an explicit environment.
+Disabled servers are unavailable through discovery and direct selection.
+Documentation and data manifest commands leave the runtime credential store
+alone. A non-Local deployment never provisions Local credentials by suffix.
 
 Native Local first startup provisions `NODICS_RUNTIME_CONFIGURATION_ENCRYPTION_KEY`
 with the initial environment `generated/local-runtime/credentials.json`
@@ -333,11 +342,17 @@ server between gates. See [build targeting](README.md#project-and-repository-bui
 
 Project command defaults contain reusable operations only. Application server
 aliases are discovered from environment server package metadata, and named
-customer acceptance journeys or media seeds are discovered from conventional
+customer acceptance journeys are discovered from conventional
 `scripts/acceptance/*Service.mjs` files. Do not create a root
 `nodics.project.json` or move these aliases into layered properties just to repeat
 the project structure. The existing executor supplies project and framework
 roots. Do not copy topology, release or configuration resolvers into the project.
+Use `nodics project:validate --list-commands` to inspect Framework commands and
+`nodics project:run <name>` for dispatch from the installed project. Installer
+uses the existing Media command with `--scope=website` or `--scope=commerce`.
+Each selects one active profile with an enabled owner manifest on WCMS Staged.
+The independent `--manifest-modules` option remains available for explicit
+module selections. Never combine selectors or infer publication permission.
 The project documentation command validates the owning module’s release manifest
 and its CMS records. They supply the page identities, channels and publication metadata. The generic data-manifest command refreshes only explicitly
 declared development-baseline checksums; changed immutable releases fail before

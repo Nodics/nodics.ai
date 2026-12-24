@@ -468,7 +468,11 @@ function assertLayeredArtifact(artifact, expectedLayer) {
         assert.strictEqual('a.b.a'.replaceAll(/a/g, 'x'), 'x.b.x');
         assert.strictEqual('x [scope] x [scope]'.replaceAll('[scope]', '[redacted]'), 'x [redacted] x [redacted]');
 
-        const base = { path: path.resolve(__dirname, '..') };
+        assert.deepStrictEqual(require('../config/postscripts'), {});
+        const base = { path: path.join(fixtureRoot, 'postscript-owner') };
+        fs.mkdirSync(path.join(base.path, 'config'), { recursive: true });
+        fs.writeFileSync(path.join(base.path, 'config/postscripts.js'),
+            "module.exports = { finalizeConfig: () => 'owner', finalizeConfig1: () => 1, finalizeConfig2: () => 2 };");
         const common = { path: path.resolve(__dirname, '../../nCommon') };
         const partner = { path: path.join(fixtureRoot, 'postscript-override') };
         fs.mkdirSync(path.join(partner.path, 'config'), { recursive: true });
@@ -478,7 +482,7 @@ function assertLayeredArtifact(artifact, expectedLayer) {
         try {
             NODICS.getIndexedModules = () => [base, common];
             const defaults = fileLoader.loadFiles('/config/postscripts.js');
-            const canonical = require('../config/postscripts');
+            const canonical = require(path.join(base.path, 'config/postscripts.js'));
             assert.deepStrictEqual(Object.keys(defaults).sort(), Object.keys(canonical).sort());
             for (const name of Object.keys(canonical)) assert.strictEqual(defaults[name], canonical[name]);
             NODICS.getIndexedModules = () => [base, partner, common];

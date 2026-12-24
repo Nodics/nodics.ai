@@ -15,11 +15,18 @@ Project validation and the design-principle audit enforce
 [reference demo ownership](llm/contracts/tooling-governance-contracts.md#reference-demo-ownership)
 for explicitly marked packages without evaluating their JavaScript.
 
-nTooling owns reusable project command execution, generation, topology and qualification tooling. Projects supply only their deployment selections and intentional overrides.
+nTooling owns shared dispatch, generation, topology and qualification tooling.
+Each capability or accelerator owns its standard operations. Partners can add
+commands in their own modules and project-only journeys in their applications.
+See [adding a retailer check](llm/examples/README.md#adding-a-retailer-check)
+and [partner extension boundaries](../nSetup/llm/contracts/customer-project-mode-contract.md#partner-extension-and-script-ownership).
 
 [Application Builder](llm/contracts/application-builder.md#authorities)
 offers Commerce and Apparel starters with explicit customer and frontend roots.
 A customer may select its own presets and storefront choices in package metadata.
+Builder derives routine qualification targets from the [project command registry](src/service/command/defaultProjectCommandService.js).
+Projects can use [named offline selections](llm/contracts/application-builder.md#project-qualification-discovery)
+in the existing test runner.
 See [starter and customization examples](llm/examples/application-builder.md#customer-declarations).
 
 Commands and imports remain inert until explicitly executed. Preserve owner-contributed canonical acceptance gates, isolated runtime cleanup and the separation between static evidence and deployment qualification.

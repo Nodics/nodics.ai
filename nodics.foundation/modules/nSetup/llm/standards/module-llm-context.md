@@ -104,6 +104,11 @@ Keep server and node names short. Nodics derives parentage and canonical
 identity from the physical hierarchy discovered by the module loader. Do not
 duplicate topology parentage or canonical identity in `package.json`.
 
+Standard customer reference packs reuse `content-pack`, `referenceDemo`,
+module extensions, data ownership and the module's explicit Sample manifest.
+Do not repeat supported accelerator modules or reference packs in the
+customer root. See the [Builder discovery rules](../../../nTooling/llm/contracts/application-builder.md).
+
 Framework accelerator reference packs use the existing `content-pack` kind. A pack
 may opt into Builder discovery with `nodics.applicationBuilder: { dataPack: true }`
 and must own `data` plus its release manifest. Framework package metadata permits

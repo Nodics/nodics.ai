@@ -362,7 +362,7 @@ async function projectFile(projectRoot, selected, label) {
 /** Import-inert command entrypoint; fixtures, sessions and Product callback remain project-owned. */
 export async function main(argv = process.argv.slice(2), environment = process.env) {
   if (argv.includes('--help')) {
-    console.log('acceptance:bidding-auction --execute [--selection=<project-json>] [--republish-adapter=<project-mjs>] [--base-url=<local-origin>]\nSelection, adapter and origin may instead use NODICS_BIDDING_ACCEPTANCE_SELECTION, NODICS_BIDDING_ACCEPTANCE_REPUBLISH_ADAPTER and NODICS_BIDDING_ACCEPTANCE_ORIGIN. Four existing participant sessions are required. The adapter must export advanceRepublish and invoke the canonical Product owner; this runner creates no identities, funds, publications or permissions.');
+    console.log('acceptance:bidding-auction --execute [--selection=<project-json>] [--republish-adapter=<project-mjs|product:moduleName>] [--base-url=<local-origin>]\nSelection, adapter and origin may instead use NODICS_BIDDING_ACCEPTANCE_SELECTION, NODICS_BIDDING_ACCEPTANCE_REPUBLISH_ADAPTER and NODICS_BIDDING_ACCEPTANCE_ORIGIN. Four existing participant sessions are required. The adapter must export advanceRepublish and invoke the canonical Product owner; this runner creates no identities, funds, publications or permissions.');
     return 0;
   }
   const args = biddingAuctionAcceptanceArguments(argv);
@@ -381,10 +381,18 @@ export async function main(argv = process.argv.slice(2), environment = process.e
     sessions: { seller: session('NODICS_BIDDING_SELLER'), bidderA: session('NODICS_BIDDING_BIDDER_A'),
       bidderB: session('NODICS_BIDDING_BIDDER_B'), scheduler: session('NODICS_BIDDING_SCHEDULER') } };
   selectionOf(options);
-  const adapterFile = await projectFile(projectRoot, args.republishAdapter ||
-    environment.NODICS_BIDDING_ACCEPTANCE_REPUBLISH_ADAPTER, 'PRODUCT_REPUBLISH_ADAPTER');
-  const adapter = await import(pathToFileURL(adapterFile).href);
-  const report = await runBiddingAuctionAcceptance({ ...options, advanceRepublish: adapter.advanceRepublish });
+  const adapterName = args.republishAdapter || environment.NODICS_BIDDING_ACCEPTANCE_REPUBLISH_ADAPTER;
+  const moduleName = /^product:([\w.-]+)$/.exec(adapterName)?.[1];
+  let advanceRepublish;
+  if (moduleName) {
+    const owner = await import('./defaultBiddingRepublishAcceptanceService.mjs');
+    advanceRepublish = await owner.prepareRepublish(selection, { environment, moduleName,
+      selectionPath: args.selection || environment.NODICS_BIDDING_ACCEPTANCE_SELECTION });
+  } else {
+    const adapterFile = await projectFile(projectRoot, adapterName, 'PRODUCT_REPUBLISH_ADAPTER');
+    ({ advanceRepublish } = await import(pathToFileURL(adapterFile).href));
+  }
+  const report = await runBiddingAuctionAcceptance({ ...options, advanceRepublish });
   console.log(JSON.stringify(report, null, 2));
   return report.state === 'PASSED' ? 0 : 2;
 }

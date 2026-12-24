@@ -40,12 +40,15 @@ module.exports = function exactMember(file, checksum) {
     if (member) return member;
     // Verify each edit against both digests before using an earlier library member.
     const edits = evidence[key];
-    if (edits?.steps && [edits.originalSha256, edits.beforeSenderReview].includes(checksum)) {
+    // A reviewed command change may sit on top of the original inline documentation change.
+    const inline = currentMembers[current];
+    const beforeInline = inline?.documentedSha256 === edits?.originalSha256 && inline?.originalSha256 === checksum;
+    if (edits?.steps && (beforeInline || [edits.originalSha256, edits.beforeSenderReview].includes(checksum))) {
         for (const step of edits.steps) {
             source = recover(source, step.originalSha256, step);
             if (!source || step.originalSha256 === checksum) return source;
         }
-        return undefined;
+        return beforeInline ? recover(source, checksum, inline) : undefined;
     }
     // A later owner revision may have displaced the documented Release 0 member.
     const [owner, relative] = current.split('/data/');

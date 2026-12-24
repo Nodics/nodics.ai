@@ -143,8 +143,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.platform",
     "sourcePath": "data/docs-v001/records/documentation/axisDocumentationComponentData.js",
-    "sourceChecksum": "3ebca095bc47d2e81532caf4488dda14c83e746a426aa5dd3f7e92b89298beb2",
-    "sourceWordCount": 2875,
+    "sourceChecksum": "d6c70d7154626c6f01097ac250a45fbc79f1aaaa04bd829e9612928417e053cb",
+    "sourceWordCount": 2881,
     "audience": [
       "business-user",
       "administrator",
@@ -166,7 +166,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 2875,
+    "wordCount": 2881,
     "sourceEvidence": [
       "data/manifest.json",
       "data/docs-v001/records/documentation/axisDocumentationComponentData.js",

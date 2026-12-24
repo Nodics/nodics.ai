@@ -1,5 +1,14 @@
 # Isolated Project Contracts
 
+Use the installed `nodics.foundation/modules/nTooling/test/helpers/projectConfiguration`
+entry for offline composition checks. `selectedFramework(projectRoot)` uses the
+project bridge selection. Prefer `createProjectConfigurationTestHarness` for
+effective configuration. When an assertion must call a specific owner,
+`ownerArtifact(frameworkRoot, 'profile', 'routers', 'router')` selects a file
+in the registered package. The default surface is service. Configuration
+inspection accepts only `properties`. Unknown owners, paths and ambiguous
+files fail. This helper does not expose a runtime API or grant access.
+
 Use `environmentFixture.cjs` for disposable deployment metadata and layered
 properties. Owner tests must work without a customer checkout or fixed sibling
 layout. Supply explicit project, environment and server coordinates.

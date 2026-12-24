@@ -771,8 +771,16 @@ focused tests, not duplicated package-version declarations in module manifests.
 
 ## Extension First
 
-Do not edit out-of-the-box Nodics code when a later-loaded module can provide
-the required behavior.
+During partner work all supplied Framework, accelerator, tooling and frontend
+sources are read-only. Partners can create modules and extend supported behavior
+in their own repositories. A missing extension point is a requirement for the
+Nodics owner. It never gives a partner permission to patch a dependency.
+
+Apply this to commands, scripts, hooks, generators and tests as well as runtime
+code and data. If a second project could use the supplied capability unchanged,
+its execution belongs to the implementing owner. Keep only the project-specific
+difference in the consuming project. Follow the
+[partner extension and script contract](customer-project-mode-contract.md#partner-extension-and-script-ownership).
 
 Use the standard extension surfaces first:
 

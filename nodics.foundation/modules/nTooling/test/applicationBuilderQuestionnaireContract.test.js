@@ -51,6 +51,20 @@ async function collectAnswers(answers) {
 }
 
 (async () => {
+  const catalogue = {
+    defaultPreset: "commerce",
+    presets: {
+      commerce: { market: { country: "US", locale: "en-US", currency: "USD" }, storefront: "WEB", frontends: ["WEB"] },
+      apparel: { market: { country: "AE", locale: "en-AE", currency: "AED" }, storefront: "SHOP", frontends: ["SHOP"],
+        packs: ["clothing"] },
+    },
+    customerDataPacks: [{ code: "clothing", referenceSample: true }],
+  };
+  const switched = await guidedService.runQuestionnaire({ catalogue, scriptedAnswers: ["", "", "", "apparel"] });
+  assert.equal(switched.sampleData, false);
+  assert.equal(switched.market.currency, "AED");
+  assert.deepEqual(switched.frontends, ["SHOP"]);
+  assert.throws(() => guidedService.normalizeQuestionnaireAnswer("sampleData", "maybe"), /yes or no/);
   const answers = await collectAnswers([
     "acmeMobile",
     "acme",

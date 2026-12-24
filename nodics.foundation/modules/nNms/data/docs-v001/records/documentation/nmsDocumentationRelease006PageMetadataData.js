@@ -60,6 +60,16 @@ module.exports = {
         "level": 2
       },
       {
+        "text": "When a peer stops responding",
+        "anchor": "nms-recovery-observation",
+        "level": 2
+      },
+      {
+        "text": "Customize and extend safely",
+        "anchor": "nms-monitor-extension",
+        "level": 2
+      },
+      {
         "text": "Common mistakes",
         "anchor": "foundationNmsRuntimeMonitoring-6-common-mistakes",
         "level": 2
@@ -97,8 +107,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/nmsDocumentationRelease006ComponentData.js",
-    "sourceChecksum": "679a8d397c98d7e86cb36e60d4e9f310bc7ecfafd48cbaf33d65fc6b8546663c",
-    "sourceWordCount": 1111,
+    "sourceChecksum": "618473da60c11ce6e85d6ac0fbe5dd7fef0d7e3f597871af3c9c24d789454135",
+    "sourceWordCount": 1587,
     "audience": [
       "business",
       "architect",
@@ -123,13 +133,18 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 1111,
+    "wordCount": 1587,
     "sourceEvidence": [
       "../../../nodics.docs/data/manifest.json",
       "../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
       "package.json",
       "src/schemas",
-      "src/service"
+      "src/service",
+      "src/service/node/defaultNodeManagerService.js",
+      "src/service/config/defaultNodeConfigurationService.js",
+      "src/service/node/defaultNodeUpHandlerService.js",
+      "src/service/node/defaultNodeDownHandlerService.js",
+      "test/nodeMonitoringRoutes.test.js"
     ]
   }
 };

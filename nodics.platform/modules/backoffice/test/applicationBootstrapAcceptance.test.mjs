@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { parse } from 'acorn';
-import { runApplicationBootstrapAcceptance, validateBootstrapSelection } from '../src/service/acceptance/defaultApplicationBootstrapAcceptanceService.mjs';
+import { bootstrapCommercePlan, runApplicationBootstrapAcceptance, validateBootstrapSelection } from '../src/service/acceptance/defaultApplicationBootstrapAcceptanceService.mjs';
 import { runtimeLaunch, runtimeLaunchEnvironment } from '../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectRuntimeLaunchService.mjs';
 import { projectEndpointUrl } from '../../../../nodics.foundation/modules/nTooling/src/service/project/defaultProjectEnvironmentConfigurationService.mjs';
 
@@ -400,4 +400,22 @@ test('receiver failure messages omit untrusted body fields, malformed bodies and
   await assert.rejects(delivery(route), error => error.message.includes('403') && errorWithoutMarker(error));
   const reset = isolated('resolveExpectedResetProviderCount');
   assert.throws(() => reset({ detail: marker }), errorWithoutMarker);
+});
+
+test('only active selected packs schedule Commerce preparation, never the shopper or fresh reset', () => {
+  const owner = 'partner.catalogue';
+  const profiles = { active: { owner, dataPackages: [
+    { dataType: 'sample', targetRuntimeRole: 'COMMERCE_STAGED', code: owner + ':catalogue' },
+  ] } };
+  assert.deepEqual(bootstrapCommercePlan(undefined), []);
+  assert.deepEqual(bootstrapCommercePlan({ releaseModules: [] }, profiles), []);
+  const input = { releaseModules: [owner] };
+  assert.deepEqual(bootstrapCommercePlan(input, profiles), [
+    ['acceptance:staged-sample-data', '--target-role=COMMERCE_STAGED', '--release-modules=' + owner, '--execute-install'],
+    ['acceptance:commerce-publication', '--execute', '--approve-publications'],
+  ]);
+  assert.throws(() => bootstrapCommercePlan(input, {}), /one active/);
+  assert.throws(() => bootstrapCommercePlan(input, { ...profiles, second: profiles.active }), /one active/);
+  profiles.active.dataPackages[0].enabled = false;
+  assert.throws(() => bootstrapCommercePlan(input, profiles), /No sample/);
 });

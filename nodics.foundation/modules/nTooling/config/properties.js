@@ -261,6 +261,9 @@ module.exports = {
         },
         testSuites: {
             'project-release': [
+                { node: 'nodics.foundation/modules/nTooling/test/applicationBuilderProjectIndependenceContract.test.js' },
+                { node: 'nodics.foundation/modules/nConfig/test/layeredCustomizationContract.test.js' },
+                { node: 'nodics.foundation/modules/nTooling/test/partnerExtensionOwnership.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/releaseCheckCommandContract.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/repositoryGateContract.test.js' },
 
@@ -304,6 +307,8 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nOtp/test/otpCapabilityContract.test.js' }
             ],
             full: [
+                { node: 'nodics.accelerators/modules/waste/modules/eWaste/test/circaAcceptanceOwnership.test.mjs' },
+                { node: 'nodics.accelerators/modules/nexus/modules/nexus.web/test/nexusCorporateContentContract.test.mjs' },
                 { node: 'nodics.accelerators/modules/waste/modules/eWaste/test/eWasteSavedRewardRecovery.test.js' },
                 { node: 'nodics.accelerators/modules/waste/modules/eWaste/test/eWasteRewardSettlementContract.test.js' },
                 { node: 'nodics.accelerators/modules/waste/modules/eWaste/test/eWasteOutcomeRecovery.test.js' },
@@ -435,6 +440,7 @@ module.exports = {
                 { node: 'nodics.foundation/modules/nTooling/test/applicationBuilderSafetyAcceptanceContract.test.js' }
             ],
             governance: [
+                { node: 'nodics.foundation/modules/nTooling/test/partnerExtensionOwnership.test.js' },
                 { node: 'nodics.foundation/modules/nTooling/test/configurationOwnershipRestrictions.test.js' },
                 { node: 'nodics.docs/test/documentationProvenanceForward.test.mjs' },
                 { node: 'nodics.foundation/modules/nTooling/test/projectLocalResetMaintenanceContract.test.mjs' },

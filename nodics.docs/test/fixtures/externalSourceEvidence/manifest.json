@@ -36,12 +36,23 @@
     },
     "accelerators.agora-apparel-product-data-authoring": {
       "owner": "nodics.accelerators/modules/agora/modules/agoraCatalog",
-      "articleBlocksSha256": "12ff428861cd87b49c5a2253b548b396e614ea49178c1b183907940fc5a4c927",
+      "articleBlocksSha256": "a4e41ff297d7a1b38e0d0126b52c7dd1274821efc28359cd2986e3f699414d8b",
       "references": {
         "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js",
         "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/content/headers/agoraApparelContentHeader.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/content/headers/agoraApparelContentHeader.js",
         "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/content/assets/agora-cms-media/assetManifest.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/content/assets/agora-cms-media/assetManifest.js"
-      }
+      },
+      "retainedArticles": [
+        {
+          "owner": "nodics.accelerators/modules/agora/modules/agoraCatalog",
+          "articleBlocksSha256": "12ff428861cd87b49c5a2253b548b396e614ea49178c1b183907940fc5a4c927",
+          "references": {
+            "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js",
+            "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/content/headers/agoraApparelContentHeader.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/content/headers/agoraApparelContentHeader.js",
+            "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/content/assets/agora-cms-media/assetManifest.js": "nodics.kickoff/modules/agora.apparel/data/sample-v001/content/assets/agora-cms-media/assetManifest.js"
+          }
+        }
+      ]
     },
     "applications.nexus-data-content-guide": {
       "owner": "nodics.accelerators/modules/nexus/modules/nexus.web",
@@ -447,10 +458,19 @@
     },
     "commerce.search-guide": {
       "owner": "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore",
-      "articleBlocksSha256": "3170738781a7af9ebb579988b5549536dca85c53435130dc98872ac457ec3df6",
+      "articleBlocksSha256": "990d807eef6d6ed39106da0368a3759a343e3fa48693ff4d76c45a0d4a50b288",
       "references": {
         "../../../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/commerceSearch": "nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/commerceSearch"
-      }
+      },
+      "retainedArticles": [
+        {
+          "owner": "nodics.commerce/modules/baseCommerce/modules/commerceSearch/modules/commerceSearchCore",
+          "articleBlocksSha256": "3170738781a7af9ebb579988b5549536dca85c53435130dc98872ac457ec3df6",
+          "references": {
+            "../../../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/commerceSearch": "nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/commerceSearch"
+          }
+        }
+      ]
     },
     "localization.runtime-authoring": {
       "owner": "nodics.localization/modules/localizationCore",

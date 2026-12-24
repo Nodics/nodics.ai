@@ -76,6 +76,6 @@ Run:
 ```bash
 npm --prefix nodics.location test
 node nodics.platform/modules/profile/test/profileAddressContract.test.js
-NODICS_FRAMEWORK_ROOT="$PWD" npm --prefix ../nodics.kickoff run nodics:build -- --environment=kickoffLocal --server=platformServer
-NODICS_FRAMEWORK_ROOT="$PWD" npm --prefix ../nodics.kickoff run nodics:build -- --environment=kickoffLocal --server=wasteServer
+NODICS_FRAMEWORK_ROOT="$PWD" node nodics.foundation/modules/nTooling/bin/nodics-project.js build --home=../nodics.kickoff --environment=kickoffLocal --server=platformServer
+NODICS_FRAMEWORK_ROOT="$PWD" node nodics.foundation/modules/nTooling/bin/nodics-project.js build --home=../nodics.kickoff --environment=kickoffLocal --server=wasteServer
 ```

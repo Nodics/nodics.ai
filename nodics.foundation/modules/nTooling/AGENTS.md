@@ -148,8 +148,12 @@ Nested callbacks are not exported-method style violations.
 
 Project command defaults contain reusable operations only. Application server
 aliases are discovered from environment server package metadata, and named
-customer acceptance journeys or media seeds are discovered from conventional
-`scripts/acceptance/*Service.mjs` files. Do not create a root
+project-specific journeys are discovered from conventional
+`scripts/acceptance/*Service.mjs` files. Media supplies `acceptance:media-seed`.
+Other standard operations belong to their implementing capability or accelerator.
+nTooling discovers and dispatches them. Project scripts supply only unique steps
+or input selections through supported interfaces. Reject duplicate normalized
+aliases and preserve canonical commands. Do not create a root
 `nodics.project.json` or move these aliases into layered properties just to repeat
 the project structure. The existing executor supplies project and framework
 roots. Do not copy topology, release or configuration resolvers into the project.
@@ -172,7 +176,14 @@ projects bind a compatible dependency and declare only optional aliases. See
 Application Builder takes standard templates from owner groups and supported
 domains from their existing compositions. Only an absent project declaration
 selects the owner templates. Preserve explicit project selections and empty
-lists. Data modules opt in with `applicationBuilder.dataPack: true`.
+lists. Use the single matching composition for a missing storefront and only
+the matching template for omitted renderer keys. Derive pack domains only for
+selected packs with one matching owner domain. Use the project command registry
+for qualification discovery. The optional test/suites.json lists test files only.
+Keep npm overrides and selected test files in catalogue review evidence.
+For standard single-domain templates, offer a unique project reference Sample
+through nConfig ownership and the module manifest. Require an explicit Sample
+choice. Keep the existing pack opt-in for independent custom selections.
 Keep plan evidence separate from activation, import, CORS and execution.
 Keep source roots
 explicit, reject missing sources in every environment, and never fabricate CI

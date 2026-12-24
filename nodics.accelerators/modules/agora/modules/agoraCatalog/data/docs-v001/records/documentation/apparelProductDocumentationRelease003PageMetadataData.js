@@ -186,8 +186,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/apparelProductDocumentationRelease003ComponentData.js",
-    "sourceChecksum": "dff8f4db226fc932bfe6664bad67b8936c7182f83a0fe49b8fdcbf7a87d94904",
-    "sourceWordCount": 2698,
+    "sourceChecksum": "1841e9a1e5b17704daa1a75a4dfbf0b67bfefd532c588d7b59fbc480e6d4bf85",
+    "sourceWordCount": 2704,
     "audience": [
       "business",
       "architect",
@@ -212,7 +212,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 2698,
+    "wordCount": 2704,
     "sourceEvidence": [
       "../../../../../nodics.docs/data/manifest.json",
       "../../../../../../nodics.kickoff/modules/agora.apparel/data/sample-v001/commerce/headers/agoraApparelCatalogHeader.js",

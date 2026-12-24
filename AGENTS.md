@@ -108,6 +108,11 @@ review and release process. An explicitly authorized Nodics-maintainer task is a
 separate scope. Classify framework capability, domain accelerator and customer
 application ownership before placing code, data, tests or documentation.
 
+Apply the same boundary to CLI commands, hooks, generators and frontend tools.
+Keep standard execution in the implementing module and shared dispatch in
+nTooling. Verify partner extensions work without Kickoff or vendor edits under
+the [script ownership contract](nodics.foundation/modules/nSetup/llm/contracts/customer-project-mode-contract.md#partner-extension-and-script-ownership).
+
 Circa and Agora reference extensions in Kickoff are demo data/composition ONLY.
 Move reusable behavior, defaults and access definitions to the existing
 implementing framework module or accelerator. Real partner projects remain

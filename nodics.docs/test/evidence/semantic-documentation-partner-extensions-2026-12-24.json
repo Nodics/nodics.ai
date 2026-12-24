@@ -1,0 +1,36 @@
+{
+  "reviewedAt": "2026-12-24",
+  "reviewer": "Codex",
+  "boundary": "Source review only. No installation, release, or live acceptance.",
+  "priorRevalidation": {
+    "reviewedAt": "2026-12-24",
+    "reviewer": "Codex",
+    "scope": [
+      "Internal-only classification register"
+    ],
+    "requalifiedItems": 1,
+    "retainedCurrentItems": 21,
+    "qualifiedItems": 22,
+    "totalItems": 22,
+    "status": "COMPLETE_SOURCE_EDITORIAL_REVALIDATION",
+    "latestOwnerReview": "semantic-documentation-project-suites-2026-12-24.json",
+    "openItems": []
+  },
+  "items": [
+    {
+      "item": "Release and upgrade compatibility",
+      "assessment": "Reviewed the seven cited sections of the upgrade guide against the manifest service diff. The new read-only Sample lookup filters the manifest by receiver, domain, installer and environment. Its optional schema filter reads only payloads selected by enabled headers. Integrity checks still bracket the read. The folder layout, Release 0 authoring convention, forward planning, installed receipts, configuration layers and access checks remain unchanged. The 10 manifest tests include a differently named section, scope mismatch and checksum drift.",
+      "priorOwnerReview": {
+        "reviewer": "Codex",
+        "assessment": "Import checks current active group ancestry for Staged operations without changing the signed employee, release selection or receipt.",
+        "evidenceFile": "semantic-documentation-release-review-2026-12-23.json"
+      },
+      "changedSources": {
+        "nodics.foundation/modules/nTooling/src/service/project/defaultProjectDataManifestService.js": {
+          "before": "e26f4840eacdc7722aad85342f047105780ca98e16f9c25317048bad9b3ad079",
+          "after": "de1196d186628917947346e0d088d3673a9e2c77d62dd56109dd81c240013f4a"
+        }
+      }
+    }
+  ]
+}

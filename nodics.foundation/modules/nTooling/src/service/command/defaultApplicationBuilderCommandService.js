@@ -148,15 +148,18 @@ module.exports = {
    * Parses a boolean option from beginner command-line flags.
    * @param {string[]} args CLI arguments.
    * @param {string} name Option name.
-   * @param {boolean} defaultValue Fallback value.
-   * @returns {boolean} Parsed boolean.
+   * @param {boolean} [defaultValue] Fallback value when the command owns the default.
+   * @returns {boolean|undefined} Parsed boolean or the caller's fallback.
    */
   readBooleanOption: function (args, name, defaultValue) {
     const raw = this.readOption(args, name, "");
     if (!raw) {
       return defaultValue;
     }
-    return !["false", "0", "no", "off"].includes(String(raw).toLowerCase());
+    const value = raw.toLowerCase();
+    if (["false", "0", "no", "n", "off"].includes(value)) return false;
+    if (["true", "1", "yes", "y", "on"].includes(value)) return true;
+    throw new Error("Expected a boolean for " + name);
   },
 
   /**
@@ -176,7 +179,7 @@ module.exports = {
       frontends: this.readCsvOption(args, "--frontends", []).map((frontend) =>
         frontend.toUpperCase(),
       ),
-      sampleData: this.readBooleanOption(args, "--sample-data", true),
+      sampleData: this.readBooleanOption(args, "--sample-data", undefined),
       outputRoot: this.readOption(args, "--output-root", ""),
       approvalReference: this.readOption(args, "--approval-reference", ""),
     };

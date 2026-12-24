@@ -395,6 +395,11 @@ module.exports = {
         "text": "Visible refresh and source revision changes",
         "anchor": "copilot-knowledge-generation-recovery-search-freshness",
         "level": 2
+      },
+      {
+        "text": "When an unchanged source can keep its published generation",
+        "anchor": "knowledge-generation-reuse",
+        "level": 2
       }
     ],
     "diagrams": [
@@ -465,8 +470,8 @@ module.exports = {
     ],
     "sourceRepository": "nodics.ai",
     "sourcePath": "data/docs-v001/records/documentation/copilotKnowledgeDocumentationRelease004ComponentData.js",
-    "sourceChecksum": "2edd2732c9893816b60431ce8c168cb087fdd29e863a6a9a39b4555700b7f714",
-    "sourceWordCount": 4108,
+    "sourceChecksum": "f6fe109c92d55616a4e92dde446436891bdc086816adab475a392288f7d182ea",
+    "sourceWordCount": 4432,
     "audience": [
       "business",
       "architect",
@@ -491,7 +496,7 @@ module.exports = {
     "lifecycleState": "STAGED",
     "maturityState": "IMPLEMENTED",
     "active": true,
-    "wordCount": 4108,
+    "wordCount": 4432,
     "sourceEvidence": [
       "src/service/defaultCopilotKnowledgePublicationService.js",
       "src/service/defaultCopilotKnowledgeMigrationService.js",
@@ -503,7 +508,8 @@ module.exports = {
       "../../../nodics.docs/data/docs-v001/records/documentation/nodicsDocumentationComponentData.js",
       "package.json",
       "src/schemas",
-      "src/service"
+      "src/service",
+      "../../../nodics.discovery/modules/discoveryPublication/test/discoveryGenerationPublication.test.js"
     ]
   }
 };
